@@ -27,6 +27,42 @@ prove, how the run is measured and every cap. Both entry directories contain com
 submissions; passing the entry caps does not establish a checked certificate or a passing
 real-season baseline.
 
+### Local development with Nix
+
+On x86-64 Linux with unprivileged user namespaces, run these from the repository root.
+The flake supplies Lean and Lake from `lean-toolchain`, Rust and Cargo 1.99.0,
+and Bubblewrap. The certificate sandbox uses Ubuntu 24.04's GCC 13.3 and binutils
+2.42 from hash-pinned packages in [nix/noble.json](nix/noble.json).
+
+```sh
+nix develop
+rf-cert setup           # first use and after organiser or dependency changes
+rf-cert example         # small witness-sending example
+rf-cert final           # or every
+```
+
+Setup downloads the Lake cache, builds the organiser and prepares the pinned
+comparator and Lean exporter in this checkout. Each check runs offline in
+Bubblewrap. It calls the harness's `cert` command with the season limits,
+requires certificate status `ok` (including kernel replay, gate and verifier
+build), then builds the static prover in a separate sandbox. Each run writes to a fresh
+directory under `logs/cert/` containing `certificate.json`, the build logs under `work/`,
+`prover.json` and `bin/prover`. Paths starting with `/results` in the report refer to that directory.
+
+For a faster check, `rf-cert final --quick` checks entry sizes, renders the
+claim, scans Lean sources and builds the prover. It skips the Lean certificate
+and works before setup. Run `lake build` for the organiser alone.
+
+This local workflow starts no services. It uses the harness's `prlimit`
+fallback, which limits each process's address space and cannot enforce a
+combined memory limit on a process tree and its tmpfs. To fit that limit, the
+Nix launchers set two Lean workers and 64 MiB thread stacks for Lake and the
+gate. The gate launcher exists only in the sandbox and executes the original
+Lake-built binary. The proof stream, signed oracle, replay, verifier timings
+and scoring require the runner below.
+
+### Yukon runner
+
 On a provisioned x86-64 Linux runner (Python 3.11+, Lean, Rust, bubblewrap and systemd user
 scopes), from the repository root:
 
