@@ -1,9 +1,468 @@
+import Subfield32Spec
+import Subfield32Domain
+import Lvm6VTwO2
+import Lvm6VM2W
+import Lvm6VTwBProg
+import Subfield32Good
+import Lvm6VTwO
+import Lvm6VS1Wh
+import Lvm6VTwThr
+
+section
+-- Subfield32TwinVM2W
+section
+-- Subfield32TwinVS1Wh
+section
+-- Subfield32TwinFVTwin
+section
+-- Subfield32TwinVTwO2
+section
+-- Subfield32TwinVTwO
+section
+-- Subfield32Badge
+set_option autoImplicit false
+namespace Lvm6.Subfield32.Fast
+open Lvm6.V RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V Lvm.Typed Lvm.Loop Lvm.M3
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+open Lvm6.Ty (TInst6 phiVarsE gTau gZero gGamma gWire gKappa selBitsE)
+
+@[inline] def kOfNat (n : ℕ) : FK := ⟨(Lvm6.Subfield32.encode n).toUInt64⟩
+
+@[inline] def eF (n : ℕ) : FK := kOfNat (2 ^ n)
+
+def rootsUpTo : ℕ → List FK
+  | 0 => []
+  | n + 1 => rootsUpTo n ++ [(vanL (rootsUpTo n) (eF n)).getD n 0]
+
+def rootsN : List FK := rootsUpTo 20
+
+def invRootsN : List FK := rootsN.map (·⁻¹)
+
+def nwFH (a : FK) : List FK := List.zipWith (· * ·) (vanL rootsN a) invRootsN
+
+def valAtFB (κ ℓ : ℕ) (rs : List RndF) (hi : List FE2) (p : ℕ) (lane : ℕ → FE2) : FE2 :=
+  let a := kOfNat p
+  foldRowFB (FE2.ofK a) ℓ rs lane 0 - highEvalF κ ℓ hi (nwFH a)
+
+@[inline] def laneF64 (z : Bool) (π : ByteArray) (r : RowsF) (oo : Option ℕ) (s : ℕ) : FE2 :=
+  match oo with
+  | none => 0
+  | some o => if z then FE2.ofK (rowWordF π r o (63 - s))
+      else ⟨rowWordF π r o (2 * s), rowWordF π r o (2 * s + 1)⟩
+
+def valsMidFB (z : Bool) (κ ℓ h c t : ℕ) (rs : List RndF) (π : ByteArray) (hi qv : List FE2) (r : RowsF) :
+    List FE2 :=
+  List.ofFn fun k : Fin t => valAtFB κ ℓ rs hi (posNF h c qv k) (laneF64 z π r r.os[(k : ℕ)]?)
+
+def glueFB (ko t : ℕ) (φ : List FE2 → FE2) (zv : List FE2) (lam : FE2) (pk : ℕ → ℕ) (y : List FE2) : FE2 :=
+  φ y + lam * eqLF (ko + 1) zv y + (psum lam (fun k => colGoB (ko + 1) (nwFH (kOfNat (pk k))) y) t).1
+
+end Lvm6.Subfield32.Fast
+
+end
+
+set_option maxRecDepth 6000
+set_option autoImplicit false
+namespace Lvm6.Subfield32.Fast
+open Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+open Lvm6.Subfield32.Whir (vanishingAt normVanishingAt basisVec novelAt bitsToNat)
+
+theorem toBF64_kOfNat (n : ℕ) : FK.toBF64 (kOfNat n) = Lvm6.Subfield32.point n := rfl
+
+theorem vanishingAt_zero' (a : K) : vanishingAt 0 a = a := by simp [vanishingAt]
+
+theorem vanL_spec (a : K) : ∀ (rs : List FK) (i : ℕ) (w : FK),
+    (∀ j, j < rs.length → FK.toBF64 (rs.getD j 0) = vanishingAt (i + j) (basisVec (i + j))) →
+    FK.toBF64 w = vanishingAt i a →
+    ∀ j, j ≤ rs.length → FK.toBF64 ((vanL rs w).getD j 0) = vanishingAt (i + j) a
+  | [], i, w, _, hw, j, hj => by
+    obtain rfl : j = 0 := by simpa using hj
+    exact hw
+  | r :: rs, i, w, hr, hw, j, hj => by
+    cases j with
+    | zero => exact hw
+    | succ j =>
+      have h0 : FK.toBF64 r = vanishingAt i (basisVec i) := by
+        simpa using hr 0 (by simp)
+      have hstep : FK.toBF64 (vStep r w) = vanishingAt (i + 1) a := by
+        rw [vStep, FK.toBF64_add, FK.toBF64_mul, FK.toBF64_mul, hw, h0, Lvm6.Subfield32.Whir.vanishingAt_succ]
+        ring
+      have hr' : ∀ j', j' < rs.length →
+          FK.toBF64 (rs.getD j' 0) = vanishingAt (i + 1 + j') (basisVec (i + 1 + j')) := by
+        intro j' hj'
+        have := hr (j' + 1) (by simp; omega)
+        rw [List.getD_cons_succ, show i + (j' + 1) = i + 1 + j' by omega] at this
+        exact this
+      have := vanL_spec a rs (i + 1) (vStep r w) hr' hstep j (by simp at hj; omega)
+      rw [show i + (j + 1) = i + 1 + j by omega]
+      exact this
+
+theorem rootsUpTo_spec : ∀ n, (rootsUpTo n).length = n ∧
+    ∀ j, j < n → FK.toBF64 ((rootsUpTo n).getD j 0) = vanishingAt j (basisVec j)
+  | 0 => ⟨rfl, fun _ hj => absurd hj (Nat.not_lt_zero _)⟩
+  | n + 1 => by
+    obtain ⟨hl, hr⟩ := rootsUpTo_spec n
+    refine ⟨by simp [rootsUpTo, hl], fun j hj => ?_⟩
+    simp only [rootsUpTo, List.getD_eq_getElem?_getD, List.getElem?_append, hl]
+    by_cases hjn : j < n
+    · rw [if_pos hjn]
+      have := hr j hjn
+      rwa [List.getD_eq_getElem?_getD] at this
+    · have hj' : j = n := by omega
+      subst hj'
+      rw [if_neg (lt_irrefl j), Nat.sub_self]
+      have := vanL_spec (basisVec j) (rootsUpTo j) 0 (eF j)
+        (fun j' hj' => by rw [Nat.zero_add]; exact hr j' (by omega))
+        (by rw [vanishingAt_zero']; rfl) j (by omega)
+      rw [Nat.zero_add] at this
+      simpa using this
+
+def nwF (a : FK) : List FK :=
+  let v := vanL rootsN a
+  List.ofFn fun i : Fin 20 => v.getD i 0 * invRootsN.getD i 0
+
+theorem nwF_spec (a : FK) (i : ℕ) (hi : i < 20) :
+    FK.toBF64 ((nwF a).getD i 0) = normVanishingAt i (FK.toBF64 a) := by
+  obtain ⟨hl, hr⟩ := rootsUpTo_spec 20
+  have hv := vanL_spec (FK.toBF64 a) rootsN 0 a (fun j hj => by
+      rw [Nat.zero_add]; exact hr j (by rw [rootsN, hl] at hj; exact hj))
+    (vanishingAt_zero' _).symm i (by rw [rootsN, hl]; omega)
+  rw [Nat.zero_add] at hv
+  have hinv : invRootsN.getD i 0 = (rootsN.getD i 0)⁻¹ := by
+    have hi' : i < rootsN.length := by rw [rootsN, hl]; exact hi
+    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, invRootsN, List.getElem?_map,
+      List.getElem?_eq_getElem hi']
+    rfl
+  have hn : (nwF a).getD i 0 = (vanL rootsN a).getD i 0 * invRootsN.getD i 0 := by
+    show (List.ofFn fun i : Fin 20 => (vanL rootsN a).getD i 0 * invRootsN.getD i 0).getD i 0 = _
+    rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn, dif_pos hi]
+    rfl
+  have hr' : FK.toBF64 (rootsN.getD i 0) = vanishingAt i (basisVec i) := hr i hi
+  rw [hn, hinv, FK.toBF64_mul, FK.toBF64_inv, hv, hr', normVanishingAt]
+
+theorem novN_spec (a : FK) (j : ℕ) : ∀ k, k ≤ 20 →
+    FK.toBF64 (novN (nwF a) j k) =
+      ∏ i ∈ Finset.range k, (if j.testBit i then normVanishingAt i (FK.toBF64 a) else 1)
+  | 0, _ => by simp [novN]
+  | k + 1, hk => by
+    rw [novN, FK.toBF64_mul, novN_spec a j k (by omega), Finset.prod_range_succ]
+    congr 1
+    by_cases hb : j.testBit k
+    · rw [if_pos hb, if_pos hb]; exact nwF_spec a k (by omega)
+    · rw [if_neg hb, if_neg hb, FK.toBF64_one]
+
+theorem novN_eq (a : FK) (j k : ℕ) (hk : k ≤ 20) (hj : j < 2 ^ k) :
+    FK.toBF64 (novN (nwF a) j k) = novelAt j (FK.toBF64 a) := by
+  rw [novN_spec a j k hk, novelAt]
+  refine Finset.prod_subset (fun x hx => Finset.mem_range.mpr
+    (lt_of_lt_of_le (Finset.mem_range.mp hx) (by omega))) fun i _ hni => ?_
+  have hik : k ≤ i := by simpa using hni
+  rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le hj (Nat.pow_le_pow_right (by norm_num) hik))]
+  rfl
+
+theorem highEval_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (hi : List FE2) (a : FK) :
+    (Lvm6.Subfield32.Deployed.highF κ ℓ (hi.map FE2.toE2)).eval (FE2.toE2 (FE2.ofK a)) =
+      FE2.toE2 (highEvalF κ ℓ hi (nwF a)) := by
+  rw [toE2_ofK', Lvm6.Subfield32.Deployed.highF, Polynomial.eval_mul, Polynomial.eval_finsetSum, highEvalF, toE2_mul',
+    toE2_ofK', toE2_sumR, Lvm6.Subfield32.Deployed.vanNF, eval_mapK, Lvm6.Subfield32.Whir.eval_normVanishing, nwF_spec a κ hκ]
+  congr 1
+  refine Finset.sum_congr rfl fun s hs => ?_
+  have hs8 : s < 2 ^ 3 := lt_of_lt_of_le (Finset.mem_range.mp hs) (le_trans hℓ (by norm_num))
+  rw [Polynomial.eval_mul, Polynomial.eval_C, toE2_mul', toE2_ofK', ← toE2_getD, eval_mapK,
+    Lvm6.Subfield32.Whir.eval_novel, novN_eq a s 3 (by norm_num) hs8]
+
+theorem bitsToNat_cons {n : ℕ} (b : Bool) (u : Fin n → Bool) :
+    bitsToNat (Fin.cons b u : Fin (n + 1) → Bool) = b.toNat + 2 * bitsToNat u := by
+  simp only [bitsToNat, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, pow_zero, mul_one,
+    Fin.val_succ, Finset.mul_sum]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [pow_succ]
+  ring
+
+theorem bitsToNat_zero (u : Fin 0 → Bool) : bitsToNat u = 0 := by simp [bitsToNat]
+
+theorem foldRowE_eq (x : FE2) : ∀ (j : ℕ) {m : ℕ} (rs : List RndF) (L : (Fin (m + j) → Bool) → E2)
+    (L' : ℕ → FE2), (∀ v, L v = FE2.toE2 (L' (bitsToNat v))) → ∀ u,
+      Lvm6.Subfield32.Deployed.foldRowE (FE2.toE2 x) j (rs.map RndF.dec) L u = FE2.toE2 (foldRowF x j rs L' (bitsToNat u))
+  | 0, _, _, _, _, h, u => h u
+  | j + 1, m, rs, L, L', h, u => by
+    have key : ∀ r : RndF, ∀ v : Fin (m + j) → Bool,
+        L (Fin.cons true v) + ((RndF.dec r).α + (RndF.dec r).β * FE2.toE2 x) * L (Fin.cons false v) =
+          FE2.toE2 (L' (2 * bitsToNat v + 1) + (r.α + r.β * x) * L' (2 * bitsToNat v)) := by
+      intro r v
+      rw [h, h, bitsToNat_cons, bitsToNat_cons, toE2_add', toE2_mul', toE2_add', toE2_mul']
+      simp only [Bool.toNat_true, Bool.toNat_false, Nat.zero_add, Nat.add_comm 1]
+      rfl
+    cases rs with
+    | nil =>
+      exact foldRowE_eq x j []
+        (fun v => L (Fin.cons true v) + ((RndF.dec default).α + (RndF.dec default).β * FE2.toE2 x) *
+          L (Fin.cons false v))
+        (fun n => L' (2 * n + 1) + ((default : RndF).α + (default : RndF).β * x) * L' (2 * n)) (key default) u
+    | cons r rs =>
+      exact foldRowE_eq x j rs
+        (fun v => L (Fin.cons true v) + ((RndF.dec r).α + (RndF.dec r).β * FE2.toE2 x) * L (Fin.cons false v))
+        (fun n => L' (2 * n + 1) + (r.α + r.β * x) * L' (2 * n)) (key r) u
+
+def valAtF (κ ℓ : ℕ) (rs : List RndF) (hi : List FE2) (p : ℕ) (lane : ℕ → FE2) : FE2 :=
+  let a := kOfNat p
+  foldRowF (FE2.ofK a) ℓ rs lane 0 - highEvalF κ ℓ hi (nwF a)
+
+theorem domE_eq (h : ℕ) (hh : h ≤ 64) (x : Fin (2 ^ h)) (p : ℕ) (hp : (x : ℕ) = p) :
+    Lvm6.Subfield32.Deployed.domE h hh x = FE2.toE2 (FE2.ofK (kOfNat p)) := by
+  rw [toE2_ofK', toBF64_kOfNat, ← hp]
+  rfl
+
+theorem valsE_eq (z : Bool) (h ℓ κ : ℕ) (hh : h ≤ 64) (hκ : κ < 20) (hℓ : ℓ ≤ 8) {t : ℕ}
+    (rs : List RndF) (hi : List FE2) (ps : Fin t → Fin (2 ^ h)) (rows : List (List K)) (k : Fin t)
+    (p : ℕ) (hp : (ps k : ℕ) = p) (lane : ℕ → FE2)
+    (hl : ∀ s, Lvm6.Subfield32.Deployed.laneVal z (Lvm6.Subfield32.Deployed.rowAt rows k) s = FE2.toE2 (lane s)) :
+    Lvm6.Subfield32.Deployed.valsE z h ℓ κ hh (rs.map RndF.dec) (hi.map FE2.toE2) ps rows k =
+      FE2.toE2 (valAtF κ ℓ rs hi p lane) := by
+  unfold Lvm6.Subfield32.Deployed.valsE
+  simp only [valAtF]
+  rw [domE_eq h hh (ps k) p hp, highEval_eq κ ℓ hκ hℓ, foldRowE_eq _ ℓ rs _ lane (fun v => hl _),
+    bitsToNat_zero, toE2_sub']
+
+theorem fvE_eq (z : Bool) (h ℓ : ℕ) (hh : h ≤ 64) {t : ℕ} (rs : List RndF) (ps : Fin t → Fin (2 ^ h))
+    (rows : List (List K)) (k : Fin t) (p : ℕ) (hp : (ps k : ℕ) = p) (lane : ℕ → FE2)
+    (hl : ∀ s, Lvm6.Subfield32.Deployed.laneVal z (Lvm6.Subfield32.Deployed.rowAt rows k) s = FE2.toE2 (lane s)) :
+    Lvm6.Subfield32.Deployed.fvE z h ℓ hh (rs.map RndF.dec) ps rows k =
+      FE2.toE2 (foldRowF (FE2.ofK (kOfNat p)) ℓ rs lane 0) := by
+  unfold Lvm6.Subfield32.Deployed.fvE
+  rw [domE_eq h hh (ps k) p hp, foldRowE_eq _ ℓ rs _ lane (fun v => hl _), bitsToNat_zero]
+
+theorem laneVal64_eq (z : Bool) (π : ByteArray) (r : RowsF) (k s : ℕ) :
+    Lvm6.Subfield32.Deployed.laneVal z ((r.dec π).getD k []) s = FE2.toE2 (laneF64 z π r r.os[k]? s) := by
+  rcases h : r.os[k]? with _ | o
+  · have hrow : (r.dec π).getD k [] = [] := by
+      simp [RowsF.dec, List.getD_eq_getElem?_getD, List.getElem?_map, h]
+    rw [hrow]
+    cases z
+    · exact QuadraticAlgebra.ext rfl rfl
+    · show algebraMap K E2 (([] : List K).getD (63 - s) 0) = FE2.toE2 0
+      rw [List.getD_nil, map_zero]
+      rfl
+  · have hrow : (r.dec π).getD k [] = padRowOf kOfBytes r.wd r.oc (((bl π).drop o).take r.lb) := by
+      simp [RowsF.dec, List.getD_eq_getElem?_getD, List.getElem?_map, h]
+    rw [hrow]
+    cases z
+    · exact QuadraticAlgebra.ext (toBF64_rowWordF π r o (2 * s)).symm (toBF64_rowWordF π r o (2 * s + 1)).symm
+    · show algebraMap K E2 _ = FE2.toE2 (FE2.ofK _)
+      rw [toE2_ofK', toBF64_rowWordF]
+
+end Lvm6.Subfield32.Fast
+
+end
+
+set_option maxRecDepth 6000
+set_option autoImplicit false
+namespace Lvm6.Subfield32.Fast
+open Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+open Lvm6.Subfield32.Whir (bitsToNat)
+
+theorem wFolds_eq : ∀ (j : ℕ) {m : ℕ} (rs : List (Lvm6.Whir.Rnd E2)) (w : Lvm6.Subfield32.Deployed.WtE.Wt (m + j)),
+    Lvm6.Whir.MA j w.2 → (Lvm6.Whir.wFolds (m := m) Lvm6.Subfield32.Deployed.WtE j rs w).2 = fun y => w.2 (alphasE j rs ++ y)
+  | 0, _, _, _, _ => rfl
+  | j + 1, m, rs, w, h =>
+    (wFolds_eq j (m := m) rs.tail (Lvm6.Subfield32.Deployed.WtE.wFold w (rs.headD default).α) (Lvm6.Whir.MA.fold h _)).trans
+      (funext fun _ => (h.1 _ _).symm)
+
+abbrev WR (κ m : ℕ) (w : Lvm6.Subfield32.Deployed.WtE.Wt (0 + m)) (φ : List FE2 → FE2) : Prop :=
+  Lvm6.Subfield32.Deployed.wokE κ m w ∧ ∀ x : List FE2, w.2 (x.map FE2.toE2) = FE2.toE2 (φ x)
+
+theorem wFolds_val (j : ℕ) {m : ℕ} (rs : List RndF) (w : Lvm6.Subfield32.Deployed.WtE.Wt (m + j)) (φ : List FE2 → FE2)
+    (hma : Lvm6.Whir.MA j w.2) (hφ : ∀ x : List FE2, w.2 (x.map FE2.toE2) = FE2.toE2 (φ x)) (x : List FE2) :
+    (Lvm6.Whir.wFolds (m := m) Lvm6.Subfield32.Deployed.WtE j (rs.map RndF.dec) w).2 (x.map FE2.toE2) =
+      FE2.toE2 (φ (alphasF j rs ++ x)) := by
+  rw [wFolds_eq j _ w hma]
+  show w.2 (alphasE j (rs.map RndF.dec) ++ x.map FE2.toE2) = _
+  rw [alphasE_map, ← List.map_append, hφ]
+
+theorem toE2_prodLF : ∀ (n : ℕ) (a : ℕ → FE2 → FE2) (a' : ℕ → E2 → E2),
+    (∀ i, i < n → ∀ X, FE2.toE2 (a i X) = a' i (FE2.toE2 X)) → ∀ y,
+      FE2.toE2 (prodLF a n y) = Lvm6.Subfield32.Deployed.prodL a' n (y.map FE2.toE2)
+  | 0, _, _, _, _ => toE2_one'
+  | n + 1, a, a', h, y => by
+    have ih := toE2_prodLF n (fun i => a (i + 1)) (fun i => a' (i + 1))
+      (fun i hi X => h (i + 1) (by omega) X)
+    cases y with
+    | nil =>
+      show FE2.toE2 (a 0 0 * prodLF _ n []) = a' 0 0 * Lvm6.Subfield32.Deployed.prodL _ n []
+      rw [toE2_mul', h 0 (by omega), ih []]
+      rfl
+    | cons x y =>
+      show FE2.toE2 (a 0 x * prodLF _ n y) = a' 0 (FE2.toE2 x) * Lvm6.Subfield32.Deployed.prodL _ n (y.map FE2.toE2)
+      rw [toE2_mul', h 0 (by omega), ih y]
+
+theorem toE2_eqLF (ν : ℕ) (z y : List FE2) :
+    FE2.toE2 (eqLF ν z y) = Lvm6.Subfield32.Deployed.eqL (ν := ν) (Lvm6.Whir.gv (z.map FE2.toE2)) (y.map FE2.toE2) :=
+  toE2_prodLF ν _ _ (fun i hi X => by
+    rw [dif_pos hi, toE2_add', toE2_mul', toE2_mul', toE2_sub', toE2_sub', toE2_one', toE2_getD]
+    rfl) y
+
+theorem toE2_colLF (κ p : ℕ) (hκ : κ ≤ 20) (y : List FE2) :
+    FE2.toE2 (colLF κ (nwF (kOfNat p)) y) = Lvm6.Subfield32.Deployed.colL κ p (y.map FE2.toE2) :=
+  toE2_prodLF κ _ _ (fun i hi X => by
+    rw [toE2_add', toE2_sub', toE2_one', FE2.toE2_mulK, nwF_spec _ i (by omega), toBF64_kOfNat]
+    rfl) y
+
+theorem toE2_mleLF (κ : ℕ) (s y : List FE2) :
+    FE2.toE2 (mleLF κ s y) = Lvm6.Subfield32.Deployed.mleL (Lvm6.Subfield32.Deployed.msgOf κ (s.map FE2.toE2)) (y.map FE2.toE2) := by
+  simp only [mleLF, Lvm6.Subfield32.Deployed.mleL, Lvm6.Subfield32.Deployed.msgOf]
+  rw [toE2_sum]
+  refine Finset.sum_congr rfl fun c _ => ?_
+  rw [toE2_mul', toE2_getD, toE2_prodLF κ _
+    (fun i X => if h : i < κ then (if c ⟨i, h⟩ then X else 1 - X) else 1) (fun i hi X => ?_) y] <;> try rfl
+  rw [dif_pos hi, dif_pos hi]
+  by_cases hc : c ⟨i, hi⟩ = true
+  · rw [if_pos hc, if_pos hc]
+  · rw [if_neg hc, if_neg hc, toE2_sub', toE2_one']
+
+def glueF (ko t : ℕ) (φ : List FE2 → FE2) (zv : List FE2) (lam : FE2) (pk : ℕ → ℕ) (y : List FE2) : FE2 :=
+  φ y + lam * eqLF (ko + 1) zv y + (psum lam (fun k => colLF (ko + 1) (nwF (kOfNat (pk k))) y) t).1
+
+theorem wGlueE_eq (κ' ℓ' ko t h : ℕ) (hko : ko + 1 ≤ 20) (w : Lvm6.Subfield32.Deployed.WtE.Wt 0) (φ : List FE2 → FE2)
+    (hφ : ∀ x : List FE2, w.2 (x.map FE2.toE2) = FE2.toE2 (φ x)) (o : Lvm6.Whir.TailOut E2 ko t (2 ^ h))
+    (zv : List FE2) (hz : o.z = Lvm6.Whir.gv (zv.map FE2.toE2)) (lam : FE2) (hlam : o.lam = FE2.toE2 lam)
+    (pk : ℕ → ℕ) (hpk : ∀ k : Fin t, (o.ps k : ℕ) = pk k) (x : List FE2) :
+    (Lvm6.Subfield32.Deployed.wGlueE κ' ℓ' ko t h w o).2 (x.map FE2.toE2) = FE2.toE2 (glueF ko t φ zv lam pk x) := by
+  show w.2 (x.map FE2.toE2) + o.lam * Lvm6.Subfield32.Deployed.eqL o.z (x.map FE2.toE2) +
+    ∑ k : Fin t, o.lam ^ ((k : ℕ) + 2) * Lvm6.Subfield32.Deployed.colL (ko + 1) (o.ps k) (x.map FE2.toE2) = _
+  have hcol : ∀ k : Fin t, Lvm6.Subfield32.Deployed.colL (ko + 1) (o.ps k) (x.map FE2.toE2) =
+      FE2.toE2 (colLF (ko + 1) (nwF (kOfNat (pk k))) x) := fun k => by
+    rw [hpk k, toE2_colLF (ko + 1) (pk k) hko x]
+  simp only [hcol]
+  rw [hφ, hz, hlam, ← toE2_eqLF (ko + 1) zv x,
+    Fin.sum_univ_eq_sum_range (fun k => FE2.toE2 lam ^ (k + 2) * FE2.toE2 (colLF (ko + 1) (nwF (kOfNat (pk k))) x)) t,
+    ← (toE2_psum lam (fun k => colLF (ko + 1) (nwF (kOfNat (pk k))) x) t).1, glueF, toE2_add', toE2_add',
+    toE2_mul']
+
+def valsMidF (z : Bool) (κ ℓ h c t : ℕ) (rs : List RndF) (π : ByteArray) (hi qv : List FE2) (r : RowsF) :
+    List FE2 :=
+  List.ofFn fun k : Fin t => valAtF κ ℓ rs hi (posNF h c qv k) (laneF64 z π r r.os[(k : ℕ)]?)
+
+end Lvm6.Subfield32.Fast
+
+end
+
+set_option maxRecDepth 6000
+set_option autoImplicit false
+namespace Lvm6.Subfield32.Fast
+open Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+open Lvm6.Subfield32.Whir (bitsToNat)
+
+theorem fpolyEvalF_eq (κ ℓ : ℕ) (hκ : κ < 20) (hℓ : ℓ ≤ 8) (s : List FE2) (a : FK) :
+    (Lvm6.Subfield32.Deployed.fpolyE κ ℓ (s.map FE2.toE2) Lvm6.Whir.lane0).eval (FE2.toE2 (FE2.ofK a)) =
+      FE2.toE2 (fpolyEvalF κ ℓ s (nwF a)) := by
+  show (Lvm6.Subfield32.Deployed.msgPolyF κ (fun u => (s.map FE2.toE2).getD (bitsToNat u) 0) +
+    Lvm6.Subfield32.Deployed.highF κ ℓ ((s.map FE2.toE2).drop (2 ^ κ))).eval _ = _
+  rw [Polynomial.eval_add, ← List.map_drop, highEval_eq κ ℓ (by omega) hℓ, fpolyEvalF, toE2_add',
+    toE2_sumR]
+  congr 1
+  have hre : ∀ F : ℕ → E2, ∑ u : Fin κ → Bool, F (bitsToNat u) = ∑ j ∈ Finset.range (2 ^ κ), F j := by
+    intro F
+    calc ∑ u : Fin κ → Bool, F (bitsToNat u) = ∑ j : Fin (2 ^ κ), F j :=
+          Fintype.sum_equiv (Lvm6.Subfield32.Whir.bitsEquiv κ) _ _
+            (fun u => by rw [Lvm6.Subfield32.Whir.bitsEquiv_val])
+      _ = _ := Fin.sum_univ_eq_sum_range F _
+  show (∑ u : Fin κ → Bool, (s.map FE2.toE2).getD (bitsToNat u) 0 • Lvm6.Subfield32.Deployed.novelF (F := E2) (bitsToNat u)).eval _ = _
+  rw [Polynomial.eval_finsetSum]
+  simp only [Polynomial.eval_smul, smul_eq_mul]
+  rw [hre (fun j => (s.map FE2.toE2).getD j 0 * (Lvm6.Subfield32.Deployed.novelF (F := E2) j).eval (FE2.toE2 (FE2.ofK a)))]
+  refine Finset.sum_congr rfl fun j hj => ?_
+  have hjk : j < 2 ^ κ := Finset.mem_range.mp hj
+  rw [toE2_mul', toE2_ofK', ← toE2_getD, toE2_ofK', eval_mapK, Lvm6.Subfield32.Whir.eval_novel,
+    novN_eq a j κ hκ.le hjk]
+
+end Lvm6.Subfield32.Fast
+
+end
+
+set_option maxRecDepth 6000
+set_option autoImplicit false
+namespace Lvm6.Subfield32.Fast
+open Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
+
+theorem nwFH_eq : nwFH = nwF := by
+  funext a
+  have hl : rootsN.length = 20 := (rootsUpTo_spec 20).1
+  have hv : (vanL rootsN a).length = 21 := by rw [vanL_length, hl]
+  have hi : invRootsN.length = 20 := by rw [invRootsN, List.length_map, hl]
+  apply List.ext_getElem
+  · simp only [nwFH, nwF, List.length_zipWith, hv, hi, List.length_ofFn]
+    rfl
+  · intro i h1 h2
+    simp only [nwFH, List.length_zipWith, hv, hi] at h1
+    simp only [nwFH, nwF, List.getElem_zipWith, List.getElem_ofFn, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem (show i < (vanL rootsN a).length by omega),
+      List.getElem?_eq_getElem (show i < invRootsN.length by omega), Option.getD_some]
+
+def valAtFH (κ ℓ : ℕ) (rs : List RndF) (hi : List FE2) (p : ℕ) (lane : ℕ → FE2) : FE2 :=
+  let a := kOfNat p
+  foldRowF (FE2.ofK a) ℓ rs lane 0 - highEvalF κ ℓ hi (nwFH a)
+
+theorem valAtFH_eq : valAtFH = valAtF := by
+  funext κ ℓ rs hi p lane
+  simp only [valAtFH, valAtF, nwFH_eq]
+
+def valsMidFH (z : Bool) (κ ℓ h c t : ℕ) (rs : List RndF) (π : ByteArray) (hi qv : List FE2) (r : RowsF) :
+    List FE2 :=
+  List.ofFn fun k : Fin t => valAtFH κ ℓ rs hi (posNF h c qv k) (laneF64 z π r r.os[(k : ℕ)]?)
+
+theorem valsMidFH_eq : valsMidFH = valsMidF := by
+  funext z κ ℓ h c t rs π hi qv r
+  simp only [valsMidFH, valsMidF, valAtFH_eq]
+
+def glueFH (ko t : ℕ) (φ : List FE2 → FE2) (zv : List FE2) (lam : FE2) (pk : ℕ → ℕ) (y : List FE2) : FE2 :=
+  φ y + lam * eqLF (ko + 1) zv y + (psum lam (fun k => colGo (ko + 1) (nwFH (kOfNat (pk k))) y) t).1
+
+theorem glueFH_eq : glueFH = glueF := by
+  funext ko t φ zv lam pk y
+  simp only [glueFH, glueF, nwFH_eq, colGo_eq]
+
+end Lvm6.Subfield32.Fast
+
+end
+
+set_option maxRecDepth 6000
+set_option autoImplicit false
+namespace Lvm6.Subfield32.Fast
+open Lvm6.V
+open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V
+open LeanVM.Protocol.Compile hiding Proof Bytes Word
+open Lvm6.Ring
+open Lvm.M3
+open Lvm6.Ty (TInst6 TyInst6)
+
+theorem valAtFB_eq : valAtFB = valAtFH := by
+  funext κ ℓ rs hi p lane
+  simp only [valAtFB, valAtFH, foldRowFB_eq]
+
+theorem valsMidFB_eq : valsMidFB = valsMidFH := by
+  funext z κ ℓ h c t rs π hi qv r
+  simp only [valsMidFB, valsMidFH, valAtFB_eq]
+
+theorem glueFB_eq : glueFB = glueFH := by
+  funext ko t φ zv lam pk y
+  simp only [glueFB, glueFH, colGoB_eq]
+
+end Lvm6.Subfield32.Fast
+
+end
+
 -- Shape B (`M = 22`, `CONV-CROWN-24`, zero SpongeTranspose): the computable twin of
 -- `Lvm6.Subfield32.Deployed.whirPB` (`ladPS` over `ladB`: threshold fold & query groups,
 -- two OOD points per mid level at grind 0, folds `[6, 4, 4]`, next widths `[32, 32]`,
 -- final level with `260` scalars + bind `.B` + 8 tail sumcheck rounds).
-import Subfield32TwinVM2W
-import Lvm6VTwThr
 
 /-!
 # Fast twin: the shape-B opening (`CONV-CROWN-24`)

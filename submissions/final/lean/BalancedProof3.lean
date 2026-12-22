@@ -827,7 +827,7 @@ structure ResidualPlan (vk : Digest) where
   attempts : Assignment keys → SidePlan
   rates : ∀ u, DensePruning.Good u → ResidualRates u (attempts u)
   glue : ∀ (c : Digest) (p : Proof) (L : Log) (f : Front) (a : Answers) (u : Assignment keys),
-    ¬ Merkle.Bad L → isS p = true → tag p = true → 12082 ≤ p.size → p.size ≤ 48226 →
+    ¬ Merkle.Bad L → isS p = true → tag p = true → 12082 ≤ p.size → p.size ≤ 50674 →
     digest p 67 = vk → highGuard p = true → (verify decision vk c p).runLog L = some true →
     decode vk c p = some f → Merkle.replay L f 358 0 .empty #[] = some a → a.size = 358 →
     let t := complete L u
@@ -897,7 +897,7 @@ structure DensePlan (vk : Digest) where
     density (plan u R q).accept + density (moderate u R q).accept * (logCap * eRate u) +
       legacyFee vk R q ≤ allowance u + 1 / 2^139
   covers : ∀ (c : Digest) (p : Proof) (L : Log) (f : Front) (a : Answers) (u : Assignment keys),
-    ¬ Merkle.Bad L → isS p = true → tag p = true → 12082 ≤ p.size → p.size ≤ 48226 →
+    ¬ Merkle.Bad L → isS p = true → tag p = true → 12082 ≤ p.size → p.size ≤ 50674 →
     digest p 67 = vk → highGuard p = true → (verify decision vk c p).runLog L = some true →
     decode vk c p = some f → Merkle.replay L f 358 0 .empty #[] = some a → a.size = 358 →
     let t := complete L u

@@ -113,22 +113,30 @@ private theorem readCarry (factor : ℕ → FE2) (entry : ℕ → ℕ → FE2) (
     ((carryProducts factor entry).getD j #[]).getD q 0 = factor j * entry j q := by
   simp [carryProducts,Array.getD_eq_getD_getElem?,hj,hq,m2B_mul]
 
+/-- Accumulate the six words of a product and reduce only once per row. -/
+@[inline] def rowSum (n : ℕ) (f : ℕ → U6) : FE2 := sumU f 0 n
+
+theorem rowSum_eq (n : ℕ) (f : ℕ → U6) :
+    rowSum n f = sumRangeFE2 n (fun i => (f i).fin) := by
+  simp only [rowSum, sumU_eq, Nat.sub_zero, ← List.range_eq_range', ← Lvm.E2V.sumF_eq_sum,
+    Lvm.E2V.sumF_map_range, sumRangeFE2_eq]
+
 def carriedRows (a b d u v s w : ℕ → FE2) : FE2 :=
-  let high := Array.ofFn (n := 18) fun c => sumRangeFE2 11 fun j =>
-    m2B (d j) (s (17*j+c.val))
+  let high := Array.ofFn (n := 18) fun c => rowSum 11 fun j =>
+    m2U (d j) (s (17*j+c.val))
   let edge := Array.ofFn (n := 18) fun c => high.getD c.val 0 + m2B (d 11) (s (187+c.val))
   let bs := carryProducts b fun j q => (if j<12 then edge else high).getD (j+q) 0
-  let mid := Array.ofFn (n := 19) fun c => sumRangeFE2 16 fun j =>
+  let mid := Array.ofFn (n := 19) fun c => rowSum 16 fun j =>
     let z := j+c.val
-    m2B (v (z%16)) ((bs.getD j #[]).getD (z/16) 0)
+    m2U (v (z%16)) ((bs.getD j #[]).getD (z/16) 0)
   let as := carryProducts a fun i q => mid.getD (i+1+q) 0
-  sumRangeFE2 17 fun l => m2B (w l) (sumRangeFE2 16 fun i =>
+  sumRangeFE2 17 fun l => m2B (w l) (rowSum 16 fun i =>
     let z := i+1+l
-    m2B (u (z%16)) ((as.getD i #[]).getD (z/16) 0))
+    m2U (u (z%16)) ((as.getD i #[]).getD (z/16) 0))
 
 theorem carriedRows_eq (a b d u v s w : ℕ → FE2) : carriedRows a b d u v s w = fusedRows a b d u v s w := by
   unfold carriedRows fusedRows
-  dsimp only
+  simp only [rowSum_eq, fin_m2U]
   generalize Array.ofFn (n := 18) (fun c => sumRangeFE2 11 fun j => m2B (d j) (s (17*j+c.val))) = high
   generalize Array.ofFn (n := 18) (fun c => high.getD c.val 0 + m2B (d 11) (s (187+c.val))) = edge
   let bs := carryProducts b fun j q => (if j<12 then edge else high).getD (j+q) 0

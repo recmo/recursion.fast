@@ -59,7 +59,7 @@ EXTRA = [2**64 / t for t, n in [(4700320636137407, 6), (5042455815212701, 4),
 
 
 def policy(root):
-    rust = (root / 'prover/crates/r3core/src/open6.rs').read_text()
+    rust = (root / 'prover-src/crates/r3core/src/open6.rs').read_text()
     lean = (root / 'lean/CompactBVerify.lean').read_text()
     cap = int(re.search(r'def payloadBytes : Nat := (\d+)', lean)[1])
     cuts = re.search(r'def cutsBC : List Nat := \[([^\]]+)\]', lean)[1]
@@ -336,7 +336,7 @@ def refit(root):
         if winner is None or winner[0] > cost:
             winner = cost, lengths, runs
     _, lengths, runs = winner
-    rust = (root / 'prover/crates/r3core/src/open6.rs').read_text()
+    rust = (root / 'prover-src/crates/r3core/src/open6.rs').read_text()
     assert lengths == policy(root)[0]
     assert f'return ({runs[0][0][1]:_}, 256)' in rust
     for i in (1, 2):

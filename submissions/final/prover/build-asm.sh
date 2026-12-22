@@ -34,7 +34,8 @@
 # (its magic's last byte, 17 for P17; a qbin of the other shape is refused when the binary loads it).
 # H7: the `p17` feature now builds the shape `P17S` (`fs6::params::SHAPE`), whose qbin tag is 83 (0x53, 'S').
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
+assembly=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$assembly/../prover-src" && pwd)
 variants="v2 v4p v4"; install=""; work=""; qbin=""; qasm=""; shape=p18; verify_shrink=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -121,7 +122,7 @@ for f in "$work"/build/*.s; do
     *) echo "build-asm: unexpected $f in the build directory" >&2; exit 1 ;;
   esac
 done
-cp "$here/dispatch.s" "$work/build/dispatch.s"
+cp "$assembly/dispatch.s" "$work/build/dispatch.s"
 for v in $variants; do cp "$work/prover-$v.s" "$work/build/prover-$v.s"; done
 [ -z "$has_q" ] || cp "$work/qblob.s" "$work/build/qblob.s"
 # The runner's link step, verbatim but for the directory. The runner's glob sorts in C order (dispatch.s,
@@ -130,7 +131,7 @@ for v in $variants; do cp "$work/prover-$v.s" "$work/build/prover-$v.s"; done
 if [ -n "$verify_shrink" ]; then
   # the same link over the unshortened tier files: equal programs but for the symbol tables and the build-id note
   mkdir -p "$work/build-long"
-  cp "$here/dispatch.s" "$work/build-long/dispatch.s"
+  cp "$assembly/dispatch.s" "$work/build-long/dispatch.s"
   for v in $variants; do cp "$work/long-$v.s" "$work/build-long/prover-$v.s"; done
   [ -z "$has_q" ] || cp "$work/qblob.s" "$work/build-long/qblob.s"
   (cd "$work/build-long" && LC_ALL=C $gcc -static -O2 -pthread $(LC_ALL=C ls -d -- "$work"/build-long/*.s) -o "$work/build-long/prover" -lm)
@@ -141,7 +142,7 @@ if [ -n "$verify_shrink" ]; then
 fi
 if [ -n "$install" ]; then
   mkdir -p "$install"
-  cp "$here/dispatch.s" "$install/dispatch.s"
+  cp "$assembly/dispatch.s" "$install/dispatch.s"
   for v in $variants; do cp "$work/prover-$v.s" "$install/prover-$v.s"; done
   [ -z "$has_q" ] || cp "$work/build/qblob.s" "$install/qblob.s"
 fi

@@ -1,4 +1,4 @@
-"""Reproduce the three per-level limits in prover/crates/fs6/src/search.rs."""
+"""Reproduce the three per-level limits in prover-src/crates/fs6/src/search.rs."""
 from pathlib import Path
 import sys
 

@@ -374,13 +374,17 @@ theorem gather_eq (x y : FE2) :
 def table (xlp : Array GatherFactor) (ylo6 : Array FE2) :=
   let xs := Array.ofFn (n := 128) fun i => prepare (xlp.getD i.val defaultGF)
   let ys := Array.ofFn (n := 64) fun i => prepare (prepareGatherFactor (ylo6.getD i.val 0))
-  Array.ofFn (n := 8192) fun i =>
-    (gather (xs[(i.val / 64)]'(by simp [xs]; omega)) (ys[i.val % 64]'(by simp [ys]; omega))).fin
+  -- Fill the packed-slot lookup table directly. The upper half maps padding to zero.
+  Vector.ofFn (n := 16384) fun i =>
+    if h : i.val < 8192 then
+      (gather (xs[(i.val / 64)]'(by simp [xs]; omega)) (ys[i.val % 64]'(by simp [ys]; omega))).fin
+    else 0
 
 theorem table_getD (xlo ylo : Array FE2) {i : Nat} (hi : i < 8192) :
-    (table (prepareGather 128 (fun j => xlo.getD j 0)) ylo).getD i 0 = xlo.getD (i/64) 0 * ylo.getD (i%64) 0 := by
+    (table (prepareGather 128 (fun j => xlo.getD j 0)) ylo).toArray.getD i 0 = xlo.getD (i/64) 0 * ylo.getD (i%64) 0 := by
   have hx : i / 64 < 128 := by omega
-  simp [table,prepareGather,Array.getD_eq_getD_getElem?,hi,hx,gather_eq,fin_m2U_eq]
+  have hi' : i < 16384 := by omega
+  simp [table,Vector.ofFn,prepareGather,Array.getD_eq_getD_getElem?,hi,hi',hx,gather_eq,fin_m2U_eq]
 
 end Prepared
 
@@ -388,7 +392,7 @@ end Prepared
 def mkWLo := Prepared.table
 
 theorem mkWLo_getD (xlo7 ylo6 : Array FE2) {p : ℕ} (hp : p < 8192) :
-    (mkWLo (prepareGather 128 (fun i => xlo7.getD i 0)) ylo6).getD p 0 =
+    (mkWLo (prepareGather 128 (fun i => xlo7.getD i 0)) ylo6).toArray.getD p 0 =
       xlo7.getD (p / 64) 0 * ylo6.getD (p % 64) 0 := Prepared.table_getD _ _ hp
 
 /-- Build the `16 × 32` mid outer-product table `wMidP[xm * 32 + ym] = prepareGatherFactor (xmid4[xm] * ymid5[ym])`. -/
@@ -403,9 +407,29 @@ theorem mkWMidP_getD (xmid4 ymid5 : Array FE2) {q : ℕ} (hq : q < 512) :
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hsz, Option.getD_some]
   simp only [mkWMidP, Array.getElem_ofFn, mulE_eq]
 
+/-- Store pattern results in blocks of at most 4096 pointers. -/
+abbrev LoTable := Array (Array GatherFactor)
+
+@[inline] private def loTable (n : Nat) (f : Nat → GatherFactor) : LoTable :=
+  Array.ofFn (n := (n + 4095) / 4096) fun block =>
+    let start := block.val * 4096
+    Array.ofFn (n := min 4096 (n - start)) fun i => f (start + i.val)
+
+@[inline] private def loRead (xs : LoTable) (i : Nat) : GatherFactor :=
+  (xs.getD (i >>> 12) #[]).getD (i &&& 4095) defaultGF
+
+private theorem loRead_table (n : Nat) (f : Nat → GatherFactor) (i : Nat) (hi : i < n) :
+    loRead (loTable n f) i = f i := by
+  have hb : i / 4096 < (n + 4095) / 4096 := by omega
+  have ho : i % 4096 < min 4096 (n - i / 4096 * 4096) := by omega
+  unfold loRead
+  rw [Nat.shiftRight_eq_div_pow, show 4095 = 2^12 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod,
+    show 2^12 = 4096 by decide]
+  simp [loTable, Array.getD_eq_getD_getElem?, hb, ho, show i/4096*4096 + i%4096 = i by omega]
+
 /-- Evaluate one `GK` group via unreduced `U6` accumulation over `(midIdx, patId)` pairs. -/
-@[inline] def evalGroup2L (wMidP loVals : Array GatherFactor) (ms : Array ℕ) : FE2 :=
-  sumArrU ms fun m => gatherNine (wMidP.getD (midIndex2L m) defaultGF) (loVals.getD (patIndex2L m) defaultGF)
+@[inline] def evalGroup2L (wMidP : Array GatherFactor) (loVals : LoTable) (ms : Array ℕ) : FE2 :=
+  sumArrU ms fun m => gatherNine (wMidP.getD (midIndex2L m) defaultGF) (loRead loVals (patIndex2L m))
 
 private def padWeights (w : Array FE2) : Vector FE2 16384 :=
   Vector.ofFn fun i => if i.val < 8192 then w.getD i.val 0 else 0
@@ -442,50 +466,44 @@ private theorem rangeSum_eq (r : UnitRanges) (w : Array FE2) (i : Nat) :
     let s := groupValue w cg.2
     applyLowCoeff cg.1 s
 
-def mapLo2L (ps : Array LoPat2L) (r : UnitRanges) (w : Array FE2) : Array GatherFactor :=
-  let weights := padWeights w
+private theorem pad_table (x : Array GatherFactor) (y : Array FE2) :
+    padWeights (mkWLo x y).toArray = mkWLo x y := by
+  apply Vector.ext
+  intro i hi
+  by_cases h : i < 8192 <;>
+    simp [padWeights, mkWLo, Prepared.table, Vector.ofFn, Array.getD_eq_getD_getElem?, h, hi]
+
+def mapLo2L (ps : Array LoPat2L) (r : UnitRanges) (w : Array FE2) (weights : Vector FE2 16384) : LoTable :=
   if r.coefficients.isEmpty then
-    Array.ofFn fun i : Fin ps.size => prepareGatherFactor (rangeSum r weights i.val)
+    loTable ps.size fun i => prepareGatherFactor (rangeSum r weights i)
   else
-    Array.ofFn fun i : Fin ps.size => prepareGatherFactor
-      (addCoefficients w (rangeSum r weights i.val) (r.coefficients.getD i.val #[]))
+    loTable ps.size fun i => prepareGatherFactor
+      (addCoefficients w (rangeSum r weights i) (r.coefficients.getD i #[]))
 
 theorem mapLo2L_eq (ps : Array LoPat2L) (r : UnitRanges) (w : Array FE2)
-    (hok : validUnitRanges ps r = true) :
-    mapLo2L ps r w = ps.map (fun p => prepareGatherFactor (evalLoPat w p)) := by
+    (hok : validUnitRanges ps r = true) (i : Nat) (hi : i < ps.size) :
+    loRead (mapLo2L ps r w (padWeights w)) i = prepareGatherFactor (evalLoPat w (ps.getD i default)) := by
   simp only [validUnitRanges, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hok
-  have he (i : Fin ps.size) := hok i.val (List.mem_range.mpr i.isLt)
+  obtain ⟨hu, hg⟩ := hok i (List.mem_range.mpr hi)
+  have hp : ps.getD i default = ps[i] := by simp [Array.getD_eq_getD_getElem?, hi]
+  rw [hp] at hu hg ⊢
   unfold mapLo2L
-  dsimp only
   split
   · rename_i h
     have hc : r.coefficients = #[] := Array.isEmpty_iff.mp h
-    apply Array.ext
-    · simp
-    · intro i ha hb
-      have hi : i < ps.size := by simpa using hb
-      obtain ⟨hu, hg⟩ := he ⟨i, hi⟩
-      simp only [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hi, Option.getD_some] at hu hg
-      rw [hc] at hg
-      simp at hg
-      simp [evalLoPat, ← hg, rangeSum_eq, hu, sumXorIdx_eq]
-  · apply Array.ext
-    · simp
-    · intro i ha hb
-      have hi : i < ps.size := by simpa using hb
-      obtain ⟨hu, hg⟩ := he ⟨i, hi⟩
-      simp only [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hi, Option.getD_some] at hu
-      have hp : ps.getD i default = ps[i] := by simp [Array.getD_eq_getD_getElem?, hi]
-      change r.coefficients.getD i #[] = (ps.getD i default).coeffGrps at hg
-      rw [hp] at hg
-      simp only [Array.getElem_ofFn, Array.getElem_map, hg, evalLoPat, addCoefficients, rangeSum_eq, hu, sumXorIdx_eq]
+    rw [hc] at hg
+    simp at hg
+    rw [loRead_table _ _ _ hi]
+    simp [evalLoPat, hg, rangeSum_eq, hu, sumXorIdx_eq]
+  · rw [loRead_table _ _ _ hi]
+    simp only [hg, evalLoPat, addCoefficients, rangeSum_eq, hu, sumXorIdx_eq]
 
 /-- Evaluate a `GK` with `l = 11` using a 2-level `(7+4) × (6+5)` plan and pre-prepared `xlp`. -/
 @[specialize] def evalGK2L (g : GK) (plan : GK2L) (fa xhi yhi : ℕ → FE2)
     (xlp : Array GatherFactor) (xmid4 ylo6 ymid5 : Array FE2) : FE2 :=
   let wLo := mkWLo xlp ylo6
   let wMidP := mkWMidP xmid4 ymid5
-  let loVals := mapLo2L plan.loPats plan.unitRanges wLo
+  let loVals := mapLo2L plan.loPats plan.unitRanges wLo.toArray wLo
   sumArrU g.rows fun r => m2U (mulE (fa r.2.1) (xhi (r.1 / 2 ^ g.l)))
     (sumU (fun h => m2U (yhi (g.gh.getD h 0)) (evalGroup2L wMidP loVals (plan.grpMid.getD h #[])))
       r.2.2.1 r.2.2.2)
@@ -523,10 +541,12 @@ theorem evalGK2L_eq (g : GK) (plan : GK2L) (hok : gk2lOk g plan = true)
   obtain ⟨⟨⟨⟨hPats, _⟩, hRows⟩, hGrps⟩, hUnit⟩ := hok
   unfold evalGK2L GK.valW
   dsimp only
-  rw [mapLo2L_eq _ _ _ hUnit]
-  generalize hwLo : mkWLo (prepareGather 128 fun i => xlo7.getD i 0) ylo6 = wLo
+  have hmap := mapLo2L_eq _ _ (mkWLo (prepareGather 128 fun i => xlo7.getD i 0) ylo6).toArray hUnit
+  rw [pad_table] at hmap
+  generalize hwLo : (mkWLo (prepareGather 128 fun i => xlo7.getD i 0) ylo6).toArray = wLo at hmap ⊢
   generalize hwMid : mkWMidP xmid4 ymid5 = wMidP
-  generalize hloVals : (plan.loPats.map fun p => prepareGatherFactor (evalLoPat wLo p)) = loVals
+  generalize hloVals : mapLo2L plan.loPats plan.unitRanges wLo
+    (mkWLo (prepareGather 128 fun i => xlo7.getD i 0) ylo6) = loVals at hmap ⊢
   have hwLo_at : ∀ {p : ℕ}, p < 8192 → wLo.getD p 0 = xlo7.getD (p / 64) 0 * ylo6.getD (p % 64) 0 := by
     intro p hp; rw [← hwLo]; exact mkWLo_getD xlo7 ylo6 hp
   have hwMid_at : ∀ {q : ℕ}, q < 512 → wMidP.getD q defaultGF =
@@ -552,11 +572,7 @@ theorem evalGK2L_eq (g : GK) (plan : GK2L) (hok : gk2lOk g plan = true)
     rw [sumArrU_eq, sum_map_flatMap]
     refine congrArg List.sum (List.map_congr_left fun m hm => ?_)
     obtain ⟨hm1, hm2⟩ := hBounds m hm
-    have hlo : loVals.getD (patIndex2L m) defaultGF =
-        prepareGatherFactor (evalLoPat wLo (plan.loPats.getD (patIndex2L m) default)) := by
-      rw [← hloVals]
-      simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map,
-        Array.getElem?_eq_getElem hm2, Option.map_some, Option.getD_some]
+    have hlo := hmap (patIndex2L m) hm2
     rw [hwMid_at hm1, hlo, gatherNine_eq, fin_m2U_eq, evalLoPat_eq,
       ← List.sum_map_mul_left, List.map_map]
     have hpatOk : (plan.loPats.getD (patIndex2L m) default).okB = true := by

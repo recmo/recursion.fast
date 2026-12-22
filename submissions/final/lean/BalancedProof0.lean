@@ -1349,7 +1349,7 @@ structure ChainPlan (vk : Digest) where
   attempts : Assignment keys → SidePlan
   rates : ∀ u, ¬ crowded u → LocalRates u (attempts u)
   chain : ∀ (c : Digest) (p : Proof) (L : Log) (f : Front) (a : Answers) (u : Assignment keys),
-    ¬ Merkle.Bad L → isS p = true → tag p = true → 12082 ≤ p.size → p.size ≤ 48226 →
+    ¬ Merkle.Bad L → isS p = true → tag p = true → 12082 ≤ p.size → p.size ≤ 50674 →
     digest p 67 = vk → highGuard p = true → (verify decision vk c p).runLog L = some true →
     decode vk c p = some f → Merkle.replay L f 358 0 .empty #[] = some a → a.size = 358 →
     let t := complete L u

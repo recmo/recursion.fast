@@ -1,5 +1,280 @@
-import SmallCapsV
-import SmallCapsRawSize
+import SmallCapsAnswerEncoding
+import SmallCapsTransportLog
+import Lvm6FormatP17
+import Lvm6NodeChild
+import SmallCapsTraceOrder
+
+section
+-- SmallCapsV
+section
+-- SmallCapsCosts
+set_option autoImplicit false
+set_option maxRecDepth 40000
+
+namespace Multiproof.SmallCaps
+
+open RecursionFast Lvm6 Lvm6.V
+open RecursionFast.Multiproof
+
+def queryCosts : Prims Nat where
+  skip := 0
+  seq := (· + ·)
+  rd := fun _ => 0
+  draw := fun _ _ => 1
+  cap := fun _ _ => 0
+  reset := 0
+  opn := fun _ => 2816
+
+def within (step : Step) (extra : Nat) : Prop :=
+  ∀ H b k, (∀ s : Driver, ((k s).queries H).length ≤ b) →
+    ∀ s : Driver, ((step s k).queries H).length ≤ extra + b
+
+theorem walk_within (packed : Proof) (levs : List Lev) (actions : List Lvm6.V.Item) :
+    within ((primitives packed levs).walk levs actions) (queryCosts.walk levs actions) := by
+  let P := primitives packed levs
+  refine Schedule.walk P queryCosts levs within ?_ ?_ ?_ ?_ ?_ ?_ ?_ actions
+  · intro H b k hk s
+    simpa only [P, primitives, queryCosts, Nat.zero_add] using hk s
+  · intro f g a c hf hg H b k hk s
+    have ht := hf H (c + b) _ (hg H b k hk) s
+    simpa only [P, primitives, queryCosts, Nat.add_assoc] using ht
+  · intro width H b k hk s
+    simp only [P, primitives, queryCosts, Nat.zero_add]
+    split
+    · simp [OProg.queries]
+    · exact hk _
+  · intro chk upd H b k hk s
+    simp only [P, primitives, queryCosts]
+    split
+    · simp only [OProg.queries, List.length_cons]
+      split
+      · let d := H (Lvm.digestBytes s.cursor.st ++ s.cursor.buf)
+        let next : NS := {s.cursor with
+          st := d
+          buf := ByteArray.empty
+          ps := upd s.cursor.ps (Lvm.answerBits d)
+          acc := .draw d :: s.cursor.acc}
+        have hn := hk {s with cursor := next}
+        simpa only [Nat.add_comm 1 b] using Nat.add_le_add_right hn 1
+      · simp [OProg.queries]
+    · simp [OProg.queries]
+  · intro ht wd H b k hk s
+    simp only [P, primitives, queryCosts, Nat.zero_add]
+    split
+    · simp [OProg.queries]
+    · exact hk _
+  · intro H b k hk s
+    simpa only [P, primitives, queryCosts, Nat.zero_add] using hk {s with cursor := {s.cursor with ps := []}}
+  · intro i H b k hk s
+    simp only [P, primitives, queryCosts]
+    split
+    · rename_i co ht wd frame hc hf
+      split
+      · simp [OProg.queries]
+      · rename_i okay
+        rw [OProg.queries_bind, List.length_append]
+        have once := openCompressed_queries_le H (ht - capOfL levs ht wd)
+          0 (rowTailOf packed s.cursor.acc i).bytes
+          (8 * min (occL levs ht wd) wd) (rowTailOf packed s.cursor.acc i).fill s.cursor.ps s.read
+        have bounded : s.cursor.ps.length * (ht - capOfL levs ht wd + 1) ≤ 2816 := by
+          have h₁ : s.cursor.ps.length ≤ 128 := by omega
+          have h₂ : ht - capOfL levs ht wd + 1 ≤ 22 := by omega
+          exact Nat.mul_le_mul h₁ h₂
+        apply Nat.add_le_add (once.trans bounded)
+        split
+        · simp [OProg.queries]
+        · split
+          · split
+            · simp [OProg.queries]
+            · exact hk _
+          · simp [OProg.queries]
+    · simp [OProg.queries]
+
+theorem compactFinish_cost (front : Proof) (f : ByteArray → List NV → Bool)
+    (H : ByteArray → Digest) (s : Driver) :
+    ((finish front f s).queries H).length ≤ 0 := by
+  unfold finish
+  split
+  · rfl
+  · rfl
+
+theorem compactVerifier_cost (shape : VShape) (f : ByteArray → List NV → Bool)
+    (vk c : Digest) (π : Proof) (H : ByteArray → Digest) :
+    ((verifyCompact shape f vk c π).queries H).length ≤ queryCosts.walk shape.levs shape.sched+2 := by
+  unfold verifyCompact
+  split
+  · simp [OProg.queries]
+  · rename_i front _
+    unfold verifyWith
+    split
+    · dsimp only
+      split
+      · simp only [OProg.queries, List.length_cons]
+        exact Nat.add_le_add_right (by
+          simpa only [Nat.add_zero] using walk_within front shape.levs shape.sched H 0
+            (finish front f) (compactFinish_cost front f H) _) 2
+      · simp [OProg.queries]
+    · simp [OProg.queries]
+
+theorem shape_limit : queryCosts.walk (toV P17).levs (toV P17).sched+2 ≤ 16384 := by
+  decide +kernel
+
+end Multiproof.SmallCaps
+
+end
+
+set_option autoImplicit false
+set_option maxRecDepth 20000
+
+namespace Multiproof.SmallCaps
+
+open RecursionFast Lvm Lvm6 Lvm6.V Lvm6.Node
+
+/-- Compact proofs carry their openings. The answer-tape format authenticates
+a canonical verifier run in the signed query order. -/
+def runSmallCaps (shape : VShape) (f : ByteArray → List NV → Bool)
+    (vk c : Digest) (proof : Proof) : OProg Bool :=
+  if proof.size = packedBytes then
+    (verifyCompact shape f vk c proof).bind fun result => .ret result.isSome
+  else fallbackVerifier shape f vk c proof
+
+/-- Weave-free fast entry point, extensionally equal to `runSmallCaps` for value-extensional decisions. -/
+def runSmallCapsFast (shape : VShape) (f : ByteArray → List NV → Bool)
+    (vk c : Digest) (proof : Proof) : OProg Bool :=
+  if proof.size = packedBytes then
+    verifyCompactFast shape f vk c proof
+  else fallbackVerifier shape f vk c proof
+
+theorem runSmallCapsFast_eq (shape : VShape) (hhdr : hdrLen shape ≤ 61944)
+    (f : ByteArray → List NV → Bool) (hExt : ValExt (hdrLen shape) f)
+    (vk c : Digest) (proof : Proof) :
+    runSmallCapsFast shape f vk c proof = runSmallCaps shape f vk c proof := by
+  unfold runSmallCapsFast runSmallCaps
+  split
+  · exact (verifyCompactFast_eq shape hhdr f hExt vk c proof).symm
+  · rfl
+
+theorem runSmallCaps_cost (f : ByteArray → List NV → Bool)
+    (vk c : Digest) (proof : Proof) (H : ByteArray → Digest) :
+    ((runSmallCaps (toV P17) f vk c proof).queries H).length ≤ 16384 := by
+  unfold runSmallCaps
+  split
+  · rw [OProg.queries_bind, List.length_append]
+    simp only [OProg.queries, List.length_nil, Nat.add_zero]
+    exact (compactVerifier_cost _ _ _ _ _ _).trans shape_limit
+  · exact (fallback_cost _ _ _ _ _ _).trans (by decide)
+
+theorem runSmallCaps_log (shape : VShape) (f : ByteArray → List NV → Bool)
+    (hwidth : hdrLen shape ≤ 61944) (vk c : Digest) (proof : Proof) (L : Log)
+    (pass : (runSmallCaps shape f vk c proof).runLog L = some true) :
+    ∃ raw, (VS6 shape f vk c raw).runLog L = some true ∧
+      (proof.size = packedBytes →
+        ∃ front openings, expandFront proof = some front ∧ Restored front raw openings) ∧
+      (proof.size ≠ packedBytes → proof.size = answerFallbackBytes ∧ raw = proof.extract 0 rawBytes) := by
+  unfold runSmallCaps at pass
+  split at pass
+  · rename_i size
+    rw [RecursionFast.Multiproof.runLog_bind, Option.bind_eq_some_iff] at pass
+    obtain ⟨result, success, ok⟩ := pass
+    cases result with
+    | none => simp [OProg.runLog] at ok
+    | some decoded =>
+      obtain ⟨raw, openings⟩ := decoded
+      refine ⟨raw, verifyCompact_replays _ _ hwidth _ _ _ _ _ _ success, ?_, fun h => False.elim (h size)⟩
+      intro _
+      unfold verifyCompact at success
+      split at success
+      · simp [OProg.runLog] at success
+      · rename_i front expanded
+        refine ⟨front, openings, expanded, ?_⟩
+        exact verifyWith_restored success
+  · rename_i size
+    have answerSize : proof.size = answerFallbackBytes := by
+      by_contra! no
+      simp [fallbackVerifier, no, OProg.runLog] at pass
+    exact ⟨proof.extract 0 rawBytes, fallback_replays _ _ _ _ _ _ pass,
+      fun h => False.elim (size h), fun _ => ⟨answerSize, rfl⟩⟩
+
+theorem runSmallCaps_answer_seq (shape : VShape) (f : ByteArray → List NV → Bool)
+    (vk c : Digest) (raw : Proof) (trace : Trace)
+    (hs : raw.size = rawBytes) (ht : trace.length = 3340)
+    (accepted : (VS6 shape f vk c raw).runSeq trace = some true) :
+    (runSmallCaps shape f vk c (encodeFallback raw trace)).runSeq
+      (physicalOrder trace) = some true := by
+  rw [runSmallCaps, if_neg (by rw [(encodeFallback_shape hs ht).1]; decide)]
+  exact fallback_accepts_seq _ _ _ _ _ _ hs ht accepted
+
+end Multiproof.SmallCaps
+
+end
+
+section
+-- SmallCapsRawSize
+set_option autoImplicit false
+set_option maxRecDepth 15000
+
+namespace Multiproof.SmallCaps
+
+open RecursionFast Lvm Lvm.Replay Lvm6 Lvm6.Q Lvm6.Node
+
+def contributionSize (entry : PE6) : Nat :=
+  match entry.k with
+  | .q0 => 0
+  | .seed => entry.len-64
+  | .fs _ _ => entry.len-32
+  | .leaf => entry.len
+  | .node .. => 32
+
+theorem nodeWidth_check : planP17.all (fun e => match e.k with
+    | .node .. => e.len == 64
+    | _ => true) = true := by decide +kernel
+
+theorem contributionTotal : (planP17.map contributionSize).sum = 175096 := by decide +kernel
+
+theorem contribution_bytes (tr : Trace) (i : Nat) (e : PE6)
+    (size : (qOf tr i).size = e.len)
+    (node : ∀ pd sh hh lvl cap, e.k = .node pd sh hh lvl cap → e.len = 64) :
+    (contrib6 tr i e).length = contributionSize e := by
+  have length : (bl (qOf tr i)).length = e.len := by simpa only [size_bl] using size
+  rcases e with ⟨kind,len⟩
+  cases kind with
+  | q0 => rfl
+  | seed => simpa only [contrib6, contributionSize, List.length_drop, length]
+  | fs _ _ => simpa only [contrib6, contributionSize, List.length_drop, length]
+  | leaf => exact length
+  | node pd sh hh lvl cap =>
+    have he : len = 64 := node pd sh hh lvl cap rfl
+    simp only [contrib6, contributionSize]
+    split <;> simp [List.length_drop, List.length_take, length, he]
+
+theorem canonicalProofSize {tr : Trace} {c : Digest} (h : LinkOk6 P6 c tr) :
+    (reassemble6 P6 tr).size = 175096 := by
+  change LinkOk6 (planOf P17) c tr at h
+  change (reassemble6 (planOf P17) tr).size = 175096
+  rw [planOf_P17_eq] at h ⊢
+  rw [reassemble6, size_mk, bodyTo, List.length_flatMap, ← contributionTotal]
+  apply congrArg List.sum
+  have entries : (List.range planP17.length).map (fun i => planP17.getD i default) = planP17 := by
+    apply List.ext_getElem
+    · simp
+    · intro i h₁ h₂
+      rw [List.getElem_map, List.getElem_range, List.getD_eq_getElem _ _ h₂]
+  conv_rhs => rw [← entries, List.map_map]
+  apply List.map_congr_left
+  intro i hi
+  have bound := List.mem_range.mp hi
+  have good := h.2 i (by rwa [h.1])
+  have mem : planP17.getD i default ∈ planP17 := by
+    rw [List.getD_eq_getElem _ _ bound]
+    exact List.getElem_mem bound
+  have checked := List.all_eq_true.mp nodeWidth_check _ mem
+  apply contribution_bytes tr i _ good.1
+  intro pd sh ht lvl cap node
+  simpa only [node, beq_iff_eq] using checked
+
+end Multiproof.SmallCaps
+
+end
 
 set_option autoImplicit false
 set_option maxRecDepth 20000

@@ -509,12 +509,18 @@ theorem lane_middle_message (p : Proof) (bl : List FE2) :
   have lt : j < 4096 := mem_range.mp hj
   rw [show bits 2 = 8 by decide,lane_top_inverse p (laneProduct bl) _ _ (by omega)]
 
+private theorem laneRead (m n : Nat) (hn : n ≤ 16) (v : Nat → E2)
+    (al : List FE2) (r j : Nat) (hj : j < 2^n) :
+    laneCoefficient m n r j (fun x => laneProduct al x • message (2^n) v) =
+      laneProduct al (laneBits m r) * v j := by
+  simp only [laneCoefficient,LinearMap.coe_mk,AddHom.coe_mk,smul_eq_C_mul,eval_mul,eval_C]
+  rw [inverse_scale,inverse_message_tail n hn v (message (2^n) v)
+    (fun _ _ => by rw [sub_self,eval_zero]) j hj]
+
 theorem lane_message_inverse (v : Nat → E2) (al : List FE2) (r j : Nat) (hj : j < 2^12) :
     laneCoefficient 4 12 r j (fun x => laneProduct al x • message (2^12) v) =
-      laneProduct al (laneBits 4 r) * v j := by
-  simp only [laneCoefficient,LinearMap.coe_mk,AddHom.coe_mk,smul_eq_C_mul,eval_mul,eval_C]
-  rw [inverse_scale,inverse_message_tail 12 (by decide) v (message (2^12) v)
-    (fun _ _ => by rw [sub_self,eval_zero]) j hj]
+      laneProduct al (laneBits 4 r) * v j :=
+  laneRead 4 12 (by decide) v al r j hj
 
 theorem lane_base_message (v : Nat → E2) (al : List FE2) :
     recodeBase (fun x => laneProduct al x • message (2^12) v) =
@@ -805,10 +811,8 @@ def cubeWeight (g : List E2 → E2) : Tup E2 6 →ₗ[E2] E2 :=
 
 theorem base_lane_read (v : Nat → E2) (hi : List FE2) (r i : Nat) (lt : i < 2^16) :
     laneCoefficient 6 16 r i (fun x => laneProduct hi x • message (2^16) v) =
-      laneProduct hi (laneBits 6 r) * v i := by
-  simp only [laneCoefficient,LinearMap.coe_mk,AddHom.coe_mk,smul_eq_C_mul,eval_mul,eval_C]
-  rw [inverse_scale,inverse_message_tail 16 (by decide) v (message (2^16) v)
-    (fun _ _ => by rw [sub_self,eval_zero]) i lt]
+      laneProduct hi (laneBits 6 r) * v i :=
+  laneRead 6 16 (by decide) v hi r i lt
 
 theorem projected_base_read (p : Proof) (al bl hi : List FE2) (j r b a : Nat)
     (hj : j < 256) (hb : b < 16) (ha : a < 16) :
@@ -1259,8 +1263,8 @@ theorem event_span_226 {f : Front} (lay : ReplayLayout f) :
     (List.range' 45 174).foldl (fun o j => o + eventBytes f j) 976 ≤
       8 * replayOffset 219 := by
   have off : replayOffset 45 = 110 := by
-    iterate 45 rw [replayOffset_succ]
-    rfl
+    rw [← Merkle.prefixWords_eq]
+    decide +kernel
   have width : replayWords 45 = 13 := by decide +kernel
   rw [List.range'_succ,List.foldl_cons]
   refine event_span lay 173 46 _ (by decide) (by decide) ?_

@@ -32,7 +32,7 @@ row files are both supported. A full run uses a few GiB of scratch memory.
 python3 tools/r13/qregen.py old-setup/lvm6-q.bin old.rows new.rows new.q delta.lean delta.csv
 cmp delta.csv tools/r13/digest-delta.csv
 /path/to/prover qpack new.q new.bin
-python3 prover/tools/qblob-asm.py new.bin new.s
+python3 prover-src/tools/qblob-asm.py new.bin new.s
 cmp new.s prover/qblob.s
 ```
 

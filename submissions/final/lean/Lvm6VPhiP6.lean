@@ -1,46 +1,59 @@
 import Rate3PhiCorrection
-import Lvm6VPhiDiagData
+import Lvm6VPhiDiag
 import Lvm6VPhi2L
 import PairPlainData0
 import PairPlainData1
 import PairPlainData2
-import PairPlainData3
-import PairPlainData4
-import PairPlainData5
-import PairPlainData6
-import PairPlainData7
-import PairPlainData8
-import PairPlainData9
-import PairPlainData10
 import PairEvenData0
 import PairEvenData1
 import PairEvenData2
-import PairEvenData3
-import PairEvenData4
-import PairEvenData5
-import PairEvenData6
 import PairOddData0
+
+section
+-- Lvm6VPhiDiagData
+set_option maxRecDepth 25000
+
+namespace Lvm6.V
+
+def diagGroup3 : DiagGroup := ⟨3, #[]⟩
+
+def diagGroup4 : DiagGroup := ⟨4, #[]⟩
+
+def diagGroup5 : DiagGroup := ⟨5, #[]⟩
+
+def diagGroups6 : List DiagGroup := [diagGroup3,diagGroup4,diagGroup5]
+
+end Lvm6.V
+
+end
 
 namespace Lvm6.V
 open Lvm Lvm.E2V Lvm.Typed Lvm.Loop
 
+/-- Unpack two further LZ4 layers around the original circuit block. Each
+stage has a fixed output bound. The same structural checks validate the result. -/
+private def expandPairTable (packed : ByteArray) (outer inner size : Nat) : Option ByteArray := do
+  let middle ← expandRate3Block packed outer
+  let block ← expandRate3Block middle inner
+  expandRate3Block block size
+
 /-- The class table encodes this entry's circuit `Q` directly: the four-lane head (R13) and the vacuous layer-0
     rounds (K1b) are both in the regenerated pair tables, so no correction list is attached. -/
 def phiPlainTable6 : PT :=
-  let packed := hexToBytes (String.join [pairPlainHex0, pairPlainHex1, pairPlainHex2, pairPlainHex3, pairPlainHex4, pairPlainHex5, pairPlainHex6, pairPlainHex7, pairPlainHex8, pairPlainHex9, pairPlainHex10])
-  match expandRate3Block packed 4324514 with
+  let packed := hexToBytes (String.join [pairPlainHex0, pairPlainHex1, pairPlainHex2])
+  match expandPairTable packed 1471322 2710391 4324514 with
   | some table => PT.ofLines (phbLines table) 2
   | none => PT.ofClsF #[] #[] 0
 
 def phiEvenTable6 : PT :=
-  let packed := hexToBytes (String.join [pairEvenHex0, pairEvenHex1, pairEvenHex2, pairEvenHex3, pairEvenHex4, pairEvenHex5, pairEvenHex6])
-  match expandRate3Block packed 3380790 with
+  let packed := hexToBytes (String.join [pairEvenHex0, pairEvenHex1, pairEvenHex2])
+  match expandPairTable packed 678468 1590108 3380790 with
   | some table => PT.ofLines (phbLines table) 0
   | none => PT.ofClsF #[] #[] 0
 
 def phiOddTable6 : PT :=
   let packed := hexToBytes (String.join [pairOddHex0])
-  match expandRate3Block packed 404426 with
+  match expandPairTable packed 94560 183918 404426 with
   | some table => PT.ofLines (phbLines table) 0
   | none => PT.ofClsF #[] #[] 0
 

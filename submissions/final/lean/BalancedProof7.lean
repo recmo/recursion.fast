@@ -297,6 +297,24 @@ set_option maxHeartbeats 550000
 set_option maxRecDepth 10000
 open Merkle (replayLength replayWords replayOffset)
 
+/-- Use short lists for closed layout checks. The kernel checks the
+reassembled table against the wire schedule once. -/
+private def layoutBlocks : List (List (Nat × Nat × Nat)) :=
+  (List.range 23).map fun i => (Wire.schedule.toList.drop (16*i)).take 16
+
+private def layoutAt (k : Nat) : Nat × Nat × Nat :=
+  if k < 358 then (layoutBlocks.getD (k/16) []).getD (k%16) (0,0,0)
+  else (0,0,0)
+
+private theorem layoutAt_eq (k : Nat) :
+    Wire.schedule[k]?.getD (0,0,0) = layoutAt k := by
+  have tab : Wire.schedule = Array.ofFn (fun j : Fin 358 => layoutAt j.val) := by
+    decide +kernel
+  rw [tab, Array.getElem?_ofFn]
+  split
+  · rfl
+  · next h => simp [layoutAt, h]
+
 /-- Each request carrying phase data starts a new group. At request 45
 the first 96 payload bytes answer the initial six probes. -/
 def phaseSlots : List Nat :=
@@ -305,6 +323,7 @@ def phaseSlots : List Nat :=
 -- Verify the three runs once rather than re-evaluating the schedule in every slot check.
 private theorem phaseSlots_eq : phaseSlots =
     (List.range' 45 174).filter (fun j => decide (j = 45 ∨ 32 < replayLength j)) := by
+  simp only [replayLength, layoutAt_eq]
   decide +kernel
 
 def phaseWidth (j : Nat) : Nat := if j = 58 then 8 else if j = 119 then 3 else 1
@@ -323,6 +342,7 @@ theorem phase_layout (j : Nat) (hj : j ∈ phaseSlots) :
     ∀ i : Nat, 0 < i → i < phaseWidth j → replayWords (j+i) = 0 := by
   have check : ∀ k ∈ phaseSlots, k + phaseWidth k ≤ 219 ∧ 0 < phaseWidth k ∧
       0 < foldThreshold k ∧ ∀ i : Fin (phaseWidth k), 0 < i.val → replayWords (k+i.val) = 0 := by
+    simp only [replayWords, replayLength, foldThreshold, layoutAt_eq]
     decide +kernel
   obtain ⟨bound,pos,pow,empty⟩ := check j hj
   exact ⟨(mem_phaseSlots.mp hj).1.1,bound,pos,pow,fun i hi lt => empty ⟨i,lt⟩ hi⟩
@@ -543,8 +563,8 @@ theorem phase_span (lf : ReplayLayout f) (lo : 45 ≤ j) (hi : j < 219) :
     funext k
     simp only [eventSize,eventBytes,beq_iff_eq]
   have off : replayOffset 45 = 110 := by
-    iterate 45 rw [replayOffset_succ]
-    rfl
+    rw [← Merkle.prefixWords_eq]
+    decide +kernel
   have width : replayWords 45 = 13 := by decide +kernel
   rw [eq,show j+1-45 = (j-45)+1 by omega,List.range'_succ,List.foldl_cons]
   have span := event_span lf (j-45) 46 (976 + eventBytes f 45) (by decide) (by omega)
@@ -802,7 +822,9 @@ theorem phase_has_reads {j : Nat} {f : Front} (lay : Merkle.ReplayLayout f)
     (size : 6616 ≤ f.raw.size) (slot : j ∈ phaseSlots) :
     16 ≤ eventSize f j ∨ eventSize f j % 16 = 8 := by
   have chk : ∀ i ∈ phaseSlots, let n := Merkle.replayLength i - 32 - (if i = 45 then 96 else 0)
-                              16 ≤ n ∨ n % 16 = 8 := by decide +kernel
+                              16 ≤ n ∨ n % 16 = 8 := by
+    simp only [Merkle.replayLength, layoutAt_eq]
+    decide +kernel
   obtain ⟨⟨lo,hi⟩,_⟩ := mem_phaseSlots.mp slot
   rw [phase_event_size lay size j lo hi]
   exact chk j slot
@@ -1660,6 +1682,7 @@ variable {L : Log} {vk c : Digest} {p : Proof} {f : Front} {a : Answers}
 theorem window_layout : ∀ n ∈ slots,
     3 ≤ n ∧ n + width n ≤ 358 ∧ 0 < width n ∧ 0 < foldThreshold n ∧
     ∀ i : Fin (width n), 0 < i.val → Merkle.replayWords (n+i.val) = 0 := by
+  simp only [Merkle.replayWords, Merkle.replayLength, foldThreshold, layoutAt_eq]
   decide +kernel
 
 /-- All answers after the first in each window are obtained by hashing

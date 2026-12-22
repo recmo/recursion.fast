@@ -1,10 +1,582 @@
--- Shape B sponge phase (`M = 22`, `κ_s = 13`, `D = 3, S = 8` unpacked multi-segment GKR with `b1-mid`,
--- two-half link `hh = 12, xl = 10` with `b1-link`, clean power-of-2 `placeB` offsets).
 import Lvm6SpPhase
-import Lvm6KsHHalf
-import Lvm6Q2Place
+import LvmE2VKS
+import LvmKeccakCaller
+import Lvm6Place
+import Lvm6FormatP17B
 import Lvm6KMultiSpongeB
 import Lvm6DupB
+
+section
+-- Lvm6KsHHalf
+section
+-- Lvm6KsHLink
+-- New for H6 (shape B): the sponge link at κ_s = hh + 1 over two halves of `2^hh` rows (H6-LOG G2; SPEC-B §3.2).
+-- Half `t` (row bit `hh`) carries child `t`: its rows below the split `2^hh − 2^xl` take their message lanes from
+-- child `t`'s stream `M t`, the rows from the split from `X` at `j' + 2^xl·t`. V's selector of the rows from the
+-- split is `Π_{xl ≤ j < hh} ρ_j` (bit `hh` free). At shape B, `hh = 13`, `xl = 10`. `b1-link`: no shift sumcheck;
+-- the zero test at the coordinates `(ρ, λ)` is left as one linear claim on the stack (`ksLinkProgB`, `LinkSumB`).
+
+/-!
+# The two-half `KS` link (`ksLinkProgB`, `ksLinkSpecB`)
+
+* `msgH hh xl M X`: the message table of the two halves (`M t x l`: child `t`'s stream, row `x < split`;
+  `X j l`: `X`'s row `j = j' + 2^xl·t`, `2^(xl+1)` rows).
+* `selXHF hh xl pt = Π_{xl ≤ j < hh} pt_j`.
+* `ksLinkProgB hh`: the `hh + 6` coordinates `ρ ‖ λ` (`c = 1`), nothing else (`b1-link`).
+* `LinkSumB`: the zero test's value at `(ρ, λ)` as one linear form on the tables: the shifted `Y` (kernel `scKF`),
+  `in`, `M`'s closed form over the halves, the selector times `X` at `ρ_{<xl} ‖ ρ_hh`; it is 0.
+* **`msgH_mle`**: the message table's extension at a point is `M`'s closed form plus the selector times `X`'s.
+* **`zero_of_linkSum`**: `LinkSumB` is the table's extension at `ρ ‖ λ` (`ZeroOnF`), split into the four parts.
+* **`ksLinkSpecB`**: from doom of the sponge link (messages `msgH`) and `R` to doom of `LinkSumB` and `R`; lead 0,
+  the coordinates `c = 1` (`zeroSpecE2`). The stack claim of `LinkSumB` (value 0, weight evaluated by V at the
+  opening's point) replaces `ksLinkSpecE2`'s shift sumcheck and its four values.
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.KsH
+
+open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
+open LeanVM.Protocol.EndToEnd.Front (Doomed Stable)
+open Lvm.E2V
+open Lvm.KG (SpongeLink ksMsg ksSplitN)
+open Lvm.ASM (εS)
+open Finset
+open scoped ENNReal
+
+/-! ## Definitions -/
+
+/-- **The two halves' message table**: row `k = x + 2^hh·t`, lane `l`: `M t x l` below the split, else `X`'s row
+`x − split + 2^xl·t`. -/
+def msgH (hh xl : ℕ) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (k l : ℕ) : K :=
+  if k % 2 ^ hh < ksSplitN hh xl then M (k / 2 ^ hh) (k % 2 ^ hh) l
+  else X (k % 2 ^ hh - ksSplitN hh xl + 2 ^ xl * (k / 2 ^ hh)) l
+
+/-- **The two-half selector** `Π_{xl ≤ j < hh} pt_j` (bit `hh` free). -/
+def selXHF {F : Type} [Field F] (hh xl : ℕ) (pt : List F) : F := selXF xl (pt.take hh)
+
+/-- **`b1-link`: the two-half `KS` link with no shift rounds**: the coordinates `ρ ‖ λ` (`c = 1`) only; the zero
+test at `(ρ, λ)` is left as one linear claim on the stack (`LinkSumB`, value 0), whose weight V evaluates at the
+opening's point (`contShiftF` there). -/
+def ksLinkProgB (hh : ℕ) : VerifierProgram (List E2) := e2Samples gC1 (hh + 1 + 5)
+
+/-- **The link's zero test at `(ρ, λ)`** (`ρ = kc_{<hh+1}`, `λ = kc_{≥hh+1}`) as one linear form on the tables:
+the shifted `Y` (kernel `scKF`), `in`, `M`'s closed form over the halves, the selector times `X`'s extension. -/
+def LinkSumB (hh xl : ℕ) (rows : List ℕ) (ks : ℕ → K) (Y : ℕ → ℕ → K) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K)
+    (kc : List E2) : Prop :=
+  (∑ l ∈ range 25, eqAtF (kc.drop (hh + 1)) l *
+      ∑ k ∈ range (2 ^ (hh + 1)), scKF rows (kc.take (hh + 1)) k * kF (Y k l)) +
+    (∑ l ∈ range 25, eqAtF (kc.drop (hh + 1)) l *
+      stepMleF (hh + 1) (kc.take (hh + 1)) (fun x ↦ ks (x + 2 ^ (hh + 1) * l))) +
+    (∑ l ∈ range 17, eqAtF (kc.drop (hh + 1)) l * ∑ t ∈ range 2, eqAtF [(kc.take (hh + 1)).getD hh 0] t *
+      ∑ x ∈ range (ksSplitN hh xl), eqAtF ((kc.take (hh + 1)).take hh) x * kF (M t x l)) +
+    selXHF hh xl (kc.take (hh + 1)) * ∑ l ∈ range 17, eqAtF (kc.drop (hh + 1)) l *
+      stepMleF (xl + 1) ((kc.take (hh + 1)).take xl ++ [(kc.take (hh + 1)).getD hh 0]) (fun j ↦ X j l) = 0
+
+/-! ## The split of the message table -/
+
+section Alg
+
+variable {F : Type} [Field F] [Algebra K F]
+
+omit [Algebra K F] in
+theorem eqAtF_cat (a b : List F) {u : ℕ} (hu : u < 2 ^ a.length) (v : ℕ) :
+    eqAtF (a ++ b) (u + 2 ^ a.length * v) = eqAtF a u * eqAtF b v := by
+  rw [eqAtF_append, eqAtF_mod a (u + _), Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hu,
+    Nat.add_mul_div_left _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt hu, zero_add]
+
+/-- Half `t`'s rows: `M t` below the split, the selector times `X` from it. -/
+theorem half_mle (hh xl : ℕ) (hxl : xl ≤ hh) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (l t : ℕ)
+    {a : List F} (ha : a.length = hh) :
+    ∑ x ∈ range (2 ^ hh), eqAtF a x * kF (msgH hh xl M X (x + 2 ^ hh * t) l) =
+      ∑ x ∈ range (ksSplitN hh xl), eqAtF a x * kF (M t x l) +
+        selXF xl a * ∑ j ∈ range (2 ^ xl), eqAtF (a.take xl) j * kF (X (j + 2 ^ xl * t) l) := by
+  rw [show range (2 ^ hh) = range (ksSplitN hh xl + 2 ^ xl) by rw [Lvm.KG.ksSplitN_add hxl],
+    Finset.sum_range_add, Finset.mul_sum]
+  have hp : 0 < 2 ^ hh := Nat.two_pow_pos hh
+  have hs := Lvm.KG.ksSplitN_add hxl
+  refine congrArg₂ (· + ·) ?_ ?_
+  · refine Finset.sum_congr rfl fun x hx ↦ ?_
+    have hx' := Finset.mem_range.1 hx
+    have hle : ksSplitN hh xl ≤ 2 ^ hh := by rw [← hs]; exact Nat.le_add_right _ _
+    have hlt : x < 2 ^ hh := lt_of_lt_of_le hx' hle
+    simp only [msgH, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt, Nat.add_mul_div_left _ _ hp,
+      Nat.div_eq_of_lt hlt, zero_add, if_pos hx']
+  · refine Finset.sum_congr rfl fun j hj ↦ ?_
+    have hj' := Finset.mem_range.1 hj
+    have hlt : ksSplitN hh xl + j < 2 ^ hh := by rw [← hs]; exact Nat.add_lt_add_left hj' _
+    simp only [msgH, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt, Nat.add_mul_div_left _ _ hp,
+      Nat.div_eq_of_lt hlt, zero_add, if_neg (show ¬ ksSplitN hh xl + j < ksSplitN hh xl by omega),
+      Nat.add_sub_cancel_left, eqAtF_split hxl ha hj']
+    ring
+
+/-- `X`'s two halves on `xl + 1` variables. -/
+theorem xhalves_mle (xl : ℕ) (X : ℕ → K) {b : List F} (hb : b.length = xl) (c : F) :
+    ∑ t ∈ range 2, eqAtF [c] t * ∑ j ∈ range (2 ^ xl), eqAtF b j * kF (X (j + 2 ^ xl * t)) =
+      stepMleF (xl + 1) (b ++ [c]) X := by
+  unfold stepMleF
+  rw [pow_succ, mul_two, Finset.sum_range_add, Finset.sum_range_succ, Finset.sum_range_succ,
+    Finset.sum_range_zero, zero_add, Finset.mul_sum, Finset.mul_sum]
+  refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun j hj ↦ ?_) (Finset.sum_congr rfl fun j hj ↦ ?_)
+  · have hj' : j < 2 ^ b.length := by rw [hb]; exact Finset.mem_range.1 hj
+    have h := eqAtF_cat b [c] hj' 0
+    rw [mul_zero, add_zero] at h
+    rw [h]; ring
+  · have hj' : j < 2 ^ b.length := by rw [hb]; exact Finset.mem_range.1 hj
+    have h := eqAtF_cat b [c] hj' 1
+    rw [mul_one, hb] at h
+    rw [add_comm (2 ^ xl) j, h, mul_one]; ring
+
+/-- **The two halves' message table at `ρ'`** (lane `l`): `M`'s closed form over the halves, plus the selector
+times `X`'s extension at `ρ'_{<xl} ‖ ρ'_hh`. -/
+theorem msgH_mle (hh xl : ℕ) (hxl : xl ≤ hh) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (l : ℕ)
+    {pt : List F} (hpt : pt.length = hh + 1) :
+    stepMleF (hh + 1) pt (fun k ↦ msgH hh xl M X k l) =
+      ∑ t ∈ range 2, eqAtF [pt.getD hh 0] t *
+          ∑ x ∈ range (ksSplitN hh xl), eqAtF (pt.take hh) x * kF (M t x l) +
+        selXHF hh xl pt * stepMleF (xl + 1) (pt.take xl ++ [pt.getD hh 0]) (fun j ↦ X j l) := by
+  have ha : (pt.take hh).length = hh := by simp [hpt]
+  have hsplit : pt = pt.take hh ++ [pt.getD hh 0] := by
+    conv_lhs => rw [← List.take_append_drop hh pt]
+    rw [List.drop_eq_getElem_cons (by omega), List.drop_of_length_le (by omega),
+      List.getD_eq_getElem _ _ (by omega)]
+  have htk : pt.take xl = (pt.take hh).take xl := by rw [List.take_take, min_eq_left hxl]
+  rw [← xhalves_mle xl (fun j ↦ X j l) (by simp [hpt]; omega) (pt.getD hh 0), selXHF, Finset.mul_sum]
+  unfold stepMleF
+  rw [pow_succ, mul_two, Finset.sum_range_add, Finset.sum_range_succ, Finset.sum_range_succ,
+    Finset.sum_range_zero, zero_add]
+  have e0 : ∀ x ∈ range (2 ^ hh), eqAtF pt x * kF (msgH hh xl M X x l) =
+      eqAtF [pt.getD hh 0] 0 * (eqAtF (pt.take hh) x * kF (msgH hh xl M X (x + 2 ^ hh * 0) l)) := by
+    intro x hx
+    have hx' : x < 2 ^ (pt.take hh).length := by rw [ha]; exact Finset.mem_range.1 hx
+    conv_lhs => rw [hsplit]
+    have h := eqAtF_cat (pt.take hh) [pt.getD hh 0] hx' 0
+    rw [mul_zero, add_zero] at h
+    rw [h, mul_zero, add_zero]; ring
+  have e1 : ∀ x ∈ range (2 ^ hh), eqAtF pt (2 ^ hh + x) * kF (msgH hh xl M X (2 ^ hh + x) l) =
+      eqAtF [pt.getD hh 0] 1 * (eqAtF (pt.take hh) x * kF (msgH hh xl M X (x + 2 ^ hh * 1) l)) := by
+    intro x hx
+    have hx' : x < 2 ^ (pt.take hh).length := by rw [ha]; exact Finset.mem_range.1 hx
+    conv_lhs => rw [hsplit]
+    have h := eqAtF_cat (pt.take hh) [pt.getD hh 0] hx' 1
+    rw [mul_one, ha] at h
+    rw [add_comm (2 ^ hh) x, h, mul_one]; ring
+  rw [Finset.sum_congr rfl e0, Finset.sum_congr rfl e1, ← Finset.mul_sum, ← Finset.mul_sum,
+    half_mle hh xl hxl M X l 0 ha, half_mle hh xl hxl M X l 1 ha, htk]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, mul_zero, add_zero, mul_one]
+  ring
+
+end Alg
+
+/-! ## The no-split instance of `ksMsg` -/
+
+theorem ksSplitN_self (hk : ℕ) : ksSplitN hk hk = 0 := by simp [ksSplitN]
+
+theorem ksMsg_self (hk : ℕ) (M T : ℕ → ℕ → K) : ksMsg (ksSplitN hk hk) M T = T := by
+  funext i l; simp [ksMsg, ksSplitN_self]
+
+/-! ## The specification -/
+
+/-- **`LinkSumB` is the zero test at `(ρ, λ)`** (no shift sumcheck): the table's extension at `kc` is the row sum
+`Σ_x eq(ρ, x)·(in + [x ∈ rows]·Y(x − 1) + Msg)`, split into the four parts. -/
+theorem zero_of_linkSum (hh xl : ℕ) (hxl : xl ≤ hh) (rows : List ℕ) (h0 : 0 ∉ rows)
+    (hrows : ∀ i ∈ rows, i < 2 ^ (hh + 1)) (ks : ℕ → K) (Y : ℕ → ℕ → K) (M : ℕ → ℕ → ℕ → K)
+    (X : ℕ → ℕ → K) {kc : List E2} (hc : kc.length = hh + 1 + 5)
+    (hs : LinkSumB hh xl rows ks Y M X kc) :
+    ZeroOnF (ksDeltaF (hh + 1) (hh + 1) rows ks Y (fun _ _ ↦ 0) (msgH hh xl M X)) kc (hh + 1 + 5) := by
+  have hr : (kc.take (hh + 1)).length = hh + 1 := by simp [hc]
+  have hl : (kc.drop (hh + 1)).length = 5 := by simp [hc]
+  unfold LinkSumB at hs
+  set ρ := kc.take (hh + 1) with hρ
+  set lm := kc.drop (hh + 1) with hlm
+  rw [zeroOnF_full _ hc]
+  have hsplit : kc = ρ ++ lm := (List.take_append_drop (hh + 1) kc).symm
+  have e1 : ∑ w ∈ range (2 ^ (hh + 1 + 5)), eqAtF kc w *
+      ksDeltaF (hh + 1) (hh + 1) rows ks Y (fun _ _ ↦ 0) (msgH hh xl M X) w =
+      ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x * (inOmF (hh + 1) ks lm x +
+        (if x ∈ rows then yOmF Y lm (x - 1) else 0) +
+        msgOmF (hh + 1) (hh + 1) (fun _ _ ↦ 0) (msgH hh xl M X) lm x) := by
+    conv_lhs => rw [hsplit]
+    rw [show hh + 1 + 5 = hh + 1 + lm.length by rw [hl], col_splitF hr]
+    simp only [Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun x hx ↦ ?_
+    rw [← ksDeltaF_row (hh + 1) (hh + 1) rows ks Y _ _ lm hl (Finset.mem_range.1 hx), Finset.mul_sum]
+    exact Finset.sum_congr rfl fun o _ ↦ by ring
+  rw [e1]
+  have hp := Nat.two_pow_pos (hh + 1)
+  obtain ⟨Mk, hMk⟩ : ∃ Mk, 2 ^ (hh + 1) = Mk + 1 := ⟨2 ^ (hh + 1) - 1, by omega⟩
+  have hsc : ∑ u ∈ range (2 ^ (hh + 1)), scKF rows ρ u * yOmF Y lm u =
+      ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x * (if x ∈ rows then yOmF Y lm (x - 1) else 0) := by
+    rw [hMk, Finset.sum_range_succ, Finset.sum_range_succ']
+    have hlast : Mk + 1 ∉ rows := fun hm ↦ by have := hrows _ hm; omega
+    simp only [scKF, hlast, ite_false, zero_mul, add_zero, h0, mul_zero, Nat.add_sub_cancel]
+    refine Finset.sum_congr rfl fun x _ ↦ ?_
+    split_ifs <;> simp
+  have hY : ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x * (if x ∈ rows then yOmF Y lm (x - 1) else 0) =
+      ∑ l ∈ range 25, eqAtF lm l * ∑ k ∈ range (2 ^ (hh + 1)), scKF rows ρ k * kF (Y k l) := by
+    rw [← hsc]
+    simp only [yOmF, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun k _ ↦ by ring
+  have hin : ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x * inOmF (hh + 1) ks lm x =
+      ∑ l ∈ range 25, eqAtF lm l * stepMleF (hh + 1) ρ (fun x ↦ ks (x + 2 ^ (hh + 1) * l)) := by
+    simp only [inOmF, stepMleF, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun k _ ↦ by ring
+  have hmsg : ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x *
+      msgOmF (hh + 1) (hh + 1) (fun _ _ ↦ 0) (msgH hh xl M X) lm x =
+      ∑ l ∈ range 17, eqAtF lm l * stepMleF (hh + 1) ρ (fun x ↦ msgH hh xl M X x l) := by
+    simp only [msgOmF, ksMsg_self, stepMleF, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun k _ ↦ by ring
+  have key : ∑ l ∈ range 17, eqAtF lm l * stepMleF (hh + 1) ρ (fun x ↦ msgH hh xl M X x l) =
+      (∑ l ∈ range 17, eqAtF lm l * ∑ t ∈ range 2, eqAtF [ρ.getD hh 0] t *
+        ∑ x ∈ range (ksSplitN hh xl), eqAtF (ρ.take hh) x * kF (M t x l)) +
+      selXHF hh xl ρ * ∑ l ∈ range 17, eqAtF lm l *
+        stepMleF (xl + 1) (ρ.take xl ++ [ρ.getD hh 0]) (fun j ↦ X j l) := by
+    rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun l _ ↦ ?_
+    rw [msgH_mle hh xl hxl M X l hr]; ring
+  simp only [mul_add, Finset.sum_add_distrib]
+  rw [hin, hY, hmsg, key]
+  linear_combination hs
+
+variable {β : Type} {C : List Ev → Set β} [Finite β]
+
+/-- **The two-half `KS` link, `b1-link`**: from doom of the sponge link with the two halves' messages and `R` to
+doom of `LinkSumB` at the coordinates and `R`. Lead `0`; the coordinates `c = 1`. -/
+theorem ksLinkSpecB (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (hh xl : ℕ)
+    (hxl : xl ≤ hh) (rows : List ℕ) (hrows : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ (hh + 1)) (ks : β → ℕ → K)
+    (Y : β → ℕ → ℕ → K) (M : β → ℕ → ℕ → ℕ → K) (X : β → ℕ → ℕ → K) (R : β → Prop) :
+    Nonempty (Spec (ksLinkProgB hh)
+      (Doomed C (fun q ↦ SpongeLink (hh + 1) rows (ks q) (Y q) (msgH hh xl (M q) (X q)) ∧ R q))
+      (fun kc hist ↦ kc.length = hh + 1 + 5 ∧ Doomed C (fun q ↦
+        LinkSumB hh xl rows (ks q) (Y q) (M q) (X q) kc ∧ R q) hist)
+      εS 0 0) := by
+  let M0 : β → ℕ → ℕ → K := fun _ _ _ ↦ 0
+  let T' : β → ℕ → ℕ → K := fun q ↦ msgH hh xl (M q) (X q)
+  have h0 : 0 ∉ rows := fun h ↦ by have := hrows 0 h; omega
+  have hz1 : ((1 : ℕ) : ℝ≥0∞) * errG gC1 1 + 0 ≤ εS := by
+    rw [add_zero, errG_grpEpsE]; exact table_arch7_εS.1
+  exact ⟨(zeroSpecE2 (T := 0) hst hcard (g := gC1) (by norm_num)
+      (fun q ↦ ksDeltaF (hh + 1) (hh + 1) rows (ks q) (Y q) (M0 q) (T' q)) R (n := hh + 1 + 5) (m := (hh + 1) + 4)
+      le_rfl hz1).mono
+    (fun hist (hd : Doomed C (fun q ↦ SpongeLink (hh + 1) rows (ks q) (Y q)
+        (msgH hh xl (M q) (X q)) ∧ R q) hist) ↦ Doomed.mono hd fun q ⟨hz, hR⟩ ↦
+      ⟨by have := spongeLink_of_zeroF (hh + 1) (hh + 1) rows (ks q) (Y q) (M0 q) (T' q) hz
+          rwa [ksMsg_self] at this, hR⟩)
+    (fun kc _ ⟨hl, hd⟩ ↦ ⟨hl, Doomed.mono hd fun q ⟨hs, hR⟩ ↦
+      ⟨zero_of_linkSum hh xl hxl rows h0 (fun i hi ↦ (hrows i hi).2) (ks q) (Y q) (M q) (X q) hl hs, hR⟩⟩)
+    le_rfl le_rfl le_rfl⟩
+
+end Lvm6.KsH
+
+end
+
+-- New for H6 (shape B): the two-half sponge link restricts to each half. Half `t` of the κ_s = 14 batch (rows
+-- `x + 8192·t`) with continuation rows `rows ∪ (rows + 8192)` (`rows ⊆ [1, 8192)`) and the messages `msgH 13 10`
+-- is a κ_s = 13 sponge link with P17's message split `ksMsg 7168` on child `t`'s stream and `X`'s rows `+ 1024·t`:
+-- the form `NodeFacts6` asks of a node's sponge (`Lvm.KG.SpongeLink 13 (rowsBK2 B 7567 8032) …`).
+
+/-!
+# The sponge link of a half (`spongeLink_half`)
+
+* `rowsH rows = rows ++ rows.map (· + 2^hh)`: the continuation rows of both halves.
+* `ksHalf hh t ks`: half `t`'s `KS` table at `2^hh` rows (`KS` word `x + 2^(hh+1)·l` of row `x + 2^hh·t`);
+  `yHalf`, `xHalf`: `Y`'s rows and `X`'s rows of half `t`.
+* **`spongeLink_half`**: `SpongeLink (hh+1) (rowsH rows) ks Y (msgH hh xl M X)` gives, for `t < 2`,
+  `SpongeLink hh rows (ksHalf hh t ks) (yHalf hh t Y) (ksMsg (ksSplitN hh xl) (M t) (xHalf xl t X))`.
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6.KsH
+
+open LeanVM.Parameters
+open Lvm.KG (SpongeLink ksMsg ksSplitN)
+
+/-- The continuation rows of both halves. -/
+def rowsH (hh : ℕ) (rows : List ℕ) : List ℕ := rows ++ rows.map (· + 2 ^ hh)
+
+/-- Half `t`'s `KS` table on `2^hh` rows: word `x + 2^hh·l` is the batch's word `x + 2^hh·t + 2^(hh+1)·l`. -/
+def ksHalf (hh t : ℕ) (ks : ℕ → K) (w : ℕ) : K := ks (w % 2 ^ hh + 2 ^ hh * t + 2 ^ (hh + 1) * (w / 2 ^ hh))
+
+/-- Half `t`'s `Y` rows. -/
+def yHalf (hh t : ℕ) (Y : ℕ → ℕ → K) (i l : ℕ) : K := Y (i + 2 ^ hh * t) l
+
+/-- Half `t`'s `X` rows (`X`'s row `j + 2^xl·t`). -/
+def xHalf (xl t : ℕ) (X : ℕ → ℕ → K) (j l : ℕ) : K := X (j + 2 ^ xl * t) l
+
+theorem mem_rowsH {hh : ℕ} {rows : List ℕ} (hr : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ hh) {t i : ℕ} (ht : t < 2)
+    (hi : i < 2 ^ hh) : i + 2 ^ hh * t ∈ rowsH hh rows ↔ i ∈ rows := by
+  unfold rowsH
+  rw [List.mem_append, List.mem_map]
+  interval_cases t
+  · simp only [mul_zero, add_zero]
+    constructor
+    · rintro (h | ⟨r, hr', he⟩)
+      · exact h
+      · have := hr r hr'; omega
+    · exact Or.inl
+  · simp only [mul_one]
+    constructor
+    · rintro (h | ⟨r, hr', he⟩)
+      · have := hr _ h; omega
+      · have : r = i := by omega
+        exact this ▸ hr'
+    · exact fun h ↦ Or.inr ⟨i, h, rfl⟩
+
+/-- **The link of a half.** -/
+theorem spongeLink_half (hh xl : ℕ) (hxl : xl ≤ hh) (rows : List ℕ) (hr : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ hh)
+    (ks : ℕ → K) (Y : ℕ → ℕ → K) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K)
+    (H : SpongeLink (hh + 1) (rowsH hh rows) ks Y (msgH hh xl M X)) (t : ℕ) (ht : t < 2) :
+    SpongeLink hh rows (ksHalf hh t ks) (yHalf hh t Y) (ksMsg (ksSplitN hh xl) (M t) (xHalf xl t X)) := by
+  intro i hi l hl
+  have hp : 0 < 2 ^ hh := Nat.two_pow_pos hh
+  have hi' : i + 2 ^ hh * t < 2 ^ (hh + 1) := by
+    rw [pow_succ]; interval_cases t <;> omega
+  have e := H (i + 2 ^ hh * t) hi' l hl
+  have hks : ksHalf hh t ks (i + 2 ^ hh * l) = ks (i + 2 ^ hh * t + 2 ^ (hh + 1) * l) := by
+    unfold ksHalf
+    rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hi,
+      zero_add]
+  rw [hks, e]
+  congr 1
+  · by_cases hm : i ∈ rows
+    · have hm' : i + 2 ^ hh * t ∈ rowsH hh rows := (mem_rowsH hr ht hi).2 hm
+      have h1 := (hr i hm).1
+      rw [if_pos hm', if_pos hm, yHalf]
+      congr 1; omega
+    · have hm' : i + 2 ^ hh * t ∉ rowsH hh rows := fun h ↦ hm ((mem_rowsH hr ht hi).1 h)
+      rw [if_neg hm', if_neg hm]
+  · by_cases h17 : l < 17
+    · rw [if_pos h17, if_pos h17]
+      unfold msgH ksMsg xHalf
+      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hi,
+        zero_add]
+    · rw [if_neg h17, if_neg h17]
+
+/-- Half `t`'s permutation inputs are the batch's at row `x + 2^hh·t`. -/
+theorem inState_half (hh t : ℕ) (col : ℕ → K) {x : ℕ} (hx : x < 2 ^ hh) :
+    LeanVM.Protocol.KeccakGkr.inState hh (ksHalf hh t col) 0 x = LeanVM.Protocol.KeccakGkr.inState (hh + 1) col 0 (x + 2 ^ hh * t) := by
+  unfold LeanVM.Protocol.KeccakGkr.inState
+  congr 1
+  funext l
+  unfold ksHalf
+  have hp : 0 < 2 ^ hh := Nat.two_pow_pos hh
+  rw [mul_zero, zero_add, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, Nat.add_mul_div_left _ _ hp,
+    Nat.div_eq_of_lt hx, zero_add]
+
+/-- **The caller's output relation of a half**: `OutRel (hh+1)` on the batch gives `OutRel hh` on half `t`. -/
+theorem outRel_half (hh nt : ℕ) (col : ℕ → K) (Y : ℕ → ℕ → K) (H : Lvm.KG.OutRel (hh + 1) nt col Y) (t : ℕ)
+    (ht : t < 2) : Lvm.KG.OutRel hh nt (ksHalf hh t col) (fun l x ↦ Y l (x + 2 ^ hh * t)) := by
+  intro l hl x hx
+  have hx' : x + 2 ^ hh * t < 2 ^ (hh + 1) := by
+    rw [pow_succ]; interval_cases t <;> omega
+  show Y l (x + 2 ^ hh * t) = _
+  rw [inState_half hh t col hx]
+  exact H l hl _ hx'
+
+end Lvm6.KsH
+
+end
+
+section
+-- Lvm6Q2Place
+-- Two-copy stack placement at `M = 22` (`placeB`, `slotLog = 16`, 58 occupied half-slots,
+-- `sp_log = 13`, `hLog = 12`, zero mini-bus, zero Hotwire, zero comRuns).
+
+/-!
+# The two-copy placement (`PlaceB`, `PlaceB.Ok`, `placeB`, `M = 22`)
+
+Clean power-of-2-aligned layout for `D = 3, S = 8` multi-segment Sponge GKR (`κ_s = 13`, `hLog = 12`)
+and two copies of `Q` (`com` occupies half-slots `0..12` per copy):
+
+| half-slots (`2^16` words) | block | `placeB` |
+|---|---|---|
+| `0..24` (`sub-slots 0..199`) | active `SP` (`2^13` rows × 200) | `spOff = 0` (`spSel = 0`, 1 bit) |
+| `25..28` (`sub-slots 200..224`) | `Y` (25 lanes × `2^13`) | `yBase = 200·2^13` |
+| `29` (`blocks 928..944`) | `X` (17 lanes × `2^11`, grp `2^5`) | `xBase = 29·2^16` |
+| `30` | `STREAM_A` + `σ_A` (`+31·2^11`) | `recA = 30` |
+| `31` | `STREAM_B` + `σ_B` (`+31·2^11`) | `recB = 31` |
+| `32..57` | `com` copy 0 & 1 (13 half-slots each) | `resultBase = 32·2^16 = 2^21` |
+| `58..63` | zero padding (6 half-slots) | `lanes = 58` |
+
+Sponge rows: half `t` (row bit 12) is copy `t`; trace rows `[0, B = 3021)`, key walks from `split = 3072`
+(`K₁ = 3471`, `K₂ = 3936`), all `+ 4096·t`.
+-/
+
+set_option autoImplicit false
+
+namespace Lvm6
+
+/-- **The two-copy placement** at `M = 22` (no mini-bus, no Hotwire). -/
+structure PlaceB where
+  M : ℕ
+  slotLog : ℕ
+  lanes : ℕ
+  used : ℕ
+  /-- Base of the interleaved `com` region (`2^21`, 13 half-slots per copy = 26 half-slots). -/
+  resultBase : ℕ
+  comLog : ℕ
+  /-- `SP`: `2^yLog` rows × 200 active sub-slots from `spOff`. -/
+  spOff : ℕ
+  spSelBits : ℕ
+  /-- `Y`: 25 lanes of `2^yLog` words. -/
+  yBase : ℕ
+  yLog : ℕ
+  /-- The half bit: half `t` holds rows `[t·2^hLog, (t+1)·2^hLog)`. -/
+  hLog : ℕ
+  /-- `STREAM` half-slots of copy A and B; each is a full `2^relay = 2^16` window (trace + `σ`). -/
+  recA : ℕ
+  recB : ℕ
+  relay : ℕ
+  /-- The stream word of `σ′` in each stream (`31·2^11 = 63,488`); `σ_leaf` at `sB + 597`. -/
+  sB : ℕ
+  sigLog : ℕ
+  /-- `X`: 17 lanes of `2^xLog` words, lane group `2^xGrp`. -/
+  xBase : ℕ
+  xLog : ℕ
+  xGrp : ℕ
+  /-- Sponge rows per half. -/
+  B : ℕ
+  K₁ : ℕ
+  K₂ : ℕ
+  split : ℕ
+  deriving DecidableEq, Repr
+
+namespace PlaceB
+
+variable (pl : PlaceB)
+
+/-- `C_rec`'s offset on the stack, per copy. -/
+def recOffA : ℕ := pl.recA * 2 ^ pl.slotLog
+def recOffB : ℕ := pl.recB * 2 ^ pl.slotLog
+
+/-- The physical blocks `(base, words)`. -/
+def blocks : List (ℕ × ℕ) :=
+  [(pl.spOff, 200 * 2 ^ pl.yLog), (pl.yBase, 25 * 2 ^ pl.yLog), (pl.xBase, 17 * 2 ^ pl.xLog),
+    (pl.recOffA, 2 ^ pl.relay), (pl.recOffB, 2 ^ pl.relay), (pl.resultBase, 10 * 2 ^ pl.slotLog),
+    (42 * 2 ^ pl.slotLog, 2 ^ pl.slotLog)]
+
+/-- **The interface of the two-copy placement.** -/
+structure Ok : Prop where
+  resultAl : 2 ^ pl.slotLog ∣ pl.resultBase
+  spAl : 2 ^ (pl.yLog + 8) ∣ pl.spOff
+  yAl : 2 ^ pl.yLog ∣ pl.yBase
+  xAl : 2 ^ (pl.xLog + pl.xGrp) ∣ pl.xBase
+  -- 2. disjointness and bounds
+  apart : pl.blocks.Pairwise Place.Apart
+  inUsed : ∀ b ∈ pl.blocks, b.1 + b.2 ≤ pl.used * 2 ^ pl.slotLog
+  usedLe : pl.used ≤ pl.lanes
+  lanesLe : pl.lanes * 2 ^ pl.slotLog ≤ 2 ^ pl.M
+  recW : pl.relay = pl.slotLog
+  -- 3. the streams (each child's: `place17`'s `2^16` window)
+  mFit : 17 * pl.split ≤ pl.sB
+  sigFit : pl.sB + 2 ^ pl.sigLog ≤ 2 ^ pl.relay
+  sigLen : 2 * 597 ≤ 2 ^ pl.sigLog
+  sigAl : 2 ^ pl.sigLog ∣ pl.sB
+  -- 4. the sponge: two halves of `2^hLog` rows, each `place17`'s row map
+  halves : pl.hLog + 1 = pl.yLog
+  bLe : pl.B ≤ pl.split
+  splitX : pl.split + 2 ^ (pl.xLog - 1) = 2 ^ pl.hLog
+  k1 : pl.K₁ = pl.split + 399
+  k2 : pl.K₂ = pl.split + 864
+  k2Lt : pl.K₂ + 31 ≤ 2 ^ pl.hLog
+  -- 5. selectors
+  spSelLt : pl.spOff / 2 ^ (pl.yLog + 8) < 2 ^ pl.spSelBits
+  spBits : pl.spSelBits + pl.yLog + 8 = pl.M
+  yIdxFit : pl.yBase / 2 ^ pl.yLog + 25 ≤ 2 ^ (pl.M - pl.yLog)
+  xLe : pl.xLog + pl.xGrp ≤ pl.M
+  xGrpFit : 17 ≤ 2 ^ pl.xGrp
+  recSel : pl.recA < 2 ^ (pl.M - pl.relay) ∧ pl.recB < 2 ^ (pl.M - pl.relay)
+
+/-- **`Ok` as one Boolean.** -/
+def okB : Bool :=
+  decide (2 ^ pl.slotLog ∣ pl.resultBase) &&
+  decide (2 ^ (pl.yLog + 8) ∣ pl.spOff) && decide (2 ^ pl.yLog ∣ pl.yBase) &&
+  decide (2 ^ (pl.xLog + pl.xGrp) ∣ pl.xBase) &&
+  decide (pl.blocks.Pairwise Place.Apart) && decide (∀ b ∈ pl.blocks, b.1 + b.2 ≤ pl.used * 2 ^ pl.slotLog) &&
+  decide (pl.used ≤ pl.lanes) && decide (pl.lanes * 2 ^ pl.slotLog ≤ 2 ^ pl.M) && decide (pl.relay = pl.slotLog) &&
+  decide (17 * pl.split ≤ pl.sB) && decide (pl.sB + 2 ^ pl.sigLog ≤ 2 ^ pl.relay) &&
+  decide (2 * 597 ≤ 2 ^ pl.sigLog) && decide (2 ^ pl.sigLog ∣ pl.sB) &&
+  decide (pl.hLog + 1 = pl.yLog) && decide (pl.B ≤ pl.split) && decide (pl.split + 2 ^ (pl.xLog - 1) = 2 ^ pl.hLog) &&
+  decide (pl.K₁ = pl.split + 399) && decide (pl.K₂ = pl.split + 864) && decide (pl.K₂ + 31 ≤ 2 ^ pl.hLog) &&
+  decide (pl.spOff / 2 ^ (pl.yLog + 8) < 2 ^ pl.spSelBits) && decide (pl.spSelBits + pl.yLog + 8 = pl.M) &&
+  decide (pl.yBase / 2 ^ pl.yLog + 25 ≤ 2 ^ (pl.M - pl.yLog)) && decide (pl.xLog + pl.xGrp ≤ pl.M) &&
+  decide (17 ≤ 2 ^ pl.xGrp) && decide (pl.recA < 2 ^ (pl.M - pl.relay) ∧ pl.recB < 2 ^ (pl.M - pl.relay))
+
+theorem ok_of_okB (h : pl.okB = true) : pl.Ok := by
+  simp only [okB, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩,
+    h12⟩, h13⟩, h14⟩, h15⟩, h16⟩, h17⟩, h18⟩, h19⟩, h20⟩, h21⟩, h22⟩, h23⟩, h24⟩, h25⟩ := h
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22,
+    h23, h24, h25⟩
+
+/-- **A two-copy placement fits a shape**: stack `M`, half-slot size `M - fold0`, occupied lanes, sponge batch `κs`. -/
+def Fits (sh : Shape) : Prop :=
+  pl.M = sh.M ∧ pl.slotLog = sh.M - (sh.lvl 0).fold ∧ pl.lanes = sh.lanes ∧ pl.yLog = sh.κs
+
+instance (sh : Shape) : Decidable (pl.Fits sh) := by unfold Fits; infer_instance
+
+end PlaceB
+
+/-- **Shape B's `M = 22` placement** (`D = 3, S = 8`, `κ_s = 13`, 43 occupied `2^16`-word lanes, `W = h42`). -/
+def placeB : PlaceB where
+  M := 22
+  slotLog := 16
+  lanes := 43
+  used := 43
+  resultBase := 32 * 2 ^ 16
+  comLog := 20
+  spOff := 0
+  spSelBits := 1
+  yBase := 200 * 2 ^ 13
+  yLog := 13
+  hLog := 12
+  recA := 30
+  recB := 31
+  relay := 16
+  sB := 31 * 2 ^ 11
+  sigLog := 11
+  xBase := 29 * 2 ^ 16
+  xLog := 11
+  xGrp := 5
+  B := 3021
+  K₁ := 3471
+  K₂ := 3936
+  split := 3072
+
+theorem placeB_okB : placeB.okB = true := by decide +kernel
+
+/-- **Shape B's placement meets the interface.** -/
+theorem placeB_ok : placeB.Ok := placeB.ok_of_okB placeB_okB
+
+theorem placeB_fits : placeB.Fits P17B := by decide
+
+/-- The stack offsets of shape B's `M = 22` placement, as numbers. -/
+theorem placeB_offsets :
+    placeB.recOffA = 30 * 2 ^ 16 ∧ placeB.recOffB = 31 * 2 ^ 16 ∧ placeB.spOff / 2 ^ 21 = 0 ∧
+      placeB.yBase / 2 ^ 13 = 200 ∧ placeB.yBase + 25 * 2 ^ 13 - 1 = 1843199 ∧
+      placeB.xBase / 2 ^ 16 = 29 ∧ placeB.xBase / 2 ^ 11 = 928 ∧
+      placeB.resultBase = 2 ^ 21 := by
+  decide
+
+/-- **Each copy has `place17`'s block sizes, stream window and sponge row map.** -/
+theorem placeB_copyView :
+    placeB.comLog = place17.comLog ∧ placeB.relay = place17.relay ∧ placeB.sB = place17.sB ∧
+      placeB.sigLog = place17.sigLog ∧ placeB.B = place17.B ∧ placeB.K₁ = place17.K₁ ∧ placeB.K₂ = place17.K₂ ∧
+      placeB.split = place17.split ∧ placeB.hLog = place17.yLog ∧
+      placeB.xLog = place17.xLog + 1 := by
+  decide
+
+end Lvm6
+
+end
+
+-- Shape B sponge phase (`M = 22`, `κ_s = 13`, `D = 3, S = 8` unpacked multi-segment GKR with `b1-mid`,
+-- two-half link `hh = 12, xl = 10` with `b1-link`, clean power-of-2 `placeB` offsets).
 
 /-!
 # The shape-B sponge phase (`M = 22`, `κ_s = 13`, `D = 3, S = 8`)

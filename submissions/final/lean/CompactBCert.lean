@@ -1126,21 +1126,14 @@ theorem outs_nodeOutIRBC (t : Nat) : outs nodeOutIRBC t ≤ 204240 := by
     toNat_toWord (show 2 < 2 ^ 64 by norm_num), max_self, Nat.zero_add]
   omega
 
-theorem sizeIR_nodeOutIRBC : sizeIR nodeOutIRBC ≤ 133000 := by
-  have hl := Multiproof.SmallCaps.size_emitLeft
-  have h1 : sizeIR (emit6IR (toWord 1)) ≤ 5 := by decide
-  have h2 : sizeIR (tcp6IR 10 4) ≤ 100 := by decide
-  have h3 : sizeIR (leafStmtIRConst 6 (toWord 131072)) ≤ 12000 := by
-    refine (sizeIR_leafStmtIRConst 6 (toWord 131072)).trans ?_
-    rw [sizeIR_leafStmtIR]; decide
-  have h4 : sizeIR XB.childIterB ≤ sizeIR Multiproof.SmallCaps.emitLeftChild + 100 := by
-    simp only [XB.childIterB, sizeIR, sizeIR_scpIR, blkSteps, List.length_cons, List.length_nil]
-    norm_num; omega
-  have h5 : sizeIR XB.bothChildrenB ≤ sizeIR XB.childIterB + 20 := by
-    simp only [XB.bothChildrenB, sizeIR, blkSteps, List.length_cons, List.length_nil]
-    norm_num; omega
-  simp only [nodeOutIRBC, sizeIR]
-  omega
+-- Check both output programs together to share the common child encoding.
+set_option maxRecDepth 500000 in
+set_option maxHeartbeats 6000000 in
+theorem outputSizes : sizeIR nodeOutIRBC ≤ 100000 ∧
+    sizeIR Multiproof.SmallCaps.layeredOut ≤ 100000 := by decide +kernel
+
+theorem sizeIR_nodeOutIRBC : sizeIR nodeOutIRBC ≤ 133000 :=
+  outputSizes.1.trans (by decide)
 
 set_option maxRecDepth 8000 in
 theorem nodeOutIRBC_sem (I : Array Word) (s : St) (hM : Inv s.M)

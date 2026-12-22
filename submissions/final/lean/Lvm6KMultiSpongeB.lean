@@ -1,9 +1,1026 @@
+import Lvm6KMultiShapeB
+import Lvm6Ride
+import Lvm6KHead
+import Lvm6QKFollow
+
+section
+-- Lvm6KMultiHeadB
+section
+-- Lvm6KMultiLayerB
+-- Unpacked multi-segment (D = 3, S = 8, packBits = 0) Keccak GKR layer program and doom-calculus spec
+-- for Shape B with 9-round `(z, y)` row-local sumcheck (`080`) on all 3 layers and Layer-0 `firstWArr`
+-- pure-`eq` 9-round Gruen (`115`/`118`).
+
+set_option autoImplicit false
+
+namespace Lvm6.KBB
+
+open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
+open LeanVM.Protocol.EndToEnd.Front
+open LeanVM.Protocol.KeccakGkr (States)
+open Lvm.E2V Lvm6.KPack
+open Lvm.ASM (εS)
+open Finset
+open scoped ENNReal
+
+/-- Unpacked 9-round `(z, y)` multi-segment layer tail: reads `b_1..b_4` (`E(4)`), derives `b_0`
+linearly (`b5Of`), verifies `chiSum5 wx b = lv.2`, draws `β` (`G(3)`), and emits the next `KClaim`
+with `batchWF5 lv.1 beta`. -/
+def layerTailB5 (wx : ℕ → E2) (point : List E2) (lv : List E2 × E2) :
+    VerifierProgram (KClaim E2) :=
+  e2Reads 4 >>= fun b4 ↦
+  let b := b5Of wx lv.2 b4
+  VerifierProgram.require (chiSum5 wx b = lv.2) >>= fun _ ↦
+  e2Sample gC4 >>= fun beta ↦
+  pure ⟨poly5Val b beta, [], point, linearTransposeF (batchWF5 lv.1 beta)⟩
+
+/-- Layer `0` (`step = 0`): `h + 3` pack rounds + `9` Gruen `(z, y)` rounds at `rhoPowF ++ ry`
+(`rnd 2 2`) + unified 5-column tail (`wx = eqAtF rx`). -/
+def layer0Multi (h : ℕ) (rx ry : List E2) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
+  packRoundsN gC3 claim.point (claim.value + iotaSB h 0 claim) >>= fun vp ↦
+  packRoundsN gC3 (rhoPowF ++ ry) (vp.1 * cPowInvF) >>= fun lv ↦
+  layerTailB5 (eqAtF rx) vp.2 (lv.2, lv.1)
+
+/-- Layers `1` and `2` (`step = 1, 2`): `h + 3` pack rounds + `9` plain `(z, y)` rounds (`rnd 3 2`)
++ unified 5-column tail (`wx = WtF5 claim.weights · lv.1`). -/
+def layer6Multi (h step : ℕ) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
+  packRoundsN gC3 claim.point (claim.value + iotaSB h step claim) >>= fun vp ↦
+  sumcheckE2 gC3 vp.1 4 (List.replicate 9 none) >>= fun lv ↦
+  layerTailB5 (fun x ↦ WtF5 claim.weights x lv.1) vp.2 lv
+
+/-- All 3 unpacked multi-segment layers (`step = 0` Gruen, `steps = 1, 2` plain 9-round `(z, y)`). -/
+def layers6Multi (h : ℕ) (rx ry : List E2) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
+  layer0Multi h rx ry claim >>= fun c1 ↦
+  layer6Multi h 1 c1 >>= fun c2 ↦
+  layer6Multi h 2 c2
+
+variable {β : Type} {C : List Ev → Set β} [Finite β] {T : ℝ≥0∞}
+
+open Classical in
+/-- Unified 5-column tail spec at `E2` (`gC4 = 3`, degree-4 `β` batching). -/
+noncomputable def tailSpecMulti5 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+    (Tq : β → States) (h : ℕ) (wx : ℕ → E2) (point : List E2) (hpoint : point.length = h + 3)
+    (res2 : List E2 × E2) (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC4 4 + T ≤ εS) :
+    Spec (layerTailB5 wx point res2)
+      (Doomed C (fun q ↦ res2.2 = ∑ x ∈ range 5, wx x * chi5 (fun k ↦ TkB5 (Tq q) h point k res2.1) x ∧ R q))
+      (fun c hh ↦ ClaimShapeB h c ∧ Doomed C (fun q ↦ ClaimTrueB (Tq q) h c ∧ R q) hh) εS 0 T :=
+  (e2ReadsSpec (T := 0) hst _ zero_le 3).bind' fun b4 ↦
+    let b := b5Of wx res2.2 b4
+    (Spec.require (Pre := fun hh ↦ b4.length = 3 + 1 ∧ Doomed C (fun q ↦
+        res2.2 = ∑ x ∈ range 5, wx x * chi5 (fun k ↦ TkB5 (Tq q) h point k res2.1) x ∧ R q) hh)
+      (Post := fun _ hh ↦ Doomed C (fun q ↦
+        (∀ k < 5, b.getD k 0 = TkB5 (Tq q) h point k res2.1) ∧ R q) hh)
+      fun _ hpre hc ↦ Doomed.mono hpre.2 fun q ⟨ht, hR⟩ ↦ ⟨by
+        rw [← hc, chiSum5]
+        refine Finset.sum_congr rfl fun x hx ↦ ?_
+        have hx' := Finset.mem_range.1 hx
+        have h0 := ht x hx'
+        have h1 := ht ((x + 1) % 5) (Nat.mod_lt _ (by norm_num))
+        have h2 := ht ((x + 2) % 5) (Nat.mod_lt _ (by norm_num))
+        dsimp only [b] at h0 h1 h2
+        simp only [chi5, h0, h1, h2], hR⟩).bind' fun _ ↦
+      (doomE2SampleSpec (εmax := εS) (T := T) hst hcard _
+        (fun beta q ↦ poly5Val b beta =
+          poly5Val ((List.range 5).map fun x ↦ TkB5 (Tq q) h point x res2.1) beta ∧ R q)
+        (errG gC4 4)
+        (fun q hq ↦ by
+          by_cases hR : R q
+          · refine (avgE_mono fun beta ↦ indE_mono fun hb ↦ ⟨hb.1, hb.2.1⟩).trans
+              (poly5_escapeG (by norm_num) fun hall ↦ hq ⟨fun k hk ↦ ?_, hR⟩)
+            have hk' := hall k hk
+            simpa [List.getD_eq_getElem?_getD, hk] using hk'
+          · exact (avgE_mono fun beta ↦ indE_mono (q := False) fun heq ↦ hR heq.2.2).trans
+              ((avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le)) hβ).bind' fun beta ↦
+        (Spec.ret (Post := fun c hh ↦ ClaimShapeB h c ∧
+            Doomed C (fun q ↦ ClaimTrueB (Tq q) h c ∧ R q) hh)
+          (⟨poly5Val b beta, [], point, linearTransposeF (batchWF5 res2.1 beta)⟩ : KClaim E2)).mono
+          (fun _ hd ↦ ⟨⟨hpoint, linearTransposeF_length _⟩,
+            Doomed.mono hd fun q ⟨htrue, hR⟩ ↦
+              ⟨htrue.trans (batch_eqB5 (Tq q) h point res2.1 beta).symm, hR⟩⟩)
+          (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+open Classical in
+/-- Layer `0` (`step = 0`) spec using 9-round `(z, y)` Gruen `packRoundsN` at `rhoPowF ++ ry`. -/
+noncomputable def layerSpecMulti0 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+    (Tq : β → States) (h : ℕ) (rx ry : List E2) (hry : ry.length = 3) (claim : KClaim E2)
+    (hshape : ClaimShapeB h claim) (hw : claim.weights = firstWeightsXYF rx ry)
+    (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC4 4 + T ≤ εS) :
+    Spec (layer0Multi h rx ry claim)
+      (Doomed C (fun q ↦ ClaimTrueB (afterRoundB (Tq q) 0) h claim ∧ R q))
+      (fun c hh ↦ ClaimShapeB h c ∧ Doomed C (fun q ↦ ClaimTrueB (Tq q) h c ∧ R q) hh) εS 0 T :=
+  ((packGNSpec (T := 0) hst hcard R
+    (EqFamilyF.mono (FPB_eqFamily h claim.weights Tq claim.point hshape.1) (by norm_num : 2 ≤ 3))
+    (by norm_num) (g := gC3) (by norm_num) errG_c3 claim.point []
+    (claim.value + iotaSB h 0 claim) rfl).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨hv, hR⟩ ↦
+      ⟨claimTrueB_of_iota (Tq q) 0 h claim hshape.1 hv, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun res ↦
+  if hres : res.2.length = h + 3 then
+    ((packGNSpec (T := 0) hst hcard R
+      (EqFamilyF.mono (FXB0_eqFamily h Tq rx res.2 ry hry) (by norm_num : 2 ≤ 3))
+      (by norm_num) (g := gC3) (by norm_num) errG_c3 (rhoPowF ++ ry) []
+      (res.1 * cPowInvF) rfl).mono
+      (fun _ (hd : res.2.length = claim.point.length ∧ Doomed C _ _) ↦ Doomed.mono hd.2
+        fun q ⟨hv, hR⟩ ↦ ⟨by
+          have h1 : res.1 = gtB (Tq q) h (firstWeightsXYF rx ry) res.2 := by
+            have h0 := congrArg (· * cPowF) hv
+            rw [mul_assoc, mul_comm cPowInvF cPowF, cPowF_mul_inv, mul_one] at h0
+            rw [h0, mul_comm _ cPowF, FXB0_nil]
+          rw [List.nil_append, FPB_full _ _ _ _ _ hshape.1 hres, hw]
+          exact h1, hR⟩)
+      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun res2 ↦
+    if hres2 : res2.2.length = 9 then
+      (tailSpecMulti5 hst hcard R Tq h (eqAtF rx) res.2 hres (res2.2, res2.1) hβ).mono
+        (fun _ (hd : res2.2.length = (rhoPowF (F := E2) ++ ry).length ∧ Doomed C _ _) ↦
+          Doomed.mono hd.2 fun q ⟨hv, hR⟩ ↦ ⟨by
+            dsimp only at hv
+            rw [hv, List.nil_append, FXB0_full _ _ _ _ _ _ hry hres2, phiB0], hR⟩)
+        (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+    else Spec.dead.mono (fun _ hh ↦ hres2 (hh.1.trans (by simp [rhoPowF_length, hry])))
+      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  else Spec.dead.mono (fun _ hh ↦ hres (hh.1.trans hshape.1)) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+open Classical in
+/-- Layers `1` and `2` spec using 9-round `(z, y)` plain sumcheck (`080`). -/
+noncomputable def layerSpecMulti (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+    (Tq : β → States) (step h : ℕ) (claim : KClaim E2) (hshape : ClaimShapeB h claim)
+    (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC4 4 + T ≤ εS) :
+    Spec (layer6Multi h step claim)
+      (Doomed C (fun q ↦ ClaimTrueB (afterRoundB (Tq q) step) h claim ∧ R q))
+      (fun c hh ↦ ClaimShapeB h c ∧ Doomed C (fun q ↦ ClaimTrueB (Tq q) h c ∧ R q) hh) εS 0 T :=
+  ((packGNSpec (T := 0) hst hcard R
+    (EqFamilyF.mono (FPB_eqFamily h claim.weights Tq claim.point hshape.1) (by norm_num : 2 ≤ 3))
+    (by norm_num) (g := gC3) (by norm_num) errG_c3 claim.point []
+    (claim.value + iotaSB h step claim) rfl).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨hv, hR⟩ ↦
+      ⟨claimTrueB_of_iota (Tq q) step h claim hshape.1 hv, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun res ↦
+  if hres : res.2.length = h + 3 then
+    ((sumcheckGSpec (T := 0) hst hcard R
+      (FXB5_plainFamily h claim.weights Tq res.2) (count := 4) (by norm_num)
+      (by norm_num) (g := gC3) (by norm_num) errG_c3 9 [] res.1 (by simp)).mono
+      (fun _ (hd : res.2.length = claim.point.length ∧ Doomed C _ _) ↦ Doomed.mono hd.2
+        fun q ⟨hv, hR⟩ ↦ ⟨by
+          rw [hv, FXB5_nil, List.nil_append, FPB_full _ _ _ _ _ hshape.1 hres], hR⟩)
+      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun res2 ↦
+    if hres2 : res2.1.length = 9 then
+      (tailSpecMulti5 hst hcard R Tq h (fun x ↦ WtF5 claim.weights x res2.1) res.2 hres res2 hβ).mono
+        (fun _ (hd : res2.1.length = 9 ∧ Doomed C _ _) ↦ Doomed.mono hd.2 fun q ⟨hv, hR⟩ ↦
+          ⟨by rw [hv, List.nil_append, FXB5_full _ _ _ _ _ hres2, phiB5], hR⟩)
+        (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+    else Spec.dead.mono (fun _ hh ↦ hres2 hh.1) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  else Spec.dead.mono (fun _ hh ↦ hres (hh.1.trans hshape.1)) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+open Classical in
+/-- All 3 unpacked multi-segment layers (`step = 0` Gruen + `steps = 1, 2` 9-round `(z, y)`). -/
+noncomputable def layersSpecMulti (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+    (Iq : β → ℕ → ℕ → KeccakState) (h : ℕ) (rx ry : List E2) (hry : ry.length = 3)
+    (hβ : errG gC4 4 + T ≤ εS) (claim : KClaim E2) (hs : ClaimShapeB h claim)
+    (hw : claim.weights = firstWeightsXYF rx ry) :
+    Spec (layers6Multi h rx ry claim)
+      (Doomed C (fun q ↦ ClaimTrueB (statesOfB (Iq q) 0) h claim ∧ R q))
+      (fun c hh ↦ ClaimShapeB h c ∧
+        Doomed C (fun q ↦ ClaimTrueB (statesOfB (Iq q) 3) h c ∧ R q) hh) εS 0 T :=
+  ((layerSpecMulti0 (T := 0) hst hcard R (fun q ↦ statesOfB (Iq q) 1) h rx ry hry claim hs hw
+    errG_c4).mono (fun _ h' ↦ Doomed.mono h' fun q ⟨hc, hR⟩ ↦
+      ⟨(claimTrueB_round (Iq q) (by omega) h claim).2 hc, hR⟩)
+    (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun c1 ↦
+  if hc1 : ClaimShapeB h c1 then
+    ((layerSpecMulti (T := 0) hst hcard R (fun q ↦ statesOfB (Iq q) 2) 1 h c1 hc1
+      errG_c4).mono (fun _ h' ↦ Doomed.mono h'.2 fun q ⟨hc, hR⟩ ↦
+        ⟨(claimTrueB_round (Iq q) (by omega) h c1).2 hc, hR⟩)
+      (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun c2 ↦
+    if hc2 : ClaimShapeB h c2 then
+      (layerSpecMulti (T := T) hst hcard R (fun q ↦ statesOfB (Iq q) 3) 2 h c2 hc2
+        (by rw [Nat.cast_one, one_mul]; exact hβ)).mono
+        (fun _ h' ↦ Doomed.mono h'.2 fun q ⟨hc, hR⟩ ↦
+          ⟨(claimTrueB_round (Iq q) (by omega) h c2).2 hc, hR⟩)
+        (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
+    else Spec.dead.mono (fun _ h' ↦ hc2 h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
+  else Spec.dead.mono (fun _ h' ↦ hc1 h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
+
+
+/-! ## `rf7`: the typed sumchecks ride layers 1 and 2
+
+The zerocheck (21 rounds) rides layer 1's sixteen instance rounds (its `τ_0..15` are layer 0's sixteen challenges,
+the point of layer 1's claim) and the first five `(z, y)` rounds (five fresh `τ'`); the wiring (21 rounds) rides
+layer 1's last four `(z, y)` rounds, layer 2's nine and the eight slot rounds. A layer crossed by a rider reads all
+five column values: the host's end value is `chiSum5 wx b` and what is left of the combined end value is the
+rider's carried claim. -/
+
+open Lvm6.Ride
+
+/-- **Tail of a layer crossed by a rider**: `E(5)` (`b_0..b_4`), `β` (`G(3)`); returns the next claim and the
+rider's carried (scaled) claim `lv.2 + chiSum5 wx b`. -/
+def layerTailR (wx : ℕ → E2) (point : List E2) (lv : List E2 × E2) : VerifierProgram (KClaim E2 × E2) :=
+  e2Reads 5 >>= fun b ↦ e2Sample gC4 >>= fun beta ↦
+  pure (⟨poly5Val b beta, [], point, linearTransposeF (batchWF5 lv.1 beta)⟩, lv.2 + chiSum5 wx b)
+
+/-- **Layer 1 with the zerocheck (21 rounds) and the first four wiring rounds riding.** `5 × G(1)` (`τ'`), `G(1)`
+(`μ`), `h + 3` equality rounds at the claim's point, five plain cubic rounds, `E(3)` (`A, B, C` at
+`x* = x16 ‖ x5`), `G(2)` (`γ`), `G(1)` (`ρ_w`), four plain cubic rounds, the rider tail.
+Returns the next claim, `(x*, γ, y4)`, the carry `K1` and the wiring multiplier `ρ_w`. -/
+def layer1R (h : ℕ) (claim : KClaim E2) :
+    VerifierProgram (KClaim E2 × (List E2 × E2 × List E2) × E2 × E2) :=
+  e2Samples gC1 5 >>= fun τ' ↦ e2Sample gC1 >>= fun μ ↦
+  packRoundsN gC3 claim.point (claim.value + iotaSB h 1 claim) >>= fun vp ↦
+  sumcheckE2 gC3 vp.1 4 (List.replicate 5 none) >>= fun l5 ↦
+  e2Reads 3 >>= fun abc ↦
+  e2Sample gC2 >>= fun γ ↦ e2Sample gC1 >>= fun ρw ↦
+  sumcheckE2 gC3 (l5.2 + μ * (eqEvalF τ' l5.1 * (abc.getD 0 0 * abc.getD 1 0 + abc.getD 2 0)) +
+      ρw * (abc.getD 0 0 + γ * abc.getD 1 0 + γ ^ 2 * abc.getD 2 0)) 4 (List.replicate 4 none) >>= fun l4 ↦
+  layerTailR (fun x ↦ WtF5 claim.weights x (l5.1 ++ l4.1)) vp.2 (l5.1 ++ l4.1, l4.2) >>= fun t ↦
+  pure (t.1, (vp.2 ++ l5.1, γ, l4.1), t.2, ρw)
+
+/-- **Layer 2 with the wiring waiting (the `h + 3` instance rounds) and riding (the nine `(z, y)` rounds).**
+`G(1)` (`ρ_2`), the rounds on `value + iota + ρ_2·K1`, the rider tail. Returns the next claim, `y9`, the carry `K2`
+and `ρ_2`. -/
+def layer2R (h : ℕ) (claim : KClaim E2) (K1 : E2) : VerifierProgram (KClaim E2 × List E2 × E2 × E2) :=
+  e2Sample gC1 >>= fun ρ2 ↦
+  packRoundsN gC3 claim.point (claim.value + iotaSB h 2 claim + ρ2 * K1) >>= fun vp ↦
+  sumcheckE2 gC3 vp.1 4 (List.replicate 9 none) >>= fun lv ↦
+  layerTailR (fun x ↦ WtF5 claim.weights x lv.1) vp.2 lv >>= fun t ↦ pure (t.1, lv.1, t.2, ρ2)
+
+/-- **All three layers with the riders** (layer 0 unchanged). Returns the last claim, `(x*, γ, y4 ‖ y9)`, the
+carry `K2` and the wiring multiplier `ρ_2·ρ_w`. -/
+def layers6MultiR (h : ℕ) (rx ry : List E2) (claim : KClaim E2) :
+    VerifierProgram (KClaim E2 × (List E2 × E2 × List E2) × E2 × E2) :=
+  layer0Multi h rx ry claim >>= fun c1 ↦
+  layer1R h c1 >>= fun r1 ↦
+  layer2R h r1.1 r1.2.2.1 >>= fun r2 ↦
+  pure (r2.1, (r1.2.1.1, r1.2.1.2.1, r1.2.1.2.2 ++ r2.2.1), r2.2.2.1, r2.2.2.2 * r1.2.2.2)
+
+
+/-! ### The riders' doom-calculus specs -/
+
+open Classical in
+/-- `tailSpecMulti5` with the returned claim's point in the postcondition. -/
+noncomputable def tailSpecMulti5P (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+    (Tq : β → States) (h : ℕ) (wx : ℕ → E2) (point : List E2) (hpoint : point.length = h + 3)
+    (res2 : List E2 × E2) (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC4 4 + T ≤ εS) :
+    Spec (layerTailB5 wx point res2)
+      (Doomed C (fun q ↦ res2.2 = ∑ x ∈ range 5, wx x * chi5 (fun k ↦ TkB5 (Tq q) h point k res2.1) x ∧ R q))
+      (fun c hh ↦ c.point = point ∧ ClaimShapeB h c ∧
+        Doomed C (fun q ↦ ClaimTrueB (Tq q) h c ∧ R q) hh) εS 0 T :=
+  (e2ReadsSpec (T := 0) hst _ zero_le 3).bind' fun b4 ↦
+    let b := b5Of wx res2.2 b4
+    (Spec.require (Pre := fun hh ↦ b4.length = 3 + 1 ∧ Doomed C (fun q ↦
+        res2.2 = ∑ x ∈ range 5, wx x * chi5 (fun k ↦ TkB5 (Tq q) h point k res2.1) x ∧ R q) hh)
+      (Post := fun _ hh ↦ Doomed C (fun q ↦
+        (∀ k < 5, b.getD k 0 = TkB5 (Tq q) h point k res2.1) ∧ R q) hh)
+      fun _ hpre hc ↦ Doomed.mono hpre.2 fun q ⟨ht, hR⟩ ↦ ⟨by
+        rw [← hc, chiSum5]
+        refine Finset.sum_congr rfl fun x hx ↦ ?_
+        have hx' := Finset.mem_range.1 hx
+        have h0 := ht x hx'
+        have h1 := ht ((x + 1) % 5) (Nat.mod_lt _ (by norm_num))
+        have h2 := ht ((x + 2) % 5) (Nat.mod_lt _ (by norm_num))
+        dsimp only [b] at h0 h1 h2
+        simp only [chi5, h0, h1, h2], hR⟩).bind' fun _ ↦
+      (doomE2SampleSpec (εmax := εS) (T := T) hst hcard _
+        (fun beta q ↦ poly5Val b beta =
+          poly5Val ((List.range 5).map fun x ↦ TkB5 (Tq q) h point x res2.1) beta ∧ R q)
+        (errG gC4 4)
+        (fun q hq ↦ by
+          by_cases hR : R q
+          · refine (avgE_mono fun beta ↦ indE_mono fun hb ↦ ⟨hb.1, hb.2.1⟩).trans
+              (poly5_escapeG (by norm_num) fun hall ↦ hq ⟨fun k hk ↦ ?_, hR⟩)
+            have hk' := hall k hk
+            simpa [List.getD_eq_getElem?_getD, hk] using hk'
+          · exact (avgE_mono fun beta ↦ indE_mono (q := False) fun heq ↦ hR heq.2.2).trans
+              ((avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le)) hβ).bind' fun beta ↦
+        (Spec.ret (Post := fun c hh ↦ c.point = point ∧ ClaimShapeB h c ∧
+            Doomed C (fun q ↦ ClaimTrueB (Tq q) h c ∧ R q) hh)
+          (⟨poly5Val b beta, [], point, linearTransposeF (batchWF5 res2.1 beta)⟩ : KClaim E2)).mono
+          (fun _ hd ↦ ⟨rfl, ⟨hpoint, linearTransposeF_length _⟩,
+            Doomed.mono hd fun q ⟨htrue, hR⟩ ↦
+              ⟨htrue.trans (batch_eqB5 (Tq q) h point res2.1 beta).symm, hR⟩⟩)
+          (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+open Classical in
+/-- **The rider tail**: from doom of "the combined end value is the host's `chi` sum plus the rider's carried claim
+`Kq`" to doom of "the next claim is true and the carry returned is `Kq`". The five column values are read, so the
+split is deterministic; `β` escapes at `errG gC4 4`. -/
+noncomputable def tailSpecR (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+    (Tq : β → States) (Kq : β → E2) (h : ℕ) (wx : ℕ → E2) (point : List E2) (hpoint : point.length = h + 3)
+    (lv : List E2 × E2) (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC4 4 + T ≤ εS) :
+    Spec (layerTailR wx point lv)
+      (Doomed C (fun q ↦ lv.2 = (∑ x ∈ range 5, wx x * chi5 (fun k ↦ TkB5 (Tq q) h point k lv.1) x) + Kq q ∧
+        R q))
+      (fun res hh ↦ res.1.point = point ∧ ClaimShapeB h res.1 ∧
+        Doomed C (fun q ↦ ClaimTrueB (Tq q) h res.1 ∧ res.2 = Kq q ∧ R q) hh) εS 0 T :=
+  (e2ReadsSpec (T := 0) hst _ zero_le 4).bind' fun b ↦
+    ((doomE2SampleSpec (εmax := εS) (T := T) hst hcard
+        (fun q ↦ (∀ k < 5, b.getD k 0 = TkB5 (Tq q) h point k lv.1) ∧ lv.2 + chiSum5 wx b = Kq q ∧ R q)
+        (fun beta q ↦ poly5Val b beta =
+          poly5Val ((List.range 5).map fun x ↦ TkB5 (Tq q) h point x lv.1) beta ∧
+            lv.2 + chiSum5 wx b = Kq q ∧ R q)
+        (errG gC4 4)
+        (fun q hq ↦ by
+          by_cases hR : lv.2 + chiSum5 wx b = Kq q ∧ R q
+          · refine (avgE_mono fun beta ↦ indE_mono fun hb ↦ ⟨hb.1, hb.2.1⟩).trans
+              (poly5_escapeG (by norm_num) fun hall ↦ hq ⟨fun k hk ↦ ?_, hR⟩)
+            have hk' := hall k hk
+            simpa [List.getD_eq_getElem?_getD, hk] using hk'
+          · exact (avgE_mono fun beta ↦ indE_mono (q := False) fun heq ↦ hR heq.2.2).trans
+              ((avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le)) hβ).mono
+      (fun _ hpre ↦ Doomed.mono hpre.2 fun q ⟨ht, hK, hR⟩ ↦ ⟨by
+        have hsum : chiSum5 wx b = ∑ x ∈ range 5, wx x * chi5 (fun k ↦ TkB5 (Tq q) h point k lv.1) x := by
+          rw [chiSum5]
+          refine Finset.sum_congr rfl fun x hx ↦ ?_
+          have hx' := Finset.mem_range.1 hx
+          have h0 := ht x hx'
+          have h1 := ht ((x + 1) % 5) (Nat.mod_lt _ (by norm_num))
+          have h2 := ht ((x + 2) % 5) (Nat.mod_lt _ (by norm_num))
+          simp only [chi5, h0, h1, h2]
+        rw [← hsum, ← hK, add_comm lv.2, ← add_assoc, CharTwo.add_self_eq_zero, zero_add], hR⟩)
+      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun beta ↦
+        (Spec.ret (Post := fun (res : KClaim E2 × E2) hh ↦ res.1.point = point ∧ ClaimShapeB h res.1 ∧
+            Doomed C (fun q ↦ ClaimTrueB (Tq q) h res.1 ∧ res.2 = Kq q ∧ R q) hh)
+          ((⟨poly5Val b beta, [], point, linearTransposeF (batchWF5 lv.1 beta)⟩ : KClaim E2),
+            lv.2 + chiSum5 wx b)).mono
+          (fun _ hd ↦ ⟨rfl, ⟨hpoint, linearTransposeF_length _⟩,
+            Doomed.mono hd fun q ⟨htrue, hK, hR⟩ ↦
+              ⟨htrue.trans (batch_eqB5 (Tq q) h point lv.1 beta).symm, hK, hR⟩⟩)
+          (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+open Classical in
+/-- **Layer 0 with the rider's zero test moving along its sixteen instance rounds** (`h + 3 = 16`): `layerSpecMulti0`
+with `ZeroOnF (Rd.δ q) · 21` carried from `[]` to the next claim's point (the sixteen round challenges, the
+zerocheck's `τ_0..15`); each of those challenges also pays the zero test's coordinate escape inside the round's
+group (degree `1 ≤ 3`). -/
+noncomputable def layerSpecMulti0R (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+    (Rd : Rider β) (Tq : β → States) (h : ℕ) (hh16 : h + 3 = 16) (rx ry : List E2) (hry : ry.length = 3)
+    (claim : KClaim E2) (hshape : ClaimShapeB h claim) (hw : claim.weights = firstWeightsXYF rx ry)
+    (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC4 4 + T ≤ εS) :
+    Spec (layer0Multi h rx ry claim)
+      (Doomed C (fun q ↦ ClaimTrueB (afterRoundB (Tq q) 0) h claim ∧ ZeroOnF (Rd.δ q) [] 21 ∧ R q))
+      (fun c hh ↦ ClaimShapeB h c ∧
+        Doomed C (fun q ↦ ClaimTrueB (Tq q) h c ∧ ZeroOnF (Rd.δ q) c.point 21 ∧ R q) hh) εS 0 T :=
+  have hp : claim.point.length = 16 := hshape.1.trans hh16
+  ((packGNSpecDyn (T := 0) hst hcard R (fun acc q ↦ ZeroOnF (Rd.δ q) acc 21)
+    (EqFamilyF.mono (FPB_eqFamily h claim.weights Tq claim.point hshape.1) (by norm_num : 2 ≤ 3))
+    (by norm_num) (g := gC3) (by norm_num)
+    (fun acc q hacc hne ↦ zeroOn_dyn_escape (by norm_num) Rd.δ 21 (by norm_num) acc q (by omega) hne)
+    errG_c3 claim.point [] (claim.value + iotaSB h 0 claim) rfl).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨hv, hz, hR⟩ ↦
+      ⟨claimTrueB_of_iota (Tq q) 0 h claim hshape.1 hv, hz, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun res ↦
+  if hres : res.2.length = h + 3 then
+    ((packGNSpec (T := 0) hst hcard (fun q ↦ ZeroOnF (Rd.δ q) res.2 21 ∧ R q)
+      (EqFamilyF.mono (FXB0_eqFamily h Tq rx res.2 ry hry) (by norm_num : 2 ≤ 3))
+      (by norm_num) (g := gC3) (by norm_num) errG_c3 (rhoPowF ++ ry) []
+      (res.1 * cPowInvF) rfl).mono
+      (fun _ (hd : res.2.length = claim.point.length ∧ Doomed C _ _) ↦ Doomed.mono hd.2
+        fun q ⟨hv, hz, hR⟩ ↦ ⟨by
+          have h1 : res.1 = gtB (Tq q) h (firstWeightsXYF rx ry) res.2 := by
+            have h0 := congrArg (· * cPowF) hv
+            rw [mul_assoc, mul_comm cPowInvF cPowF, cPowF_mul_inv, mul_one] at h0
+            rw [h0, mul_comm _ cPowF, FXB0_nil]
+          rw [List.nil_append, FPB_full _ _ _ _ _ hshape.1 hres, hw]
+          exact h1, hz, hR⟩)
+      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun res2 ↦
+    if hres2 : res2.2.length = 9 then
+      (tailSpecMulti5P hst hcard (fun q ↦ ZeroOnF (Rd.δ q) res.2 21 ∧ R q) Tq h (eqAtF rx) res.2 hres
+          (res2.2, res2.1) hβ).mono
+        (fun _ (hd : res2.2.length = (rhoPowF (F := E2) ++ ry).length ∧ Doomed C _ _) ↦
+          Doomed.mono hd.2 fun q ⟨hv, hR⟩ ↦ ⟨by
+            dsimp only at hv
+            rw [hv, List.nil_append, FXB0_full _ _ _ _ _ _ hry hres2, phiB0], hR⟩)
+        (fun c _ hh ↦ ⟨hh.2.1, Doomed.mono hh.2.2 fun q ⟨hc, hz, hR⟩ ↦ ⟨hc, by rw [← hh.1]; exact hz, hR⟩⟩)
+        le_rfl le_rfl le_rfl
+    else Spec.dead.mono (fun _ hh ↦ hres2 (hh.1.trans (by simp [rhoPowF_length, hry])))
+      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  else Spec.dead.mono (fun _ hh ↦ hres (hh.1.trans hshape.1)) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+/-- The joined claim `a + ρ·b = fa + ρ·fb` as a definition. -/
+def JoinsTo (a b ρ fa fb : E2) : Prop := a + ρ * b = fa + ρ * fb
+
+theorem JoinsTo.of_eq {a b ρ fa fb : E2} (h : a + ρ * b = fa + ρ * fb) : JoinsTo a b ρ fa fb := h
+
+theorem JoinsTo.of_zero {a ρ fa fb : E2} (h : a = fa + ρ * fb) : JoinsTo a 0 ρ fa fb := by
+  rw [JoinsTo, mul_zero, add_zero]; exact h
+
+noncomputable def joinSpecK (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) {g : ℕ} (hg : g ≤ 64)
+    (a b : E2) (Fa Fb : β → E2) (R : β → Prop) (he : ((1 : ℕ) : ℝ≥0∞) * errG g 1 + T ≤ εS) :
+    Spec (e2Sample g) (Doomed C (fun q ↦ a = Fa q ∧ b = Fb q ∧ R q))
+      (fun ρ h ↦ Doomed C (fun q ↦ JoinsTo a b ρ (Fa q) (Fb q) ∧ R q) h) εS 0 T :=
+  joinSpec hst hcard hg a b Fa Fb R he
+
+open Classical in
+/-- **Layer 1 with the zerocheck and the first four wiring rounds riding** (`h + 3 = 16`). From doom of "the claim
+is true after round 1, the zero test holds at the claim's point" to doom of "the next claim is true and the carry
+is `ρ_w` times the wiring's claim after `y4`, at `(γ, x*)`". -/
+noncomputable def layer1RSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop) (Rd : Rider β)
+    (Tq : β → States) (h : ℕ) (hh16 : h + 3 = 16) (claim : KClaim E2) (hshape : ClaimShapeB h claim)
+    (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC4 4 + T ≤ εS) :
+    Spec (layer1R h claim)
+      (Doomed C (fun q ↦ ClaimTrueB (afterRoundB (Tq q) 1) h claim ∧ ZeroOnF (Rd.δ q) claim.point 21 ∧ R q))
+      (fun res hh ↦ ClaimShapeB h res.1 ∧ res.2.1.1.length = 21 ∧ res.2.1.2.2.length = 4 ∧
+        Doomed C (fun q ↦ ClaimTrueB (Tq q) h res.1 ∧
+          res.2.2.1 = res.2.2.2 * Rd.wPl res.2.1.2.1 res.2.1.1 q res.2.1.2.2 ∧ R q) hh) εS 0 T := by
+  have hp : claim.point.length = 16 := hshape.1.trans hh16
+  unfold layer1R
+  -- the five fresh zero-test coordinates `τ'`
+  refine ((zeroMoreSpec (T := 0) hst hcard (g := gC1) (by norm_num) Rd.δ
+      (fun q ↦ ClaimTrueB (afterRoundB (Tq q) 1) h claim ∧ R q) claim.point (n := 21) (m := 4) (by omega)
+      errG_c1).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨hz, hc, hR⟩ ↦ ⟨hc, hz, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun τ' ↦ ?_
+  by_cases hτ' : τ'.length = 5
+  swap
+  · exact Spec.dead.mono (fun _ hd ↦ hτ' hd.1) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  have hτ : (claim.point ++ τ').length = 21 := by simp [hp, hτ']
+  -- `μ` joins the zerocheck (claim `0`)
+  refine ((joinSpecK (T := 0) hst hcard (g := gC1) (by norm_num)
+      (claim.value + iotaSB h 1 claim) 0
+      (fun q ↦ FPB (Tq q) h claim.weights claim.point [])
+      (fun q ↦ Rd.zEq (claim.point ++ τ') q []) R errG_c1).mono
+    (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨ha, hb, hR⟩ ↦
+      ⟨(Rd.zEq_nil_iff _ hτ q).1 hb.symm, claimTrueB_of_iota (Tq q) 1 h claim hshape.1 ha, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun μ ↦ ?_
+  -- sixteen equality rounds on host + `μ`·zerocheck
+  refine ((packGNSpec (T := 0) hst hcard R
+      ((EqFamilyF.mono (FPB_eqFamily h claim.weights Tq claim.point hshape.1) (by norm_num : 2 ≤ 3)).addMul
+        (Rd.zEq_eqFamily_take claim.point τ' hτ) (by norm_num) μ)
+      (by norm_num) (g := gC3) (by norm_num) errG_c3 claim.point []
+      (claim.value + iotaSB h 1 claim) rfl).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨hv, hR⟩ ↦ ⟨JoinsTo.of_zero hv, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun vp ↦ ?_
+  by_cases hx16 : vp.2.length = 16
+  swap
+  · exact Spec.dead.mono (fun _ hd ↦ hx16 (hd.1.trans hp)) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  have hx16' : vp.2.length = h + 3 := hx16.trans hh16.symm
+  -- five cubic rounds on host + `μ`·zerocheck
+  refine ((sumcheckGSpec (T := 0) hst hcard R
+      (((FXB5_plainFamily h claim.weights Tq vp.2).le (by norm_num : 5 ≤ 9)).addMul
+        (Rd.zPl_plainFamily τ' vp.2 hτ') le_rfl le_rfl μ)
+      (count := 4) (by norm_num) (by norm_num) (g := gC3) (by norm_num) errG_c3 5 [] vp.1 (by simp)).mono
+    (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hv, hR⟩ ↦ ⟨by
+      rw [hv, FXB5_nil, List.nil_append, FPB_full _ _ _ _ _ hshape.1 hx16',
+        Rd.zEq_bridge claim.point τ' vp.2 hp hτ' hx16 q], hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun l5 ↦ ?_
+  by_cases hl5 : l5.1.length = 5
+  swap
+  · exact Spec.dead.mono (fun _ hd ↦ hl5 hd.1) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  have hxs : (vp.2 ++ l5.1).length = 21 := by simp [hx16, hl5]
+  -- `E(3)`: the three column values at `x*`
+  refine ((e2ReadsSpec (T := 0) hst (fun q ↦ l5.2 = FXB5 (Tq q) h claim.weights vp.2 ([] ++ l5.1) +
+      μ * Rd.zPl τ' vp.2 q ([] ++ l5.1) ∧ R q) zero_le 2).mono
+    (fun _ hd ↦ hd.2) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun abc ↦ ?_
+  by_cases habc : abc.length = 3
+  swap
+  · exact Spec.dead.mono (fun _ hd ↦ habc hd.1) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  -- `γ` batches the three values (the host's part of the split rides in the side predicate)
+  refine ((batch3Spec (T := 0) hst hcard (g := gC2) (by norm_num) abc habc
+      (fun q ↦ Rd.vals q (vp.2 ++ l5.1)) (fun q ↦ Rd.vlen q _)
+      (fun q ↦ l5.2 + μ * (eqEvalF τ' l5.1 * (abc.getD 0 0 * abc.getD 1 0 + abc.getD 2 0)) =
+        FXB5 (Tq q) h claim.weights vp.2 l5.1 ∧ R q) errG_c2).mono
+    (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hv, hH, hR⟩ ↦ ⟨by
+      rw [List.nil_append, Rd.zPl_full τ' vp.2 l5.1 hτ' hx16 hl5 q, ← hv]
+      exact split_add hH.symm, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun γ ↦ ?_
+  -- `ρ_w` joins the wiring
+  refine ((joinSpecK (T := 0) hst hcard (g := gC1) (by norm_num)
+      (l5.2 + μ * (eqEvalF τ' l5.1 * (abc.getD 0 0 * abc.getD 1 0 + abc.getD 2 0)))
+      (abc.getD 0 0 + γ * abc.getD 1 0 + γ ^ 2 * abc.getD 2 0)
+      (fun q ↦ FXB5 (Tq q) h claim.weights vp.2 l5.1)
+      (fun q ↦ Rd.wPl γ (vp.2 ++ l5.1) q []) R errG_c1).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨ha, hb, hR⟩ ↦
+      ⟨by rw [← Rd.wPl_nil γ _ hxs q]; exact hb, ha, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun ρw ↦ ?_
+  -- four cubic rounds on host + `ρ_w`·wiring
+  refine ((sumcheckGSpec (T := 0) hst hcard R
+      ((((FXB5_plainFamily h claim.weights Tq vp.2).shift l5.1).le (N' := 4) (by omega)).addMul
+        (Rd.wPl_plainFamily γ (vp.2 ++ l5.1)) (by norm_num) (by norm_num) ρw)
+      (count := 4) (by norm_num) (by norm_num) (g := gC3) (by norm_num) errG_c3 4 []
+      (l5.2 + μ * (eqEvalF τ' l5.1 * (abc.getD 0 0 * abc.getD 1 0 + abc.getD 2 0)) +
+        ρw * (abc.getD 0 0 + γ * abc.getD 1 0 + γ ^ 2 * abc.getD 2 0)) (by simp)).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨hv, hR⟩ ↦ ⟨JoinsTo.of_eq (by rw [hv, List.append_nil]), hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun l4 ↦ ?_
+  by_cases hl4 : l4.1.length = 4
+  swap
+  · exact Spec.dead.mono (fun _ hd ↦ hl4 hd.1) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  -- the tail: the host's five column values, the carry is what is left
+  refine ((tailSpecR hst hcard R Tq (fun q ↦ ρw * Rd.wPl γ (vp.2 ++ l5.1) q l4.1) h
+      (fun x ↦ WtF5 claim.weights x (l5.1 ++ l4.1)) vp.2 hx16' (l5.1 ++ l4.1, l4.2) hβ).mono
+    (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hv, hR⟩ ↦ ⟨by
+      dsimp only at hv
+      rw [hv, List.nil_append, FXB5_full _ _ _ _ _ (by simp [hl5, hl4]), phiB5], hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun t ↦ ?_
+  exact (Spec.ret (t.1, (vp.2 ++ l5.1, γ, l4.1), t.2, ρw)).mono
+    (fun _ hd ↦ ⟨hd.2.1, hxs, hl4, hd.2.2⟩) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+open Classical in
+/-- **Layer 2 with the wiring waiting and riding**: the carry `K1 = m1·wPl γ xs · y4` is a constant through the
+instance rounds and rides the nine `(z, y)` rounds; the carry out is `(ρ_2·m1)·wPl γ xs · (y4 ‖ y9)`. -/
+noncomputable def layer2RSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop) (Rd : Rider β)
+    (Tq : β → States) (h : ℕ) (claim : KClaim E2) (hshape : ClaimShapeB h claim) (K1 m1 γ : E2)
+    (xs y4 : List E2) (hy4 : y4.length = 4) (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC4 4 + T ≤ εS) :
+    Spec (layer2R h claim K1)
+      (Doomed C (fun q ↦ ClaimTrueB (afterRoundB (Tq q) 2) h claim ∧ K1 = m1 * Rd.wPl γ xs q y4 ∧ R q))
+      (fun res hh ↦ ClaimShapeB h res.1 ∧ res.2.1.length = 9 ∧
+        Doomed C (fun q ↦ ClaimTrueB (Tq q) h res.1 ∧
+          res.2.2.1 = res.2.2.2 * m1 * Rd.wPl γ xs q (y4 ++ res.2.1) ∧ R q) hh) εS 0 T := by
+  unfold layer2R
+  refine ((joinSpec (T := 0) hst hcard (g := gC1) (by norm_num)
+      (claim.value + iotaSB h 2 claim) K1
+      (fun q ↦ FPB (Tq q) h claim.weights claim.point [])
+      (fun q ↦ m1 * Rd.wPl γ xs q y4) R errG_c1).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨ha, hb, hR⟩ ↦
+      ⟨claimTrueB_of_iota (Tq q) 2 h claim hshape.1 ha, hb, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun ρ2 ↦ ?_
+  refine ((packGNSpec (T := 0) hst hcard R
+      ((EqFamilyF.mono (FPB_eqFamily h claim.weights Tq claim.point hshape.1) (by norm_num : 2 ≤ 3)).add_const
+        (fun q ↦ ρ2 * (m1 * Rd.wPl γ xs q y4)))
+      (by norm_num) (g := gC3) (by norm_num) errG_c3 claim.point []
+      (claim.value + iotaSB h 2 claim + ρ2 * K1) rfl).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨hv, hR⟩ ↦ ⟨hv, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun vp ↦ ?_
+  by_cases hvp : vp.2.length = h + 3
+  swap
+  · exact Spec.dead.mono (fun _ hd ↦ hvp (hd.1.trans hshape.1)) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  refine ((sumcheckGSpec (T := 0) hst hcard R
+      ((FXB5_plainFamily h claim.weights Tq vp.2).addMul (Rd.wPl_shift γ xs y4) (by norm_num) (by omega)
+        (ρ2 * m1))
+      (count := 4) (by norm_num) (by norm_num) (g := gC3) (by norm_num) errG_c3 9 [] vp.1 (by simp)).mono
+    (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hv, hR⟩ ↦ ⟨by
+      rw [hv, FXB5_nil, List.nil_append, List.append_nil, FPB_full _ _ _ _ _ hshape.1 hvp, mul_assoc], hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun lv ↦ ?_
+  by_cases hlv : lv.1.length = 9
+  swap
+  · exact Spec.dead.mono (fun _ hd ↦ hlv hd.1) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+  refine ((tailSpecR hst hcard R Tq (fun q ↦ ρ2 * m1 * Rd.wPl γ xs q (y4 ++ lv.1)) h
+      (fun x ↦ WtF5 claim.weights x lv.1) vp.2 hvp lv hβ).mono
+    (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hv, hR⟩ ↦ ⟨by
+      rw [hv, List.nil_append, FXB5_full _ _ _ _ _ hlv, phiB5], hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun t ↦ ?_
+  exact (Spec.ret (t.1, lv.1, t.2, ρ2)).mono
+    (fun _ hd ↦ ⟨hd.2.1, hlv, hd.2.2⟩) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+open Classical in
+/-- **All three layers with the riders** (`h + 3 = 16`): from doom of "the first claim is true and the rider's zero
+test holds on 21 bits" to doom of "the last claim is true and the carry is `(ρ_2·ρ_w)` times the wiring's claim
+after `y4 ‖ y9`". -/
+noncomputable def layersSpecMultiR (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+    (Rd : Rider β) (Iq : β → ℕ → ℕ → KeccakState) (h : ℕ) (hh16 : h + 3 = 16) (rx ry : List E2)
+    (hry : ry.length = 3) (hβ : errG gC4 4 + T ≤ εS) (claim : KClaim E2) (hs : ClaimShapeB h claim)
+    (hw : claim.weights = firstWeightsXYF rx ry) :
+    Spec (layers6MultiR h rx ry claim)
+      (Doomed C (fun q ↦ ClaimTrueB (statesOfB (Iq q) 0) h claim ∧ ZeroOnF (Rd.δ q) [] 21 ∧ R q))
+      (fun res hh ↦ ClaimShapeB h res.1 ∧ res.2.1.1.length = 21 ∧ res.2.1.2.2.length = 13 ∧
+        Doomed C (fun q ↦ ClaimTrueB (statesOfB (Iq q) 3) h res.1 ∧
+          res.2.2.1 = res.2.2.2 * Rd.wPl res.2.1.2.1 res.2.1.1 q res.2.1.2.2 ∧ R q) hh) εS 0 T :=
+  ((layerSpecMulti0R (T := 0) hst hcard R Rd (fun q ↦ statesOfB (Iq q) 1) h hh16 rx ry hry claim hs hw
+    errG_c4).mono (fun _ h' ↦ Doomed.mono h' fun q ⟨hc, hz, hR⟩ ↦
+      ⟨(claimTrueB_round (Iq q) (by omega) h claim).2 hc, hz, hR⟩)
+    (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun c1 ↦
+  if hc1 : ClaimShapeB h c1 then
+    ((layer1RSpec (T := 0) hst hcard R Rd (fun q ↦ statesOfB (Iq q) 2) h hh16 c1 hc1 errG_c4).mono
+      (fun _ h' ↦ Doomed.mono h'.2 fun q ⟨hc, hz, hR⟩ ↦
+        ⟨(claimTrueB_round (Iq q) (by omega) h c1).2 hc, hz, hR⟩)
+      (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun r1 ↦
+    if hr1 : ClaimShapeB h r1.1 ∧ r1.2.1.1.length = 21 ∧ r1.2.1.2.2.length = 4 then
+      ((layer2RSpec (T := T) hst hcard R Rd (fun q ↦ statesOfB (Iq q) 3) h r1.1 hr1.1 r1.2.2.1 r1.2.2.2
+          r1.2.1.2.1 r1.2.1.1 r1.2.1.2.2 hr1.2.2 (by rw [Nat.cast_one, one_mul]; exact hβ)).mono
+        (fun _ h' ↦ Doomed.mono h'.2.2.2 fun q ⟨hc, hK, hR⟩ ↦
+          ⟨(claimTrueB_round (Iq q) (by omega) h r1.1).2 hc, hK, hR⟩)
+        (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun r2 ↦
+      (Spec.ret (r2.1, (r1.2.1.1, r1.2.1.2.1, r1.2.1.2.2 ++ r2.2.1), r2.2.2.1, r2.2.2.2 * r1.2.2.2)).mono
+        (fun _ hd ↦ ⟨hd.1, hr1.2.1, by simp [hr1.2.2, hd.2.1], hd.2.2⟩)
+        (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+    else Spec.dead.mono (fun _ h' ↦ hr1 ⟨h'.1, h'.2.1, h'.2.2.1⟩) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
+  else Spec.dead.mono (fun _ h' ↦ hc1 h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
+
+end Lvm6.KBB
+
+end
+
+-- Unpacked multi-segment (D = 3, S = 8, slotBits = 8, packBits = 0) Keccak reduction head (`kHead6Multi`)
+-- in the doom calculus. Start group `G(4) D(8)` (3 segment + 3 x + 3 y coords = 9), unified middle+output
+-- scalar `c_tot`, 3 unpacked 9-round `(z, y)` layers (Layer 0 Gruen + Layers 1–2 `080`).
+
+set_option autoImplicit false
+
+namespace Lvm6.KBB
+
+open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
+open LeanVM.Protocol.EndToEnd.Front
+open LeanVM.Protocol.KeccakGkr (laneWord)
+open Lvm.E2V Lvm6.K Lvm6.KPack
+open Lvm.ASM (εS)
+open Finset
+open scoped ENNReal
+
+/-! ## Multi-segment start mismatch table (`8 × 5 × 5` in a `2^9` cube) -/
+
+section StartB
+
+variable {F : Type} [Field F] [Algebra K F] [CharP F 2] (h : ℕ)
+
+/-- Segment 7's 3-round output matches the claimed output lanes at `inst`. -/
+def outClaimsTrueMidB (I : ℕ → ℕ → KeccakState) (inst output : List F) : Prop :=
+  ∀ l < 25, stepMleK h inst (fun x ↦ laneWord (segStateB I 7 3 x) l) = output.getD l 0
+
+/-- Each segment `m < 7`'s 3-round output agrees with segment `m + 1`'s committed input at `inst`. -/
+def midAgreeB (I : ℕ → ℕ → KeccakState) (inst : List F) : Prop :=
+  ∀ m < 7, ∀ l < 25, stepMleK h inst (fun x ↦ laneWord (segStateB I m 3 x) l) =
+    stepMleK h inst (fun x ↦ laneWord (I (m + 1) x) l)
+
+/-- `committed` equals the unified segment-and-`(r_x, r_y)`-weighted sum of committed middle states
+`I 1 .. I 7` and the segment-7 output lanes `output` (`(v, c_st) -> c_tot`). -/
+def OpenTrueB (I : ℕ → ℕ → KeccakState) (inst segment rx ry output : List F) (committed : F) : Prop :=
+  committed = (∑ m ∈ range 7, eqAtF segment m *
+      ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+        stepMleK h inst (fun x ↦ laneWord (I (m + 1) x) l)) +
+    eqAtF segment 7 * ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) * output.getD l 0
+
+/-- The 200 segment-output mismatches, indexed by `u = m + 8 * (x + 8 * y)` (`m < 8, x < 5, y < 5`)
+in `2^9 = 512` (lane `l = x + 5 * y`). -/
+def startDeltaB (I : ℕ → ℕ → KeccakState) (inst output : List F) (u : ℕ) : F :=
+  if (u / 8) % 8 < 5 ∧ u / 64 < 5 then
+    stepMleK h inst (fun w ↦ laneWord (segStateB I (u % 8) 3 w) ((u / 8) % 8 + 5 * (u / 64))) +
+      (if u % 8 = 7 then output.getD ((u / 8) % 8 + 5 * (u / 64)) 0
+        else stepMleK h inst (fun w ↦ laneWord (I (u % 8 + 1) w) ((u / 8) % 8 + 5 * (u / 64))))
+  else 0
+
+theorem claims_of_zeroOnB (I : ℕ → ℕ → KeccakState) (inst output : List F)
+    (hz : ZeroOnF (startDeltaB h I inst output) [] 9) :
+    outClaimsTrueMidB h I inst output ∧ midAgreeB h I inst := by
+  rw [zeroOnF_nil] at hz
+  refine ⟨fun l hl ↦ ?_, fun m hm l hl ↦ ?_⟩
+  · have := hz (7 + 8 * (l % 5 + 8 * (l / 5))) (by omega)
+    have e1 : (7 + 8 * (l % 5 + 8 * (l / 5))) % 8 = 7 := by omega
+    have e2 : ((7 + 8 * (l % 5 + 8 * (l / 5))) / 8) % 8 = l % 5 := by omega
+    have e3 : (7 + 8 * (l % 5 + 8 * (l / 5))) / 64 = l / 5 := by omega
+    have el : l % 5 + 5 * (l / 5) = l := by omega
+    rw [startDeltaB, e1, e2, e3, el, ite_eq_left (by omega), ite_eq_left rfl] at this
+    exact addF_eq_zero_iff.1 this
+  · have := hz (m + 8 * (l % 5 + 8 * (l / 5))) (by omega)
+    have e1 : (m + 8 * (l % 5 + 8 * (l / 5))) % 8 = m := by omega
+    have e2 : ((m + 8 * (l % 5 + 8 * (l / 5))) / 8) % 8 = l % 5 := by omega
+    have e3 : (m + 8 * (l % 5 + 8 * (l / 5))) / 64 = l / 5 := by omega
+    have el : l % 5 + 5 * (l / 5) = l := by omega
+    rw [startDeltaB, e1, e2, e3, el, ite_eq_left (by omega), ite_eq_right (by omega)] at this
+    exact addF_eq_zero_iff.1 this
+
+theorem zeroOn_of_firstB (I : ℕ → ℕ → KeccakState) {inst segment rx ry output : List F}
+    (hi : inst.length = h) (hs : segment.length = 3) (hrx : rx.length = 3) (hry : ry.length = 3)
+    (committed : F) (hopen : OpenTrueB h I inst segment rx ry output committed)
+    (htrue : ClaimTrueB (statesOfB I 0) h (firstClaimB inst segment rx ry [] committed)) :
+    ZeroOnF (startDeltaB h I inst output) (segment ++ rx ++ ry) 9 := by
+  rw [zeroOnF_full _ (by simp [hs, hrx, hry])]
+  rw [ClaimTrueB, firstClaimB_sum h I hi [] committed] at htrue
+  change committed + (eqKernelF segment).getD 7 0 * ([] : List F).getD 0 0 = _ at htrue
+  simp only [List.getD_nil, mul_zero, add_zero] at htrue
+  rw [OpenTrueB] at hopen
+  have hsplit : ∑ w ∈ range (2 ^ 9), eqAtF (segment ++ rx ++ ry) w *
+        startDeltaB h I inst output w =
+      ∑ m ∈ range 8, eqAtF segment m *
+        ∑ y ∈ range 8, eqAtF ry y *
+          ∑ x ∈ range 8, eqAtF rx x *
+            startDeltaB h I inst output (m + 8 * (x + 8 * y)) := by
+    rw [show 2 ^ 9 = 8 * 64 from rfl, sum_range_mulK 8 64]
+    have h64 : ∀ y ∈ range 8, ∑ v ∈ range 64,
+        eqAtF (segment ++ rx ++ ry) (64 * y + v) * startDeltaB h I inst output (64 * y + v) =
+        eqAtF ry y * ∑ x ∈ range 8, eqAtF rx x * ∑ m ∈ range 8,
+          eqAtF segment m * startDeltaB h I inst output (m + 8 * (x + 8 * y)) := by
+      intro y hy
+      have hy' := Finset.mem_range.1 hy
+      rw [show (64 : ℕ) = 8 * 8 from rfl, sum_range_mulK 8 8, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun x hx ↦ ?_
+      have hx' := Finset.mem_range.1 hx
+      rw [Finset.mul_sum, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun m hm ↦ ?_
+      have hm' := Finset.mem_range.1 hm
+      have hw : 64 * y + (8 * x + m) = m + 8 * (x + 8 * y) := by omega
+      rw [hw, List.append_assoc, eqAtF_append, hs, eqAtF_mod segment, hs,
+          show (2 : ℕ) ^ 3 = 8 from rfl,
+          show (m + 8 * (x + 8 * y)) % 8 = m by omega,
+          show (m + 8 * (x + 8 * y)) / 8 = x + 8 * y by omega,
+          eqAtF_append, hrx, eqAtF_mod rx, hrx,
+          show (2 : ℕ) ^ 3 = 8 from rfl,
+          show (x + 8 * y) % 8 = x by omega, show (x + 8 * y) / 8 = y by omega]
+      ring
+    rw [Finset.sum_congr rfl h64]
+    have hcomm1 : (∑ y ∈ range 8, eqAtF ry y * ∑ x ∈ range 8, eqAtF rx x *
+        ∑ m ∈ range 8, eqAtF segment m * startDeltaB h I inst output (m + 8 * (x + 8 * y))) =
+        ∑ y ∈ range 8, ∑ x ∈ range 8, ∑ m ∈ range 8,
+          eqAtF segment m * (eqAtF ry y * (eqAtF rx x * startDeltaB h I inst output (m + 8 * (x + 8 * y)))) := by
+      refine Finset.sum_congr rfl fun y _ ↦ ?_
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun x _ ↦ ?_
+      rw [Finset.mul_sum, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun m _ ↦ by ring
+    rw [hcomm1]
+    trans (∑ y ∈ range 8, ∑ m ∈ range 8, ∑ x ∈ range 8,
+        eqAtF segment m * (eqAtF ry y * (eqAtF rx x * startDeltaB h I inst output (m + 8 * (x + 8 * y)))))
+    · refine Finset.sum_congr rfl fun y _ ↦ Finset.sum_comm
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun m _ ↦ ?_
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun y _ ↦ ?_
+    rw [Finset.mul_sum, Finset.mul_sum]
+  have hxy : ∀ m < 8,
+      ∑ y ∈ range 8, eqAtF ry y * ∑ x ∈ range 8, eqAtF rx x *
+        startDeltaB h I inst output (m + 8 * (x + 8 * y)) =
+      ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+        startDeltaB h I inst output (m + 8 * (l % 5 + 8 * (l / 5))) := by
+    intro m hm
+    rw [show (8 : ℕ) = 5 + 3 from rfl, Finset.sum_range_add]
+    have hy0 : ∑ y ∈ range 3, eqAtF ry (5 + y) * ∑ x ∈ range (5 + 3), eqAtF rx x *
+        startDeltaB h I inst output (m + 8 * (x + 8 * (5 + y))) = 0 := by
+      refine Finset.sum_eq_zero fun y _ ↦ ?_
+      have hx0 : ∑ x ∈ range (5 + 3), eqAtF rx x *
+          startDeltaB h I inst output (m + 8 * (x + 8 * (5 + y))) = 0 :=
+        Finset.sum_eq_zero fun x hx ↦ by
+          have hx' := Finset.mem_range.1 hx
+          rw [startDeltaB, ite_eq_right (by omega), mul_zero]
+      rw [hx0, mul_zero]
+    rw [hy0, add_zero, show (25 : ℕ) = 5 * 5 from rfl, sum_range_mulK 5 5]
+    refine Finset.sum_congr rfl fun y hy ↦ ?_
+    have hy' := Finset.mem_range.1 hy
+    rw [Finset.sum_range_add]
+    have hx0 : ∑ x ∈ range 3, eqAtF rx (5 + x) *
+        startDeltaB h I inst output (m + 8 * (5 + x + 8 * y)) = 0 :=
+      Finset.sum_eq_zero fun x hx ↦ by
+        have hx' := Finset.mem_range.1 hx
+        rw [startDeltaB, ite_eq_right (by omega), mul_zero]
+    rw [hx0, add_zero, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun x hx ↦ ?_
+    have hx' := Finset.mem_range.1 hx
+    rw [show (5 * y + x) % 5 = x by omega, show (5 * y + x) / 5 = y by omega]
+    ring
+  have hm_lt : ∀ m < 7,
+      ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+        startDeltaB h I inst output (m + 8 * (l % 5 + 8 * (l / 5))) =
+      ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+        stepMleK h inst (fun w ↦ laneWord (segStateB I m 3 w) l) +
+      ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+        stepMleK h inst (fun w ↦ laneWord (I (m + 1) w) l) := by
+    intro m hm
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun l hl' ↦ ?_
+    have hl'' := Finset.mem_range.1 hl'
+    rw [startDeltaB,
+        show (m + 8 * (l % 5 + 8 * (l / 5))) % 8 = m by omega,
+        show ((m + 8 * (l % 5 + 8 * (l / 5))) / 8) % 8 = l % 5 by omega,
+        show (m + 8 * (l % 5 + 8 * (l / 5))) / 64 = l / 5 by omega,
+        show l % 5 + 5 * (l / 5) = l by omega,
+        ite_eq_left (by omega), ite_eq_right (by omega), mul_add]
+  have hm7 :
+      ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+        startDeltaB h I inst output (7 + 8 * (l % 5 + 8 * (l / 5))) =
+      ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+        stepMleK h inst (fun w ↦ laneWord (segStateB I 7 3 w) l) +
+      ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) * output.getD l 0 := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun l hl' ↦ ?_
+    have hl'' := Finset.mem_range.1 hl'
+    rw [startDeltaB,
+        show (7 + 8 * (l % 5 + 8 * (l / 5))) % 8 = 7 by omega,
+        show ((7 + 8 * (l % 5 + 8 * (l / 5))) / 8) % 8 = l % 5 by omega,
+        show (7 + 8 * (l % 5 + 8 * (l / 5))) / 64 = l / 5 by omega,
+        show l % 5 + 5 * (l / 5) = l by omega,
+        ite_eq_left (by omega), ite_eq_left rfl, mul_add]
+  have hsum8 : ∑ m ∈ range 8, eqAtF segment m *
+        ∑ y ∈ range 8, eqAtF ry y * ∑ x ∈ range 8, eqAtF rx x *
+          startDeltaB h I inst output (m + 8 * (x + 8 * y)) =
+      ∑ m ∈ range 8, eqAtF segment m *
+        ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+          startDeltaB h I inst output (m + 8 * (l % 5 + 8 * (l / 5))) :=
+    Finset.sum_congr rfl fun m hm ↦ congrArg (eqAtF segment m * ·) (hxy m (Finset.mem_range.1 hm))
+  have hsum7 : ∑ m ∈ range 7, eqAtF segment m *
+        ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+          startDeltaB h I inst output (m + 8 * (l % 5 + 8 * (l / 5))) =
+      (∑ m ∈ range 7, eqAtF segment m *
+        ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+          stepMleK h inst (fun w ↦ laneWord (segStateB I m 3 w) l)) +
+      (∑ m ∈ range 7, eqAtF segment m *
+        ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+          stepMleK h inst (fun w ↦ laneWord (I (m + 1) w) l)) := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun m hm ↦ ?_
+    rw [hm_lt m (Finset.mem_range.1 hm), mul_add]
+  rw [hsplit, hsum8, Finset.sum_range_succ (n := 7), hsum7, hm7]
+  rw [Finset.sum_range_succ (n := 7)] at htrue
+  linear_combination (-1 : F) * htrue + (-1 : F) * hopen +
+    (CharTwo.two_eq_zero (R := F)) * committed
+
+end StartB
+
+/-! ## The 8-slot-bit unified middle+output opening (`25 ≤ o < 225`) -/
+
+/-- Closed-form unified middle+output weight at slot point `ϱ` for `rxy = r_x ‖ r_y` (length 6):
+`Σ_{m < 8} eq(rseg, m) · Σ_{l < 25} eq(ϱ, 25*(m+1) + l) · eq(r_x, l%5) · eq(r_y, l/5)`. -/
+def midWtB (rseg rxy ϱ : List E2) : E2 :=
+  ∑ m ∈ range 8, eqAtF rseg m *
+    ∑ l ∈ range 25, eqAtF ϱ (25 * (m + 1) + l) * (eqAtF (rxy.take 3) (l % 5) * eqAtF (rxy.drop 3) (l / 5))
+
+/-! ## The unified middle+output claim (`c_tot`, no `v` read) -/
+
+/-- The unified committed middle states + output `Y` weighted sum at `inst` (what `c_tot` claims). -/
+def MidSumB (h : ℕ) (col : ℕ → K) (Y : ℕ → ℕ → K) (inst rseg rx ry : List E2) : E2 :=
+  (∑ m ∈ range 7, eqAtF rseg m * ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
+    stepMleK h inst (fun x ↦ col (x + 2 ^ h * (25 * (m + 1) + l)))) +
+    eqAtF rseg 7 * ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) * stepMleK h inst (Y l)
+
+/-! ## The unpacked multi-segment head program and doom-calculus spec -/
+
+/-- Unpacked multi-segment (`D = 3, S = 8`) reduction head: `c_tot` (`E(1)`), 3 unpacked 9-round layers
+(Layer 0 Gruen + Layers 1–2 `080`), with `sl = r_seg (3) ‖ r_x (3) ‖ r_y (3)`. -/
+def kHead6Multi (h : ℕ) (inst sl : List E2) : VerifierProgram HeadOut :=
+  let rx := (sl.drop 3).take 3
+  let ry := sl.drop 6
+  e2Read >>= fun ctot ↦
+  layers6Multi h rx ry (firstClaimB inst (sl.take 3) rx ry [] ctot) >>= fun claim ↦
+  pure ⟨sl, ctot, claim, [], ctot⟩
+
+def kHead6MultiFlat (h : ℕ) (inst sl : List E2) : VerifierProgram HeadOut :=
+  let rx := (sl.drop 3).take 3
+  let ry := sl.drop 6
+  VerifierProgram.readScalar >>= fun c ↦
+  layers6Multi h rx ry (firstClaimB inst (sl.take 3) rx ry [] (e2OfE c)) >>= fun claim ↦
+  pure ⟨sl, e2OfE c, claim, [], e2OfE c⟩
+
+theorem kHead6Multi_flat (h : ℕ) (inst sl : List E2) :
+    kHead6Multi h inst sl = kHead6MultiFlat h inst sl := rfl
+
+variable {β : Type} {C : List Ev → Set β} [Finite β]
+
+abbrev HeadPostB (h : ℕ) (I : β → ℕ → ℕ → KeccakState) (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop)
+    (inst : List E2) (out : HeadOut) (hist : List Ev) : Prop :=
+  out.sl.length = 9 ∧ ClaimShapeB h out.claim ∧
+    Doomed C (fun q ↦ ClaimTrueB (statesOfB (I q) 3) h out.claim ∧
+      MidSumB h (col q) (Y q) inst (out.sl.take 3) ((out.sl.drop 3).take 3) (out.sl.drop 6) =
+        out.cout ∧ R q) hist
+
+/-- The segment and `(r_x, r_y)` point is supplied by the caller (`sl.length = 9`). -/
+def HeadStartB (h : ℕ) (I : ℕ → ℕ → KeccakState) (inst sl output : List E2) : Prop :=
+  ∃ c, ClaimTrueB (statesOfB I 0) h (firstClaimB inst (sl.take 3) ((sl.drop 3).take 3) (sl.drop 6) [] c) ∧
+    OpenTrueB h I inst (sl.take 3) ((sl.drop 3).take 3) (sl.drop 6) output c
+
+open Classical in
+/-- Unpacked multi-segment head spec (`kHead6Multi`, unified `c_tot`, 9-round Layer-0 Gruen + `080`). -/
+noncomputable def headSpecMulti (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (R : β → Prop)
+    (I : β → ℕ → ℕ → KeccakState) (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) (ys : β → List E2) (h : ℕ)
+    (hI : ∀ q m, m < 7 → ∀ x, ∀ l < 25,
+      laneWord (I q (m + 1) x) l = col q (x + 2 ^ h * (25 * (m + 1) + l)))
+    {inst sl : List E2} (hY : ∀ q l, l < 25 → (ys q).getD l 0 = stepMleK h inst (Y q l))
+    (hi : inst.length = h) (hsl : sl.length = 9) :
+    Spec (kHead6Multi h inst sl)
+      (Doomed C (fun q ↦ HeadStartB h (I q) inst sl (ys q) ∧ R q))
+      (HeadPostB (C := C) h I col Y R inst) εS 0 0 :=
+  Spec.congr (kHead6Multi_flat h inst sl).symm <|
+    have hs : (sl.take 3).length = 3 := by simp [hsl]
+    have hry : (sl.drop 6).length = 3 := by simp [hsl]
+    ((doomRead (T := 0) hst (fun q ↦ HeadStartB h (I q) inst sl (ys q) ∧ R q) zero_le).mono
+      (fun _ hd ↦ hd) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun c ↦
+    ((layersSpecMulti (T := 0) hst hcard
+        (fun q ↦ OpenTrueB h (I q) inst (sl.take 3) ((sl.drop 3).take 3) (sl.drop 6) (ys q) (e2OfE c) ∧ R q)
+        I h ((sl.drop 3).take 3) (sl.drop 6) hry errG_c4'
+        (firstClaimB inst (sl.take 3) ((sl.drop 3).take 3) (sl.drop 6) [] (e2OfE c))
+        (firstClaimB_shape (e2OfE c) hi hs) (by simp only [firstClaimB])).mono
+      (fun _ hd ↦ Doomed.mono hd fun q ⟨hct, hop, hR⟩ ↦
+        ⟨⟨e2OfE c, hct, hop⟩, hR⟩)
+      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun claim ↦
+    if hc : ClaimShapeB h claim then
+      (Spec.ret (Post := HeadPostB (C := C) h I col Y R inst)
+          (⟨sl, e2OfE c, claim, [], e2OfE c⟩ : HeadOut)).mono
+        (fun _ (hd : ClaimShapeB h claim ∧ Doomed C _ _) ↦ ⟨hsl, hc, Doomed.mono hd.2 fun q ⟨hct, hmid, hR⟩ ↦
+          ⟨hct, by
+            have hsum : ∀ m ∈ range 7, ∑ l ∈ range 25,
+                (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                  stepMleK h inst (fun x ↦ col q (x + 2 ^ h * (25 * (m + 1) + l))) =
+                ∑ l ∈ range 25, (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                  stepMleK h inst (fun x ↦ laneWord (I q (m + 1) x) l) :=
+              fun m hm ↦ Finset.sum_congr rfl fun l hl' ↦ by
+                rw [show (fun x ↦ col q (x + 2 ^ h * (25 * (m + 1) + l))) =
+                  (fun x ↦ laneWord (I q (m + 1) x) l) from
+                    funext fun x ↦ (hI q m (Finset.mem_range.1 hm) x l (Finset.mem_range.1 hl')).symm]
+            have hsumY : ∑ l ∈ range 25,
+                (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) * stepMleK h inst (Y q l) =
+                ∑ l ∈ range 25, (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                  (ys q).getD l 0 :=
+              Finset.sum_congr rfl fun l hl' ↦ by rw [hY q l (Finset.mem_range.1 hl')]
+            dsimp only at hmid
+            rw [OpenTrueB, ← hmid, MidSumB, hsumY]
+            have hsum7 : (∑ m ∈ range 7, eqAtF (sl.take 3) m *
+                ∑ l ∈ range 25, (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                  stepMleK h inst (fun x ↦ col q (x + 2 ^ h * (25 * (m + 1) + l)))) =
+                ∑ m ∈ range 7, eqAtF (sl.take 3) m *
+                  ∑ l ∈ range 25, (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                    stepMleK h inst (fun x ↦ laneWord (I q (m + 1) x) l) :=
+              Finset.sum_congr rfl fun m hm ↦ congrArg (eqAtF (sl.take 3) m * ·) (hsum m hm)
+            rw [hsum7], hR⟩⟩)
+        (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+    else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+
+/-! ## `rf7`: the head with the riders -/
+
+/-- **The reduction head with the riders** (`kHead6Multi` on `layers6MultiR`). Returns the head's output and the
+riders' state after layer 2: `(x*, γ, y4 ‖ y9)`, the carry `K2`, the wiring multiplier `ρ_2·ρ_w`. -/
+def kHead6MultiR (h : ℕ) (inst sl : List E2) :
+    VerifierProgram (HeadOut × (List E2 × E2 × List E2) × E2 × E2) :=
+  let rx := (sl.drop 3).take 3
+  let ry := sl.drop 6
+  e2Read >>= fun ctot ↦
+  layers6MultiR h rx ry (firstClaimB inst (sl.take 3) rx ry [] ctot) >>= fun lr ↦
+  pure (⟨sl, ctot, lr.1, [], ctot⟩, lr.2)
+
+
+def kHead6MultiRFlat (h : ℕ) (inst sl : List E2) :
+    VerifierProgram (HeadOut × (List E2 × E2 × List E2) × E2 × E2) :=
+  let rx := (sl.drop 3).take 3
+  let ry := sl.drop 6
+  VerifierProgram.readScalar >>= fun c ↦
+  layers6MultiR h rx ry (firstClaimB inst (sl.take 3) rx ry [] (e2OfE c)) >>= fun lr ↦
+  pure (⟨sl, e2OfE c, lr.1, [], e2OfE c⟩, lr.2)
+
+theorem kHead6MultiR_flat (h : ℕ) (inst sl : List E2) :
+    kHead6MultiR h inst sl = kHead6MultiRFlat h inst sl := rfl
+
+/-- What `kHead6MultiR` leaves: `HeadPostB` of the head's output, the riders' points (`x*` of 21 coordinates,
+`y4 ‖ y9` of 13) and the carry `K2 = m·wPl γ x* q (y4 ‖ y9)`. -/
+abbrev HeadPostR (h : ℕ) (Rd : Lvm6.Ride.Rider β) (I : β → ℕ → ℕ → KeccakState) (col : β → ℕ → K)
+    (Y : β → ℕ → ℕ → K) (R : β → Prop) (inst : List E2)
+    (out : HeadOut × (List E2 × E2 × List E2) × E2 × E2) (hist : List Ev) : Prop :=
+  out.1.sl.length = 9 ∧ ClaimShapeB h out.1.claim ∧ out.2.1.1.length = 21 ∧ out.2.1.2.2.length = 13 ∧
+    Doomed C (fun q ↦ ClaimTrueB (statesOfB (I q) 3) h out.1.claim ∧
+      MidSumB h (col q) (Y q) inst (out.1.sl.take 3) ((out.1.sl.drop 3).take 3) (out.1.sl.drop 6) =
+        out.1.cout ∧
+      out.2.2.1 = out.2.2.2 * Rd.wPl out.2.1.2.1 out.2.1.1 q out.2.1.2.2 ∧ R q) hist
+
+open Classical in
+/-- **The head with the riders** (`h + 3 = 16`): `headSpecMulti` with the rider's zero test carried in and the
+wiring's carried claim out. -/
+noncomputable def headSpecMultiR (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (R : β → Prop)
+    (Rd : Lvm6.Ride.Rider β)
+    (I : β → ℕ → ℕ → KeccakState) (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) (ys : β → List E2) (h : ℕ)
+    (hh16 : h + 3 = 16)
+    (hI : ∀ q m, m < 7 → ∀ x, ∀ l < 25,
+      laneWord (I q (m + 1) x) l = col q (x + 2 ^ h * (25 * (m + 1) + l)))
+    {inst sl : List E2} (hY : ∀ q l, l < 25 → (ys q).getD l 0 = stepMleK h inst (Y q l))
+    (hi : inst.length = h) (hsl : sl.length = 9) :
+    Spec (kHead6MultiR h inst sl)
+      (Doomed C (fun q ↦ HeadStartB h (I q) inst sl (ys q) ∧ ZeroOnF (Rd.δ q) [] 21 ∧ R q))
+      (HeadPostR (C := C) h Rd I col Y R inst) εS 0 0 :=
+  Spec.congr (kHead6MultiR_flat h inst sl).symm <|
+    have hs : (sl.take 3).length = 3 := by simp [hsl]
+    have hry : (sl.drop 6).length = 3 := by simp [hsl]
+    ((doomRead (T := 0) hst (fun q ↦ HeadStartB h (I q) inst sl (ys q) ∧ ZeroOnF (Rd.δ q) [] 21 ∧ R q)
+        zero_le).mono
+      (fun _ hd ↦ hd) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun c ↦
+    ((layersSpecMultiR (T := 0) hst hcard
+        (fun q ↦ OpenTrueB h (I q) inst (sl.take 3) ((sl.drop 3).take 3) (sl.drop 6) (ys q) (e2OfE c) ∧ R q)
+        Rd I h hh16 ((sl.drop 3).take 3) (sl.drop 6) hry errG_c4'
+        (firstClaimB inst (sl.take 3) ((sl.drop 3).take 3) (sl.drop 6) [] (e2OfE c))
+        (firstClaimB_shape (e2OfE c) hi hs) (by simp only [firstClaimB])).mono
+      (fun _ hd ↦ Doomed.mono hd fun q ⟨hct, hz, hop, hR⟩ ↦
+        ⟨⟨e2OfE c, hct, hop⟩, hz, hR⟩)
+      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun lr ↦
+    if hc : ClaimShapeB h lr.1 then
+      (Spec.ret (Post := HeadPostR (C := C) h Rd I col Y R inst)
+          ((⟨sl, e2OfE c, lr.1, [], e2OfE c⟩ : HeadOut), lr.2)).mono
+        (fun _ (hd : ClaimShapeB h lr.1 ∧ lr.2.1.1.length = 21 ∧ lr.2.1.2.2.length = 13 ∧ Doomed C _ _) ↦
+          ⟨hsl, hc, hd.2.1, hd.2.2.1, Doomed.mono hd.2.2.2 fun q ⟨hct, hmid, hK, hR⟩ ↦
+          ⟨hct, hK, by
+            have hsum : ∀ m ∈ range 7, ∑ l ∈ range 25,
+                (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                  stepMleK h inst (fun x ↦ col q (x + 2 ^ h * (25 * (m + 1) + l))) =
+                ∑ l ∈ range 25, (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                  stepMleK h inst (fun x ↦ laneWord (I q (m + 1) x) l) :=
+              fun m hm ↦ Finset.sum_congr rfl fun l hl' ↦ by
+                rw [show (fun x ↦ col q (x + 2 ^ h * (25 * (m + 1) + l))) =
+                  (fun x ↦ laneWord (I q (m + 1) x) l) from
+                    funext fun x ↦ (hI q m (Finset.mem_range.1 hm) x l (Finset.mem_range.1 hl')).symm]
+            have hsumY : ∑ l ∈ range 25,
+                (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) * stepMleK h inst (Y q l) =
+                ∑ l ∈ range 25, (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                  (ys q).getD l 0 :=
+              Finset.sum_congr rfl fun l hl' ↦ by rw [hY q l (Finset.mem_range.1 hl')]
+            dsimp only at hmid
+            rw [OpenTrueB, ← hmid, MidSumB, hsumY]
+            have hsum7 : (∑ m ∈ range 7, eqAtF (sl.take 3) m *
+                ∑ l ∈ range 25, (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                  stepMleK h inst (fun x ↦ col q (x + 2 ^ h * (25 * (m + 1) + l)))) =
+                ∑ m ∈ range 7, eqAtF (sl.take 3) m *
+                  ∑ l ∈ range 25, (eqAtF ((sl.drop 3).take 3) (l % 5) * eqAtF (sl.drop 6) (l / 5)) *
+                    stepMleK h inst (fun x ↦ laneWord (I q (m + 1) x) l) :=
+              Finset.sum_congr rfl fun m hm ↦ congrArg (eqAtF (sl.take 3) m * ·) (hsum m hm)
+            rw [hsum7], hR⟩⟩)
+        (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+    else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
+
+end Lvm6.KBB
+
+end
+
 -- Unpacked multi-segment (D = 3, S = 8, slotBits = 8, packBits = 0) Keccak sponge batch (`spCaller6Multi`;
 -- `rf6`: the input end stops after its eight slot rounds on a bit-linear claim `BitTrue6`, no slices)
 -- in the doom calculus, plus its schedule `Follows` and `Stmt.noCommit` proofs. Purely Shape-B-local twin
 -- of `Lvm6KSponge`.
-import Lvm6KMultiHeadB
-import Lvm6QKFollow
 
 set_option autoImplicit false
 

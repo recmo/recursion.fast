@@ -1,4 +1,31 @@
-# Compact43 final proof size entry
+# Compact43 Fast with a shorter secure final step
+
+See [measurements and local/Yukon ratios](SECURE16.md). The revised final
+step uses 47 openings. Steps 1–15 retain the existing protocol.
+The [module index](lean-modules.csv) maps merged Lean sources to their
+current files. Build with `prover/build-asm.sh` from the Rust workspace
+in `prover-src/`. The five assembly files in `prover/` are the harness inputs.
+
+| Layer | Domain | Openings | Opening threshold | Expected trials |
+|---|---:|---:|---:|---:|
+| 0 | 2²³ | 22 | 160,000,000,000,000 | 115,292 |
+| 1 | 2²² | 15 | 300,000,000,000,000 | 61,489 |
+| 2 | 2²² | 10 | 54,000,000,000,000 | 341,606 |
+
+Halving the last two domains cuts the total number of encoded rows by
+one third. Additional openings allow higher acceptance thresholds while
+retaining the declared soundness bound. Expected trials are 2⁶⁴ divided
+by the threshold. The prover still takes the first passing nonce. The
+three draws occupy the same 5, 3 and 2 transcript blocks, and keep their
+27, 23 and 26 nonce bits so the 12,082-byte front and extractor offsets
+stay fixed. The maximum final proof field is 50,674 bytes.
+
+The agreement thresholds, list caps and affine checks below are unchanged.
+The Lean verifier, extractor, switch bounds and numerical certificate use
+the revised domains and draws. The 74 bands now cover 4,836 intervals.
+The theorem name retains the original Compact43 name.
+
+## Original Compact43 schedule
 
 This entry changes final compression in the recursive prover at
 `c55b57436dc137dd433c3a701d8be9de624a53d4`. Its three layers open
@@ -17,7 +44,8 @@ The claim is unchanged. The proof in `lean/Solution.lean` applies
 oracle log. Four affine samples per layer also prune the candidate list.
 The numerical certificate covers 74 density bands in 6,581 intervals.
 
-The prover sources and assembly are in `prover/`. The remaining
+The Rust workspace is in `prover-src/`. The build script and submitted
+assembly are in `prover/`. The remaining
 documentation and patch history describe the original entry.
 
 ## Original entry documentation
@@ -83,7 +111,7 @@ The final proof still opens 30, 22 and 17 positions at heights 23, 22 and 21; ro
 
 `lean/SixCheckpoint*.lean` hold the new shape, schedule, layers, node relation and the compiled verifier twins; `lean/Lvm6VPhi2L.lean` and `lean/Lvm6VMulB.lean` hold the prepared operands of the two circuit evaluations. `claim.json` is unchanged: knowledge error 2⁻¹²⁸ per query, completeness error zero, at most 16,384 verifier queries.
 
-**The assembly text is shorter than the compiler’s.** The package has to fit Yukon’s upload limit, and the three tiers and the circuit blob are 140 MB of text. Two steps of the build change how that text is written and nothing it assembles to. `prover/tools/shrink-asm.py`, the last pass of `prover/build-asm.sh`, gives every Rust-mangled symbol, its section name and every anonymous constant label a short name and drops leading blanks. `prover/tools/qblob-asm.py` writes the circuit bytes as `.ascii` strings instead of `.quad` words. The circuit object file is byte-identical to the parent’s. The linked prover is byte-identical to the one built from the unshortened tiers once both are stripped and the build-id note is removed (GCC 14.2, Binutils 2.44); `build-asm.sh --verify-shrink` repeats that comparison with whatever toolchain runs it. `tools/unqblob.py` reads both forms of `qblob.s`.
+**The assembly text is shorter than the compiler’s.** The package has to fit Yukon’s upload limit, and the three tiers and the circuit blob are 140 MB of text. Two steps of the build change how that text is written and nothing it assembles to. `prover-src/tools/shrink-asm.py`, the last pass of `prover/build-asm.sh`, gives every Rust-mangled symbol, its section name and every anonymous constant label a short name and drops leading blanks. `prover-src/tools/qblob-asm.py` writes the circuit bytes as `.ascii` strings instead of `.quad` words. The circuit object file is byte-identical to the parent’s. The linked prover is byte-identical to the one built from the unshortened tiers once both are stripped and the build-id note is removed (GCC 14.2, Binutils 2.44); `build-asm.sh --verify-shrink` repeats that comparison with whatever toolchain runs it. `tools/unqblob.py` reads both forms of `qblob.s`.
 
 Build: `prover/build-asm.sh --shape p17 --q QBIN --variants "v2 v4p v4" WORK`, with `QBIN` from `python3 tools/unqblob.py prover/qblob.s QBIN`.
 
@@ -107,7 +135,7 @@ The final proof opens 30, 22 and 17 positions at heights 23, 22 and 21, with row
 
 The parent ran the final proof’s two sumcheck phases one after the other: a Keccak GKR over the sponge rows, then a zerocheck and a wiring sumcheck for the two copies of the recursion circuit. The two phases share nothing but the commitment. This entry runs the typed sumchecks on the sponge’s challenges and adds their round polynomials to the sponge’s. The zerocheck takes layer 1’s claim point as the first sixteen coordinates of its own point, so that its equality-mode rounds have the weights of layer 1’s; its last five rounds and the wiring’s 21 rounds sit on cubic and quadratic rounds of layers 1 and 2 and of the slot rounds. The typed phase’s 86 field elements become 7 and its 64 challenges 10.
 
-`lean/Lvm6Ride.lean` holds the generic lemmas and an abstract rider. `lean/Lvm6KMultiLayerB.lean`, `Lvm6KMultiHeadB.lean`, `Lvm6KMultiSpongeB.lean` and `Lvm6PhBSp.lean` prove the sponge layers with a rider on board; `lean/Lvm6PhBTySpec.lean` instantiates the rider with the circuit copies. The ordinary steps use the parent’s proof format. Their opening evaluator and the terminal evaluator reuse the commitment’s zero-column check to omit five column projections. All three native tiers are built from the same Rust sources. See [NOTES.md](NOTES.md) for the transcript, the argument, the counts and the measurements.
+`lean/Lvm6Ride.lean` holds the generic lemmas and an abstract rider. `lean/Lvm6KMultiSpongeB.lean`, `Lvm6KMultiHeadB.lean`, `Lvm6KMultiSpongeB.lean` and `Lvm6PhBSp.lean` prove the sponge layers with a rider on board; `lean/Lvm6PhBTySpec.lean` instantiates the rider with the circuit copies. The ordinary steps use the parent’s proof format. Their opening evaluator and the terminal evaluator reuse the commitment’s zero-column check to omit five column projections. All three native tiers are built from the same Rust sources. See [NOTES.md](NOTES.md) for the transcript, the argument, the counts and the measurements.
 
 ## Historical entries
 
@@ -144,7 +172,7 @@ This entry builds on soispoke’s [94544ea6](https://github.com/Layr-Labs/recurs
 
 ## Reproduction
 
-Use the pinned Rust toolchain in `prover/`. From this directory, the following commands write only to fresh scratch directories apart from the build script touching the timestamp on `prover/src/main.rs`.
+Use the pinned Rust toolchain in `prover-src/`. From this directory, the following commands write only to fresh scratch directories apart from the build script touching the timestamp on `prover/src/main.rs`.
 
 ```sh
 set -eu
@@ -154,14 +182,14 @@ for t in v2 v4p v4; do
     cmp "prover/prover-$t.s" "$work/build/prover-$t.s"
     LVM_CPU="$t" "$work/build/prover" kat
 done
-python3 -I prover/tools/skip-ext-asm.py > "$work/skip_ext.rs"
-cmp "$work/skip_ext.rs" prover/crates/keccak_gkr/src/skip_ext.rs
+python3 -I prover-src/tools/skip-ext-asm.py > "$work/skip_ext.rs"
+cmp "$work/skip_ext.rs" prover-src/crates/keccak_gkr/src/skip_ext.rs
 rustc --edition 2021 -O tools/search/dist.rs -o "$work/dist"
 (cd "$work" && ./dist 300 1000000)
 python3 -I tools/r12-thresholds.py "$work"
 ```
 
-The assembly schedule can also be reproduced by passing the parent’s `prover/crates/keccak256/src/keccak_avx512.s` to `python3 -I tools/r12-keccak.py`. It checks the source and result hashes. The native prover builds from the assembly already supplied here.
+The assembly schedule can also be reproduced by passing the parent’s `prover-src/crates/keccak256/src/keccak_avx512.s` to `python3 -I tools/r12-keccak.py`. It checks the source and result hashes. The native prover builds from the assembly already supplied here.
 
 For the search model, let X be the next opening length and b the shortest length found so far. Compare E[max(b − X, 0)] with the price of another passing draw at 45 bytes per million candidate nonces. The threshold script evaluates this inequality using integer arithmetic. On independent empirical distributions with three million samples per tree, the model predicts 61,250 bytes and 18.13 million trials on average, versus 61,119 bytes and 23.93 million for the parent. Actual sizes and times vary with the draw.
 
@@ -458,7 +486,7 @@ transcript has 4,106 oracle queries, with 854 nonces. `εFS ≤ 2^-128.09`.
 - **Not covered by the certificate**: that honest SNARK proofs are accepted (tested by the known-answer tests and the
   development verifier, not proved), and the time taken by `V`, by start-up and by the prover (the harness enforces
   those).
-- The development verifiers in `prover/tools/` (`refv`, `r3v`) are test oracles; the certificate does not use them.
+- The development verifiers in `prover-src/tools/` (`refv`, `r3v`) are test oracles; the certificate does not use them.
 
 ## Build and reproduce
 
@@ -477,7 +505,7 @@ python3 -I harness/evaluate.py cert --entry ../submissions/half-leaf --org "$PWD
 It builds `lake build +Challenge +Solution`, replays the kernel, then builds and starts the badge.
 
 **Prover.** `prover/` is a Cargo workspace (Rust 1.99.0, `rust-toolchain.toml`; fat LTO, one codegen unit,
-`panic = "abort"`; offline, no crates.io dependency). leanVM's crates are vendored under `prover/crates/`, with
+`panic = "abort"`; offline, no crates.io dependency). leanVM's crates are vendored under `prover-src/crates/`, with
 `src/` byte-identical to leanVM except the marked seams and the new files listed in `prover/PATCHES.md`
 (`keccak_gkr/src/tree.rs`, `pcs/src/open6.rs`, `pcs/src/stack_open/basis/six.rs`); with the seams off they reproduce
 leanVM's own proofs. The shape is a build feature: `build-asm.sh --shape p17` builds every tier with the feature

@@ -704,7 +704,7 @@ def schedule : Array (Nat × Nat × Nat) := #[
   (32, 0, 0),
   (32, 0, 0),
   (32, 0, 0),
-  (136, 27, 4964513016820),
+  (136, 27, 160000000000000),
   (32, 0, 0),
   (32, 0, 0),
   (32, 0, 0),
@@ -757,7 +757,7 @@ def schedule : Array (Nat × Nat × Nat) := #[
   (32, 0, 0),
   (32, 0, 0),
   (32, 0, 0),
-  (136, 23, 80948763697914),
+  (136, 23, 300000000000000),
   (32, 0, 0),
   (32, 0, 0),
   (32, 0, 0),
@@ -778,7 +778,7 @@ def schedule : Array (Nat × Nat × Nat) := #[
   (32, 0, 0),
   (264, 11, 607085229769542860),
   (32, 0, 0),
-  (4200, 26, 13979486665961),
+  (4200, 26, 54000000000000),
   (32, 0, 0)]
 
 def bytes (d : Digest) : ByteArray := ⟨d.toArray⟩
@@ -929,9 +929,9 @@ def verify (check : Decision) (vk c : Digest) (p : ByteArray) : OProg Bool :=
   | none => .ret false
   | some f =>
     chain f (fun a =>
-      level p a 0 282 23 21 208 12082 (digest (f.msgs[2]?.getD .empty) 16) fun o r =>
-      level p a 1 335 23 13 256 o (digest (f.msgs[252]?.getD .empty) 96) fun u s =>
-      level p a 2 356 23 9 256 u (digest (f.msgs[305]?.getD .empty) 64) fun v t =>
+      level p a 0 282 23 22 208 12082 (digest (f.msgs[2]?.getD .empty) 16) fun o r =>
+      level p a 1 335 22 15 256 o (digest (f.msgs[252]?.getD .empty) 96) fun u s =>
+      level p a 2 356 22 10 256 u (digest (f.msgs[305]?.getD .empty) 64) fun v t =>
         .ret (v == p.size && check f a r s t))
       358 0 .empty #[]
 
@@ -1220,15 +1220,15 @@ theorem level_le (p : ByteArray) (a : Answers) (i k h m w o : Nat) (root : Diges
     exact (domain_le H _ _ _ bound (hd t) _ _).trans (by omega)
 
 theorem queries_verify (check : Decision) (vk c : Digest) (p : ByteArray) :
-    ((verify check vk c p).queries H).length ≤ 1433 := by
+    ((verify check vk c p).queries H).length ≤ 1508 := by
   unfold verify
   split
   · simp [OProg.queries]
-  · apply chain_le H _ _ (25*21+25*13+25*9)
+  · apply chain_le H _ _ (25*22+24*15+24*10)
     intro a
-    apply level_le H _ _ _ _ _ _ _ _ _ _ (25*13+25*9)
+    apply level_le H _ _ _ _ _ _ _ _ _ _ (24*15+24*10)
     intro o r
-    apply level_le H _ _ _ _ _ _ _ _ _ _ (25*9)
+    apply level_le H _ _ _ _ _ _ _ _ _ _ (24*10)
     intro u s
     apply level_le H _ _ _ _ _ _ _ _ _ _ 0
     intro v t
@@ -1259,7 +1259,7 @@ open RecursionFast
 original header and the witness branch keeps the original tag. -/
 def branch (vk c : Digest) (p : Proof) : OProg Bool :=
   if p.extract 0 3 == (⟨#[83,66,1]⟩ : ByteArray) then
-    if 12082 ≤ p.size ∧ p.size ≤ 48226 ∧ digest p 67 = vk ∧ highGuard p = true then verify decision vk c p
+    if 12082 ≤ p.size ∧ p.size ≤ 50674 ∧ digest p 67 = vk ∧ highGuard p = true then verify decision vk c p
     else .ret false
   else Lvm6.Cert.VSc6 vk c p
 
@@ -1840,7 +1840,7 @@ def FallbackE (r : XIR) := EXU2C probe.acc DD (decoder r)
 
 def Failure (r : XIR) (vk c : Digest) (p : Proof) (log : Log) : Prop :=
   isS p = true ∧
-  ((tag p = true ∧ 12082 ≤ p.size ∧ p.size ≤ 48226 ∧ digest p 67 = vk ∧ highGuard p = true ∧
+  ((tag p = true ∧ 12082 ≤ p.size ∧ p.size ≤ 50674 ∧ digest p 67 = vk ∧ highGuard p = true ∧
     (verify decision vk c p).runLog log = some true ∧ ¬ Recovered r vk c p log) ∨
    (tag p = false ∧ p.size = pz6F ∧ (Cert.VSc6 vk c p).runLog log = some true ∧
     ¬ ∃ w, FallbackE r c p log = some w ∧ Rel (probe.acc vk) c w))
@@ -1879,7 +1879,7 @@ theorem failure_of_no_witness {r : XIR} (hr : RecoveryOk r) (vk c : Digest) (p :
         refine Or.inl ⟨rfl,lo,hi,hk,hg,acc,?_⟩
         rintro ⟨q,x,hn,hc,hh,hR,hm⟩
         apply bad
-        have hsmall := lt_of_le_of_lt hi (by decide : 48226 < pz6F)
+        have hsmall := lt_of_le_of_lt hi (by decide : 50674 < pz6F)
         by_cases hd : W.InDomW c p log
         · exact ⟨_,extracts_children hr c p log hs (by omega) hsmall hd q x hn hc hh (hm hd),hR⟩
         · exact extract_outside r vk c p log hs hsmall hk hd ⟨_,hR⟩
@@ -2365,7 +2365,7 @@ theorem put_sem (I : Array Word) (s : St) (hs : Inv s.M) (hz : XB.mem6B ≤ s.M.
 
 /-- Only records with the requested tag and an in-range group can write.
 The final level has half as many groups as the other two. -/
-def groups (l : Nat) := if l = 2 then 2^21 else 2^21
+def groups (l : Nat) := if l = 0 then 2^21 else 2^20
 def inRange (l : Nat) : List Prim :=
   [.const 219 (toWord (groups l)), .op .ltu 219 212 219]
 
@@ -2839,10 +2839,10 @@ theorem table_domain (c : Digest) (p : Proof) (log : Log)
       rfl
 
 theorem positions_fit (a : Wire.Answers) {l : Nat} (k m : Nat) :
-    ∀ j ∈ Wire.positions a k (if l = 2 then 23 else 23) m, j/4 < groups l := by
+    ∀ j ∈ Wire.positions a k (if l = 0 then 23 else 22) m, j/4 < groups l := by
   intro j hj
   obtain ⟨i,_,rfl⟩ := List.mem_map.mp hj
-  generalize hx : (if l = 2 then 23 else 23 : Nat) = h
+  generalize hx : (if l = 0 then 23 else 22 : Nat) = h
   have hh : 2^h = 4 * groups l := by
     subst h
     unfold groups
@@ -3755,11 +3755,11 @@ theorem verify_samples (vk c : Digest) (b : Proof) (hd : W.InDomW c b L)
     ∃ f a r s t, decode vk c b = some f ∧ replay L f 358 0 .empty #[] = some a ∧
       a.size = 358 ∧ check f a r s t = true ∧
       List.Forall₂ (Sample M L (digest (f.msgs[2]?.getD .empty) 16) 0 23 208)
-        (positions a 282 23 21) r ∧
-      List.Forall₂ (Sample M L (digest (f.msgs[252]?.getD .empty) 96) 1 23 256)
-        (positions a 335 23 13) s ∧
-      List.Forall₂ (Sample M L (digest (f.msgs[305]?.getD .empty) 64) 2 23 256)
-        (positions a 356 23 9) t := by
+        (positions a 282 23 22) r ∧
+      List.Forall₂ (Sample M L (digest (f.msgs[252]?.getD .empty) 96) 1 22 256)
+        (positions a 335 22 15) s ∧
+      List.Forall₂ (Sample M L (digest (f.msgs[305]?.getD .empty) 64) 2 22 256)
+        (positions a 356 22 10) t := by
   rw [verify] at h
   cases he : decode vk c b with
   | none => simp [he,OProg.runLog] at h
@@ -4825,7 +4825,7 @@ set_option maxHeartbeats 450000
 set_option maxRecDepth 10000
 
 def word (l : Fin 3) : Nat := if l = 0 then 16 else if l = 1 then 736 else 858
-def height (l : Fin 3) : Nat := if l = 2 then 23 else 23
+def height (l : Fin 3) : Nat := if l = 0 then 23 else 22
 def width (l : Fin 3) : Nat := if l = 0 then 208 else 256
 def root (f : Wire.Front) (l : Fin 3) : Digest :=
   if l = 0 then Wire.digest (f.msgs[2]?.getD .empty) 16
@@ -6198,7 +6198,7 @@ theorem collection_budget (check : Fin 3 → XIR) (safe : ∀ l, SafeTest (check
     let b := fun l => collect l (eligible (check l))
     let work := fun l => 2^height l * max (cost (check l) t) 1
     cost (b 0) t + cost (b 1) t + cost (b 2) t =
-      9827581427775 + work 0 + work 1 + work 2 ∧
+      8268499910719 + work 0 + work 1 + work 2 ∧
     sizeIR (b 0) + sizeIR (b 1) + sizeIR (b 2) =
       3471 + sizeIR (check 0) + sizeIR (check 1) + sizeIR (check 2) := by
   dsimp only
@@ -6887,7 +6887,7 @@ theorem check_cost (l : Fin 3) (t : Nat) :
   split_ifs at * <;> norm_num at ha hb ⊢ <;> omega
 
 theorem select_budget (t : Nat) :
-    cost (selectRows 0) t + cost (selectRows 1) t + cost (selectRows 2) t = 35738196377663 ∧
+    cost (selectRows 0) t + cost (selectRows 1) t + cost (selectRows 2) t = 33356645400639 ∧
     sizeIR (selectRows 0) + sizeIR (selectRows 1) + sizeIR (selectRows 2) = 16701 := by
   obtain ⟨hc,hs⟩ := Rows.collection_budget checkRow (fun l => (check_static l).1) t
   dsimp only at hc hs
@@ -7267,7 +7267,7 @@ theorem build_run (vk c : Digest) (π : Proof) (L : Log) (f : Wire.Front)
   exact ⟨frame_ready h le_rfl hv he,frame_stores hs hq he,he,hf⟩
 
 theorem build_budget (t : Nat) :
-    cost (build 0) t + cost (build 1) t + cost (build 2) t = 11000768658 ∧
+    cost (build 0) t + cost (build 1) t + cost (build 2) t = 10972184626 ∧
     sizeIR (build 0) + sizeIR (build 1) + sizeIR (build 2) = 3711 := by
   obtain ⟨_,_,_,a,b⟩ := build_static 0
   obtain ⟨_,_,_,c,d⟩ := build_static 1
@@ -7293,7 +7293,7 @@ theorem extract_static (l : Fin 3) :
   exact ⟨⟨hw,aw⟩,⟨hn,an⟩,by simp [extract,RowFold.selectRows,hasOut,ho,ao]⟩
 
 theorem extract_budget (t : Nat) :
-    cost (extract 0) t + cost (extract 1) t + cost (extract 2) t = 35749197146324 ∧
+    cost (extract 0) t + cost (extract 1) t + cost (extract 2) t = 33367617585268 ∧
     sizeIR (extract 0) + sizeIR (extract 1) + sizeIR (extract 2) = 20415 := by
   obtain ⟨ha,hb⟩ := RowFold.select_budget t
   obtain ⟨hc,hd⟩ := build_budget t
@@ -13862,7 +13862,7 @@ theorem level_bytes (p : Proof) (a : Answers) (i k n m w off : Nat) (root : Dige
   exact ⟨o,ys,hd,by omega⟩
 
 theorem accepted_bytes (check : Decision) (vk c : Digest) (p : Proof) (log : Log)
-    (h : (verify check vk c p).runLog log = some true) : 14978 ≤ p.size := by
+    (h : (verify check vk c p).runLog log = some true) : 14946 ≤ p.size := by
   rw [verify] at h
   cases he : decode vk c p with
   | none => simp [he,OProg.runLog] at h
@@ -17485,7 +17485,7 @@ def LogEvidence (vk c : Digest) (p : Proof) (L : Log) (f : Front) (a : Answers) 
 
 def LogFailure (vk c : Digest) (p : Proof) (L : Log) : Prop :=
   ¬ Merkle.Bad L ∧ isS p = true ∧
-  ((tag p = true ∧ 12082 ≤ p.size ∧ p.size ≤ 48226 ∧ digest p 67 = vk ∧ highGuard p = true ∧
+  ((tag p = true ∧ 12082 ≤ p.size ∧ p.size ≤ 50674 ∧ digest p 67 = vk ∧ highGuard p = true ∧
     (verify decision vk c p).runLog L = some true ∧
     ∃ f a, decode vk c p = some f ∧ Merkle.replay L f 358 0 .empty #[] = some a ∧
       a.size = 358 ∧ ¬ LogEvidence vk c p L f a) ∨
@@ -17878,7 +17878,7 @@ open Lvm6.Balanced.Wire
 
 def Failure (vk c : Digest) (p : Proof) (L : Log) (z : Completion L) : Prop :=
   ¬ Merkle.Bad L ∧ isS p = true ∧
-  ((tag p = true ∧ 12082 ≤ p.size ∧ p.size ≤ 48226 ∧ digest p 67 = vk ∧ highGuard p = true ∧
+  ((tag p = true ∧ 12082 ≤ p.size ∧ p.size ≤ 50674 ∧ digest p 67 = vk ∧ highGuard p = true ∧
     (verify decision vk c p).runLog L = some true ∧
     ∃ f a, decode vk c p = some f ∧ Merkle.replay L f 358 0 .empty #[] = some a ∧
       a.size = 358 ∧ ¬ Evidence vk c p L f a z) ∨
@@ -18047,7 +18047,7 @@ theorem allowed_card (h r T : Nat) (S : Finset Nat) (fit : h*r ≤ 128) :
     Fintype.card_le_of_injective enc he
 
 def start (l : Fin 3) : Nat := if l = 0 then 282 else if l = 1 then 335 else 356
-def draws (l : Fin 3) : Nat := if l = 0 then 21 else if l = 1 then 13 else 9
+def draws (l : Fin 3) : Nat := if l = 0 then 22 else if l = 1 then 15 else 10
 def blocks (l : Fin 3) : Nat := if l = 0 then 5 else if l = 1 then 3 else 2
 def threshold (l : Fin 3) : Nat := (Wire.schedule[start l]?.getD (0,0,0)).2.2
 def used (l : Fin 3) (i : Fin (blocks l)) : Nat := min 5 (draws l - 5*i.val)
@@ -18160,7 +18160,7 @@ set_option exponentiation.threshold 2048
 
 def ceilingRows (l : Fin 3) : Nat := Basis.agreementFloor l + RowFold.rounds l + 14
 
-def glue (l : Fin 3) : Nat := if l = 0 then 64 else if l = 1 then 44 else 0
+def glue (l : Fin 3) : Nat := if l = 0 then 66 else if l = 1 then 48 else 0
 
 /-- Arithmetic only. The glue term is a reserved allowance, whose
 probabilistic justification remains a separate obligation. -/

@@ -27,8 +27,7 @@ theorem powLanes_of_powOK {P : List PE6} {ws : List Word} (stream : streamOkL6 P
   rw [Lvm6.Q.powOK, answer, decide_eq_true_eq] at checked
   exact checked
 
-theorem rawStreamSize : hashedLen6 P6 = 410816 := by
-  decide +kernel
+theorem rawStreamSize : hashedLen6 P6 = 410816 := Lvm6.QK.W.blocks_P17.1
 
 theorem canonicalPowLanes {ws : List Word} (enough : hashedLen6 P6 ≤ 8*ws.length)
     (h : PowLanes6 P6 ws) : PowLanes6 P6 (canonicalWords ws) := by
@@ -50,9 +49,11 @@ theorem openingSlots_layered {ws : List Word} {M : Mem}
   exact ⟨openingPow_original rowLayO_fixed work, openingEvents_original rowLayO_fixed read⟩
 
 theorem ringSlots_fixed : (QC.layRing6 P17.gRing aRing).all fixedOpening = true := by
+  rw [prefixOffsets.2.2.2]
   decide +kernel
 
 theorem ringSlots_layout : (QC.layRing6 P17.gRing aRing).map layerSlot = QC.layRing6 P17.gRing aRing := by
+  rw [prefixOffsets.2.2.2]
   decide +kernel
 
 theorem ringSlots_layered {ws : List Word} {M : Mem}
@@ -64,9 +65,15 @@ theorem ringSlots_layered {ws : List Word} {M : Mem}
   rw [← ringSlots_layout]
   exact ⟨openingPow_original ringSlots_fixed grind, noRows, openingEvents_original ringSlots_fixed reads⟩
 
-theorem treeSlots_fixed : (layItems (treeItems 18) aTree).all fixedEvent = true := by decide +kernel
-theorem spongeSlots_fixed : (layItems (KB.spItemsB 12 ++ linkItems 12) aSp).all fixedEvent = true := by decide +kernel
-theorem typedSlots_fixed : (layItems Lvm6.QD.tyItems aTy).all fixedEvent = true := by decide +kernel
+theorem treeSlots_fixed : (layItems (treeItems 18) aTree).all fixedEvent = true := by
+  rw [prefixOffsets.1]
+  decide +kernel
+theorem spongeSlots_fixed : (layItems (KB.spItemsB 12 ++ linkItems 12) aSp).all fixedEvent = true := by
+  rw [prefixOffsets.2.1]
+  decide +kernel
+theorem typedSlots_fixed : (layItems Lvm6.QD.tyItems aTy).all fixedEvent = true := by
+  rw [prefixOffsets.2.2.1]
+  decide +kernel
 
 section Decision
 variable {ws : List Word} (hw : hashedLen6 P6 ≤ 8 * ws.length) {M : Mem}

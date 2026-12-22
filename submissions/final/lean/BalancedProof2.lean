@@ -1262,7 +1262,7 @@ theorem opening_length {L : Log} {f : Front} {a : Answers} {l : Fin 3} {xs : Wir
 
 theorem switch_length {L : Log} {f : Front} {a : Answers} {l : Fin 3} {xs : Wire.Opened}
     (h : Openings L f a l xs) (hl : l ≠ 2) :
-    (switchChecks l f a xs).length = if l = 0 then 32 else 22 := by
+    (switchChecks l f a xs).length = if l = 0 then 33 else 24 := by
   have n := opening_length h
   fin_cases l
   · simp [switchChecks,firstChecks,firstMoves,incomingFirst,remaining,Move.update,advance,moveAt,
@@ -1273,7 +1273,7 @@ theorem switch_length {L : Log} {f : Front} {a : Answers} {l : Fin 3} {xs : Wire
 
 theorem switch_count {L : Log} {f : Front} {a : Answers} {l : Fin 3} {xs : Wire.Opened}
     (h : Openings L f a l xs) (hl : l ≠ 2) (x : E2) (T : E2[X]) :
-    (switchBad x T (switchChecks l f a xs)).card ≤ if l = 0 then 32 else 22 :=
+    (switchBad x T (switchChecks l f a xs)).card ≤ if l = 0 then 33 else 24 :=
   (batch_count _ _ _).trans (switch_length h hl).le
 
 end
@@ -1680,7 +1680,7 @@ structure SwitchCase where
 
 def SwitchCase.roots (b : SwitchCase) := switchBad b.prior b.target b.checks
 
-def checkLimit (l : Fin 3) : Nat := if l = 0 then 32 else if l = 1 then 22 else 0
+def checkLimit (l : Fin 3) : Nat := if l = 0 then 33 else if l = 1 then 24 else 0
 
 def Predictions := (l : Fin 3) → Log → ByteArray → Draw (blocks l) → Finset SwitchCase
 

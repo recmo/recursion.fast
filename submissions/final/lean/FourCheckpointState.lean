@@ -95,7 +95,7 @@ def stateRows (p u h : ℕ → FE2) (s : Array FE2) : StateRows :=
 /-- High-row sums before, at and after the output boundary in both halves. -/
 def highRowParts (low : LowRow) (h : ℕ → FE2) (s : Array FE2) (c : ℕ) : FE2 × FE2 × FE2 :=
   let sectionSum := fun (keep : ℕ → Bool) (shift : ℕ) =>
-    sumRangeFE2 32 fun t => if keep t then m2B (h t) (s.getD (32*c+t+shift) 0) else 0
+    rowSum 32 fun t => if keep t then m2U (h t) (s.getD (32*c+t+shift) 0) else U6.zero
   let before := sectionSum (fun t => decide (t%16<11)) 0
   let edge := sectionSum (fun t => decide (t%16=11)) 0
   let after := sectionSum (fun t => decide (11<t%16)) 0
@@ -109,7 +109,7 @@ theorem highRowParts_eq (low : LowRow) (h : ℕ → FE2) (s : Array FE2) (c : �
        sumRangeFE2 32 (fun t => m2B (h t) (m2B (storedChunk low t) (s.getD (32*c+t) 0))),
        sumRangeFE2 32 (fun t => m2B (h t) (shiftedChunk low t (s.getD (32*c+t) 0)
           (s.getD (32*c+t+1) 0)))) := by
-  simp only [highRowParts,sumRangeFE2_eq,m2B_mul,decide_eq_true_eq,Nat.add_zero,
+  simp only [highRowParts,rowSum_eq,apply_ite U6.fin,fin_m2U,fin_zero,sumRangeFE2_eq,m2B_mul,decide_eq_true_eq,Nat.add_zero,
     mul_add,mul_sum,← sum_add_distrib,Prod.mk.injEq]
   refine ⟨sum_congr rfl ?_,sum_congr rfl ?_,sum_congr rfl ?_⟩ <;> intro t _
   all_goals

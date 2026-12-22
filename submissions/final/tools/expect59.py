@@ -33,7 +33,7 @@ def check_parameters():
     """Cross-check the cost inputs and interpolation witnesses against the ledger."""
     from ast import literal_eval
     from math import comb
-    sys.path.insert(0,str(F/'prover/tools/l8-sim'))
+    sys.path.insert(0,str(F/'prover-src/tools/l8-sim'))
     from whir import admits, levelRoundsOK, listOf, queryOK
     src = (F/'lean/Lvm6Params17.lean').read_text()
     def param(name):

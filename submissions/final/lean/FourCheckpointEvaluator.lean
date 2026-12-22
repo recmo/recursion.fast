@@ -15,10 +15,10 @@ def stateDot (rows : StateRows) (high : Array FE2) (part : StatePart) (slot : �
 def segmentDot (s : ℕ) (r lo hi : List FE2) (poly high : Array FE2) (rows : StateRows)
     (w : ℕ → FE2) : FE2 :=
   if s=4 then
-    (sumRangeFE2 25 fun l => m2B (w l)
+    (rowSum 25 fun l => m2U (w l)
       (stateDot rows high .output (200+l) + stateDot rows high .shifted l)) +
     m2B (halfSelHi r hi) (messageDot (r.take 12) lo poly w)
-  else sumRangeFE2 25 fun l => m2B (w l) (stateDot rows high .checkpoint (25*s+l))
+  else rowSum 25 fun l => m2U (w l) (stateDot rows high .checkpoint (25*s+l))
 
 private theorem stateDot_eq (r lo hi s : List FE2) (part : StatePart) (slot : ℕ) (hs : slot<225)
     (hr : r.length=13) (hlo : lo.length=8) (hhi : hi.length=6) :
@@ -50,6 +50,7 @@ theorem segmentDot_eq (idx : ℕ) (hidx : idx<5) (r lo hi s : List FE2) (w : ℕ
     segmentDot idx r lo hi s.toArray (eqKernelAFB hi) (pointRows r lo (pushSA s.toArray)) w =
       dot8 (columnWeight r idx w) lo hi s := by
   unfold segmentDot columnWeight
+  simp only [rowSum_eq, fin_m2U]
   by_cases hv : idx=4
   swap
   · simp only [hv,ite_false,sumRangeFE2_eq,m2B_mul,physicalLane,dot8_finsum,dot8_mul_left]

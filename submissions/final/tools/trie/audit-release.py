@@ -5,13 +5,13 @@ here=Path(__file__).resolve().parent;entry=here.parents[1]
 d=json.loads((here/'policy.json').read_text())
 def read(name):return (entry/name).read_text()
 def literal(s,pat):return int(re.search(pat,s)[1].replace('_',''))
-rs=read('prover/crates/fs6/src/params.rs');lean=read('lean/CompactBVerify.lean')
+rs=read('prover-src/crates/fs6/src/params.rs');lean=read('lean/CompactBVerify.lean')
 cap=literal(lean,r'def payloadBytes : Nat := (\d+)')
 assert cap==literal(rs,r'if B_R7 \{ ([\d_]+) \} else \{ 59_784')==d['cap']
 cuts=list(map(int,re.search(r'def cutsBC : List Nat := \[([^\]]+)\]',lean)[1].split(',')))
 assert cuts==d['cuts']==list(map(int,re.search(r'if B_VARLEN && B_R7 \{ &\[([^\]]+)\]',rs)[1].split(',')))
 assert cuts==sorted(set(cuts)) and cuts[0]==0
-p=read('prover/crates/r3core/src/open6.rs').split('if fs6::params::B_R7 {',1)[1].split('if fs6::params::PB_SLACK_LADDER',1)[0]
+p=read('prover-src/crates/r3core/src/open6.rs').split('if fs6::params::B_R7 {',1)[1].split('if fs6::params::PB_SLACK_LADDER',1)[0]
 assert literal(p,r'return \(rem.min\(([\d_]+)\), 256\)')==d['first']
 for i in (1,2):
  a=p.split('const L'+str(i)+':')[1].split('= &[')[1].split('];')[0]

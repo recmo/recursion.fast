@@ -8,7 +8,7 @@ The envelope of affine functions of s^2 lets us minimize the product globally.
 from expect59 import F,rate
 import sys
 from math import isqrt
-sys.path.insert(0,str(F/"prover/tools/l8-sim"))
+sys.path.insert(0,str(F/"prover-src/tools/l8-sim"))
 from whir import jl
 size=76878.3348; mean=6.764673
 from bisect import bisect_right
