@@ -30,9 +30,11 @@ real-season baseline.
 ### Local development with Nix
 
 On x86-64 Linux with unprivileged user namespaces, run these from the repository root.
-The flake supplies Lean and Lake from `lean-toolchain`, Rust and Cargo 1.99.0,
-and Bubblewrap. The certificate sandbox uses Ubuntu 24.04's GCC 13.3 and binutils
-2.42 from hash-pinned packages in [nix/noble.json](nix/noble.json).
+The flake uses upstream Lean and Lake from `lean-toolchain` and upstream Rust
+and Cargo from [service/rust-toolchain.toml](service/rust-toolchain.toml).
+Lean 4.36.0 and Rust 1.99.0 both ship LLVM 23.1.1. The prover build script's
+`$GCC` and `rf-cert` use the same Ubuntu 24.04 GCC 13.3, binutils 2.42 and
+glibc 2.39 from hash-pinned packages in [nix/noble.json](nix/noble.json).
 
 ```sh
 nix develop
@@ -52,6 +54,34 @@ directory under `logs/cert/` containing `certificate.json`, the build logs under
 For a faster check, `rf-cert final --quick` checks entry sizes, renders the
 claim, scans Lean sources and builds the prover. It skips the Lean certificate
 and works before setup. Run `lake build` for the organiser alone.
+
+Use `rf-yukon COMMAND ...` to build or run individual programs with the Ubuntu
+loader and libraries. For example, build the oracle in a separate target
+directory to avoid reusing host artifacts.
+
+```sh
+rf-yukon rustc -vV
+rf-yukon cargo build --manifest-path service/Cargo.toml --release --locked --offline \
+  --target-dir .lake/yukon-service
+rf-yukon gcc -O2 -pthread -o .lake/yukon-service/calib "$PWD/harness/tools/calib.c"
+sha256sum .lake/yukon-service/release/rf-{oracle,bench} .lake/yukon-service/calib
+```
+
+Compare these SHA-256 digests with `.parts[0].harness.service_sha256`,
+`.parts[0].harness.bench_sha256` and `.parts[0].calib.binary_sha256` in
+Yukon's `result.json` for the same harness revision. For the same entry,
+compare the hashes in the local `prover.json` with `.parts[0].prover.sources`
+and `.prover_sha256`. A full certificate build also produces `work/badge/verify`
+for comparison with `.certificate.badge_sha256.verify`.
+
+For standalone verifier checks, use `rf-yukon env LEAN_NUM_THREADS=1 ./path/to/verify`
+with the verifier's usual arguments and input. The official harness also pins
+the verifier to one core.
+
+The launcher runs offline with a writable checkout and private temporary
+directory. Ordinary shell commands such as `cc` still use Nix outside the
+launcher. Local runs share the host CPU and kernel and do not reproduce the
+official runner's scheduling or resource isolation.
 
 This local workflow starts no services. It uses the harness's `prlimit`
 fallback, which limits each process's address space and cannot enforce a
