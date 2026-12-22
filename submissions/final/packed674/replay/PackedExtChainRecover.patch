@@ -1,0 +1,44 @@
+--- a/PackedExtChainRecover.lean
++++ b/PackedExtChainRecover.lean
+@@ -10,19 +10,23 @@
+ 
+ def recover : XIR := .seq (recoverList slots.zipIdx) patch
+ 
+-theorem recover_static : WF recover ∧ NoLoopT recover ∧ hasOut recover = false ∧
+-    sizeIR recover ≤ 72500 ∧ ∀ t, cost recover t ≤ 99000 := by
++private theorem recover_static_of_length (xs : List Slot) (len : xs.length = Dense.denseWordsB) : WF (.seq (recoverList xs.zipIdx) patch) ∧ NoLoopT (.seq (recoverList xs.zipIdx) patch) ∧ hasOut (.seq (recoverList xs.zipIdx) patch) = false ∧
++    sizeIR (.seq (recoverList xs.zipIdx) patch) ≤ 72500 ∧ ∀ t, cost (.seq (recoverList xs.zipIdx) patch) t ≤ 99000 := by
+   obtain ⟨w,n,o,s,c⟩ := patch_static
+   refine ⟨⟨prefix_fold_wf _,w⟩,⟨noLoop_recoverList _,n⟩,?_,?_,?_⟩
+-  · simp [recover,hasOut,hasOut_recoverList,o]
+-  · have h := size_recoverList_le slots.zipIdx
+-    rw [List.length_zipIdx,slots_length] at h
+-    simp only [recover,sizeIR]; unfold Dense.denseWordsB at h; omega
++  · simp [hasOut,hasOut_recoverList,o]
++  · have h := size_recoverList_le xs.zipIdx
++    rw [List.length_zipIdx,len] at h
++    simp only [sizeIR]; unfold Dense.denseWordsB at h; omega
+   · intro t
+-    have h := cost_recoverList slots.zipIdx t
+-    rw [List.length_zipIdx,slots_length] at h
++    have h := cost_recoverList xs.zipIdx t
++    rw [List.length_zipIdx,len] at h
+     have := c t
+-    simp only [recover,cost]; unfold Dense.denseWordsB at h; omega
++    simp only [cost]; unfold Dense.denseWordsB at h; omega
++
++theorem recover_static : WF recover ∧ NoLoopT recover ∧ hasOut recover = false ∧
++    sizeIR recover ≤ 72500 ∧ ∀ t, cost recover t ≤ 99000 :=
++  recover_static_of_length slots slots_length
+ 
+ theorem fits (size : Nat) (h : denseBase + 2411 ≤ size) :
+     ∀ e ∈ slots.zipIdx, SlotFits size e := by
+@@ -97,6 +101,8 @@
+   have good := of_decide_eq_true (List.all_eq_true.mp slots_good _ (List.mem_of_getElem? entry))
+   have hit : rd t.M (denseBase+j) = restoredValue I f.1 f.2 :=
+     recoverList_hit I slots.zipIdx s hs (fits _ hz) unique_slots (f,j) (List.mem_zipIdx_iff_getElem?.mpr entry)
++  dsimp only
++  rw [recover,semXIR_seq]
+   change rd (semXIR I patch t).M (denseBase+j) = toWord (ofLE (unpack p f).data.toList)
+   by_cases h : j = 164
+   · have hf := (cross_slot entry).mpr h

@@ -1,0 +1,15 @@
+--- a/Lvm6AffTrivariate.lean
++++ b/Lvm6AffTrivariate.lean
+@@ -13,7 +13,11 @@
+ 
+ import Mathlib.Algebra.MvPolynomial.Equiv
+ import Mathlib.Algebra.MvPolynomial.PDeriv
+-import Mathlib.Tactic
++import Mathlib.Tactic.IntervalCases
++import Mathlib.Tactic.FinCases
++import Mathlib.Tactic.LinearCombination
++import Mathlib.Tactic.Linarith
++import Mathlib.Tactic.Ring
+ 
+ /-!
+ # Trivariate polynomials as nested polynomials

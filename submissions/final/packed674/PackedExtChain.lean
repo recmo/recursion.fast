@@ -1,0 +1,65 @@
+import PackedExtChainCopy
+
+namespace Packed674.Machine
+open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm.FS Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
+open RowFold (Challenges)
+set_option autoImplicit false
+set_option maxHeartbeats 550000
+set_option maxRecDepth 10000
+
+-- Reconstruct the packed transcript once. Each of the three decoder
+-- stages can subsequently read its own four challenge pairs.
+def chainStage : XIR := .seq Chain.recover
+  (.seq (Chain.guardedScan Chain.replayTab) (cpsIR Chain.copies))
+
+theorem chainStage_static : SafeStage chainStage ∧ hasOut chainStage = false ∧
+    sizeIR chainStage ≤ 88000 ∧ ∀ t, cost chainStage t ≤ 113000 + 240*t := by
+  obtain ⟨wr,nr,or',sr,cr⟩ := Chain.recover_static
+  obtain ⟨_,og,sg,cg⟩ := Chain.guarded_static _ Chain.replayTab_length
+  have a : SafeStage Chain.recover :=
+    ⟨wr,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' nr s⟩
+  have b : SafeStage (cpsIR Chain.copies) :=
+    ⟨wf_cpsIR _,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' (noLoopT_cpsIR _) s⟩
+  refine ⟨a.seq ((Chain.guarded_safe _ Chain.replayTab_length).seq b),?_,?_,?_⟩
+  · simp only [chainStage,hasOut,or',og,hasOut_cpsIR,Bool.or_self]
+  · have u := sizeIR_cpsIR Chain.copies
+    rw [Chain.copies_static.1] at u
+    simp only [chainStage,sizeIR]; omega
+  · intro t
+    have u := cost_cpsIR t Chain.copies
+    rw [Chain.copies_static.1] at u
+    have := cr t
+    have := cg t
+    simp only [chainStage,cost]; omega
+
+theorem chainStage_sem (c : Digest) (π front : Proof) (L : Log) (s : St) {e : BEEP.Execution}
+    (hp : π.size ≤ 8*outCap) (hq : ∀ x ∈ L, x.1.size < 2 ^ 64)
+    (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
+    (slot : rd s.M pLSlot = toWord (posL π.size)) (len : 19638 ≤ π.size)
+    (clean : ¬ FullBad L) (expanded : Front.expand π = some front)
+    (hist : Chain.HistoryAt L (Chain.virtual π front) π e) :
+    let t := semXIR (crTape c π L) chainStage s
+    X.Inv t.M ∧ Challenges 0 e.first.block.challenges t.M ∧
+    Challenges 1 e.middle.block.challenges t.M ∧ Challenges 2 e.last.challenges t.M ∧
+    ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) → (z < denseBase ∨ denseBase + 2411 ≤ z) →
+      Chain.Outside z → rd t.M z = rd s.M z := by
+  let I := crTape c π L
+  let u := semXIR I Chain.recover s
+  let v := semXIR I (Chain.guardedScan Chain.replayTab) u
+  have hu : X.Inv u.M := inv_sem I Chain.recover_static.1 hs
+  have hv : X.Inv v.M := inv_sem I (Chain.guarded_safe _ Chain.replayTab_length).wf hu
+  have zu : XB.mem6B ≤ u.M.size := by unfold u; rw [size_sem]; exact hz
+  have zv : XB.mem6B ≤ v.M.size := by unfold v; rw [size_sem]; exact zu
+  obtain ⟨eq,fu⟩ := Chain.recover_sem c π front L s len hs (le_trans (by decide) hz) expanded
+    (Front.expand_size expanded)
+  have pl : rd u.M pLSlot = toWord (posL π.size) :=
+    (fu _ (by decide) (.inl (by decide))).trans slot
+  obtain ⟨ans,fv⟩ := Chain.guarded_sem c π L u hp (by omega) hq ht
+    (BipBridge.notStateHit_of_notFullBad clean) hu zu pl
+  change Dense.virtualOf π u = Chain.virtual π front at eq
+  rw [eq] at ans
+  obtain ⟨a,b,d,f⟩ := Chain.copied I hv zv ans hist
+  exact ⟨inv_sem I chainStage_static.1.wf hs,a,b,d,fun z hr hc hd ho =>
+    (f z hr ho).trans ((fv z hr hc).trans (fu z hr hd))⟩
+
+end Packed674.Machine

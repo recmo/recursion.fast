@@ -1,0 +1,17 @@
+--- a/Lvm6UnifiedPot.lean
++++ b/Lvm6UnifiedPot.lean
+@@ -294,10 +294,10 @@
+   simp [sumTMchg, sumT4Opt_nil, mTop, sumHMchg_nil]
+ 
+ private theorem nnreal_lt_one_parts {a b c d : ℝ≥0} (h : a + b + c + d < 1) : a < 1 ∧ b < 1 ∧ d < 1 := by
+-  have hR : (a : ℝ) + (b : ℝ) + (c : ℝ) + (d : ℝ) < 1 := by exact_mod_cast h
+-  exact ⟨NNReal.coe_lt_coe.mp (by push_cast; linarith [b.2, c.2, d.2]),
+-    NNReal.coe_lt_coe.mp (by push_cast; linarith [a.2, c.2, d.2]),
+-    NNReal.coe_lt_coe.mp (by push_cast; linarith [a.2, b.2, c.2])⟩
++  have hab : a + b < 1 :=
++    lt_of_le_of_lt ((le_add_of_nonneg_right (show 0 ≤ c from zero_le)).trans (le_add_of_nonneg_right (show 0 ≤ d from zero_le))) h
++  exact ⟨lt_of_le_of_lt (le_add_of_nonneg_right (show 0 ≤ b from zero_le)) hab, lt_of_le_of_lt (le_add_of_nonneg_left (show 0 ≤ a from zero_le)) hab,
++    lt_of_le_of_lt (le_add_of_nonneg_left (show 0 ≤ (a + b + c) from zero_le)) h⟩
+ 
+ set_option linter.constructorNameAsVariable false in
+ theorem muUnified_lt_one {vk : Digest} {P : List UInt8 → VerifierProgram Bool}

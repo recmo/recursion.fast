@@ -1,0 +1,264 @@
+--- a/Lvm6Inner4XDesc.lean
++++ b/Lvm6Inner4XDesc.lean
+@@ -1366,15 +1366,20 @@
+   cost : ∀ t, cost dec t ≤ 2 ^ 48 - 2 ^ 36 - 1000 + 8000 * t
+   outs : ∀ t, outs dec t ≤ outCap
+ 
+-theorem sizeIR_decInner4_le : sizeIR decInner4 ≤ 255000 := by
+-  have hchk := sizeIR_chkOkInner4IR
+-  have hfL := sizeIR_frontIRLeaf4_le
+-  have hfP := sizeIR_frontIRPure4_le
+-  have hd := sizeIR_descInner4_le
+-  have ho := outBranch4_struct_cost.2.2.2.2
+-  have hblk0 : blkSteps ([] : List Prim).length ≤ 10 := by decide
+-  simp only [decInner4, frontBranch4, sizeIR, sizeIR_modeEqIR]
++private theorem sizeInnerBudget (check leaf pureIR desc output : XIR)
++    (hc : sizeIR check ≤ 50) (hl : sizeIR leaf ≤ 40000) (hp : sizeIR pureIR ≤ 25000)
++    (hd : sizeIR desc ≤ 120000) (ho : sizeIR output ≤ 65000) :
++    sizeIR (.seq check (.ite rOk4
++      (.seq (.seq (modeEqIR 0 rModeF) (.ite rModeF leaf pureIR)) (.seq desc output)) (.blk []))) ≤
++        255000 := by
++  have hblk : blkSteps ([] : List Prim).length ≤ 10 := by decide
++  simp only [sizeIR,sizeIR_modeEqIR]
+   omega
++
++theorem sizeIR_decInner4_le : sizeIR decInner4 ≤ 255000 :=
++  sizeInnerBudget chkOkInner4IR frontIRLeaf4 frontIRPure4 descInner4 outBranch4
++    sizeIR_chkOkInner4IR sizeIR_frontIRLeaf4_le sizeIR_frontIRPure4_le sizeIR_descInner4_le
++    outBranch4_struct_cost.2.2.2.2
+ 
+ private theorem boundsOk_of_noLoopT' {I : Array Word} {t : ℕ} :
+     ∀ {p : XIR}, NoLoopT p → ∀ s, BoundsOk I t p s
+@@ -2300,6 +2305,128 @@
+     · exact child4_fits_plan planPure4_ok_fits.1 planPure4_ok_fits.2 _ _ _
+   exact decodeWit_witWords _ ⟨hfits0, child4_fits_plan planLeaf4_ok_fits.1 planLeaf4_ok_fits.2 _ _ _⟩
+ 
++
++private theorem sem_dec_ok {I : Array Word} {s : St} {chk p q r : XIR}
++    (h : rd (semXIR I chk s).M rOk4 ≠ 0) :
++    semXIR I (.seq chk (.ite rOk4 (.seq p (.seq q r)) (.blk []))) s =
++      semXIR I r (semXIR I q (semXIR I p (semXIR I chk s))) := by
++  simp only [semXIR_seq, semXIR_ite, ite_eq_right h]
++
++private theorem sem_front_yes {I : Array Word} {s : St} {p q : XIR}
++    (h : rd (semXIR I (modeEqIR 0 rModeF) s).M rModeF ≠ 0) :
++    semXIR I (.seq (modeEqIR 0 rModeF) (.ite rModeF p q)) s =
++      semXIR I p (semXIR I (modeEqIR 0 rModeF) s) := by
++  simp only [semXIR_seq, semXIR_ite, ite_eq_right h]
++
++private theorem sem_front_no {I : Array Word} {s : St} {p q : XIR}
++    (h : rd (semXIR I (modeEqIR 0 rModeF) s).M rModeF = 0) :
++    semXIR I (.seq (modeEqIR 0 rModeF) (.ite rModeF p q)) s =
++      semXIR I q (semXIR I (modeEqIR 0 rModeF) s) := by
++  simp only [semXIR_seq, semXIR_ite, ite_eq_left h]
++
++private theorem frontIRLeaf4_next {c : Digest} {π : Proof} {L : Log} {h : List Ev} {cl : StackClaim6}
++    (hs : π.size = pzLeaf4)
++    (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
++    (nh : ¬ StateHit L)
++    (hfor : List.Forall₂ (EvSrc4 fsQLeaf4 π L) srcsLeaf4 h)
++    {N₀ : ℕ} {rs0 : List (Rnd E2)} {o0 : TailOut2 E2 13 27 (2 ^ 22)}
++    {rs1 : List (Rnd E2)} {sc : List E2} {w1 : LeanVM.Protocol.Compile.Word}
++    (hcap1 : h[N₀ + 57]? = some (.commit 20 64 w1))
++    (hrs0 : ∀ k < 7, ∃ c c' : E, h[N₀ + 7 * k + 5]? = some (.sample c) ∧ h[N₀ + 7 * k + 6]? = some (.sample c') ∧
++      (rs0.getD k default).α = e2OfE c ∧ (rs0.getD k default).β = e2OfE c')
++    (hhi0 : ∀ k < 7, ∃ x : E, h[N₀ + 49 + k]? = some (.read x) ∧ o0.hi.getD k 0 = e2OfE x)
++    (hrs1 : ∀ k < 5, ∃ c c' : E, h[N₀ + 98 + 7 * k + 5]? = some (.sample c) ∧ h[N₀ + 98 + 7 * k + 6]? = some (.sample c') ∧
++      (rs1.getD k default).α = e2OfE c ∧ (rs1.getD k default).β = e2OfE c')
++    (hsc1 : ∀ k < 517, ∃ x : E, h[N₀ + 98 + 35 + k]? = some (.read x) ∧ sc.getD k 0 = e2OfE x)
++    (s₀ : St) (hM₀ : Inv s₀.M) (hO₀ : s₀.o = #[]) (hsz₀ : bX4 + L.length + L.length ≤ s₀.M.size) :
++    ∃ sf : St, semXIR (extractorInput c π L).toArray frontIRLeaf4 s₀ = sf ∧
++    Inv sf.M ∧ sf.o = #[] ∧ sf.M.size = s₀.M.size ∧
++    (∀ p < 2 ^ 22, ∀ t < 96, rdK sf.M (wB4 0 + 96 * p + t) = (word4Of L (π.extract 824 2872) 22 768 p).getD t 0) ∧
++    (∀ p < 2 ^ 20, ∀ t < 64, rdK sf.M (wB4 1 + 64 * p + t) = (word4Of L (π.extract 53200 55248) 20 512 p).getD t 0) ∧
++    (∀ k < 7, Lvm6.X.rdE2 sf.M (FDep4.ch 0 k) = (rs0.getD k default).α ∧
++      Lvm6.X.rdE2 sf.M (FDep4.ch 0 k + 2) = (rs0.getD k default).β) ∧
++    (∀ k < 7, Lvm6.X.rdE2 sf.M (FDep4.hi 0 + 2 * k) = o0.hi.getD k 0) ∧
++    (∀ k < 5, Lvm6.X.rdE2 sf.M (FDep4.ch 1 k) = (rs1.getD k default).α ∧
++      Lvm6.X.rdE2 sf.M (FDep4.ch 1 k + 2) = (rs1.getD k default).β) ∧
++    (∀ k < 517, Lvm6.X.rdE2 sf.M (FDep4.s + 2 * k) = sc.getD k 0) :=
++  ⟨_, rfl, frontIRLeaf4_sem (cl := cl) hs hq ht nh hfor hcap1 hrs0 hhi0 hrs1 hsc1 s₀ hM₀ hO₀ hsz₀⟩
++
++private theorem frontIRPure4_next {c : Digest} {π : Proof} {L : Log} {h : List Ev} {cl : StackClaim6}
++    (hs : π.size = pzPure4)
++    (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
++    (nh : ¬ StateHit L)
++    (hfor : List.Forall₂ (EvSrc4 fsQPure4 π L) srcsPure4 h)
++    {N₀ : ℕ} {rs0 : List (Rnd E2)} {o0 : TailOut2 E2 13 27 (2 ^ 22)}
++    {rs1 : List (Rnd E2)} {sc : List E2} {w1 : LeanVM.Protocol.Compile.Word}
++    (hcap1 : h[N₀ + 57]? = some (.commit 20 64 w1))
++    (hrs0 : ∀ k < 7, ∃ c c' : E, h[N₀ + 7 * k + 5]? = some (.sample c) ∧ h[N₀ + 7 * k + 6]? = some (.sample c') ∧
++      (rs0.getD k default).α = e2OfE c ∧ (rs0.getD k default).β = e2OfE c')
++    (hhi0 : ∀ k < 7, ∃ x : E, h[N₀ + 49 + k]? = some (.read x) ∧ o0.hi.getD k 0 = e2OfE x)
++    (hrs1 : ∀ k < 5, ∃ c c' : E, h[N₀ + 98 + 7 * k + 5]? = some (.sample c) ∧ h[N₀ + 98 + 7 * k + 6]? = some (.sample c') ∧
++      (rs1.getD k default).α = e2OfE c ∧ (rs1.getD k default).β = e2OfE c')
++    (hsc1 : ∀ k < 517, ∃ x : E, h[N₀ + 98 + 35 + k]? = some (.read x) ∧ sc.getD k 0 = e2OfE x)
++    (s₀ : St) (hM₀ : Inv s₀.M) (hO₀ : s₀.o = #[]) (hsz₀ : bX4 + L.length + L.length ≤ s₀.M.size) :
++    ∃ sf : St, semXIR (extractorInput c π L).toArray frontIRPure4 s₀ = sf ∧
++    Inv sf.M ∧ sf.o = #[] ∧ sf.M.size = s₀.M.size ∧
++    (∀ p < 2 ^ 22, ∀ t < 98, rdK sf.M (wB4 0 + 98 * p + t) = (word4Of L (π.extract 840 2888) 22 784 p).getD t 0) ∧
++    (∀ p < 2 ^ 20, ∀ t < 64, rdK sf.M (wB4 1 + 64 * p + t) = (word4Of L (π.extract 19120 21168) 20 512 p).getD t 0) ∧
++    (∀ k < 7, Lvm6.X.rdE2 sf.M (FDep4.ch 0 k) = (rs0.getD k default).α ∧
++      Lvm6.X.rdE2 sf.M (FDep4.ch 0 k + 2) = (rs0.getD k default).β) ∧
++    (∀ k < 7, Lvm6.X.rdE2 sf.M (FDep4.hi 0 + 2 * k) = o0.hi.getD k 0) ∧
++    (∀ k < 5, Lvm6.X.rdE2 sf.M (FDep4.ch 1 k) = (rs1.getD k default).α ∧
++      Lvm6.X.rdE2 sf.M (FDep4.ch 1 k + 2) = (rs1.getD k default).β) ∧
++    (∀ k < 517, Lvm6.X.rdE2 sf.M (FDep4.s + 2 * k) = sc.getD k 0) :=
++  ⟨_, rfl, frontIRPure4_sem (cl := cl) hs hq ht nh hfor hcap1 hrs0 hhi0 hrs1 hsc1 s₀ hM₀ hO₀ hsz₀⟩
++
++private theorem descInner4_next {I : Array Word} {L : Log} {h : List Ev} {isPure : Bool}
++    {cap0 cap1 : ByteArray} {cl : StackClaim6} {N₀ : ℕ}
++    {rs0 : List (Rnd E2)} {o0 : TailOut2 E2 13 27 (2 ^ 22)} {rs1 : List (Rnd E2)} {sc : List E2}
++    (hI6 : if isPure then I.getD 6 0 ≠ 0 else I.getD 6 0 = 0)
++    (hcm : commits h = [(22, if isPure then 98 else 96, word4Of L cap0 22 (if isPure then 784 else 768)),
++                        (20, 64, word4Of L cap1 20 512)])
++    (hma : cl.Multiaffine 21)
++    (hG0 : GoodRs (mid4Of isPure).L.dom (fun t => ((mid4Of isPure).par t).A) (mid4Of isPure).L.d 7
++      (mid4Of isPure).t₀ rs0 ((mid4Of isPure).word ((commits h).take 1)) (WtE.den (w₀4 cl)) cl.2)
++    (htf0 : TailFacts2 (mid4Of isPure).L
++      (foldsQ (mid4Of isPure).L.dom 7 rs0 ((mid4Of isPure).word ((commits h).take 1)))
++      (finLeaf4Std.word ((commits h).take 2))
++      (WtE.den (wFolds WtE 7 rs0 (w₀4 cl))) (foldsC 7 rs0 cl.2)
++      (aOut (fun t => ((mid4Of isPure).par t).A) (264080 - 7) (mid4Of isPure).t₀ 7)
++      (mid4Of isPure).A' o0)
++    (hG1 : GoodRs finLeaf4Std.Fv.dom (fun t => (finLeaf4Std.par t).A) finLeaf4Std.Fv.d 5 finLeaf4Std.t₀ rs1
++      (finLeaf4Std.word ((commits h).take 2))
++      (WtE.den ((mid4Of isPure).wGlue (wFolds WtE 7 rs0 (w₀4 cl)) o0))
++      (gluedCSum (foldsC 7 rs0 cl.2) o0.y o0.y' o0.lam o0.cSum))
++    (hA1 : aOut (fun t => (finLeaf4Std.par t).A) (mid4Of isPure).A' finLeaf4Std.t₀ 5 ≤
++      (agree finLeaf4Std.Fv.dom (finLeaf4Std.Fv.fpoly sc)
++        (foldsQ finLeaf4Std.Fv.dom 5 rs1 (finLeaf4Std.word ((commits h).take 2)))).card)
++    (hC1 : finLeaf4Std.WOK ((mid4Of isPure).wGlue (wFolds WtE 7 rs0 (w₀4 cl)) o0) →
++      WtE.den (wFolds WtE 5 rs1 ((mid4Of isPure).wGlue (wFolds WtE 7 rs0 (w₀4 cl)) o0))
++        (finLeaf4Std.Fv.fpoly sc) =
++      foldsC 5 rs1 (gluedCSum (foldsC 7 rs0 cl.2) o0.y o0.y' o0.lam o0.cSum))
++    (sf : St) (hMf : Inv sf.M) (hOf : sf.o = #[]) (hszf : 2 ^ 36 ≤ sf.M.size)
++    (hr0 : ∀ p < 2 ^ 22, ∀ t < (if isPure then 98 else 96),
++      rdK sf.M (wB4 0 + (if isPure then 98 else 96) * p + t) =
++        (word4Of L cap0 22 (if isPure then 784 else 768) p).getD t 0)
++    (hr1 : ∀ p < 2 ^ 20, ∀ t < 64,
++      rdK sf.M (wB4 1 + 64 * p + t) = (word4Of L cap1 20 512 p).getD t 0)
++    (hch0 : ∀ k < 7, Lvm6.X.rdE2 sf.M (FDep4.ch 0 k) = (rs0.getD k default).α ∧
++      Lvm6.X.rdE2 sf.M (FDep4.ch 0 k + 2) = (rs0.getD k default).β)
++    (hhi0 : ∀ k < 7, Lvm6.X.rdE2 sf.M (FDep4.hi 0 + 2 * k) = o0.hi.getD k 0)
++    (hch1 : ∀ k < 5, Lvm6.X.rdE2 sf.M (FDep4.ch 1 k) = (rs1.getD k default).α ∧
++      Lvm6.X.rdE2 sf.M (FDep4.ch 1 k + 2) = (rs1.getD k default).β)
++    (hsc1 : ∀ k < 517, Lvm6.X.rdE2 sf.M (FDep4.s + 2 * k) = sc.getD k 0) :
++    ∃ sl0 : St, semXIR I descInner4 sf = sl0 ∧
++    ∃ U0 : Tup E2 (0 + 7),
++      DegLE (2 ^ 14 - 1 + 7) U0 ∧
++      264080 - 7 ≤ (agree (domE 22 (by norm_num)) U0
++        (word4K (if isPure then lane4KContig 98 else lane4KTree96) 0 (0 + 7) 22 (commits h))).card ∧
++      WtE.den (w₀4 cl) U0 = cl.2 ∧
++      Inv sl0.M ∧ sl0.o = #[] ∧ sl0.M.size = sf.M.size ∧
++      ∀ m < 128, ∀ r < stride4,
++        rd sl0.M (colB4 0 + str4 0 * (2 * m) + r) = (dec4 U0 (m * stride4 + r)).toBitVec :=
++  ⟨_, rfl, descInner4_sem_core (isPure := isPure) (cap0 := cap0) (cap1 := cap1) (N₀ := N₀) hI6 hcm hma hG0 htf0 hG1 hA1 hC1 sf hMf hOf hszf hr0 hr1 hch0 hhi0 hch1 hsc1⟩
++
+ /-- **End-to-end 3-mode `VInner4` (`0x02`) XRAM extractor soundness (`decInner4_sem`)**:
+ for any accepted `Leaf4` (`b = 0`), Step-2 `Pure4` (`b = 1`), or Steps-3..15 `Pure4` (`b = 2`) proof,
+ `decInner4` halts with a valid `Wit` satisfying `RecursionFast.Rel acc c w` for every `acc` extending `VInner4Acc vk`! -/
+@@ -2334,7 +2461,7 @@
+       · exact Or.inl ⟨rfl, rfl⟩
+       · exact Or.inr ⟨Or.inl rfl, rfl⟩
+       · exact Or.inr ⟨Or.inr rfl, rfl⟩
+-    simp only [decInner4, semXIR_seq, semXIR_ite, ite_eq_right hOkTrue]
++    exact sem_dec_ok hOkTrue
+   rw [hdecEq]
+   generalize semXIR I chkOkInner4IR s₀ = s1 at hM1 hO1 hS1 ⊢
+   obtain ⟨hM2, hO2, hS2, hmf2, -⟩ := modeEqIR_sem I s1 hM1 0
+@@ -2346,28 +2473,28 @@
+     simp only [↓reduceIte] at hpiSz hfor hcm
+     have hmfT : rd (semXIR I (modeEqIR 0 rModeF) s1).M rModeF ≠ 0 := by rw [hmf2, hI6]; decide
+     have hfrEq : semXIR I frontBranch4 s1 = semXIR I frontIRLeaf4 (semXIR I (modeEqIR 0 rModeF) s1) := by
+-      simp only [frontBranch4, semXIR_seq, semXIR_ite, ite_eq_right hmfT]
++      exact sem_front_yes (q := frontIRPure4) hmfT
+     rw [hfrEq]
+     generalize semXIR I (modeEqIR 0 rModeF) s1 = s2 at hM2 hO2' hszBX2 hsz36_2 ⊢
+     obtain ⟨hpin, cl, hma, htie, N₀, -, -, hOsem⟩ := hRG
+     obtain ⟨rs0, o0, rs1, sc, w1, hcap1, hG0, htf0, hG1, hA1, hC1, hrs0, hhi0, hrs1, hsc1⟩ :=
+       open4_seg (M := midLeaf4Std) rfl rfl rfl rfl rfl rfl rfl hOsem
+-    obtain ⟨hMf, hOf, hSf, hr0, hr1, hc0, hhi, hc1, hsc⟩ :=
+-      frontIRLeaf4_sem (cl := cl) hpiSz hq ht (notStateHit_of_notFullBad hfb) hfor hcap1 hrs0 hhi0 hrs1 hsc1
++    obtain ⟨sf, h_sf, hMf, hOf, hSf, hr0, hr1, hc0, hhi, hc1, hsc⟩ :=
++      frontIRLeaf4_next (cl := cl) hpiSz hq ht (notStateHit_of_notFullBad hfb) hfor hcap1 hrs0 hhi0 hrs1 hsc1
+         s2 hM2 hO2' hszBX2
+-    generalize semXIR I frontIRLeaf4 s2 = sf at hMf hOf hSf hr0 hr1 hc0 hhi hc1 hsc ⊢
+-    obtain ⟨U0, hU0, hA0, hW0, hI0, hO0, hS0, hCols⟩ :=
+-      descInner4_sem_core (isPure := false) (cap0 := π.extract 824 2872) (cap1 := π.extract 53200 55248) (N₀ := N₀)
++    rw [h_sf]
++    obtain ⟨sl0, h_sl0, U0, hU0, hA0, hW0, hI0, hO0, hS0, hCols⟩ :=
++      descInner4_next (isPure := false) (cap0 := π.extract 824 2872) (cap1 := π.extract 53200 55248) (N₀ := N₀)
+         (by rw [hI6]; rfl) hcm hma hG0 htf0 hG1 hA1 hC1 sf hMf hOf (by rw [hSf]; exact hsz36_2)
+         hr0 hr1 hc0 hhi hc1 hsc
+-    generalize semXIR I descInner4 sf = sl0 at hI0 hO0 hS0 hCols ⊢
++    rw [h_sl0]
+     have hszL0 : 2 ^ 36 ≤ sl0.M.size := by rw [hS0, hSf]; exact hsz36_2
+     -- Output `b = 0` (`finLeaf4X` + `leafOutIR`)
+     obtain ⟨om1, om2, om3, om4, om5⟩ := modeEqIR_sem I sl0 hI0 0
+     have homT : rd (semXIR I (modeEqIR 0 rModeF) sl0).M rModeF ≠ 0 := by rw [om4, hI6]; decide
+     have houtEq : semXIR I outBranch4 sl0 =
+         semXIR I (leafOutIR (2 ^ 17) colB6 (2 ^ 18)) (semXIR I finLeaf4X (semXIR I (modeEqIR 0 rModeF) sl0)) := by
+-      simp only [outBranch4, leaf4OutAllIR, semXIR_seq, semXIR_ite, ite_eq_right homT]
++      exact (sem_front_yes (p := leaf4OutAllIR) (q := pure4OutAllIR) homT).trans (semXIR_seq ..)
+     rw [houtEq]
+     have hsrc : ∀ m < 64, regs ≤ colB4 0 + str4 0 * (2 * m) ∧ colB4 0 + str4 0 * (2 * m) + stride4 < 2 ^ 64 ∧
+         (colB4 0 + str4 0 * (2 * m) + stride4 ≤ colB6 ∨ colB6 + 64 * stride4 ≤ colB4 0 + str4 0 * (2 * m)) :=
+@@ -2419,21 +2546,21 @@
+     simp only [show (1 = 0) = false by decide] at hpiSz hfor hcm hRG
+     have hmfF : rd (semXIR I (modeEqIR 0 rModeF) s1).M rModeF = 0 := by rw [hmf2, hI6]; decide
+     have hfrEq : semXIR I frontBranch4 s1 = semXIR I frontIRPure4 (semXIR I (modeEqIR 0 rModeF) s1) := by
+-      simp only [frontBranch4, semXIR_seq, semXIR_ite, ite_eq_left hmfF]
++      exact sem_front_no (p := frontIRLeaf4) hmfF
+     rw [hfrEq]
+     generalize semXIR I (modeEqIR 0 rModeF) s1 = s2 at hM2 hO2' hszBX2 hsz36_2 ⊢
+     obtain ⟨hpin, cl, hma, htie, N₀, -, -, hOsem⟩ := hRG
+     obtain ⟨rs0, o0, rs1, sc, w1, hcap1, hG0, htf0, hG1, hA1, hC1, hrs0, hhi0, hrs1, hsc1⟩ :=
+       open4_seg (M := midPure4Std) rfl rfl rfl rfl rfl rfl rfl hOsem
+-    obtain ⟨hMf, hOf, hSf, hr0, hr1, hc0, hhi, hc1, hsc⟩ :=
+-      frontIRPure4_sem (cl := cl) hpiSz hq ht (notStateHit_of_notFullBad hfb) hfor hcap1 hrs0 hhi0 hrs1 hsc1
++    obtain ⟨sf, h_sf, hMf, hOf, hSf, hr0, hr1, hc0, hhi, hc1, hsc⟩ :=
++      frontIRPure4_next (cl := cl) hpiSz hq ht (notStateHit_of_notFullBad hfb) hfor hcap1 hrs0 hhi0 hrs1 hsc1
+         s2 hM2 hO2' hszBX2
+-    generalize semXIR I frontIRPure4 s2 = sf at hMf hOf hSf hr0 hr1 hc0 hhi hc1 hsc ⊢
+-    obtain ⟨U0, hU0, hA0, hW0, hI0, hO0, hS0, hCols⟩ :=
+-      descInner4_sem_core (isPure := true) (cap0 := π.extract 840 2888) (cap1 := π.extract 19120 21168) (N₀ := N₀)
++    rw [h_sf]
++    obtain ⟨sl0, h_sl0, U0, hU0, hA0, hW0, hI0, hO0, hS0, hCols⟩ :=
++      descInner4_next (isPure := true) (cap0 := π.extract 840 2888) (cap1 := π.extract 19120 21168) (N₀ := N₀)
+         (by rw [hI6]; decide) hcm hma hG0 htf0 hG1 hA1 hC1 sf hMf hOf (by rw [hSf]; exact hsz36_2)
+         hr0 hr1 hc0 hhi hc1 hsc
+-    generalize semXIR I descInner4 sf = sl0 at hI0 hO0 hS0 hCols ⊢
++    rw [h_sl0]
+     have hszL0 : 2 ^ 36 ≤ sl0.M.size := by rw [hS0, hSf]; exact hsz36_2
+     have hpick : pick4 (lane4KContig 98) h = dec4 U0 :=
+       pick4_eq_dec4 hpin htie (fun cs u p => word4KContig_im_zero 98 0 7 22 cs u p) hU0 hA0 hW0
+@@ -2499,21 +2626,21 @@
+     simp only [show (2 = 0) = false by decide] at hpiSz hfor hcm hRG
+     have hmfF : rd (semXIR I (modeEqIR 0 rModeF) s1).M rModeF = 0 := by rw [hmf2, hI6]; decide
+     have hfrEq : semXIR I frontBranch4 s1 = semXIR I frontIRPure4 (semXIR I (modeEqIR 0 rModeF) s1) := by
+-      simp only [frontBranch4, semXIR_seq, semXIR_ite, ite_eq_left hmfF]
++      exact sem_front_no (p := frontIRLeaf4) hmfF
+     rw [hfrEq]
+     generalize semXIR I (modeEqIR 0 rModeF) s1 = s2 at hM2 hO2' hszBX2 hsz36_2 ⊢
+     obtain ⟨hpin, cl, hma, htie, N₀, -, -, hOsem⟩ := hRG
+     obtain ⟨rs0, o0, rs1, sc, w1, hcap1, hG0, htf0, hG1, hA1, hC1, hrs0, hhi0, hrs1, hsc1⟩ :=
+       open4_seg (M := midPure4Std) rfl rfl rfl rfl rfl rfl rfl hOsem
+-    obtain ⟨hMf, hOf, hSf, hr0, hr1, hc0, hhi, hc1, hsc⟩ :=
+-      frontIRPure4_sem (cl := cl) hpiSz hq ht (notStateHit_of_notFullBad hfb) hfor hcap1 hrs0 hhi0 hrs1 hsc1
++    obtain ⟨sf, h_sf, hMf, hOf, hSf, hr0, hr1, hc0, hhi, hc1, hsc⟩ :=
++      frontIRPure4_next (cl := cl) hpiSz hq ht (notStateHit_of_notFullBad hfb) hfor hcap1 hrs0 hhi0 hrs1 hsc1
+         s2 hM2 hO2' hszBX2
+-    generalize semXIR I frontIRPure4 s2 = sf at hMf hOf hSf hr0 hr1 hc0 hhi hc1 hsc ⊢
+-    obtain ⟨U0, hU0, hA0, hW0, hI0, hO0, hS0, hCols⟩ :=
+-      descInner4_sem_core (isPure := true) (cap0 := π.extract 840 2888) (cap1 := π.extract 19120 21168) (N₀ := N₀)
++    rw [h_sf]
++    obtain ⟨sl0, h_sl0, U0, hU0, hA0, hW0, hI0, hO0, hS0, hCols⟩ :=
++      descInner4_next (isPure := true) (cap0 := π.extract 840 2888) (cap1 := π.extract 19120 21168) (N₀ := N₀)
+         (by rw [hI6]; decide) hcm hma hG0 htf0 hG1 hA1 hC1 sf hMf hOf (by rw [hSf]; exact hsz36_2)
+         hr0 hr1 hc0 hhi hc1 hsc
+-    generalize semXIR I descInner4 sf = sl0 at hI0 hO0 hS0 hCols ⊢
++    rw [h_sl0]
+     have hszL0 : 2 ^ 36 ≤ sl0.M.size := by rw [hS0, hSf]; exact hsz36_2
+     have hpick : pick4 (lane4KContig 98) h = dec4 U0 :=
+       pick4_eq_dec4 hpin htie (fun cs u p => word4KContig_im_zero 98 0 7 22 cs u p) hU0 hA0 hW0

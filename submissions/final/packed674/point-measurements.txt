@@ -1,0 +1,27 @@
+local
+L0 encode 3.167706549s leaves 318.631334ms nodes 87.438177ms
+L1 encode 1.18606916s leaves 204.191506ms nodes 56.459185ms
+L0 search 14000000 trials, 11032 sibling bytes
+L0 search+open 210.575531ms payload 16408
+L2 encode 535.643745ms leaves 144.967927ms nodes 41.151564ms
+L1 search 10000000 trials, 6908 sibling bytes
+L1 search+open 144.208839ms payload 10492
+L2 search 6000000 trials, 4978 sibling bytes
+L2 search+open 93.215128ms payload 7378
+opening 6.456359797s 39470 bytes
+replayed 10.211547ms
+signature + trace 10.124842ms, 1036 queries, 171758 file bytes
+remote oracle
+L0 encode 3.179107648s leaves 744.564004ms nodes 270.025402ms
+L1 encode 1.230125828s leaves 482.470965ms nodes 155.705826ms
+L0 search 14000000 trials, 11032 sibling bytes
+L0 search+open 730.793808ms payload 16408
+L2 encode 606.640516ms leaves 363.896167ms nodes 127.374653ms
+L1 search 10000000 trials, 6908 sibling bytes
+L1 search+open 529.885089ms payload 10492
+L2 search 6000000 trials, 4978 sibling bytes
+L2 search+open 315.756809ms payload 7378
+opening 9.016287591s 39470 bytes
+replayed 16.304125ms
+signature + trace 10.238973ms, 1036 queries, 171758 file bytes
+byte-identical openings, traces and signatures

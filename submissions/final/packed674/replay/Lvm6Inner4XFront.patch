@@ -1,0 +1,199 @@
+--- a/Lvm6Inner4XFront.lean
++++ b/Lvm6Inner4XFront.lean
+@@ -1394,6 +1394,14 @@
+   have hcp : outs (cpsIR (fillChTab4 405 459)) t = 0 := outs_of_hasOut_false _ t (hasOut_cpsIR _)
+   simp only [frontIRPure4, fillIRPure4, fillIR4, outs, outs_idxIR4, hch, outs_read4IR, hcp, outs_tcpMemIR, add_zero]
+ 
++private theorem sizeFrontBudget {a b c d e f g : XIR} {m n budget : Nat}
++    (hi : sizeIR a ≤ m) (hc : sizeIR b ≤ n) (hr : sizeIR c ≤ 1000)
++    (hs : sizeIR d ≤ 1000) (hp : sizeIR e ≤ 600)
++    (ht : sizeIR f ≤ 30) (hu : sizeIR g ≤ 30) (ok : m+n+2666 ≤ budget) :
++    sizeIR (.seq a (.seq b (.seq c (.seq d (.seq e (.seq f g)))))) ≤ budget := by
++  simp only [sizeIR]
++  omega
++
+ theorem sizeIR_frontIRLeaf4_le : sizeIR frontIRLeaf4 ≤ 40000 := by
+   have hidx : sizeIR (idxIR4 bX4 pLLeaf4) ≤ 2500 := by
+     show sizeIR (idxIR4 bX4 pLLeaf4) ≤ 2500; decide +kernel
+@@ -1406,8 +1414,7 @@
+   have hcp : sizeIR (cpsIR (fillChTab4 745 799)) ≤ 600 := by decide +kernel
+   have ht1 := sizeIR_tcpMemIR 6641 (FDep4.hi 0) 14
+   have ht2 := sizeIR_tcpMemIR 12146 FDep4.s 1034
+-  simp only [frontIRLeaf4, fillIRLeaf4, fillIR4, sizeIR]
+-  omega
++  exact sizeFrontBudget hidx hch hr0 hr1 hcp ht1 ht2 (by decide)
+ 
+ theorem sizeIR_frontIRPure4_le : sizeIR frontIRPure4 ≤ 25000 := by
+   have hidx : sizeIR (idxIR4 bX4 pLPure4) ≤ 1000 := by
+@@ -1421,8 +1428,7 @@
+   have hcp : sizeIR (cpsIR (fillChTab4 405 459)) ≤ 600 := by decide +kernel
+   have ht1 := sizeIR_tcpMemIR 2381 (FDep4.hi 0) 14
+   have ht2 := sizeIR_tcpMemIR 7940 FDep4.s 1034
+-  simp only [frontIRPure4, fillIRPure4, fillIR4, sizeIR]
+-  omega
++  exact sizeFrontBudget hidx hch hr0 hr1 hcp ht1 ht2 (by decide)
+ 
+ theorem cost_frontIRLeaf4_le (t : ℕ) : cost frontIRLeaf4 t ≤ 2 ^ 40 + 4000 * t := by
+   have hidx := cost_idxIR4 (bX := bX4) (pL := pLLeaf4) t
+@@ -1654,6 +1660,31 @@
+       srcsPure4[N0Pure4 + 98 + 35 + k]? == some (.rd (63480 + 16 * k) 16)) = true :=
+   srcs_whir_of_check (by decide +kernel) (by decide +kernel)
+ 
++private theorem chain4_sem_exists {pz pL nCh n' : ℕ} (same : nCh = n') {msgs : List (ℕ × ℕ)} {msg : ℕ → ℕ × ℕ}
++    {fsQ : Proof → ℕ → Digest → ByteArray}
++    (hpL : pL = posL pz) (hnCh : nCh = msgs.length + 1) (hnLe : nCh ≤ 1024) (hpz : pz < 2 ^ 32)
++    (hmsg : ∀ p, msg p = msgs.getD (p - 1) (0, 0))
++    (hfsQ : ∀ π p a, fsQ π p a = if p = 0 then Lvm.FS.toQ V.q06
++      else Lvm.digestBytes a ++ π.extract (msg p).1 ((msg p).1 + (msg p).2))
++    (hok : msgs.all (msgOk4 pz) = true)
++    (c : Digest) (π : Proof) (L : Log) (hs : π.size = pz)
++    (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64) (nh : ¬ StateHit L)
++    (s : St) (hM : Inv s.M) (hsz : chEnd ≤ s.M.size) :
++    ∃ s' : St, semXIR (extractorInput c π L).toArray (chainIR pL nCh (tab4 msg nCh) sd6) s = s' ∧
++    (∀ p < n', ∀ d, fmAns (fsQ π) zeroDL L p = some d →
++      ∀ m < 4, rd s'.M (ansB + 4 * p + m) = (packBytes d.toList).getD m 0) ∧
++    Inv s'.M ∧ s'.o = s.o ∧ s'.M.size = s.M.size ∧
++    ∀ x, regs ≤ x → (x < chB ∨ chEnd ≤ x) → rd s'.M x = rd s.M x := by
++  subst n'
++  exact ⟨_, rfl, chain4_sem_gen hpL hnCh hnLe hpz hmsg hfsQ hok c π L hs hq ht nh s hM hsz⟩
++
++
++private theorem wrap_chain {I : Array Word} {a b c d e f g : XIR} {s₀ s2 : St}
++    (eq : semXIR I b (semXIR I a s₀) = s2) :
++    semXIR I (.seq a (.seq b (.seq c (.seq d (.seq e (.seq f g)))))) s₀ =
++      semXIR I g (semXIR I f (semXIR I e (semXIR I d (semXIR I c s2)))) := by
++  simp only [semXIR_seq, eq]
++
+ /-- **Full front semantics for `Leaf4` (`b = 0`)**: populates `wB4 0` (`96` words/pos), `wB4 1`
+ (`64` words/pos), and all WHIR fold challenges, `hi`, and `s` in `FDep4`! -/
+ theorem frontIRLeaf4_sem {c : Digest} {π : Proof} {L : Log} {h : List Ev} {cl : StackClaim6}
+@@ -1698,14 +1729,10 @@
+       stepIR, blockIR, cmpIR, cmpWord, aposIR, readAt, hasOut])).trans hO₀
+   have hS1 : s1.M.size = s₀.M.size := size_sem ..
+   -- 2. `chainLeaf4`
+-  obtain ⟨hcAns, hM2, hO2, hS2, hfr2⟩ := chain4_sem_gen (nCh := nChLeaf4) (msg := msgLeaf4) pLLeaf4_eq rfl
++  obtain ⟨s2, hs2, hcAns, hM2, hO2, hS2, hfr2⟩ := chain4_sem_exists (msgs := msgsLeaf4) (fsQ := fsQLeaf4) (nCh := nChLeaf4) (msg := msgLeaf4) chainOKLeaf4.2.1 pLLeaf4_eq rfl
+     (by rw [chainOKLeaf4.2.1]; decide)
+     chainOKLeaf4.2.2 (fun _ => rfl) (fun _ _ _ => rfl) chainOKLeaf4.1 c π L hs hq ht nh s1 hM1
+     (by rw [hS1]; simp only [chEnd, bX4] at hsz₀ ⊢; omega)
+-  set s2 := semXIR I chainLeaf4 s1
+-  change (∀ p < nChLeaf4, ∀ d, fmAns (fsQLeaf4 π) zeroDL L p = some d →
+-    ∀ m < 4, rd s2.M (ansB + 4 * p + m) = (packBytes d.toList).getD m 0) at hcAns
+-  change Inv s2.M at hM2; change s2.o = s1.o at hO2; change s2.M.size = s1.M.size at hS2
+   have hXs2 : ∀ a < L.length, rd s2.M (bX4 + a) = Xi a := fun a ha =>
+     (hfr2 _ (by simp only [bX4, regs]; omega) (Or.inr (by simp only [chEnd, bX4]; omega))).trans (hXs1 a ha)
+   -- 3. `read4IR 0`
+@@ -1736,7 +1763,7 @@
+     (by decide) (by decide) (by decide) (by rw [hS6, hS5, hS4, hS3, hS2, hS1]; simp only [FDep4, bX4] at hsz₀ ⊢; omega)
+   set s7 := semXIR I (tcpMemIR 12146 FDep4.s 1034) s6
+   have hsfEq : semXIR I frontIRLeaf4 s₀ = s7 := by
+-    simp only [frontIRLeaf4, fillIRLeaf4, fillIR4, semXIR_seq]; rfl
++    exact wrap_chain (a := idxIR4 bX4 pLLeaf4) (s₀ := s₀) hs2
+   rw [hsfEq]
+   have hnotIn : ∀ y, (y < 33554432 ∨ 33554688 ≤ y) → y ∉ (fillChTab4 745 799).map fun e => e.2.2 := by
+     intro y hy hmem
+@@ -1799,15 +1826,15 @@
+         hcell (ansB + 4 * (745 + 2 * k)) _ (hmem _ (by simp)),
+         hcell (ansB + 4 * (745 + 2 * k) + 1) _ (hmem _ (by simp)),
+         show ansB + 4 * (745 + 2 * k) = ansB + 4 * (745 + 2 * k) + 0 by omega,
+-        hcAns _ (by rw [chainOKLeaf4.2.1]; omega) _ hfm1 0 (by decide),
+-        hcAns _ (by rw [chainOKLeaf4.2.1]; omega) _ hfm1 1 (by decide)]
++        hcAns _ (by omega) _ hfm1 0 (by decide),
++        hcAns _ (by omega) _ hfm1 1 (by decide)]
+     · rw [ha2, hc2, chalOf_rdE2, Lvm6.X.rdE2, rdK, rdK,
+         show FDep4.ch 0 k + 2 + 1 = FDep4.ch 0 k + 3 by omega,
+         hcell (ansB + 4 * (745 + 2 * k + 1)) _ (hmem _ (by simp)),
+         hcell (ansB + 4 * (745 + 2 * k + 1) + 1) _ (hmem _ (by simp)),
+         show ansB + 4 * (745 + 2 * k + 1) = ansB + 4 * (745 + 2 * k + 1) + 0 by omega,
+-        hcAns _ (by rw [chainOKLeaf4.2.1]; omega) _ hfm2 0 (by decide),
+-        hcAns _ (by rw [chainOKLeaf4.2.1]; omega) _ hfm2 1 (by decide)]
++        hcAns _ (by omega) _ hfm2 0 (by decide),
++        hcAns _ (by omega) _ hfm2 1 (by decide)]
+   · intro k hk
+     obtain ⟨x, hex, hxv⟩ := hhi0 k hk
+     have hrx := hforAt _ _ _ (hwh.1.1.2 k hk) hex
+@@ -1844,15 +1871,15 @@
+         hcell (ansB + 4 * (799 + 2 * k)) _ (hmem _ (by simp)),
+         hcell (ansB + 4 * (799 + 2 * k) + 1) _ (hmem _ (by simp)),
+         show ansB + 4 * (799 + 2 * k) = ansB + 4 * (799 + 2 * k) + 0 by omega,
+-        hcAns _ (by rw [chainOKLeaf4.2.1]; omega) _ hfm1 0 (by decide),
+-        hcAns _ (by rw [chainOKLeaf4.2.1]; omega) _ hfm1 1 (by decide)]
++        hcAns _ (by omega) _ hfm1 0 (by decide),
++        hcAns _ (by omega) _ hfm1 1 (by decide)]
+     · rw [ha2, hc2, chalOf_rdE2, Lvm6.X.rdE2, rdK, rdK,
+         show FDep4.ch 1 k + 2 + 1 = FDep4.ch 1 k + 3 by omega,
+         hcell (ansB + 4 * (799 + 2 * k + 1)) _ (hmem _ (by simp)),
+         hcell (ansB + 4 * (799 + 2 * k + 1) + 1) _ (hmem _ (by simp)),
+         show ansB + 4 * (799 + 2 * k + 1) = ansB + 4 * (799 + 2 * k + 1) + 0 by omega,
+-        hcAns _ (by rw [chainOKLeaf4.2.1]; omega) _ hfm2 0 (by decide),
+-        hcAns _ (by rw [chainOKLeaf4.2.1]; omega) _ hfm2 1 (by decide)]
++        hcAns _ (by omega) _ hfm2 0 (by decide),
++        hcAns _ (by omega) _ hfm2 1 (by decide)]
+   · intro k hk
+     obtain ⟨x, hex, hxv⟩ := hsc1 k hk
+     have hrx := hforAt _ _ _ (hwh.2 k hk) hex
+@@ -1905,14 +1932,10 @@
+     simp [idxIR4, walkIR4, walkPre4, walkBody, sortIR4, sortPre4, passIR4, passPre4, swapPs,
+       stepIR, blockIR, cmpIR, cmpWord, aposIR, readAt, hasOut])).trans hO₀
+   have hS1 : s1.M.size = s₀.M.size := size_sem ..
+-  obtain ⟨hcAns, hM2, hO2, hS2, hfr2⟩ := chain4_sem_gen (nCh := nChPure4) (msg := msgPure4) pLPure4_eq rfl
++  obtain ⟨s2, hs2, hcAns, hM2, hO2, hS2, hfr2⟩ := chain4_sem_exists (msgs := msgsPure4) (fsQ := fsQPure4) (nCh := nChPure4) (msg := msgPure4) chainOKPure4.2.1 pLPure4_eq rfl
+     (by rw [chainOKPure4.2.1]; decide)
+     chainOKPure4.2.2 (fun _ => rfl) (fun _ _ _ => rfl) chainOKPure4.1 c π L hs hq ht nh s1 hM1
+     (by rw [hS1]; simp only [chEnd, bX4] at hsz₀ ⊢; omega)
+-  set s2 := semXIR I chainPure4 s1
+-  change (∀ p < nChPure4, ∀ d, fmAns (fsQPure4 π) zeroDL L p = some d →
+-    ∀ m < 4, rd s2.M (ansB + 4 * p + m) = (packBytes d.toList).getD m 0) at hcAns
+-  change Inv s2.M at hM2; change s2.o = s1.o at hO2; change s2.M.size = s1.M.size at hS2
+   have hXs2 : ∀ a < L.length, rd s2.M (bX4 + a) = Xi a := fun a ha =>
+     (hfr2 _ (by simp only [bX4, regs]; omega) (Or.inr (by simp only [chEnd, bX4]; omega))).trans (hXs1 a ha)
+   obtain ⟨hr0, hM3, hO3, hS3, hfr3⟩ := read4IR_sem (bX := bX4) (pL := pLPure4) (capW := capW4Pure 0)
+@@ -1940,7 +1963,7 @@
+     (by decide) (by decide) (by decide) (by rw [hS6, hS5, hS4, hS3, hS2, hS1]; simp only [FDep4, bX4] at hsz₀ ⊢; omega)
+   set s7 := semXIR I (tcpMemIR 7940 FDep4.s 1034) s6
+   have hsfEq : semXIR I frontIRPure4 s₀ = s7 := by
+-    simp only [frontIRPure4, fillIRPure4, fillIR4, semXIR_seq]; rfl
++    exact wrap_chain (a := idxIR4 bX4 pLPure4) (s₀ := s₀) hs2
+   rw [hsfEq]
+   have hnotIn : ∀ y, (y < 33554432 ∨ 33554688 ≤ y) → y ∉ (fillChTab4 405 459).map fun e => e.2.2 := by
+     intro y hy hmem
+@@ -2003,15 +2026,15 @@
+         hcell (ansB + 4 * (405 + 2 * k)) _ (hmem _ (by simp)),
+         hcell (ansB + 4 * (405 + 2 * k) + 1) _ (hmem _ (by simp)),
+         show ansB + 4 * (405 + 2 * k) = ansB + 4 * (405 + 2 * k) + 0 by omega,
+-        hcAns _ (by rw [chainOKPure4.2.1]; omega) _ hfm1 0 (by decide),
+-        hcAns _ (by rw [chainOKPure4.2.1]; omega) _ hfm1 1 (by decide)]
++        hcAns _ (by omega) _ hfm1 0 (by decide),
++        hcAns _ (by omega) _ hfm1 1 (by decide)]
+     · rw [ha2, hc2, chalOf_rdE2, Lvm6.X.rdE2, rdK, rdK,
+         show FDep4.ch 0 k + 2 + 1 = FDep4.ch 0 k + 3 by omega,
+         hcell (ansB + 4 * (405 + 2 * k + 1)) _ (hmem _ (by simp)),
+         hcell (ansB + 4 * (405 + 2 * k + 1) + 1) _ (hmem _ (by simp)),
+         show ansB + 4 * (405 + 2 * k + 1) = ansB + 4 * (405 + 2 * k + 1) + 0 by omega,
+-        hcAns _ (by rw [chainOKPure4.2.1]; omega) _ hfm2 0 (by decide),
+-        hcAns _ (by rw [chainOKPure4.2.1]; omega) _ hfm2 1 (by decide)]
++        hcAns _ (by omega) _ hfm2 0 (by decide),
++        hcAns _ (by omega) _ hfm2 1 (by decide)]
+   · intro k hk
+     obtain ⟨x, hex, hxv⟩ := hhi0 k hk
+     have hrx := hforAt _ _ _ (hwh.1.1.2 k hk) hex
+@@ -2048,15 +2071,15 @@
+         hcell (ansB + 4 * (459 + 2 * k)) _ (hmem _ (by simp)),
+         hcell (ansB + 4 * (459 + 2 * k) + 1) _ (hmem _ (by simp)),
+         show ansB + 4 * (459 + 2 * k) = ansB + 4 * (459 + 2 * k) + 0 by omega,
+-        hcAns _ (by rw [chainOKPure4.2.1]; omega) _ hfm1 0 (by decide),
+-        hcAns _ (by rw [chainOKPure4.2.1]; omega) _ hfm1 1 (by decide)]
++        hcAns _ (by omega) _ hfm1 0 (by decide),
++        hcAns _ (by omega) _ hfm1 1 (by decide)]
+     · rw [ha2, hc2, chalOf_rdE2, Lvm6.X.rdE2, rdK, rdK,
+         show FDep4.ch 1 k + 2 + 1 = FDep4.ch 1 k + 3 by omega,
+         hcell (ansB + 4 * (459 + 2 * k + 1)) _ (hmem _ (by simp)),
+         hcell (ansB + 4 * (459 + 2 * k + 1) + 1) _ (hmem _ (by simp)),
+         show ansB + 4 * (459 + 2 * k + 1) = ansB + 4 * (459 + 2 * k + 1) + 0 by omega,
+-        hcAns _ (by rw [chainOKPure4.2.1]; omega) _ hfm2 0 (by decide),
+-        hcAns _ (by rw [chainOKPure4.2.1]; omega) _ hfm2 1 (by decide)]
++        hcAns _ (by omega) _ hfm2 0 (by decide),
++        hcAns _ (by omega) _ hfm2 1 (by decide)]
+   · intro k hk
+     obtain ⟨x, hex, hxv⟩ := hsc1 k hk
+     have hrx := hforAt _ _ _ (hwh.2 k hk) hex

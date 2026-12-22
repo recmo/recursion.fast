@@ -1,0 +1,91 @@
+--- a/Lvm6FLA.lean
++++ b/Lvm6FLA.lean
+@@ -117,8 +117,7 @@
+ 
+ theorem slotRA_eq (C : SC) (F : FL) (b r jf : ℕ) : slotRA C F b r jf = slotRB C F b r jf := by
+   unfold slotRA slotRB
+-  simp only [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, Array.getElem?_toList]
+-  rfl
++  simp only [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, Array.getElem?_toList] <;> rfl
+ 
+ /-- `slotWordB` with the chunks from `AC`. -/
+ def slotWordA (A : AC) (C : SC) (F : FL) (b : ℕ) (τ : Ty) (s jf m : ℕ) : ℕ :=
+@@ -132,8 +131,7 @@
+ theorem slotWordA_eq (C : SC) (F : FL) (b : ℕ) (τ : Ty) (s jf m : ℕ) :
+     slotWordA (AC.of F) C F b τ s jf m = slotWordB C F b τ s jf m := by
+   unfold slotWordA slotWordB
+-  simp only [chA_getD]
+-  rfl
++  simp only [chA_getD] <;> rfl
+ 
+ /-- `wordCB` on `slotWordA`. -/
+ def wordCA (A : AC) (C : SC) (F : FL) (b : ℕ) (τ : Ty) (n s jf m : ℕ) : ℕ :=
+@@ -144,8 +142,7 @@
+ theorem wordCA_eq (C : SC) (F : FL) (b : ℕ) (τ : Ty) (n s jf m : ℕ) :
+     wordCA (AC.of F) C F b τ n s jf m = wordCB C F b τ n s jf m := by
+   unfold wordCA wordCB
+-  simp only [slotWordA_eq]
+-  rfl
++  simp only [slotWordA_eq] <;> rfl
+ 
+ /-- `wordKFB` on `wordCA`. -/
+ def wordKFA (A : AC) (C : SC) (F : FL) (n : ℕ) : ℕ :=
+@@ -161,8 +158,7 @@
+ 
+ theorem wordKFA_eq (C : SC) (F : FL) (n : ℕ) : wordKFA (AC.of F) C F n = wordKFB C F n := by
+   unfold wordKFA wordKFB
+-  simp only [wordCA_eq]
+-  rfl
++  simp only [wordCA_eq] <;> rfl
+ 
+ /-- `wordE3B` on `wordCA`, `wordKFA`. -/
+ def wordE3A (A : AC) (C : SC) (F : FL) (n : ℕ) : ℕ × ℕ × ℕ :=
+@@ -182,8 +178,7 @@
+ 
+ theorem wordE3A_eq (C : SC) (F : FL) (n : ℕ) : wordE3A (AC.of F) C F n = wordE3B C F n := by
+   unfold wordE3A wordE3B
+-  simp only [wordCA_eq, wordKFA_eq]
+-  rfl
++  simp only [wordCA_eq, wordKFA_eq] <;> rfl
+ 
+ /-- `cellEntsFB` on `wordKFA`, `wordE3A`. -/
+ def cellEntsFA (A : AC) (C : SC) (F : FL) (τ : Ty) (n : ℕ) (w : FE) : List (ℕ × FE) :=
+@@ -199,8 +194,7 @@
+ theorem cellEntsFA_eq (C : SC) (F : FL) (τ : Ty) (n : ℕ) (w : FE) :
+     cellEntsFA (AC.of F) C F τ n w = cellEntsFB C F τ n w := by
+   unfold cellEntsFA cellEntsFB
+-  simp only [wordKFA_eq, wordE3A_eq]
+-  rfl
++  simp only [wordKFA_eq, wordE3A_eq] <;> rfl
+ 
+ /-- `rowEntsB` on `cellEntsFA`. -/
+ def rowEntsA (A : AC) (C : SC) (G : FLF) (b t jf : ℕ) : List Ent :=
+@@ -227,8 +221,7 @@
+ theorem rowEntsA_eq (C : SC) (G : FLF) (b t jf : ℕ) :
+     rowEntsA (AC.of G.F) C G b t jf = rowEntsB C G b t jf := by
+   unfold rowEntsA rowEntsB
+-  simp only [cellEntsFA_eq, slotRA_eq]
+-  rfl
++  simp only [cellEntsFA_eq, slotRA_eq] <;> rfl
+ 
+ /-- **`rowEntsXB` on `cellEntsFA`.** -/
+ def rowEntsXA (A : AC) (C : SC) (G : FLF) (b t jf : ℕ) : List Ent :=
+@@ -260,8 +253,7 @@
+ theorem rowEntsXA_eq (C : SC) (G : FLF) (b t jf : ℕ) :
+     rowEntsXA (AC.of G.F) C G b t jf = rowEntsXB C G b t jf := by
+   unfold rowEntsXA rowEntsXB
+-  simp only [cellEntsFA_eq, rowEntsA_eq, slotRA_eq]
+-  rfl
++  simp only [cellEntsFA_eq, rowEntsA_eq, slotRA_eq] <;> rfl
+ 
+ /-- **`auxEntsB` with the rows from `AC`.** -/
+ def auxEntsA (A : AC) (C : SC) (G : FLF) (k r j : ℕ) : List Ent :=
+@@ -276,7 +268,6 @@
+ theorem auxEntsA_eq (C : SC) (G : FLF) (k r j : ℕ) :
+     auxEntsA (AC.of G.F) C G k r j = auxEntsB C G k r j := by
+   unfold auxEntsA auxEntsB
+-  simp only [cellEntsFA_eq, auxA_getD, slotRA_eq]
+-  rfl
++  simp only [cellEntsFA_eq, auxA_getD, slotRA_eq] <;> rfl
+ 
+ end Lvm.Typed.K

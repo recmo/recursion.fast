@@ -1,0 +1,10 @@
+--- a/Lvm6AffDeployed.lean
++++ b/Lvm6AffDeployed.lean
+@@ -12,6 +12,7 @@
+ -/
+ 
+ 
++import Mathlib.Tactic.FieldSimp
+ import Lvm6AffParams
+ 
+ /-!

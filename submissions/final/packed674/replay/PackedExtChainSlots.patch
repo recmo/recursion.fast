@@ -1,0 +1,11 @@
+--- a/PackedExtChainSlots.lean
++++ b/PackedExtChainSlots.lean
+@@ -36,7 +36,7 @@
+       (bit+n ≤ 48 ∨ 48 ≤ bit ∨ bit = 46 ∧ n = 7) ∧ (bit = 46 → n = 7)) &&
+       validBody tail w (bit+n)
+ 
+-def bodySpec := (frontSpec.extract 6 268).toList
++def bodySpec := frontSpec.toList.extract 6 268
+ def headerSlots : List Slot := [(216173015878495315,65),(1,65),(131072,65)] ++ raw 1 102
+ def slots := headerSlots ++ raw 778 17 ++ bodySlots bodySpec 103 0 ++ raw 795 1487
+ 

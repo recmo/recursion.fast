@@ -1,0 +1,22 @@
+--- a/PackedRow.lean
++++ b/PackedRow.lean
+@@ -21,11 +21,17 @@
+     rs := rs.push x
+   return rs
+ 
++-- Shared by the terminal evaluations in a single badge process.
++def rootsAndInv : Array (FK × FK) := roots16.map fun r => (r,r⁻¹)
++
++def roots8AndInv : Array (FK × FK) :=
++  (roots16.extract 0 8).map fun r => (r,r⁻¹)
++
+ def eval132 (x : FK) (poly : Array FE2) : FE2 := Id.run do
+   let mut basis : Array FK := #[1]
+   let mut w := x
+-  for r in roots16.extract 0 8 do
+-    let f := w * r⁻¹
++  for (r,ir) in roots8AndInv do
++    let f := w * ir
+     for j in [:min basis.size (132 - basis.size)] do
+       basis := basis.push (basis[j]! * f)
+     w := w*w + r*w

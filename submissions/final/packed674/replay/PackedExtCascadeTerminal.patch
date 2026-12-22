@@ -1,0 +1,51 @@
+--- a/PackedExtCascadeTerminal.lean
++++ b/PackedExtCascadeTerminal.lean
+@@ -27,13 +27,28 @@
+     (index_static 0).2.1,(setLimits_static 0).2.1,chainStage_static.2.1,(quiet 2).2,
+     (quiet 1).1,(quiet 0).1,Bool.or_self]
+ 
++private theorem reassociate (I : Array Word) (s : St)
++    (scan₂ scan₁ scan₀ index limits chain read₂ read₁ read₀ replay₂ replay₁ replay₀
++      load₂ load₁ load₀ decode₂ decode₁ decode₀ out : XIR) :
++    semXIR I
++      (.seq (.seq scan₂ (.seq (.seq index (.seq (.seq (.seq (.seq limits chain) read₂) replay₂) load₂)) decode₂))
++        (.seq (.seq scan₁ (.seq (.seq (.seq read₁ replay₁) load₁) decode₁))
++          (.seq (.seq scan₀ (.seq (.seq (.seq read₀ replay₀) load₀) decode₀)) out))) s =
++    semXIR I out (semXIR I
++      (.seq scan₂ (.seq (.seq index (.seq limits chain))
++        (.seq (.seq read₂ (.seq replay₂ (.seq load₂ decode₂)))
++          (.seq (.seq scan₁ (.seq read₁ (.seq replay₁ (.seq load₁ decode₁))))
++            (.seq scan₀ (.seq read₀ (.seq replay₀ (.seq load₀ decode₀)))))))) s) := by
++  simp only [semXIR_seq]
++
+ theorem terminal_eq (I : Array Word) (s : St) :
+     semXIR I (terminalProgram chainStage) s = semXIR I finish (semXIR I beforeFinish s) := by
+   have i₁ : (1 : Fin 3) ≠ 2 := by decide
+   have i₀ : (0 : Fin 3) ≠ 2 := by decide
+   simp only [terminalProgram,indexed,pipeline,level,indexedIngest,ingest,stagedSetup,prepareInputs,
+     ite_true,show (2 : Fin 3).val = 2 from rfl,ite_eq_right i₁,ite_eq_right i₀,beforeFinish,initStage,layers,nextLayer,body,
+-    decodeLayer,semXIR_seq]
++    decodeLayer]
++  exact reassociate I s _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+ 
+ theorem obtained (h : a.Valid L π) (hp : π.size ≤ 8*outCap)
+     (hq : ∀ x ∈ L, x.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
+@@ -43,11 +58,13 @@
+     let t := semXIR (crTape c π L) beforeFinish (initStFinal (extractorInput c π L))
+     ∃ d : Inputs, d.message 0 a.exec.first.block = T ∧ Obtained d 0 a.start a.exec.first.block a.weight t := by
+   rw [beforeFinish,semXIR_seq,semXIR_seq]
+-  let I := crTape c π L
+-  let u := semXIR I (DomainLog.scan 2) (initStFinal (extractorInput c π L))
+-  let s := semXIR I initStage u
+-  obtain ⟨inv,⟨r,cut,roots⟩,ch₀,ch₁,ch₂,points,clear⟩ :=
+-    initStage_scan c π a.front L hp hq ht ((by decide : 19638 ≤ highOffset 2 + 16 * highCount 2).trans h.layout.high₂.len) h.clean h.expanded h.hist
++  have prep := initStage_scan c π a.front L hp hq ht
++    ((by decide : 19638 ≤ highOffset 2 + 16 * highCount 2).trans h.layout.high₂.len)
++    h.clean h.expanded h.hist
++  dsimp only at prep ⊢
++  generalize semXIR (crTape c π L) initStage
++    (semXIR (crTape c π L) (DomainLog.scan 2) (initStFinal (extractorInput c π L))) = s at prep ⊢
++  obtain ⟨inv,⟨r,cut,roots⟩,ch₀,ch₁,ch₂,points,clear⟩ := prep
+   obtain ⟨d,j₀,j₁,j₂,sched,msg⟩ := assign r cut
+   have ready : Start 2 r a.exec s.M :=
+     ⟨⟨(roots 0).mem,fun i _ => roots i,clear,ch₀,ch₁,ch₂⟩,points⟩

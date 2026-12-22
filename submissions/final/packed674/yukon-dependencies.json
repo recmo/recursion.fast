@@ -1,0 +1,4 @@
+[
+ {"submissionId":"3cdd883e-3ad6-461d-96d1-015cbdf6e9d1","rationale":"Direct base for the recursive prover, graded Merkle layout and Lean certificate.","evidence":"Compare the Lvm6Inner4 modules, prover-v4.s, prover-v4p.s and circuit blobs against ArthurOstapenko's ce3abc6515a8e818858b22dbd99c5a7c0316f843."},
+ {"submissionId":"feec977e-2d03-4e8e-bf9e-943681f1f2bb","rationale":"Reuses the BEEP soundness and extractor work, multipoint encoding and terminal prover from Compact43 Fast.","evidence":"Compare the packed BEEP modules and PackedExtChainRecover in lean and the pack.s terminal with the Compact43 Fast opening and extraction implementation."}
+]

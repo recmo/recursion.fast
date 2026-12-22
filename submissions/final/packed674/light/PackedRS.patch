@@ -1,0 +1,8 @@
+--- a/PackedRS.lean
++++ b/PackedRS.lean
+@@ -1,4 +1,5 @@
+ import CombinedCert
++import Mathlib.Analysis.SpecialFunctions.Log.Basic
+ namespace Lvm6.Balanced.Adaptive.DensePrefix
+ open Finset
+ open scoped Classical

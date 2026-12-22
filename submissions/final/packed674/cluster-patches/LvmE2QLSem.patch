@@ -1,0 +1,12 @@
+--- a/LvmE2QLSem.lean
++++ b/LvmE2QLSem.lean
+@@ -108,8 +108,7 @@
+     preCFF x y H = (preSumF x y H, eSumF x y H, E2V.eqAtF y H * E2V.eqAtF x H)
+   | [], [], H, _, hH => by
+     obtain rfl : H = 0 := by simpa using hH
+-    simp [preCFF, preSumF, eSumF]
+-    rw [show E2V.eqAtF ([] : List F) 0 = 1 from rfl, one_mul]
++    simp [preCFF, preSumF, eSumF, show E2V.eqAtF ([] : List F) 0 = 1 from rfl]
+   | x0 :: x, y0 :: y, H, h, hH => by
+     have ih := preCFF_eq x y (H / 2) (by simpa using h) (by
+       simp only [List.length_cons, pow_succ] at hH; omega)

@@ -1,0 +1,20 @@
+--- a/Subfield32GlueXDescLoop.lean
++++ b/Subfield32GlueXDescLoop.lean
+@@ -34,7 +34,7 @@
+   have eY : yA B ℓ = B + 4096 + 2 ^ ℓ := rfl
+   have eG : gA B ℓ = B + 4096 + 2 * 2 ^ ℓ := rfl
+   have eO : outA B ℓ = B + 4096 + 3 * 2 ^ ℓ := rfl
+-  have eT : tA B ℓ = B + 4096 + 4 * 2 ^ ℓ := rfl
++  have eT : Lvm6.FD.tA B ℓ = B + 4096 + 4 * 2 ^ ℓ := rfl
+   have hp1 : 1 ≤ 2 ^ ℓ := Nat.one_le_two_pow
+   have hnn : n ≤ str * n := Nat.le_mul_of_pos_left n (by omega)
+   have hn64 : n < 2 ^ 64 := by omega
+@@ -134,7 +134,7 @@
+   have hB' : 256 ≤ B := hB
+   have eE : fdEnd B ℓ = B + 4096 + 11 * 2 ^ ℓ := rfl
+   have eS : sA B = B + 4096 := rfl
+-  have eT : tA B ℓ = B + 4096 + 4 * 2 ^ ℓ := rfl
++  have eT : Lvm6.FD.tA B ℓ = B + 4096 + 4 * 2 ^ ℓ := rfl
+   have hp1 : 1 ≤ 2 ^ ℓ := Nat.one_le_two_pow
+   have hnn : g.n ≤ str * g.n := Nat.le_mul_of_pos_left g.n (by omega)
+   rw [Lvm6.Subfield32.Desc.roundL, ← hmS, semXIR_seq]

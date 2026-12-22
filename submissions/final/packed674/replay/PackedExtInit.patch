@@ -1,0 +1,32 @@
+--- a/PackedExtInit.lean
++++ b/PackedExtInit.lean
+@@ -57,22 +57,25 @@
+     X.Inv t.M ∧ (∃ r : Reader c π L, r.cutoff = L.length-1 ∧ ∀ k, BeforeRoot k r t.M) ∧
+     Challenges 0 e.first.block.challenges t.M ∧ Challenges 1 e.middle.block.challenges t.M ∧
+     Challenges 2 e.last.challenges t.M ∧ InitFrame s.M t.M := by
++  rw [initStage,semXIR_seq,semXIR_seq]
+   let I := crTape c π L
+   let u := semXIR I logIndex s
+   let v := semXIR I setLimits u
+-  let t := semXIR I chainStage v
+   have hu : X.Inv u.M := inv_sem I index_safe.wf hs
+   have zu : XB.mem6B ≤ u.M.size := by unfold u; rw [size_sem]; omega
+   have zv : XB.mem6B ≤ v.M.size := by unfold v; rw [size_sem]; exact zu
+   obtain ⟨_,hv,pl,_,fv⟩ := setLimits_run c π L u hp hq ht hu zu
+-  obtain ⟨hi,h₀,h₁,h₂,fr⟩ := chainStage_sem c π front L v hp hq ht hv zv pl len clean expanded hist
++  have result := chainStage_sem c π front L v hp hq ht hv zv pl len clean expanded hist
++  have room : XB.mem6B ≤ (semXIR I chainStage v).M.size := by rw [size_sem]; exact zv
++  dsimp only at result ⊢
++  generalize semXIR I chainStage v = finalState at room result ⊢
++  obtain ⟨hi,h₀,h₁,h₂,fr⟩ := result
+   have keep := across_chain fr
+   obtain ⟨r,cut,roots⟩ := readers hp hq ht hs hz hist.first.state.log_pos hist.first.state.unique
+   refine ⟨hi,⟨r,cut,fun k => ?_⟩,h₀,h₁,h₂,?_⟩
+   · have pre : BeforeRoot k r v.M := roots k
+     refine ⟨?_,pre.base,pre.slot,?_,?_,?_⟩
+-    · change XB.mem6B ≤ t.M.size
+-      unfold t; rw [size_sem]; exact zv
++    · exact room
+     · exact (keep r.slot (.inl pre.slot)).trans pre.ptr
+     · intro a ha
+       exact (keep (r.base+a) (.inr (.inr (by rw [pre.base]; omega)))).trans (pre.index a ha)

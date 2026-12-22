@@ -1,0 +1,10 @@
+--- a/Lvm6AffChart.lean
++++ b/Lvm6AffChart.lean
+@@ -12,6 +12,7 @@
+ -/
+ 
+ 
++import Mathlib.FieldTheory.RatFunc.AsPolynomial
+ import Lvm6AffHensel
+ import Mathlib.FieldTheory.RatFunc.Basic
+ import Mathlib.Algebra.MvPolynomial.PDeriv

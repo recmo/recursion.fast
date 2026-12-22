@@ -1,0 +1,13 @@
+--- a/PackedEquations.lean
++++ b/PackedEquations.lean
+@@ -33,8 +33,8 @@
+ def factors (z : FE2) : Array FE2 := Id.run do
+   let mut w := z
+   let mut fs := #[]
+-  for r in roots16 do
+-    fs := fs.push (w.mulK r⁻¹)
++  for (r,ir) in rootsAndInv do
++    fs := fs.push (w.mulK ir)
+     w := w.sq + w.mulK r
+   return fs
+ 

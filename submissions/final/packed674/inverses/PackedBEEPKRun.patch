@@ -1,0 +1,22 @@
+--- a/PackedBEEPKRun.lean
++++ b/PackedBEEPKRun.lean
+@@ -13,8 +13,8 @@
+ def kRun (rs : Array FK) (x : FK) (poly : Array FE2) : FE2 := Id.run do
+   let mut basis : Array FK := #[1]
+   let mut w := x
+-  for r in rs do
+-    let f := w * r⁻¹
++  for (r,ir) in rs.map (fun r => (r,r⁻¹)) do
++    let f := w * ir
+     for j in [:min basis.size (132 - basis.size)] do
+       basis := basis.push (basis[j]! * f)
+     w := w*w + r*w
+@@ -43,7 +43,7 @@
+   rw [← zipFK_eq]
+   simp only [kRun,initialFact,Id.run,Std.Legacy.Range.forIn_eq_forIn_range',
+     List.forIn_pure_yield_eq_foldl,pure_bind,← Array.forIn_toList,← List.range_eq_range',
+-    Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
++    Array.toList_map,List.foldl_map,Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,Nat.div_one]
+   rfl
+ 
+ end Packed674.BEEP

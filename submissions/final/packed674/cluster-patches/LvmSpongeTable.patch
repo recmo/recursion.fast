@@ -1,0 +1,29 @@
+--- a/LvmSpongeTable.lean
++++ b/LvmSpongeTable.lean
+@@ -99,7 +99,7 @@
+     (hfirst : cont a = false) (hin : ∀ i, 0 < i → i < nBlk L → cont (a + i) = true)
+     (hpad : PadOk (fun i ↦ msgBytes msg (a + i)) L) :
+     stDigest (yState Y (a + (nBlk L - 1))) =
+-      RecursionFast.keccakDigest (streamOf (fun i ↦ msgBytes msg (a + i)) L) := by
++      RecursionFast.keccakDigest (Lvm.KSponge.streamOf (fun i ↦ msgBytes msg (a + i)) L) := by
+   refine absorb_sound L (fun i ↦ msgBytes msg (a + i)) (fun i ↦ prevState Y cont (a + i))
+     (fun i ↦ yState Y (a + i)) (by simp [prevState, hfirst]) (fun i hi ↦ ?_) (fun i hi ↦ ?_) hpad
+   · exact row_perm hk ks Y msg cont H (by (clear * - ha hi; omega))
+@@ -111,7 +111,7 @@
+ theorem traceDigest_of_KS (H : SpongeRel hk ks Y msg cont) (L : ℕ) (hL : nBlk L ≤ 2 ^ hk)
+     (hin : ∀ i, 0 < i → i < nBlk L → cont i = true) (hpad : PadOk (msgBytes msg) L)
+     (tr : RecursionFast.Trace)
+-    (hstream : streamOf (msgBytes msg) L = RecursionFast.tagTrace :: RecursionFast.traceBytes tr) :
++    (hstream : Lvm.KSponge.streamOf (msgBytes msg) L = RecursionFast.tagTrace :: RecursionFast.traceBytes tr) :
+     stDigest (yState Y (nBlk L - 1)) = RecursionFast.traceDigest tr := by
+   have h := sponge_segment hk ks Y msg cont H 0 L (by (clear * - hL; omega)) H.cont0
+     (fun i h1 h2 ↦ by simpa using hin i h1 h2) (by simpa using hpad)
+@@ -123,7 +123,7 @@
+ theorem wotsLeaf_of_KS (H : SpongeRel hk ks Y msg cont) (a : ℕ) (ha : a + 32 ≤ 2 ^ hk)
+     (hfirst : cont a = false) (hin : ∀ i, 0 < i → i < 32 → cont (a + i) = true)
+     (hpad : PadOk (fun i ↦ msgBytes msg (a + i)) 4265) (j : ℕ) (ends : List RecursionFast.Digest)
+-    (hmsg : streamOf (fun i ↦ msgBytes msg (a + i)) 4265 =
++    (hmsg : Lvm.KSponge.streamOf (fun i ↦ msgBytes msg (a + i)) 4265 =
+       RecursionFast.tagWotsLeaf :: RecursionFast.enc64 j ++ ends.flatMap Vector.toList) :
+     stDigest (yState Y (a + 31)) = RecursionFast.wotsLeaf j ends := by
+   have h := sponge_segment hk ks Y msg cont H a 4265 (by simpa [nBlk, RecursionFast.Keccak.rate] using ha)

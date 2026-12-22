@@ -1,0 +1,10 @@
+--- a/PackedExtChainVirtual.lean
++++ b/PackedExtChainVirtual.lean
+@@ -52,6 +52,7 @@
+       List.extract_eq_take_drop,Dense.logicalFrontB]
+     rw [List.take_of_length_le (by simp)]
+   · intro z hr hn
++    rw [recover,semXIR_seq]
+     let t := semXIR I (recoverList slots.zipIdx) s
+     have ht : Inv t.M := inv_sem I (prefix_fold_wf _) hs
+     have fit : crossAddr < t.M.size := by unfold t; rw [size_sem]; unfold crossAddr; omega

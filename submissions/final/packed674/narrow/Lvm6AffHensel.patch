@@ -1,0 +1,20 @@
+--- a/Lvm6AffHensel.lean
++++ b/Lvm6AffHensel.lean
+@@ -13,8 +13,16 @@
+ 
+ 
+ import Lvm6AffPolyHensel
++import Mathlib.Algebra.MvPolynomial.CommRing
++import Mathlib.Algebra.Polynomial.Div
++import Mathlib.Algebra.Polynomial.Eval.Degree
++import Mathlib.Algebra.Ring.GeomSum
+ import Mathlib.Algebra.MvPolynomial.Degrees
+-import Mathlib.Tactic
++import Mathlib.Tactic.IntervalCases
++import Mathlib.Tactic.FinCases
++import Mathlib.Tactic.LinearCombination
++import Mathlib.Tactic.Linarith
++import Mathlib.Tactic.Ring
+ 
+ /-!
+ # Hensel numerators

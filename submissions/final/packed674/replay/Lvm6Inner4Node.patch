@@ -1,0 +1,20 @@
+--- a/Lvm6Inner4Node.lean
++++ b/Lvm6Inner4Node.lean
+@@ -1692,6 +1692,8 @@
+     exact Lvm.QSig.digAt_congr fun l hl => by
+       rw [show I.yc + 4 * 16 + l = I.yc + 64 + l by ring, hvkEq l hl]
+ 
++private theorem pureBM_value {α : Type} (o : α) (p : Ptr) : ((pure o : BM α) p).1 = o := rfl
++
+ set_option maxHeartbeats 800000 in
+ /-- **Full soundness of `qsigPure4`**: WOTS signature (`SigOk`), `nodeStmt (c', h) = cL`,
+ `vk' = vk`, `magic = magicInner4K`, `b ∈ {1, 2}`, `n = 0`, and `hdrPairs6`! -/
+@@ -1729,7 +1731,7 @@
+   set p2 := p1.adv (gPre I p1).2
+   have hE : (qsigPure4 I sb p).1 = (qsigW I pre p2).1 := by
+     rw [qsigPure4]
+-    exact e1.trans (e2.trans (e3.trans (e4.trans (e5.trans (e6.trans (e7.trans e8))))))
++    exact e1.trans (e2.trans (e3.trans (e4.trans (e5.trans (e6.trans (e7.trans (e8.trans (pureBM_value (qsigW I pre p2).1 _))))))))
+   rw [hE] at hbitsW
+   have hsig := qsigW_sigOk h2 h3 hg hks hbitsW hinj
+   have hvk : ∀ l < 4, M.k (I.hd + 1 + l) = M.k (I.vk + l) := fun l hl => by
