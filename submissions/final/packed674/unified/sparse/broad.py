@@ -1,8 +1,8 @@
 """Coalesce short, consecutive proof modules before the normal sparse bundle.
 
 Run `python3 -B broad.py ROWS OUT` and pass OUT to bundle.py. Only an
-ancestor and its own direct child may share a file. No later prerequisite
-is moved before a proof that did not already import it.
+ancestor and its own direct child may share a file. Other users of the parent
+see the child’s declarations too. Keep conflicting namespaces separate.
 """
 import argparse
 from pathlib import Path
@@ -38,7 +38,9 @@ def external(texts, deps, order):
 def partition(texts, deps, order, before, outside, cap):
     # Importing LvmDecideBase through PackedBundle0037 also brings Lvm.dot
     # and the FE reader into unrelated Nat and E proofs. Preserve its boundary.
-    fixed = {"LvmDecideBase", "PackedBundle0037"}
+    # KS6 also introduces K.FollowsQ to users of PackedBundle0200 that
+    # open both K and QK and require QK.FollowsQ.
+    fixed = {"LvmDecideBase", "PackedBundle0037", "Lvm6KS6"}
     for text in texts.values():
         fixed.update(OPEN.findall(text))
         fixed.update(re.findall(r"\b_private\.(\w+)\.", text))
