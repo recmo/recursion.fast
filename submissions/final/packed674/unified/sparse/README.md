@@ -66,6 +66,11 @@ The sparse terminal uses 455,671 machine statements and the total is
    slot denotes the expected group. [Factor the input calculation](carry_input.py)
    to reuse products across the 17 message lanes and reduce the
    signature and continuation sums over aligned windows.
+   [Group aligned diagonals](diagonal.py) in the paired evaluator.
+   [Cache the active page ranges](tensor_context.py) and [reuse plane
+   and equality factors](cached_factors.py). The uncached ranges
+   retain the full page calculation. [Drop unused legacy proofs](legacy_twin.py)
+   while keeping the definitions needed by the combined verifier.
 6. [Combine adjacent proofs](broad.py) that have the same external
    imports and differ only by a direct dependency. Check the resulting
    dependency graph before generating the submission.

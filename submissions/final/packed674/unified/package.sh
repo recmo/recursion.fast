@@ -43,7 +43,11 @@ case ${UNIFIED_WIRE:-dense} in
                     python3 -B "$u/sparse/twinruns.py" "$out/rows"
                     python3 -B "$u/sparse/locality.py" "$out/rows"
                     python3 -B "$u/sparse/products.py" "$out/rows"
+                    python3 -B "$u/sparse/diagonal.py" "$out/rows"
+                    python3 -B "$u/sparse/legacy_twin.py" "$out/rows"
                     python3 -B "$u/sparse/carry_input.py" "$out/rows" "$out/carry"
+                    python3 -B "$u/sparse/tensor_context.py" "$out/carry"
+                    python3 -B "$u/sparse/cached_factors.py" "$out/carry"
                     python3 -B "$u/sparse/broad.py" "$out/carry" "$out/broad"
                     stage="$out/broad"
                 fi
