@@ -31,6 +31,18 @@ cp "$matrix" "$out/src/terminal/matrix.bin"
 RUST
 } > "$out/src/main.rs"
 ps -eo pid,etime,rss,comm --sort=-rss | head
+if [[ -n ${FINAL_ASM:-} ]]; then
+    [[ $FINAL_ASM == portable || $FINAL_ASM == accelerated ]]
+    python3 -B "$u/terminal/stage_hook.py" "$out/src/main.rs"
+    printf 'lto = "fat"\ncodegen-units = 1\n' >> "$out/Cargo.toml"
+    flags="-C target-cpu=x86-64-v2 -C opt-level=2"
+    if [[ $FINAL_ASM == accelerated ]]; then flags+=" -C target-feature=+pclmulqdq"; fi
+    RUSTFLAGS="$flags" cargo rustc --offline --manifest-path "$out/Cargo.toml" --release -j1 -- \
+        --emit=asm -C linker-plugin-lto=no
+    python3 -B "$stage/src/tools/asm-compat.py" "$out"/target/release/deps/unified_final-*.s "$out/final.tmp"
+    python3 -B "$stage/src/tools/suffix-asm.py" "unified$FINAL_ASM" "$out/final.tmp" "$out/final.s"
+    exit
+fi
 static=()
 if [[ -n ${GLIBC_STATIC_LIB:-} ]]; then static=(-L "native=$GLIBC_STATIC_LIB"); fi
 RUSTFLAGS="${FINAL_FLAGS:--C target-cpu=x86-64-v2 -C target-feature=+pclmulqdq,+crt-static -C opt-level=2}" \
