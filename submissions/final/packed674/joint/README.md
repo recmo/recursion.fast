@@ -101,12 +101,12 @@ step 3 matched 611,848 physical words and found no overlap with the
 421,440 typed and bit-plane words. The field audit checked the two
 sponge claims, all 32 conjugate evaluations and their batched opening.
 
-The split Lean entry passed the organiser's clean certificate run. The build
-took 1,151 seconds, the Lean comparator 431 seconds, the gate 67.6 seconds
-and the compiled badge 86.7 seconds. The record reports no provisional
-reasons. This run staged only the claim and Lean sources, so the subsequent
-prover build reported missing assembly. The integrated package needs its
-own prover build and replay.
+The integrated package from `4547f49` passed a clean `rf-cert final` run.
+The Lean kernel accepted the solution with no provisional reasons. The
+organiser linked a 33,789,792-byte prover. The 470-file entry totals
+167,248,346 bytes. Its reproducible archive SHA-256 is
+`86077cb772dccc73e8030df8d249faa8ba39a6b37077ad6145272c95e760d71a`.
+The certificate alone does not establish runtime eligibility.
 
 ## Size estimates
 
@@ -252,9 +252,20 @@ queries. The timed and secure files matched at all three steps. The service
 replayed six signatures with zero refusals and zero mismatches. The final
 signed file was 189,696 bytes with SHA-256
 `80ac84172ac6ca43f583f156d4627ce83cbe5e56fed8ba4614cace7933079180`.
-A single extended run of the certified badge accepted this proof in
-335.084 seconds. This is far outside the 64 ms verifier cap. The three-run
-timing check timed out, so there is no verifier median for this candidate.
+
+The original certified badge took 335.084 seconds for one extended check.
+The generated verifier rebuilt a 512-entry table for each lookup. Commits
+`d349daa` and `4547f49` factor the address into a high row and a low
+offset. The verifier shares high-row sums between adjacent ranges and
+uses a direct dot product for each occupied eight-word block. Two boundary
+rows retain per-lane evaluation. The Lean equivalence proofs are in
+[phase_sponge](phase_sponge/fact.py).
+
+The clean certified badge from `4547f49` accepted the same signed file in
+three fresh single-threaded processes after the harness warm-up. The runs
+took 69.715460, 68.669465 and 67.783925 ms. It rejected the preceding
+statement and a changed opening. The median projects to 98.20 ms at
+1.43×, above the 64 ms cap.
 
 The [updated calibration](../ratios.csv) multiplies the local time by each
 recommended factor. These estimates use full-size leaves in a shortened
@@ -262,10 +273,11 @@ stream. The intermediate values are maxima over the first two requests.
 
 | Component | Local | Factor | Estimated Yukon | Cap |
 | --- | ---: | ---: | ---: | ---: |
-| Lean cold build | 1,151 s | 0.82 | 943.82 s | 1,200 s |
-| Kernel replay | 431 s | 1.28 | 551.68 s | 600 s |
-| Gate | 67.6 s | 1.09 | 73.68 s | 120 s |
-| Badge build | 86.7 s | 1.23 | 106.64 s | 180 s |
+| Lean cold build | 1,115.5 s | 0.82 | 914.71 s | 1,200 s |
+| Kernel replay | 430.5 s | 1.28 | 551.04 s | 600 s |
+| Gate | 67.7 s | 1.09 | 73.79 s | 120 s |
+| Badge build | 85.4 s | 1.23 | 105.04 s | 180 s |
+| Verifier | 68.669465 ms | 1.43 | 98.20 ms | 64 ms |
 | Timed intermediate | 209.138 s | 0.0041 | 0.857 s | 20 s |
 | Secure intermediate | 238.596 s | 0.0150 | 3.579 s | 20 s |
 | Timed terminal | 237.545 s | 0.0210 | 4.988 s | 20 s |
