@@ -33,7 +33,8 @@ case ${UNIFIED_WIRE:-dense} in
                     python3 -B "$u/sparse/earlier.py" "$out/pruned" "$out/early" --early-imports
                     python3 -B "$u/sparse/earlycost.py" "$out/early" "$out/cost"
                     python3 -B "$u/sparse/exactsizes.py" "$out/cost"
-                    stage="$out/cost"
+                    python3 -B "$u/sparse/share_rows.py" "$out/cost" "$out/rows"
+                    stage="$out/rows"
                 fi
                 python3 -B "$u/sparse/bundle.py" "$stage" "$entry"
                 ;;

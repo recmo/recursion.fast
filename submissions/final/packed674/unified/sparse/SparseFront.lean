@@ -1,5 +1,6 @@
 import SparseClaim
-import SparseFused
+import SparseTables
+import SparseBank
 import UnifiedDotDirect
 
 namespace Packed674.Unified.Terminal.Grid
@@ -20,14 +21,15 @@ theorem Captured.sparse_agrees (x : Hdr) (a : Captured) (lo hi : List FE2) (vs :
   rfl
 
 def Captured.sparseOut (x : Hdr) (a : Captured) : FE2 × Dot7 :=
-  let cols := bank a.sp
+  let data := materializeBank a.sp
+  let cols := lookupBank data
   let fb := bundleBank a.sp a.o a.μ a.ts cols
   let cl := claimOfBHF fb [scalarOpt x a.o] (ringOutB1F a.ds)
-  (cl.v, dotFused x a.sp a.o a.μ a.ts a.ds cols)
+  (cl.v, (dotBuilt x a.sp a.o a.μ a.ts a.ds cols).read)
 
 theorem Captured.sparseOut_eq (x : Hdr) (a : Captured) :
     a.sparseOut x = ((a.claim x).v, a.sparseDot x) := by
-  simp only [sparseOut, bundleBank_eq, claim, sparseDot]
+  simp only [sparseOut, lookupBank_eq, dotBuilt_eq, dotTables_eq, bundleBank_eq, claim, sparseDot]
 
 def sparseObserved (x : Hdr) : VF (FE2 × Dot7) :=
   VF.guard liveOk <| VF.bind (capture x) fun a => VF.pure (a.sparseOut x)
