@@ -125,7 +125,13 @@ def stream(args):
                 assert values['mismatches'] == '0'
                 if mode == 'secure':
                     assert values['signatures'] == values['replays']
-                    if args.steps == 16 or args.require_packed:
+                    if args.require_inner:
+                        assert args.steps >= 3 and proof and proof.idx == 2 * (args.steps - 1)
+                        assert proof.pi[:16] == b'Slvm4\0\0\x02' + (2).to_bytes(8, 'little')
+                        assert len(proof.pi) == 95800 and len(proof.trace) == 886
+                        assert values['signatures'] == str(2 * args.steps - 1)
+                        assert values['refusals'] == '0'
+                    elif args.steps == 16 or args.require_packed:
                         assert proof and proof.pi.startswith(b'S') and proof.pi[7:8] == bytes([3])
         finally:
             svc.stdin.close()
@@ -141,5 +147,8 @@ if __name__ == '__main__':
     parser.add_argument('--timeout',type=int,default=600)
     parser.add_argument('--request-lock',type=Path)
     parser.add_argument('--cpu',choices=('v2','v4','v4p'))
-    parser.add_argument('--require-packed',action='store_true')
+    expected = parser.add_mutually_exclusive_group()
+    expected.add_argument('--require-packed',action='store_true')
+    expected.add_argument('--require-inner',action='store_true',
+                          help='check the ordinary Pure4 merge before unary compression')
     stream(parser.parse_args())

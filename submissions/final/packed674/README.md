@@ -1,5 +1,7 @@
 # Packed terminal opening for #674
 
+The [unary compression experiment](unary/README.md) runs one more ordinary Pure4 merge at step 16 and builds a separate opening on its private input. The certified release below remains the complete submission.
+
 ## Current 41-opening release
 
 See the [release notes](YUKON.md) for the #939 CRT port on #946, domain sizes, build instructions and certification results. The fixed portion is 21,752 bytes. The historical measurements and configurations below predate this change.
