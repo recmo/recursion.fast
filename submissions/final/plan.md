@@ -68,6 +68,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove [terminal wiring](packed674/unified/TerminalWiring.lean) for a single replay and one signature. The semantic overlay built through Solution with the previous layout. The [repacked reader](packed674/unified/repack.py) matched all 2,283 slots, 334 chain targets and three seed roots on the native fixture.
 - [x] Check the semantic changes and new layout together through Solution in a targeted build. The wider dependency check exposed a stale decoder count, now corrected in [UnifiedFinish](packed674/unified/UnifiedFinish.lean).
 - [x] Check the [shared-domain proposal](packed674/unified/README.md#shared-evaluation-domains) against the current proof. [Lean](packed674/unified/DomainPrefix.lean) rules out independent layer exchange for overlapping prefixes. Keep independent domains until a different knowledge bound is proved.
+- [x] Prototype a [sparse page layout](packed674/unified/sparse/README.md) independently of the release. All 32,768 tested first-layer rows restored the original hash inputs and answers. The 17/12/10 transport saves 1,088 row bytes plus 120 bytes when the nonces fit. The full verifier, extractor and certification remain outstanding for this variant.
 - [ ] Generate a real final proof, then optimize and measure size and verification time.
 
 ### Phase 5 — Release
@@ -75,6 +76,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Stage the development Lean dependency closure with [package.py](packed674/unified/package.py). The initial 527 modules occupy 30,575,116 bytes, leaving 2,979,316 bytes before adding the terminal wiring proof. The six generated modules and guarded scheduler matched the targeted check byte for byte.
 - [x] [Stage a full candidate](packed674/unified/package.sh) with the native assembly, generated Solution, file checksums and a timestamp-normalized archive. Candidate 3 includes the corrected size theorem and shared projection tables. All file hashes match. The 602 Lean files occupy 30,961,656 bytes and nine assembly files occupy 198,431,151 bytes.
 - [x] Exercise the [three-process checker](packed674/unified/check_final.py) on the certified baseline. The fourth process rejected both harness canaries and a mutated opening. Unified badge results remain pending.
+- [x] Stage candidate 4 with [prepared state and message projections](packed674/unified/UnifiedDotPrepared.lean). Verified the archive after extraction against its file manifest. The 604 Lean modules occupy 30,973,055 bytes. Archive SHA-256 is `ee76bea54d4817934dc105fcfe8259b827879255d7ee2976f4dd8322053f55f3`.
 - [ ] Complete clean certification with native assembly, comparator, gate, badge and link.
 - [ ] Verify all 16 timed and secure outputs, signature counts, three fresh badge runs, canaries and altered-proof rejection.
 - [ ] Report limits and projected margins, then archive the reproducible package.

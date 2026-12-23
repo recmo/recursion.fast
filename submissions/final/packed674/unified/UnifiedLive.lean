@@ -1,5 +1,5 @@
 import UnifiedInstance
-import UnifiedDotBank
+import UnifiedDotPrepared
 import Lvm6VPhiInner4
 import Subfield32TwinVTwBFast
 import PackedClaim
@@ -63,19 +63,19 @@ theorem captured_eq (x : Hdr) :
   rfl
 
 def Captured.dot (x : Hdr) (a : Captured) : Dot7 :=
-  dotBank x a.sp a.o a.μ a.ts a.ds (bank a.sp)
+  dotPrepared x a.sp a.o a.μ a.ts a.ds (bank a.sp)
 
 theorem Captured.dot_ok (x : Hdr) (a : Captured) (lo hi : List FE2) (vs : Array FE2)
     (hl : lo.length = 8) (hh : hi.length = 6) :
     a.dot x lo hi vs.toList vs = dot7 (a.claim x).f lo hi vs.toList := by
-  rw [dot, dotBank_eq x a.sp a.o a.μ a.ts a.ds lo hi vs hl hh, bundleBank_eq]
+  rw [dot, dotPrepared_eq x a.sp a.o a.μ a.ts a.ds lo hi vs hl hh, bundleBank_eq]
   rfl
 
 def Captured.outputs (x : Hdr) (a : Captured) : FE2 × Dot7 :=
   let cols := bank a.sp
   let fb := bundleBank a.sp a.o a.μ a.ts cols
   let cl := claimOfBHF fb [scalarOpt x a.o] (ringOutB1F a.ds)
-  (cl.v, dotBank x a.sp a.o a.μ a.ts a.ds cols)
+  (cl.v, dotPrepared x a.sp a.o a.μ a.ts a.ds cols)
 
 theorem Captured.outputs_eq (x : Hdr) (a : Captured) :
     a.outputs x = ((a.claim x).v, a.dot x) := by
