@@ -27,6 +27,7 @@ for module in UnifiedReader UnifiedFront; do
     lean -j1 -s131072 -R "$out" -o "$out/$module.olean" "$out/$module.lean"
 done
 check_module unified UnifiedAlignment
+check_module unified UnifiedSegment
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
 if [[ -n ${3:-} ]]; then
     lean -j1 -s524288 --run "$p/unified/CheckCheckpoint.lean" "$stream"
