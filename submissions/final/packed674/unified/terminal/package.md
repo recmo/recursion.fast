@@ -36,9 +36,11 @@ including signatures and the statement before constructing the unified
 argument and final proof. It writes one signed file, flushes done and
 exits. It uses no inter-request state outside the runner's signed file.
 
-The x86-64-v2 tier uses a portable implementation. Both v4 tiers use
-the same x86-64-v2 implementation with PCLMULQDQ enabled, selected by
-the existing CPU dispatcher. The generated assembly passes through the
+The x86-64-v2 hook tests CPUID leaf 1, ECX bit 1. It selects the
+accelerated terminal when PCLMULQDQ is present and the portable one
+otherwise. The two v4 tiers select the accelerated terminal directly.
+Both engines use the x86-64-v2 baseline. Only the accelerated engine
+adds PCLMULQDQ. The generated assembly passes through the
 pinned compatibility and symbol-renaming tools, including checks on
 unconditional startup code. The link uses all nine assembly files and
 the harness's static gcc flags. The extra Nix library search directory

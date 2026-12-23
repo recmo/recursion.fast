@@ -1,8 +1,10 @@
 # Unified WHIR experiment
 
-This directory contains a development build. The certified package in
-`../joint/` remains the baseline. Its proof size and timings apply only
-to that package.
+The [joint package](../joint/) is the two-argument baseline.
+The unified implementation carries a signed checkpoint into a single
+WHIR argument and replays it once in the terminal circuit.
+See [release staging](#release-staging-and-badge-checks) for the
+first-eligible 17/12/9 build.
 
 ## Handoff
 
@@ -158,12 +160,21 @@ with the stream directory as its argument and the same Lean search path as
 
 ## Release staging and badge checks
 
-Use the [native packaging instructions](terminal/package.md) to create
-`entry-native/prover`. Set `run` to the certified joint run and `out` to
-the directory containing `entry-native`. Use a fresh candidate directory.
+Follow [native packaging](terminal/package.md) for the Nix shell,
+staged release sources, matrix and static library paths. Set `run` to
+the certified joint run and use fresh build and entry directories.
+Candidate 30 uses the [17/12/9 schedule](sparse/ScheduleScreen.md).
+Keep these environment settings for the native and Lean stages. A zero
+optional window still requires the first passing ticket on every layer.
+Omit the last two native arguments to rebuild the step-15 witness sender
+when the previous assembly is unavailable.
 
 ```bash
-bash "$u/package.sh" "$run" "$out/entry-native" "$out/candidate"
+export UNIFIED_WIRE=nine UNIFIED_SEARCH=first UNIFIED_BUNDLE=compact
+ps -eo pid,etime,rss,comm --sort=-rss | head
+bash "$u/terminal/package-native.sh" "$out/nine-native" "$out/term-matrix.packed" \
+  "$out/nine-entry" "$out/entry-native/prover/handoff.s" 15
+bash "$u/package.sh" "$run" "$out/nine-entry" "$out/candidate"
 (cd "$out/candidate" && sha256sum --quiet -c SHA256SUMS)
 ```
 
@@ -173,7 +184,9 @@ shell and run `rf-cert final`. Set `cert` to that run's directory and
 `stream` to the completed 16-step replay directory.
 
 ```bash
+python3 -B "$u/audit_package.py" "$out/candidate" "$cert" --replay-binary "$cert/bin/prover"
 python3 -B "$u/audit_stream.py" "$stream" "$stream.log"
+python3 -B "$u/sparse/audit_paths.py" "$stream" --nine --first
 python3 -B "$u/checkpoint.py" "$cert" "$oracle" "$stream" \
   --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
 python3 -B "$u/check_final.py" "$cert" "$oracle" "$stream" \
