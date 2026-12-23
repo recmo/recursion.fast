@@ -117,7 +117,9 @@ unsafe extern "C" fn joint_open(_:usize,ps:*const usize,bot:&KClaim,top:&KClaim,
     assert_eq!(ry.len,21);
     let wire = claims::Wiring{ry:unsafe{ry.data()},copy:[E::new(c00,c01),E::new(c10,c11)]};
     assert_eq!(claims::plane(&j.low,&wire),E::new(w0,w1));
-    let mu = E::from_limbs(tr.ground(2));
+    // Replayed front draws do not advance the archived chain planner.
+    // The two-bit grind requires exactly pow_lane < 2^62.
+    let mu = E::from_limbs(tr.ground_t(1u64 << 62));
     let ts = claims::evaluations(&j.low,&sp,&wire,mu);
     tr.absorb_e(&ts[1..].iter().map(|x|x.to_limbs()).collect::<Vec<_>>());
     let mut cs = vec![tr.ground_t(1350901668993603)];
