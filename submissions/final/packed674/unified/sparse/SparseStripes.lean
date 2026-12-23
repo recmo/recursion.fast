@@ -179,4 +179,66 @@ theorem scaled_eq (b : Basis) (ctx : DotContext) (hb : Supports b ctx)
     simp only [mul_add]
     ac_rfl
 
+/- Twenty slots start at a multiple of four. Contract the two low bits of
+   their equality polynomial once per digit block, leaving five weights
+   for each of the 32 possible starts. This works for arbitrary digits. -/
+def blocks (u : Pages) (b : Basis) : Array GatherFactor :=
+  let w := prepareGather 4 u
+  prepareGather 32 fun j => dotGFArr w b.digits 0 (4*j) 4
+
+def blockRows (u v : Pages) (b : Basis) (low tail : FE2) :=
+  let d := blocks u b
+  let w := prepareGather 5 (fun j => m2B low (v j))
+  Array.ofFn fun i : Fin 32 =>
+    let a := 5*i.val%32
+    let cut := min 5 (32-a)
+    let x := dotGFArr w d 0 a cut
+    let extra := m2B tail (b.digit ((4*a+19)%128))
+    if cut = 5 then (x + extra, 0)
+    else (x, dotGFArr w d cut 0 (5-cut) + extra)
+
+private theorem block_dot (p : List FE2) (hp : 2 ≤ p.length) (b : Basis) (low : FE2)
+    (a c n : Nat) (ha : a+n ≤ 5) (hc : c+n ≤ 32) :
+    dotGFArr (prepareGather 5 (fun j => m2B low (eqAtFB (p.drop 2) j)))
+      (blocks (eqAtFB (p.take 2)) b) a c n =
+    m2B low (dotGFArr (prepareGather 20 (eqAtFB p)) b.digits (4*a) (4*c) (4*n)) := by
+  rw [blocks,b.prepared,gather_sum _ _ _ _ _ _ _ ha hc,
+    gather_sum _ _ _ _ _ _ _ (by omega) (by omega),sum_range_mulW,m2B_mul,mul_sum]
+  refine sum_congr rfl fun i hi => ?_
+  have := mem_range.mp hi
+  rw [gather_sum _ _ _ _ _ _ _ (by omega) (by omega),mul_sum,mul_sum]
+  refine sum_congr rfl fun j hj => ?_
+  have := mem_range.mp hj
+  have ht : (p.take 2).length = 2 := by simp [Nat.min_eq_left hp]
+  have hs (k : Nat) : eqAtFB p k = eqAtFB (p.take 2) (k%4) * eqAtFB (p.drop 2) (k/4) := by
+    simp only [eqAtFB_eq]
+    conv_lhs => rw [← List.take_append_drop 2 p,eqAtF_append,eqAtF_mod (p.take 2),ht]
+    rfl
+  rw [m2B_mul,Nat.zero_add,hs,show (4*a+(j+4*i))%4=j by omega,
+    show (4*a+(j+4*i))/4=a+i by omega,show 4*(c+i)+j=4*c+(j+4*i) by omega]
+  ac_rfl
+
+theorem blockRows_eq (p : List FE2) (hp : 2 ≤ p.length) (b : Basis) (low tail : FE2) :
+    blockRows (eqAtFB (p.take 2)) (eqAtFB (p.drop 2)) b low tail =
+      scaled (prepareGather 20 (eqAtFB p)) b low tail := by
+  unfold blockRows scaled
+  dsimp only
+  congr 1
+  funext i
+  let a := 5*i.val%32
+  let c := min 5 (32-a)
+  have hc : c ≤ 5 := min_le_left _ _
+  have fit : a+c ≤ 32 := by unfold c a; omega
+  rw [show 20*i.val%128=4*a by unfold a; omega]
+  rw [Periodic.split,show min 20 (128-4*a) = 4*c by unfold c a; omega,
+    block_dot p hp b low 0 a c (by omega) fit,Nat.mul_zero]
+  by_cases h : c = 5
+  · have h' : 4*a+19 < 128 := by omega
+    rw [ite_eq_left h,ite_eq_left h',h]
+    rw [b.prepared,gather_sum _ _ _ _ (4*5) 0 (20-4*5) (by omega) (by omega)]
+    simp [m2B_mul,a]
+  · have h' : ¬ 4*a+19 < 128 := by unfold c at h; omega
+    rw [ite_eq_right h,ite_eq_right h',block_dot p hp b low c 0 (5-c) (by omega) (by omega),
+      Nat.mul_zero,show 4*(5-c)=20-4*c by omega]
+
 end Packed674.Unified.Terminal.Grid.Periodic

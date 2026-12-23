@@ -44,9 +44,26 @@ structure State where
   rows : Array (FE2 × FE2)
   high : Pages
 
+def stateRows (p : List FE2) (b : Periodic.Basis) (low tail : FE2) :=
+  if 2 ≤ p.length then
+    Periodic.blockRows (eqTable (p.take 2)).read (eqTable (p.drop 2)).read b low tail
+  else Periodic.scaled (prepareGather 20 (eqTable p).read) b low tail
+
+private theorem stateRows_eq (p : List FE2) (b : Periodic.Basis) (low tail : FE2) :
+    stateRows p b low tail = Periodic.scaled (prepareGather 20 (cacheEq p)) b low tail := by
+  simp only [stateRows,eqTable_eq,cacheEq_eq]
+  split
+  next h => exact Periodic.blockRows_eq p h b low tail
+  · rfl
+
 def makeState (r lo : List FE2) (ctx : DotContext) (b : Periodic.Basis) : State :=
-  ⟨Periodic.scaled (prepareGather 20 (eqTable (r.drop 7)).read) b
-    (lowPair id 7 r lo) (m2B (repeated r) (ctx.low 127)), b.high⟩
+  let v := (eqTable (r.drop 7)).read
+  let tail := m2B (sumRangeFE2 9 (fun j => v (20+j))) (ctx.low 127)
+  ⟨stateRows (r.drop 7) b (lowPair id 7 r lo) tail,b.high⟩
+
+private theorem lastRows (r : List FE2) :
+    sumRangeFE2 9 (fun j => (eqTable (r.drop 7)).read (20+j)) = repeated r := by
+  simp only [eqTable_eq,cacheEq_eq,repeated]
 
 def State.get (s : State) (r lo : List FE2) (g : Prepared) (l : Nat) :=
   if l < 150 then
@@ -58,7 +75,7 @@ theorem state_eq (r lo : List FE2) (g : Prepared) (b : Periodic.Basis)
     (makeState r lo g.ctx b).get r lo g = stateRuns r lo g.ctx := by
   funext l
   by_cases h : l < 150
-  · simp only [makeState,State.get,h,↓reduceIte,eqTable_eq,Periodic.scaled_eq b g.ctx hb _ _ _ l h,
+  · simp only [makeState,State.get,h,↓reduceIte,↓lastRows,stateRows_eq,Periodic.scaled_eq b g.ctx hb _ _ _ l h,
       Periodic.row_eq b g.ctx hb _ _ h,
       stateRuns,sumRangeFE2_eq,m2B_mul]
   · simp only [State.get,h,↓reduceIte]
@@ -141,13 +158,39 @@ theorem input_eq (r lo : List FE2) (ctx : DotContext) (h : ctx.low = eqAtFB lo) 
     Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,Fin.isLt,dite_true,Option.getD_some,Array.getElem_ofFn]
   simp only [m2B_mul]
 
+/-- For nonempty low points the two coefficients are complementary.
+    Keep the general formula for all other cases. -/
+@[inline] private def blend (complement : Bool) (a b x y : FE2) : FE2 :=
+  if complement then x + m2B (x+y) b else m2B x a + m2B y b
+
+private theorem blend_eq (a b x y : FE2) :
+    blend (decide (a = 1+b)) a b x y = m2B x a + m2B y b := by
+  simp only [blend,decide_eq_true_eq]
+  split
+  next h => simp only [h,m2B_mul,mul_add,add_mul,mul_one,add_assoc]
+  · rfl
+
 def lanes (col : ColFn) (lo : List FE2) (state : Pages) (first : Option Pages) : FE2 :=
   let a := eqAtFB (lo.take 1) 0
   let b := eqAtFB (lo.take 1) 1
+  let complement := decide (a = 1+b)
   let eval := match first with
     | none => state
     | some bottom => fun l => if l < 25 then bottom l else state (l-25)
-  sumRangeFE2 150 fun l => m2B (m2B (col 0 l) a + m2B (col 1 l) b) (eval l)
+  sumU (fun l => m2U (blend complement a b (col 0 l) (col 1 l)) (eval l)) 0 150
+
+private theorem lanes_eq (col : ColFn) (lo : List FE2) (state : Pages) (first : Option Pages) :
+    lanes col lo state first =
+      let eval := match first with
+        | none => state
+        | some bottom => fun l => if l < 25 then bottom l else state (l-25)
+      sumRangeFE2 150 fun l => m2B (scaleRuns col lo l) (eval l) := by
+  have help (f : Nat → FE2) (n : Nat) : ((List.range n).map f).sum = ∑ i ∈ range n, f i := by
+    induction n with
+    | zero => simp
+    | succ n ih => rw [List.range_succ,List.map_append,List.sum_append,ih,sum_range_succ]; simp
+  simp only [lanes,sumU_eq,Nat.sub_zero,← List.range_eq_range',help,fin_m2U_eq,
+    blend_eq,scaleRuns,sumRangeFE2_eq,m2B_mul]
 
 def physical (col : ColFn) (top : Bool) (r : List FE2) (g : Prepared) (lo : List FE2)
     (b : Periodic.Basis) :=
@@ -164,7 +207,7 @@ theorem physical_eq (col : ColFn) (top : Bool) (c : KClaimF) (k : Fin 32)
       stateGather r lo.tail (prepPages ctx).ctx (prepPages ctx).rows :=
     (state_eq r lo.tail (compact ctx) b hb).trans (stateGather_eq r lo.tail ctx).symm
   have hi (r : List FE2) : (input r lo.tail (compact ctx).ctx (compact ctx).digits).get (compact ctx) = inputPages r (compact ctx) := input_eq r lo.tail ctx hl
-  cases top <;> simp only [physical,hs,hi,he,lanes,physicalPages,scaleRuns] <;> rfl
+  cases top <;> simp only [physical,hs,hi,he,lanes_eq,physicalPages,scaleRuns] <;> rfl
 
 private theorem orbitEq (k : Nat) (r : List FE2) (i : Nat) :
     eqAtF (r.map (invFrobFE2 k)) i = invFrobFE2 k (eqAtF r i) := by
