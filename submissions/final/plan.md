@@ -40,6 +40,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove zero terminal drift at unified transcript queries and combine the three charges ([UnifiedTerminalLaw.lean](packed674/unified/UnifiedTerminalLaw.lean)). All 17 affected baseline modules rebuilt with the guarded scheduler.
 - [x] Prove the full verifier query bound and perfect completeness for every key and witness. Reduce knowledge soundness at 2^-128 per query to extraction for the other dispatch cases ([UnifiedSecurity.lean](packed674/unified/UnifiedSecurity.lean)).
 - [x] Prove extraction through the combined machine for witness-sending, ordinary and previous joint formats. Lean checked [UnifiedCertificate.lean](packed674/unified/UnifiedCertificate.lean) for a terminal decoder satisfying the recovery theorem, resource bounds and size limit of 487,841 statements. Phase 4 tracks the terminal obligations.
+- [x] Generate a single unsigned argument from the real step-15 checkpoint and a fresh 4 MiB test leaf using the [native prover](packed674/unified/witness/README.md). The shared opening and all three reductions produced 166,408 proof bytes and a 278,999-byte trace with 1,585 queries. The isolated test took 43.220 seconds on four local workers.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
 
 ### Phase 4 — Unary BEEP
