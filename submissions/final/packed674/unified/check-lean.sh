@@ -28,6 +28,10 @@ for module in UnifiedReader UnifiedFront; do
 done
 check_module unified UnifiedAlignment
 check_module unified UnifiedSegment
+python3 -B "$p/unified/levels.py" "$tree/submission/Lvm6Inner4XDesc.lean" > "$out/UnifiedLevels.lean"
+ps -eo pid,etime,rss,comm --sort=-rss | head
+lean -j1 -s131072 -R "$out" -o "$out/UnifiedLevels.olean" "$out/UnifiedLevels.lean"
+check_module unified UnifiedDecode
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
 if [[ -n ${3:-} ]]; then
     lean -j1 -s524288 --run "$p/unified/CheckCheckpoint.lean" "$stream"
