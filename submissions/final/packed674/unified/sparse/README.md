@@ -71,6 +71,10 @@ The sparse terminal uses 455,671 machine statements and the total is
    and equality factors](cached_factors.py). The uncached ranges
    retain the full page calculation. [Drop unused legacy proofs](legacy_twin.py)
    while keeping the definitions needed by the combined verifier.
+   [Separate independent node proofs](node_parts.py) before [optimizing
+   startup](startup.py). The initialization pass buckets integer indices,
+   streams the matrix check in entry order, and reuses the typed
+   instance in the guards. The verifier still checks the generated table.
 6. [Combine adjacent proofs](broad.py) that have the same external
    imports and differ only by a direct dependency. Check the resulting
    dependency graph before generating the submission.
