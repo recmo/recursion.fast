@@ -3,7 +3,7 @@
 ## Progress
 
 Work is on `codex/unified-whir-unary`. The [implementation notes](packed674/unified/README.md)
-give the test commands and measurements. **Candidates 20 and 24 passed clean certification. Full secure replay and final badge measurements remain open.**
+give the test commands and measurements. **Candidate 29 passed clean certification. Full secure replay and signed final badge measurements remain open.**
 
 ### Phase 1 — Witness and extraction feasibility
 
@@ -130,7 +130,8 @@ give the test commands and measurements. **Candidates 20 and 24 passed clean cer
 - [x] Diagnose candidate 24's slow offline replay. The development driver using the clean gate object took 73.919 ms median on the 40,492-byte fixture. Generated C rebuilt the endpoint equality table on every read. Construct the table directly in the endpoint and verify the four calls occur in its constructor. The corrected bundled module passed Lean.
 - [x] Stage candidate 28 with the endpoint fix, direct write counts and streamed plan construction. Source scan passed for 478 files (30,853,632 Lean bytes). The extracted files matched the manifest. Archive SHA-256 is `d10094ab656070837fd66c704084bd603eaecf12fc76695ce8d731a8743e75ee`.
 - [x] Repair candidate 28's cold-build failure in PackedBundle0181. The fast pointer counter changed the reduction of singleton segment widths. Rewrote the builder proof with the established sum identity. The corrected file passed Lean and matched the staged candidate 29 source byte for byte. The source scan passed for 478 files (30,853,770 Lean bytes). Verified archive SHA-256 `38ae669802edf0ae8b962102cd53469d4afb5bf4dd8f67c058281776e6de2a0f`.
-- [ ] Reduce kernel replay and badge startup, then certify the revised package.
+- [x] **Candidate 29 passed clean certification and the archive audit.** Local build 1,129.0 s (925.780 projected), kernel replay 453.4 s (580.352 projected), gate 77.6 s (84.584 projected), badge build 101.4 s (124.722 projected). The exact linked executable matches candidate 20. The badge SHA-256 is `b1071c618efa0cbb11e1002701d1b3784bc7a512433b74f7956e23c39401af70`.
+- [x] Measure startup at 12.884 s through warm-up. The certified verifier accepted the shortened stream's J for A and B and rejected F and both changed arguments. A separate offline driver linked against the gate object accepted the 40,492-byte fixture and rejected A and the truncated trace. The three replays in one process took 71.608, 39.142 and 39.481 ms. That median excludes signature and parsing and does not establish the three-process time.
 - [ ] Verify all 16 timed and secure outputs, signature counts, three fresh badge runs, canaries and altered-proof rejection.
 - [ ] Report limits and projected margins, then archive the reproducible package.
 
