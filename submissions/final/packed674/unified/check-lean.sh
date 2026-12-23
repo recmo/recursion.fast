@@ -46,6 +46,12 @@ check_module unified UnifiedSeparation
 check_module unified UnifiedCharge
 check_module unified UnifiedTerminalLaw
 check_module unified UnifiedSecurity
+check_module joint JointXSelectSem
+check_module joint JointXBranch
+check_module joint JointXDecode
+check_module unified UnifiedLegacy
+check_module unified UnifiedFallback
+check_module unified UnifiedCertificate
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
 if [[ -n ${3:-} ]]; then
     lean -j1 -s524288 --run "$p/unified/CheckCheckpoint.lean" "$stream"

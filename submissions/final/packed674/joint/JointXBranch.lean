@@ -154,7 +154,7 @@ theorem branch {vk c : Digest} {π : Proof} {L : Log}
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
     (s : St) (hs : Inv s.M) (ho : s.o = #[])
     (hm : XB.mem6B + mpwX * (extractorInput c π L).length ≤ s.M.size) :
-    π.size ≠ 225256 ∧
+    (π.size ≠ 225256 ∧ π.size ≠ 166408) ∧
     ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decInner4 s).o.toList = some w ∧
       Rel (accV succinct vk) c w := by
   have hKs : ksRegAffInner4B = true := ksRegAffInner4B_of_accept_final hacc

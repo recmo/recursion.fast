@@ -11,7 +11,8 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Run the timed stream through step 15. The 258,655-byte accumulated child and 350,431-byte leaf produced a 609,160-byte witness and a 613,952-byte signed file. The embedded accumulated proof matched step 14 byte for byte.
 - [x] Check both children and the checkpoint with the certified baseline badge. The wrong statement and altered child were rejected (`181c8da`).
 - [x] Prove the shared replay and projection lemmas, including left-first selection for equal statements. Prove preservation of prior recursive acceptance (`844d59f`, `c5f649f`, `f7646c2`).
-- [ ] Check the same checkpoint with the extended verifier and complete the 15-step secure replay.
+- [x] Run the extended Lean verifier against the recorded key and signed checkpoint. It accepted step 15 and rejected step 14 for the same 609,160-byte proof.
+- [ ] Complete the 15-step secure replay.
 - [ ] Repeat acceptance with the final certified submission and key.
 
 ### Phase 2 — Cost model and prototype
@@ -36,7 +37,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove that legacy and unified transcript queries are disjoint and combine their error budgets under a zero-drift condition for the terminal verifier.
 - [x] Prove zero terminal drift at unified transcript queries and combine the three charges ([UnifiedTerminalLaw.lean](packed674/unified/UnifiedTerminalLaw.lean)). All 17 affected baseline modules rebuilt with the guarded scheduler.
 - [x] Prove the full verifier query bound and perfect completeness for every key and witness. Reduce knowledge soundness at 2^-128 per query to extraction for the other dispatch cases ([UnifiedSecurity.lean](packed674/unified/UnifiedSecurity.lean)).
-- [ ] Prove the remaining dispatch cases for the combined machine and close the knowledge-soundness theorem.
+- [x] Prove extraction through the combined machine for witness-sending, ordinary and previous joint formats. Lean checked [UnifiedCertificate.lean](packed674/unified/UnifiedCertificate.lean) for a terminal decoder satisfying the recovery theorem, resource bounds and size limit of 487,841 statements. The new terminal circuit must still supply those hypotheses.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
 
 ### Phase 4 — Unary BEEP

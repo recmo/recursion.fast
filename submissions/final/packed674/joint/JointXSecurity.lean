@@ -1,3 +1,4 @@
+import JointXMachine
 import JointXDecode
 
 namespace Packed674.JointInner.View

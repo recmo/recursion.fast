@@ -13,6 +13,8 @@ child was 258,655 bytes and the leaf was 350,431 bytes. The step-15 proof
 was 609,160 bytes (76,145 words), or 613,952 bytes signed. The signed file
 had SHA-256 `e7c008733457d13bb480c76a1ea3dc367e69c28bd4072ccb38d58fb156f290a6`.
 The original certified badge accepted both children and the checkpoint.
+The extended Lean dispatch also accepted the signed checkpoint under its
+recorded key and rejected it against the step-14 statement.
 The badge rejected a wrong statement and a modified child. The embedded
 accumulated proof matched step 14 byte for byte. There were
 29 signatures and no refusals. The timed requests totaled 3,046.041 local
@@ -72,10 +74,13 @@ working proof. Revisit smaller stacks after measuring the complete layout.
 
 `UnifiedCombined.lean` proves bounded execution on the contract domain for
 a terminal satisfying `TerminalOk`. The mathematical extractor on that
-domain is the denotation of the machine. Knowledge soundness separately
-requires proving that this denotation yields a valid witness on accepting
-logs outside the charged events. The out-of-domain extractor is still a
-parameter. The signature on a private trace supplies no random-oracle log.
+domain is the denotation of the machine. The combined extractor
+in `UnifiedCertificate.lean` handles out-of-domain inputs by recovering
+the verification key from the proof header. `UnifiedFallback.lean` proves
+the remaining dispatch cases and uses the real-log recovery theorem for
+the unified argument. The private signed trace is used only for child
+acceptance. The certificate theorem still requires a terminal decoder
+with proved bounds and a recovery theorem for its circuit.
 
 | Machine component | Compiled statements |
 | --- | ---: |
@@ -107,5 +112,4 @@ python3 -B "$u/checkpoint.py" "$run" "$oracle" "$stream" \
 ```
 
 The step-15 build stops at the handoff. The native combined prover,
-real-log recovery and machine semantics bridge, terminal circuit, and
-full submission certificate remain under development.
+terminal circuit and full submission certificate remain under development.

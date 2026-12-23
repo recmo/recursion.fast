@@ -1,5 +1,5 @@
 import JointXBranch
-import JointXMachine
+import JointDispatch
 
 namespace Packed674.JointInner.View
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -25,11 +25,13 @@ theorem parsed_pair {π : Proof} {p : Pair} (h : parse π = some p) :
     · cases h; exact ⟨rfl,rfl⟩
     · cases h
 
-theorem joint_in_domain {vk c : Digest} {π : Proof} {L : Log}
+theorem joint_from {vk c : Digest} {π : Proof} {L : Log}
     (hfb : ¬ FullBad L) (hμ : μI_inner4 L < 1)
-    (ok : (verify vk c π).runLog L = some true) (hd : InDomFinal c π L) :
-    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder
-      (initStFinal (extractorInput c π L))).o.toList = some w ∧ Rel (accV succinct vk) c w := by
+    (ok : (verify vk c π).runLog L = some true) (hd : InDomFinal c π L)
+    (start : St) (inv : Inv start.M) (empty : start.o = #[])
+    (space : XB.mem6B + mpwX * (extractorInput c π L).length ≤ start.M.size) :
+    π.size ≠ 166408 ∧
+    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder start).o.toList = some w ∧ Rel (accV succinct vk) c w := by
   unfold verify at ok
   cases h : parse π with
   | none => simp [h,OProg.runLog] at ok
@@ -38,6 +40,7 @@ theorem joint_in_domain {vk c : Digest} {π : Proof} {L : Log}
     split at ok
     · next member =>
       obtain ⟨sz,l,r⟩ := parsed_pair h
+      refine ⟨by rw [sz]; decide, ?_⟩
       obtain ⟨a,b⟩ := (core_log vk p L).mp ok
       rw [l] at a
       rw [r] at b
@@ -46,17 +49,17 @@ theorem joint_in_domain {vk c : Digest} {π : Proof} {L : Log}
         simp only [valid,Bool.and_eq_true,beq_iff_eq] at v
         rw [← r]; exact v.2
       let inp := extractorInput c π L
-      let s := semXIR inp.toArray checkLength (initStFinal inp)
+      let s := semXIR inp.toArray checkLength start
       let z := semXIR inp.toArray selector s
-      have hs : Inv s.M := inv_sem _ check_wf (initStFinal_inv _)
+      have hs : Inv s.M := inv_sem _ check_wf inv
       have hz : Inv z.M := inv_sem _ selector_wf hs
       have ho : z.o = #[] := by
         unfold z s
         rw [sem_o _ _ _ selector_facts.2.1,sem_o _ _ _ (by simp [checkLength,readAt,hasOut])]
-        exact initStFinal_o _
+        exact empty
       have hm : XB.mem6B + mpwX * inp.length ≤ z.M.size := by
-        simp only [z,s,size_sem,initStFinal_size,le_refl]
-      have hlen := (check_sem c π L (initStFinal inp) (initStFinal_inv _)
+        simpa only [z,s,size_sem] using space
+      have hlen := (check_sem c π L start inv
         (by rw [sz]; decide)).mpr sz
       have hsB := select_sem vk p.b c π L s hs sz hd.2.2 mode b
       rw [decoder,semXIR_seq,semXIR_ite,ite_eq_right hlen,projections,semXIR_seq,semXIR_ite]
@@ -70,21 +73,40 @@ theorem joint_in_domain {vk c : Digest} {π : Proof} {L : Log}
         exact projection false hfb hμ a sz hd z hz ho hm
     · simp [OProg.runLog] at ok
 
+theorem joint_in_domain {vk c : Digest} {π : Proof} {L : Log}
+    (hfb : ¬ FullBad L) (hμ : μI_inner4 L < 1)
+    (ok : (verify vk c π).runLog L = some true) (hd : InDomFinal c π L) :
+    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder
+      (initStFinal (extractorInput c π L))).o.toList = some w ∧ Rel (accV succinct vk) c w :=
+  (joint_from hfb hμ ok hd _ (initStFinal_inv _) (initStFinal_o _)
+    (initStFinal_size _).symm.le).2
+
+theorem ordinary_from {vk c : Digest} {π : Proof} {L : Log}
+    (hfb : ¬ FullBad L) (hμ : μI_inner4 L < 1)
+    (ok : (inner vk c π).runLog L = some true) (hd : InDomFinal c π L)
+    (start : St) (inv : Inv start.M) (empty : start.o = #[])
+    (space : XB.mem6B + mpwX * (extractorInput c π L).length ≤ start.M.size) :
+    π.size ≠ 166408 ∧
+    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder start).o.toList = some w ∧ Rel (accV succinct vk) c w := by
+  let inp := extractorInput c π L
+  let s := semXIR inp.toArray checkLength start
+  have hs : Inv s.M := inv_sem _ check_wf inv
+  have ho : s.o = #[] := (sem_o _ checkLength start (by simp [checkLength,readAt,hasOut])).trans (empty)
+  have hm : XB.mem6B + mpwX * inp.length ≤ s.M.size := by
+    simpa only [s,size_sem] using space
+  obtain ⟨ne,done⟩ := branch hfb hμ ok hd.2.1 hd.2.2 s hs ho hm
+  refine ⟨ne.2, ?_⟩
+  have zero := not_ne_iff.mp (mt (check_sem c π L start inv
+    (lt_of_le_of_lt hd.1 (by unfold outCap; decide))).mp ne.1)
+  rw [decoder,semXIR_seq,semXIR_ite,ite_eq_left zero]
+  exact done
+
 theorem ordinary_in_domain {vk c : Digest} {π : Proof} {L : Log}
     (hfb : ¬ FullBad L) (hμ : μI_inner4 L < 1)
     (ok : (inner vk c π).runLog L = some true) (hd : InDomFinal c π L) :
     ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder
-      (initStFinal (extractorInput c π L))).o.toList = some w ∧ Rel (accV succinct vk) c w := by
-  let inp := extractorInput c π L
-  let s := semXIR inp.toArray checkLength (initStFinal inp)
-  have hs : Inv s.M := inv_sem _ check_wf (initStFinal_inv _)
-  have ho : s.o = #[] := (sem_o _ checkLength (initStFinal inp) (by simp [checkLength,readAt,hasOut])).trans (initStFinal_o _)
-  have hm : XB.mem6B + mpwX * inp.length ≤ s.M.size := by
-    simp only [s,size_sem,initStFinal_size,le_refl]
-  obtain ⟨ne,done⟩ := branch hfb hμ ok hd.2.1 hd.2.2 s hs ho hm
-  have zero := not_ne_iff.mp (mt (check_sem c π L (initStFinal inp) (initStFinal_inv _)
-    (lt_of_le_of_lt hd.1 (by unfold outCap; decide))).mp ne)
-  rw [decoder,semXIR_seq,semXIR_ite,ite_eq_left zero]
-  exact done
+      (initStFinal (extractorInput c π L))).o.toList = some w ∧ Rel (accV succinct vk) c w :=
+  (ordinary_from hfb hμ ok hd _ (initStFinal_inv _) (initStFinal_o _)
+    (initStFinal_size _).symm.le).2
 
 end Packed674.JointInner.View
