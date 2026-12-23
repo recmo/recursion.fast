@@ -110,7 +110,7 @@ open RecursionFast Lvm6.Inner4Ary.Node Lvm6.Inner4Ary.Phases
 open Lvm6.Inner4Ary.Ty2
 open Lvm.E2V (eqAtF)
 
--- These partial applications are closed values. Build all eight plans once.
+-- Build all eight plans once as closed values.
 structure Table where
   com : List FE2 → List FE2 → FE2
   ks : List FE2 → List FE2 → FE2

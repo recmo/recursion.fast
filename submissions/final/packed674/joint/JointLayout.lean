@@ -4,12 +4,11 @@ namespace Packed674.JointInner
 open RecursionFast Lvm.T
 set_option autoImplicit false
 
-/-- In the final header the right child's root and count are already
-    available. Constrain them directly instead of hashing a second time. -/
+/-- The typed leaf verifier checks the fresh statement against the header. -/
 theorem header_node (S : Submission) (vk : Digest) (p : Pair) (x y : Trace) (sig : Sig)
     (hV : S.V = Vwith dispatch) (hq : S.qV = qVlvm)
     (a h : Digest) (n : Nat) (ha : p.a = a)
-    (root : Lvm.digestAt p.right 24 = h) (count : n = 2^17)
+    (hb : p.b = leafStmt h n)
     (read : parse (fromTrace x y sig).π = some p)
     (nx : x.length = 886) (ny : y.length = 1226) (cap : ∀ e ∈ x ++ y, e.1.size ≤ queryCap)
     (signed : SigOk vk (traceDigest (x ++ y)) sig = true)
@@ -17,7 +16,6 @@ theorem header_node (S : Submission) (vk : Digest) (p : Pair) (x y : Trace) (sig
     (right : (inner vk p.b p.right).runSeq y = some true) :
     Rel (S.acc vk) (nodeStmt a (leafStmt h n))
       (.node a (leafStmt h n) (fromTrace x y sig) (fromTrace x y sig)) := by
-  have hb : p.b = leafStmt h n := by rw [Pair.b, root, count]
   rw [← ha, ← hb]
   apply shared_witness S vk p x y sig read _ _ cap signed left right
   · intro c

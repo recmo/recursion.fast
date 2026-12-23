@@ -18,7 +18,7 @@ theorem single_replay (S : Submission) (vk a b : Digest) (p : Signed)
   have eq : S.V vk a p.π = S.V vk b p.π := by
     rw [dispatch a, dispatch b]
     simp [select]
-  simp only [Rel, Submission.acc, eq, dispatch b, select, or_true, ite_true,
+  simp only [RecursionFast.Rel, Submission.acc, eq, dispatch b, select, or_true, ite_true,
     Bool.and_eq_true, decide_eq_true_eq, and_self, true_and, and_assoc]
 
 def project (a b c : Digest) (x y : Wit) : Option Wit :=

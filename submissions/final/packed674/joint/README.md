@@ -2,7 +2,7 @@
 
 This experiment targets a final proof below 40 KiB (40,960 bytes). The
 [41-opening release](../YUKON.md) remains the certified entry. The driver
-in this directory ends at the joint proof, which is an input to a future
+in this directory ends at the joint proof, which is an input to the joint
 terminal circuit. Its output will fail a check against the parent statement.
 
 ## What is shared
@@ -65,8 +65,11 @@ statement. [JointCapacity.lean](JointCapacity.lean) counts the words
 in dense storage. Six states and the trace alone require 526,784
 64-bit words, exceeding the 524,288 available in a half-size stack.
 Four states, the padded trace and one signature leave 156,907 words.
-The remaining typed circuit must fit that space. The new segment length
-also requires a different GKR proof and may change the front size.
+The current typed page maps alone require 183,744 and 229,504 words.
+Lean proves that these pages do not fit even before counting bit planes.
+The implementation therefore keeps the 21-bit stack and six four-round
+segments. The algebraic checks cover 3,712 rows, including zero-input
+permutations beyond the 3,202 rows used for the messages.
 
 ## Evidence and remaining work
 
@@ -81,20 +84,20 @@ All three secure outputs matched byte for byte. The service replayed all
 five signatures with no refusals or mismatches. The timed run took 449.132 s
 and secure replay took 459.223 s, well above the competition limits.
 
-[JointEntry.lean](JointEntry.lean) proves security and completeness for
-the extended dispatch. Its certificate theorem still requires a machine
-that computes the new extractor and fits the program cap. The existing
-terminal still verifies two signatures. The new terminal needs a proof
-that its actual wiring implies the checks in [JointStack.lean](JointStack.lean),
-an output program that writes both child slots, and a matching native
-prover. No release script installs the diagnostic verifier.
+[JointWiring.lean](JointWiring.lean) connects the typed and sponge
+constraints to both verifier replays. [JointFinish.lean](JointFinish.lean)
+writes the same signed packet to the two child slots. The front selector
+in [JointXBranch.lean](JointXBranch.lean) extracts for either requested
+statement. [JointXReady.lean](JointXReady.lean) combines these results
+into the certificate used in the generated Solution.
 
-[JointFront.lean](JointFront.lean) shifts the component addresses without
-moving the shared log. [JointChain.lean](JointChain.lean) proves that the
-scan reads the original component queries. [JointResources.lean](JointResources.lean)
-bounds these two front programs at 25,000 and 40,000 instructions, with
-at most 2⁴⁰ + 4,000t steps each. The selector, remaining descent, output
-and end-to-end machine proof are still open.
+The offline witness generator in [native](native) checks both typed
+matrices and the shared accumulator. The independent Python check on
+step 3 matched 611,848 physical words and found no overlap with the
+421,440 typed and bit-plane words. This check does not generate a
+terminal BEEP proof. The native terminal prover still needs integration.
+
+## Size estimates
 
 [size.py](size.py) screens the existing numerical bands and then samples
 5,000 Merkle path costs with the release model. The best screened
@@ -103,6 +106,9 @@ and end-to-end machine proof are still open.
 gave a median of 41,236 bytes and 621 of 5,000 below target. The joint
 layout alone does not halve the stack. Neither forecast establishes
 soundness, timing or an actual final proof size.
+
+The following half-stack projections are **infeasible with the current
+typed page maps**. They are retained for comparison only.
 
 The candidate in [JointParameters.lean](JointParameters.lean) uses domains
 of 2²², 2²¹ and 2²¹ with 18, 13 and 9 openings. With nonce windows of

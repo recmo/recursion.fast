@@ -24,8 +24,7 @@ theorem depends_only_on_streams (x : Hdr) (q r : Stack)
     separate from the previous terminal's two-signature Good_B. -/
 structure Checked (vk : Digest) (x : Hdr) (q : Stack) (p : Pair) : Prop where
   previous : p.a = x.c'
-  root : Lvm.digestAt p.right 24 = x.h
-  count : x.n.toNat = 2^17
+  fresh : p.b = leafStmt x.h x.n.toNat
   read : parse (packet q).π = some p
   nx : (streamA q).length = 886
   ny : (streamB q).length = 1226
@@ -40,6 +39,6 @@ theorem node_of_checked (S : Submission) (vk c : Digest) (x : Hdr) (q : Stack) (
     Rel (S.acc vk) c (output x q) := by
   rw [hc]
   exact header_node S vk p (streamA q) (streamB q) (sigB0 q) hV hq x.c' x.h x.n.toNat
-    h.previous h.root h.count h.read h.nx h.ny h.cap h.signed h.left h.right
+    h.previous h.fresh h.read h.nx h.ny h.cap h.signed h.left h.right
 
 end Packed674.JointInner

@@ -18,7 +18,7 @@ def optimized (vk c : Digest) (pi : Proof) : OProg Bool :=
 theorem optimized_eq : optimized = verify := by
   funext vk c pi
   simp only [optimized, verify, core, inner, Unary.Fast.decideInner_eq]
-  cases parse pi <;> rfl
+  all_goals cases parse pi <;> rfl
 
 def diagnostic : Submission :=
   { candidate packedProgram with V := optimized, qV := 2880 }
