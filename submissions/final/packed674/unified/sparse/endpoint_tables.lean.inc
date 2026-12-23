@@ -12,7 +12,7 @@ structure Endpoint where
 def endpoint (top : Bool) (r : List FE2) : Endpoint :=
   let p := r.drop 7
   let v := (eqTable p).read
-  ⟨top,r,if top then eqAtFB (r.take 7) else (eqTable (r.take 7)).read,
+  ⟨top,r,(eqTable (r.take 7)).read,
     v,(eqTable (p.take 2)).read,(eqTable (p.drop 2)).read,
     sumRangeFE2 9 (fun j => v (20+j))⟩
 
@@ -37,4 +37,4 @@ private theorem runEndpoint_eq (col : LaneRow) (top : Bool) (r : List FE2) (g : 
     (lo : List FE2) (b : Periodic.Basis) (pads : Nat → Nat → FE2) (d : Carry.Shared) :
     (endpoint top r).run col g lo b pads d = physical col top r g lo b pads d := by
   cases top <;> simp only [endpoint,Endpoint.run,Endpoint.state,physical,makeState,stateRows,
-    Carry.build,↓reduceIte,Bool.false_eq_true]
+    Carry.build,↓reduceIte,Bool.false_eq_true] <;> rfl

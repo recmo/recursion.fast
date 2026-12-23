@@ -33,7 +33,7 @@ dispatch, then installs the physical stack permutation. The verifier
 checks the restored proof while the extractor reads the physical tape.
 The inverse page map recovers the logical witness for both copies of J.
 The sparse terminal uses 455,671 machine statements and the total is
-1,016,406. Candidate 20 passed clean certification. A later source
+1,016,406. Candidates 20 and 24 passed clean certification. A later source
 revision needs a new certificate. See [the release log](../../../plan.md)
 for individual measurements and pending checks.
 
@@ -92,6 +92,11 @@ python3 -B "$u/audit_package.py" "$w/sparse-package" "$cert" --replay-binary "$c
    The original evaluation handles all other inputs. Share [stream and
    plane reads](shared_windows.py) across rows, and [endpoint equality
    tables](endpoint_tables.py) across evaluation points.
+   [Reweight the integer grid](bandcost.py) after pruning and [reuse
+   the plan walker](kernel_walk.py) after splitting node proofs. These
+   reduce kernel work with the same ticket parameters. [Count writes
+   directly](fast_ptr.py) and [stream plan construction](materialize.py)
+   to reduce startup allocations.
 6. [Combine adjacent proofs](broad.py) that have the same external
    imports and differ only by a direct dependency. Check the resulting
    dependency graph before generating the submission.
