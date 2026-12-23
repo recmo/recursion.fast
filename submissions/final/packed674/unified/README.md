@@ -18,7 +18,10 @@ recorded key and rejected it against the step-14 statement.
 The badge rejected a wrong statement and a modified child. The embedded
 accumulated proof matched step 14 byte for byte. There were
 29 signatures and no refusals. The timed requests totaled 3,046.041 local
-seconds. This is a partial stream on a shared host.
+seconds. All 15 secure requests matched the timed files byte for byte,
+taking 3,507.492 local seconds. The service replayed all 29 signatures
+with no mismatches or refusals. Step 15 took 171.044 seconds timed and
+199.412 seconds secure. This run ends at the checkpoint on a shared host.
 
 ## Intermediate argument
 

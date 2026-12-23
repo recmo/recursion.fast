@@ -12,7 +12,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Check both children and the checkpoint with the certified baseline badge. The wrong statement and altered child were rejected (`181c8da`).
 - [x] Prove the shared replay and projection lemmas, including left-first selection for equal statements. Prove preservation of prior recursive acceptance (`844d59f`, `c5f649f`, `f7646c2`).
 - [x] Run the extended Lean verifier against the recorded key and signed checkpoint. It accepted step 15 and rejected step 14 for the same 609,160-byte proof.
-- [ ] Complete the 15-step secure replay.
+- [x] Complete the 15-step secure replay. All 15 files matched. The service replayed 29 signatures with zero mismatches and zero refusals. Local request totals were 3,046.041 s timed and 3,507.492 s secure.
 - [ ] Repeat acceptance with the final certified submission and key.
 
 ### Phase 2 — Cost model and prototype
