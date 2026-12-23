@@ -74,3 +74,44 @@ pub fn check(inputs: &[[u64; 25]], q: &[u64], public: &[u64]) {
         "checked terminal virtual stack, both direct sponge claims, affine padding, plane, public, all 32 conjugates and opening batch"
     );
 }
+
+#[cfg(feature = "gkr")]
+pub fn gkr(inputs: &[[u64; 25]], q: &[u64]) {
+    use std::{io::Write, path::PathBuf};
+    let out = PathBuf::from(std::env::var_os("GKR_DIR").unwrap());
+    parallel::set_num_threads(1);
+    parallel::init();
+    let o = Box::leak(Box::new(fs6::oracle::Local::keyed(&[7; 32])));
+    let tr = fs6::Transcript::start(o, b"terminal").forbid(vec![64, 256]);
+    let mut ps = primitives::transcript::ProverState::v6(tr);
+    let claims = crate::sponge_gkr::prove(&mut ps, inputs, q);
+    let (b, tr) = ps.into_v6();
+    for (i, c) in claims.iter().enumerate() {
+        assert_eq!(c.value, endpoint(inputs, q, &c.point, &c.weights, i == 1));
+    }
+    let mut wire = vec![];
+    for c in &claims {
+        for x in std::iter::once(&c.value).chain(&c.point).chain(&c.weights) {
+            for word in x.to_limbs() {
+                wire.extend_from_slice(&word.to_le_bytes());
+            }
+        }
+    }
+    assert_eq!(b.len(), 4000);
+    assert_eq!(tr.len(), 104);
+    std::fs::write(out.join("gkr.claims"), wire).unwrap();
+    std::fs::write(out.join("gkr.bin"), &b).unwrap();
+    let mut log = std::io::BufWriter::new(std::fs::File::create(out.join("gkr.trace")).unwrap());
+    for (q, a) in &tr {
+        assert_eq!(fs6::Oracle::ask(o, q), *a);
+        log.write_all(&(q.len() as u64).to_le_bytes()).unwrap();
+        log.write_all(q).unwrap();
+        log.write_all(a).unwrap();
+    }
+    log.flush().unwrap();
+    println!(
+        "GKR checked both claims, {} bytes, {} queries",
+        b.len(),
+        tr.len() - 2
+    );
+}

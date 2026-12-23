@@ -1,12 +1,14 @@
 //! Test the physical writer independently of the typed witness generator.
 #![allow(dead_code)]
-#[cfg(feature = "weights")]
+#[cfg(any(feature = "weights", feature = "gkr"))]
 mod check_sponge;
 mod format;
 mod keccak;
 mod rows;
-#[cfg(feature = "weights")]
+#[cfg(any(feature = "weights", feature = "gkr"))]
 mod sponge;
+#[cfg(feature = "gkr")]
+mod sponge_gkr;
 mod stack;
 use primitives::field::F64;
 use stack::*;
@@ -115,6 +117,8 @@ fn main() {
     assert_eq!(format::from_sig_bytes(&sig), packet.sig);
     #[cfg(feature = "weights")]
     check_sponge::check(&inputs, &q, &pub_words);
+    #[cfg(feature = "gkr")]
+    check_sponge::gkr(&inputs, &q);
     let limbs = embed(&q);
     assert_eq!(limbs.len(), 1 << 21);
     for (&w, pair) in q.iter().zip(limbs.chunks_exact(2)) {
