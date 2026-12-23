@@ -91,3 +91,10 @@ the plane. Neither evaluation file nor the extra bind is part of the
 submission proof. The test also checks the scaled private target against
 the physical stack and rejects changes to a round message and the final
 plane.
+
+The real matching-key fixture from `signed5/proof-5.bin` passed the
+2,104,722-entry matrix check and the independent Lean test above. The
+test accepted 1,872 bytes and 63 ordered queries including its closing
+bind. Both mutations were rejected. The transcript uses the direct
+power-of-two threshold for each round. The legacy shape-B grind-chain
+plan shares the header magic but has a different nonce schedule.

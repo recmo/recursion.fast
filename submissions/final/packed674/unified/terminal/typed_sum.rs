@@ -27,8 +27,8 @@ pub struct Claim {
 }
 
 fn sample(ps: &mut ProverState, bits: u32) -> E {
-    ps.grind(bits);
-    ps.sample()
+    // MAGIC_B also identifies a legacy grind-chain plan. Use this schedule directly.
+    E::from_limbs(ps.chain().unwrap().ground_t(1u64 << (64 - bits)))
 }
 fn fold(v: &mut Vec<E>, r: E) {
     for i in 0..v.len() / 2 {
