@@ -166,6 +166,21 @@ theorem physical_eq (col : ColFn) (top : Bool) (c : KClaimF) (k : Fin 32)
   have hi (r : List FE2) : (input r lo.tail (compact ctx).ctx (compact ctx).digits).get (compact ctx) = inputPages r (compact ctx) := input_eq r lo.tail ctx hl
   cases top <;> simp only [physical,hs,hi,he,lanes,physicalPages,scaleRuns] <;> rfl
 
+private theorem orbitEq (k : Nat) (r : List FE2) (i : Nat) :
+    eqAtF (r.map (invFrobFE2 k)) i = invFrobFE2 k (eqAtF r i) := by
+  apply FE2.toE2_injective
+  simp only [Lvm6.V.toE2_eqAtF,toE2_invFrobFE2,invFrobE2_eqAtF,List.map_map]
+  congr 2
+  exact funext fun x => toE2_invFrobFE2 k x
+
+private theorem orbitPair (k n : Nat) (r p : List FE2) :
+    lowPair id n (r.map (invFrobFE2 k)) p = lowPair (invFrobFE2 k) n r p := by
+  induction n generalizing r p with
+  | zero => rfl
+  | succ n ih =>
+    rw [lowPair,lowPair,← List.map_take,← List.map_drop,ih]
+    simp only [orbitEq,id_eq]
+
 structure Part where
   cols : ColFn × ColFn
   bottom : List FE2
@@ -173,6 +188,7 @@ structure Part where
   a : FE2
   c : FE2
   fixed : FE2
+  planePoint : List FE2
   weights : Array FE2
 
 def makePart (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
@@ -180,20 +196,21 @@ def makePart (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (�
   let f := invFrobFE2 k.val
   ⟨cols k, coeffRow sp.1 k, coeffRow sp.2 k, f μ, f (μ*μ),
     sumRangeFE2 128 (planePage k (o.ry.drop 14)),
+    (o.ry.take 14).map f,
     Array.ofFn fun i : Fin 64 => f (eqAtFB ((o.ry.take 14).drop 8) i.val)⟩
 
-def Part.get (t : Part) (r : List FE2) (k : Fin 32) (g : Prepared) (lo : List FE2)
+def Part.get (t : Part) (g : Prepared) (lo : List FE2)
     (b : Periodic.Basis) :=
-  let plane := m2B (m2B (lowPair (invFrobFE2 k.val) 8 (r.take 14) lo) t.fixed)
+  let plane := m2B (m2B (lowPair id 8 t.planePoint lo) t.fixed)
     (sumRangeFE2 64 (fun i => m2B (t.weights.getD i 0) (g.ctx.page (8128+i))))
   physical t.cols.1 false t.bottom g lo b + t.a * physical t.cols.2 true t.top g lo b + t.c * plane
 
 theorem part_eq (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult)
     (μ : FE2) (k : Fin 32) (ctx : DotContext) (lo : List FE2) (b : Periodic.Basis)
     (hb : Periodic.Supports b ctx) (hl : ctx.low = eqAtFB lo.tail) :
-    (makePart cols sp o μ k).get o.ry k (compact ctx) lo b =
+    (makePart cols sp o μ k).get (compact ctx) lo b =
       partPages cols sp o μ k (prepPages ctx) lo := by
-  simp only [makePart,Part.get,physical_eq _ _ _ _ ctx lo b hb hl,partPages,planePages]
+  simp only [makePart,Part.get,orbitPair,physical_eq _ _ _ _ ctx lo b hb hl,partPages,planePages]
   rfl
 
 /-- Materialize all three equality factors before visiting typed addresses. -/
@@ -246,7 +263,7 @@ def Ready.run (t : Ready) (o : Wire.FastResult) (g : Prepared) (lo : List FE2) (
   scalar o g.ctx lo + t.factor * (∑ i : Fin 4, ∑ j : Fin 8,
     let k : Fin 32 := ⟨8*i.val+j.val,by omega⟩
     let term := t.rows[k.val]'(by rw [t.size]; exact k.isLt)
-    term.1 * term.2.get o.ry k g lo b)
+    term.1 * term.2.get g lo b)
 
 theorem run_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     (ds : List Digest) (cols : Columns) (lo hi : List FE2) (vs : Array FE2) :

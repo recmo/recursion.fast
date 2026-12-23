@@ -15,13 +15,15 @@ def cachedBuild (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
   let out := ringOutB1F ds
   let bottom := powerRows sp.1.point.toArray
   let top := powerRows sp.2.point.toArray
+  let points := powerRows (o.ry.take 14).toArray
   let weights := powerRows (Array.ofFn fun i : Fin 64 =>
     eqAtFB ((o.ry.take 14).drop 8) i.val)
   let cache := Array.ofFn fun k : Fin 32 =>
     let f := invFrobFE2 k.val
     let row : Part := ⟨cols k, (bottom.getD k.val #[]).toList.take 12,
       (top.getD k.val #[]).toList.take 12, f μ, f (μ*μ),
-      sumRangeFE2 128 (planePage k (o.ry.drop 14)), weights.getD k.val #[]⟩
+      sumRangeFE2 128 (planePage k (o.ry.drop 14)), (points.getD k.val #[]).toList,
+      weights.getD k.val #[]⟩
     (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, row)
   ⟨out.2,cache,Array.size_ofFn ..⟩
 
