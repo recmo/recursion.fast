@@ -28,6 +28,9 @@ def request_slot(path):
         yield
 
 def stream(args):
+    driver = getattr(args, 'intermediate_driver', None)
+    if driver and args.steps < 4:
+        raise ValueError('need two signed children, a checkpoint and a fresh leaf')
     out = args.output.resolve()
     out.mkdir()
     setup = out / 'setup'
@@ -85,7 +88,13 @@ def stream(args):
                                 '/run/rf','--chdir','/work','--setenv','HOME','/work','--setenv',
                                 'RF_ORACLE','/run/rf/oracle.sock','--','/prover/prover',cmd,'/work']
                         start = time.monotonic()
-                        with sp.Popen(box+opts,stdin=sp.PIPE,stdout=sp.PIPE,stderr=log) as p:
+                        request_box = box
+                        if driver and i == args.steps:
+                            # Local integration test only. The last file is the signed
+                            # intermediate argument for A and B, not the proof of F.
+                            request_box = box.copy()
+                            request_box[box.index(args.binary.resolve())] = driver.resolve()
+                        with sp.Popen(request_box+opts,stdin=sp.PIPE,stdout=sp.PIPE,stderr=log) as p:
                             try:
                                 if p.stdout.readline().strip() != b'ready':
                                     raise RuntimeError(f'{mode} {i} did not signal ready')
@@ -125,7 +134,17 @@ def stream(args):
                 assert values['mismatches'] == '0'
                 if mode == 'secure':
                     assert values['signatures'] == values['replays']
-                    if args.require_terminal:
+                    if driver:
+                        assert proof and proof.idx == 2 * args.steps - 3
+                        assert proof.pi[:8] == b'SUniWH02' and len(proof.pi) == 166408
+                        assert len(proof.trace) == 1585 and len(data) == 450199
+                        assert proof.pi[8:40] == statements[-2]
+                        assert proof.pi[72:104] == bytes.fromhex(vk)
+                        assert digest.node_stmt(proof.pi[8:40], proof.pi[40:72]) == statements[-1]
+                        assert values['signatures'] == str(2 * args.steps - 2)
+                        assert values['refusals'] == '0'
+                        print('Intermediate replay matched. Terminal BEEP was not run.')
+                    elif args.require_terminal:
                         assert args.steps >= 3 and proof and proof.idx == 2 * args.steps - 1
                         assert proof.pi.startswith(b'S') and proof.pi[7:8] == bytes([3])
                         assert len(proof.trace) <= 16384
@@ -164,6 +183,8 @@ if __name__ == '__main__':
     parser.add_argument('--request-lock',type=Path)
     parser.add_argument('--cpu',choices=('v2','v4','v4p'))
     expected = parser.add_mutually_exclusive_group()
+    expected.add_argument('--intermediate-driver',type=Path,
+                          help='development only, exercise J on the last request after a checkpoint')
     expected.add_argument('--require-packed',action='store_true')
     expected.add_argument('--require-terminal',action='store_true',
                           help='check the signed joint intermediate followed by terminal BEEP')

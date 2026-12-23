@@ -121,3 +121,30 @@ python3 -B "$u/checkpoint.py" "$run" "$oracle" "$stream" \
 
 The step-15 build stops at the handoff. The native combined prover,
 terminal circuit and full submission certificate remain under development.
+
+## Local test of the signed intermediate argument
+
+In the repository development shell, set `PACKED674_STAGE` to the packed
+release build and `oracle` to the built rf-oracle executable. Choose a
+fresh output directory. The following test moves the checkpoint to step
+four to shorten iteration. The last request uses a separate development
+executable and outputs J. A final submission must instead return BEEP for F.
+
+```bash
+p=submissions/final/packed674
+u=$p/unified
+out=$PWD/.lake/674work/test-signed
+bash "$u/build.sh" "$out/checkpoint" 4
+bash "$u/build-driver.sh" "$out/driver"
+python3 -B "$p/integrated/replay.py" "$out/checkpoint/prover" "$oracle" \
+  "$out/stream" --steps 5 --seed unified5 --timeout 3600 \
+  --request-lock /tmp/rf674-native.lock \
+  --intermediate-driver "$out/driver/target/release/unified_service"
+```
+
+The timed test produced a 450,199-byte signed file with a 166,408-byte
+argument and 1,585 queries. The last request took 45.299 local seconds
+and used one signature, bringing the stream to eight signatures with zero
+refusals. These figures exclude terminal compression. Run `CheckSigned.lean`
+with the stream directory as its argument and the same Lean search path as
+`check-lean.sh` to check both projections and rejection of F.

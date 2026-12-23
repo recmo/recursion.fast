@@ -65,6 +65,7 @@ if [[ -n ${3:-} ]]; then
 else
     lean -j1 -s131072 "$p/unified/CheckCheckpoint.lean"
 fi
+lean -j1 -s131072 "$p/unified/CheckSigned.lean"
 lean -j1 -s131072 --run "$p/unified/MeasureMachine.lean"
 check_module unified TerminalCore
 check_module unified TerminalTyped
@@ -92,7 +93,7 @@ check_module unified UnifiedFrob
 check_module unified UnifiedClaimBridge
 check_module unified TerminalPacket
 check_module unified TerminalParse
-for module in UnifiedWire UnifiedTypedPhase UnifiedGrid UnifiedGridSpec TerminalReplay TerminalEvents TerminalAcceptance TerminalWire; do
+for module in UnifiedWire UnifiedTypedPhase UnifiedGrid UnifiedGridSpec UnifiedWireFast TerminalReplay TerminalEvents TerminalAcceptance TerminalWire; do
     check_module unified "$module"
 done
 lean -j1 -s131072 --run "$p/unified/TerminalMeasure.lean"
