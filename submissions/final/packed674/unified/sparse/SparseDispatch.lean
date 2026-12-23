@@ -1,4 +1,4 @@
-import PackedBundle0353
+import SparseFast
 
 namespace Packed674
 open RecursionFast Lvm Lvm.T Lvm6 Machine
@@ -9,9 +9,9 @@ set_option autoImplicit false
     the restored rows, nonce words and authentication paths. -/
 def sparseV : SProg := fun vk c pi =>
   if Cert.isB pi then
-    let logical := Chain.sparseRestore pi
+    let logical := Chain.sparseRestoreFast pi
     if V.flagB = true ∧ 0 < pi.size ∧ CompactB.hdrKey6BC pi = vk ∧
-        sparseCheck pi logical = true ∧ isS logical = true ∧ Cert.isB logical = true ∧
+        sparseCheckFast pi logical = true ∧ isS logical = true ∧ Cert.isB logical = true ∧
         highGuard logical = true then
       limit qVlvm (Front.verify vk c logical)
     else .ret false

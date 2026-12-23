@@ -73,6 +73,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Generate a signed dense final proof on the shortened stream. It took 47.706 s locally and used 43,282 proof bytes, 1,159 queries and nine signatures across five requests. Replay and badge checks remain pending.
 - [x] Generate an offline [17/12/10](packed674/unified/terminal/short_schedule.py) sparse proof from a genuine signed J. It measured **40,492 bytes** after packing, 41,700 bytes logically and 1,118 queries. Lean matched the restored wire, 2,283 slots, 334 chain targets and three seed roots. This outer proof used a local oracle and is unsigned.
 - [x] Connect the [sparse dispatch](packed674/unified/sparse/SparseDispatch.lean) and bounded extraction in a targeted build through Solution. The extractor reads the physical tape and proves the relation using the restored argument. The machine uses 1,016,406 statements with 32,170 spare. The staged 623 Lean modules (31,056,153 bytes) passed the source rule.
+- [x] Prove [single-buffer decoder equivalence](packed674/unified/sparse/SparseFast.lean) for all byte arrays. Check the optimized dispatch and fallback, including statement membership and exact replay. The revised 624-file stage passed the source scan. The decoder and guards alone averaged 0.132 ms in the interpreter.
 - [ ] Measure the signed sparse proof on all 16 steps and its certified verification time.
 
 ### Phase 5 — Release

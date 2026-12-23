@@ -50,9 +50,9 @@ def rewrite(name, text):
     highGuard (Chain.sparseRestore π) = true →
     (Packed674.Front.verify vk c (Chain.sparseRestore π)).runLog""")
             text = once(text, "rw [ite_eq_left hb] at hacc\n    split at hacc",
-                        "rw [ite_eq_left hb] at hacc\n    dsimp only at hacc\n    split at hacc")
+                        "rw [ite_eq_left hb] at hacc\n    dsimp only at hacc\n    simp only [Chain.sparseRestoreFast_eq] at hacc\n    split at hacc")
             text = once(text, "⟨flag,pos,key,guarded⟩", "⟨flag,pos,key,check,magic,mode,guarded⟩")
-            text = once(text, "ht hs hb flag guarded", "ht (sparse_checked π check) magic mode flag guarded")
+            text = once(text, "ht hs hb flag guarded", "ht (sparse_checked_fast π check) magic mode flag guarded")
     if name == "UnifiedOuter":
         text = once(text, "theorem recover (h : Packet.Paid a L π vk c u extra)",
                     "theorem recover (h : Packet.Paid a L (Chain.sparseRestore π) vk c u extra) (wire : SparseInput π)")
