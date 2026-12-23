@@ -53,7 +53,9 @@ The sparse terminal uses 455,671 machine statements and the total is
    modules that use them. The packet proof simplifies the weight field
    before applying the projection equality. This keeps Lean from
    expanding the verifier's field arithmetic during elaboration.
-5. [Bundle](bundle.py) consecutive modules with common external
+5. [Coalesce adjacent matrix runs](twinruns.py) with the verified interval
+   evaluator. Nonmatching runs still use the original evaluator.
+6. [Bundle](bundle.py) consecutive modules with common external
    dependencies. Preserve modules referenced by private name. Run the
    source scan before creating the archive.
 
