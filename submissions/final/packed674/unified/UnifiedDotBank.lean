@@ -1,4 +1,4 @@
-import UnifiedDotScalar
+import UnifiedDotRuns
 
 namespace Packed674.Unified.Terminal.Grid
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Tower32 Lvm6.Subfield32.Fast Finset Placement
@@ -78,12 +78,22 @@ theorem bank_eq (sp : KClaimF × KClaimF) (k : Fin 32) :
     bank sp k = (coeffCol sp.1 k, coeffCol sp.2 k) := by
   simp only [bank,Array.getElem_ofFn,columnSet_eq]
 
+def scaleRuns (col : ColFn) (lo : List FE2) : Nat → FE2 :=
+  let a := eqAtFB (lo.take 1) 0
+  let b := eqAtFB (lo.take 1) 1
+  fun l => m2B (col 0 l) a + m2B (col 1 l) b
+
+theorem scaleRuns_eq (col : ColFn) (lo : List FE2) : scaleRuns col lo = laneScale col lo := by
+  funext l
+  simp only [scaleRuns,laneScale,m2B_mul]
+
 def bankWeight (col : ColFn) (top : Bool) (claim : KClaimF) (k : Fin 32) : List FE2 → FE2 :=
   if claim.point.length = 15 then
     let r := coeffRow claim k
     fun p =>
       let eval := laneFn inputOpt top r ((p.take 21).drop 1)
-      sumRangeFE2 150 fun l => laneScale col p l * eval l
+      let scale := scaleRuns col p
+      sumRangeFE2 150 fun l => m2B (scale l) (eval l)
   else physicalF top claim k
 
 def bundleBank (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (ts : List FE2) (cols : Columns) : FrobBundleF32 :=
@@ -101,17 +111,18 @@ def bundleBank (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (ts : 
 
 theorem bundleBank_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (ts : List FE2) :
     bundleBank sp o μ ts (bank sp) = bundleOpt sp o μ ts := by
-  simp only [bundleBank,bankWeight,bank_eq,bundleOpt,physicalOpt]
+  simp only [bundleBank,bankWeight,bank_eq,bundleOpt,physicalOpt,scaleRuns_eq,m2B_mul]
 
 def bankPhysical (col : ColFn) (top : Bool) (claim : KClaimF) (k : Fin 32) : DotContext → Projection :=
   if claim.point.length = 15 then
     let r := coeffRow claim k
     fun ctx lo hi vs =>
-      let state := stateCache r lo.tail ctx
+      let state := stateRuns r lo.tail ctx
       let eval := if top then state else
-        let input := inputCache r lo.tail hi vs ctx
+        let input := inputRuns r lo.tail hi vs ctx
         fun l => if l < 25 then input l else state (l-25)
-      sumRangeFE2 150 fun l => laneScale col lo l * eval l
+      let scale := scaleRuns col lo
+      sumRangeFE2 150 fun l => m2B (scale l) (eval l)
   else fun _ => projectDot (physicalOpt inputOpt top claim k)
 
 def partBank (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (k : Fin 32) :
@@ -125,7 +136,8 @@ def partBank (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (�
 
 theorem partBank_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (k : Fin 32) :
     partBank (bank sp) sp o μ k = partCache sp o μ k := by
-  simp only [partBank,bankPhysical,bank_eq,partCache,physicalCache]
+  simp only [partBank,bankPhysical,bank_eq,partCache,physicalCache,
+    stateRuns_eq,inputRuns_eq,scaleRuns_eq,m2B_mul]
 
 def dotBank (_x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     (_ts : List FE2) (ds : List Digest) (cols : Columns) : Dot7 :=
@@ -133,7 +145,7 @@ def dotBank (_x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2
   let cache := Array.ofFn fun k : Fin 32 =>
     (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, partBank cols sp o μ k)
   fun lo hi _ vs =>
-    let ctx := dotContext lo.tail hi vs
+    let ctx := dotRunsContext lo.tail hi vs
     scalarCache o ctx lo + out.2 * (∑ i : Fin 4, ∑ j : Fin 8,
       let term := cache[8*i.val+j.val]'(by simp only [cache,Array.size_ofFn]; omega)
       term.1 * term.2 ctx lo hi vs)
@@ -144,6 +156,6 @@ theorem dotBank_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ
     dotBank x sp o μ ts ds (bank sp) lo hi vs.toList vs =
       dot7 (claimOfBHF (bundleBank sp o μ ts (bank sp)) [scalarOpt x o] (ringOutB1F ds)).f lo hi vs.toList := by
   rw [bundleBank_eq,← dotShared_eq x sp o μ ts ds lo hi vs hlo hhi]
-  simp only [dotBank,dotShared,partBank_eq]
+  simp only [dotBank,dotShared,partBank_eq,dotRunsContext_eq]
 
 end Packed674.Unified.Terminal.Grid
