@@ -1,4 +1,4 @@
-import SparsePeriodic
+import SparseStripes
 
 namespace Packed674.Unified.Terminal.Grid
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Tower32 Lvm6.Subfield32.Fast Finset Placement
@@ -25,32 +25,32 @@ theorem eqTable_eq (p : List FE2) : (eqTable p).read = cacheEq p := by
   unfold eqTable cacheEq
   split <;> rfl
 
-def makeContext (lo hi : List FE2) (vs : Array FE2) (high : Pages) : DotContext :=
-  let pages := Array.ofFn fun i : Fin 8192 => m2B (high (i.val/128)) (vs.getD (i.val%128) 0)
-  let base : DotContext := ⟨(eqTable lo).read, fun i =>
-    if h : i < 8192 then pages[i]'(by simp [pages,h]) else pageDot hi vs i⟩
-  ⟨base.low,fun j => base.page (SparsePages.move SparsePages.dst 32 (j%8192))⟩
+def makeContext (lo : List FE2) (vs : Array FE2) (high : Pages) : DotContext :=
+  let pages := Array.ofFn fun i : Fin 8192 =>
+    let k := SparsePages.move SparsePages.dst 32 i.val
+    m2B (high (k/128)) (vs.getD (k%128) 0)
+  ⟨(eqTable lo).read,fun j => pages[j%8192]'(by simp [pages,Nat.mod_lt _ (by decide : 0 < 8192)])⟩
 
 def context (lo hi : List FE2) (vs : Array FE2) : DotContext :=
-  makeContext lo hi vs (eqTable hi).read
+  makeContext lo vs (eqTable hi).read
 
 theorem context_eq (lo hi : List FE2) (vs : Array FE2) :
     context lo hi vs = sparseContext lo hi vs := by
-  simp only [context,makeContext,eqTable_eq,sparseContext,dotRunsContext]
+  simp only [context,makeContext,eqTable_eq,cacheEq_eq,sparseContext_eq,
+    Array.getElem_ofFn,m2B_mul]
+  rfl
 
 structure State where
-  low : FE2
-  last : FE2
   rows : Array (FE2 × FE2)
   high : Pages
 
 def makeState (r lo : List FE2) (ctx : DotContext) (b : Periodic.Basis) : State :=
-  ⟨lowPair id 7 r lo, m2B (repeated r) (ctx.low 127),
-    Periodic.table (prepareGather 20 (eqTable (r.drop 7)).read) b.digits,b.high⟩
+  ⟨Periodic.scaled (prepareGather 20 (eqTable (r.drop 7)).read) b
+    (lowPair id 7 r lo) (m2B (repeated r) (ctx.low 127)), b.high⟩
 
 def State.get (s : State) (r lo : List FE2) (g : Prepared) (l : Nat) :=
   if l < 150 then
-    m2B s.low (Periodic.row s.rows s.high l) + m2B s.last (g.ctx.page (20*l+19))
+    Periodic.fastRow s.rows s.high l
   else stateRuns r lo g.ctx l
 
 theorem state_eq (r lo : List FE2) (g : Prepared) (b : Periodic.Basis)
@@ -58,7 +58,8 @@ theorem state_eq (r lo : List FE2) (g : Prepared) (b : Periodic.Basis)
     (makeState r lo g.ctx b).get r lo g = stateRuns r lo g.ctx := by
   funext l
   by_cases h : l < 150
-  · simp only [makeState,State.get,h,↓reduceIte,eqTable_eq,Periodic.row_eq b g.ctx hb _ _ h,
+  · simp only [makeState,State.get,h,↓reduceIte,eqTable_eq,Periodic.scaled_eq b g.ctx hb _ _ _ l h,
+      Periodic.row_eq b g.ctx hb _ _ h,
       stateRuns,sumRangeFE2_eq,m2B_mul]
   · simp only [State.get,h,↓reduceIte]
 
@@ -80,8 +81,7 @@ structure Input where
 def makeInput (u v : Pages) (n : Nat) (ctx : DotContext) : Input :=
   let w := fun i => m2B (u i) (v (i/n))
   let sig := Array.ofFn fun q : Fin 4 =>
-    sumRangeFE2 449 fun i => if (60+i)/128 = q.val then
-      m2B (w (2052+i)) (ctx.low ((60+i)%128)) else 0
+    Stripes.slice (fun i => m2B (w (2052+i)) (ctx.low ((60+i)%128))) q
   let base := streamBase/128
   let carries := Array.ofFn fun q : Fin 18 =>
     sumRangeFE2 16 fun t => m2B (v t) (ctx.page (base+q.val+17*t))
@@ -122,7 +122,7 @@ theorem input_eq (r : List FE2) (g : Prepared) :
     (input r g.ctx).get g = inputPages r g := by
   funext l
   simp only [input,eqTable_eq,makeInput,Input.get,inputPages,splitEq,continueRuns,
-    suffixGather,messageGather,sigCache,m2B_mul,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,
+    suffixGather,messageGather,sigCache,Stripes.slice_eq,m2B_mul,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,
     Fin.isLt,dite_true,Option.getD_some,Array.getElem_ofFn]
 
 def lanes (col : ColFn) (lo : List FE2) (state : Pages) (first : Option Pages) : FE2 :=
@@ -197,18 +197,21 @@ def typed (r lo : List FE2) (ctx : DotContext) (u v t : Pages) : FE2 :=
   (run (48*page) (41*page) (5*page) +
   (run trY streamBase 34875 +
   (run sigY sigBase 597 +
-  (sumRangeFE2 17 (fun l => run (xsY+512*l+60) (xAddr 0 l) 449) +
-  (sumRangeFE2 4 (fun l => run (ysY+512*l+60) (yAddr 2052 l) 449) +
-    sumRangeFE2 4 (fun i => slot (mdY+i)))))))
+  (Stripes.reads u ctx.low upper ctx.page n lo.length
+    (sumRangeFE2 4 (fun i => slot (mdY+i)))))))
 
 def scalar (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2) :=
   if o.coeff = 0 then 0 else
     (1+betaFE2+lo.headD 0) * typed o.ry lo.tail ctx (eqTable (o.ry.take 7)).read
       (eqTable ((o.ry.drop 7).take 7)).read (eqTable ((o.ry.drop 7).drop 7)).read
 
-theorem scalar_eq (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2) :
+theorem scalar_eq (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2)
+    (h : ctx.low = eqAtFB lo.tail) :
     scalar o ctx lo = scalarCache o ctx lo := by
-  simp only [scalar,eqTable_eq,scalarCache,typed,typedCache,pairCache,splitEq,tripleEq,m2B_mul]
+  have hx (l : Nat) : (xsY+512*l+60)%128 ≠ 0 := by unfold xsY pubY sigY trY; omega
+  have hy (l : Nat) : (ysY+512*l+60)%128 ≠ 0 := by unfold ysY xsY pubY sigY trY; omega
+  simp only [scalar,eqTable_eq,scalarCache,typed,typedCache,pairCache,splitEq,tripleEq,
+    h,cacheEq_eq,Stripes.reads_eq,Stripes.full,hx,hy,false_and,↓reduceIte,m2B_mul]
 
 structure Ready where
   factor : FE2
@@ -233,7 +236,9 @@ theorem run_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     (build sp o μ ds cols).run o (compact (context lo.tail hi vs)) lo
       (Periodic.basis (eqTable hi).read vs) =
       byPages sp o μ ds cols (sparseContext lo.tail hi vs) lo := by
-  simp only [build,Ready.run,scalar_eq,byPages,Array.getElem_ofFn,context_eq,eqTable_eq,cacheEq_eq,
+  have hl : (compact (sparseContext lo.tail hi vs)).ctx.low = eqAtFB lo.tail := by
+    rw [sparseContext_eq]; rfl
+  simp only [build,Ready.run,scalar_eq _ _ _ hl,byPages,Array.getElem_ofFn,context_eq,eqTable_eq,cacheEq_eq,
     part_eq _ _ _ _ _ _ _ _ (Periodic.supports lo.tail hi vs)]
   rfl
 
