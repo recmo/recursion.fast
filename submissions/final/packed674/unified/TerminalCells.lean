@@ -1,3 +1,4 @@
+import UnifiedInstance
 import TerminalView
 import TerminalGuard
 
@@ -18,15 +19,6 @@ structure Cells (M : Mem) (q : Stack) (pub : Nat → K) : Prop where
   stream : ∀ i < 65536, M.k (sbC+i) = FK.ofBF64 (Placement.stream q i)
   sigma : ∀ i < 597, M.k (sigI4.sg+i) = words q pub (sigY+i)
   input : ∀ i < 1024, M.k (pbC+i) = FK.ofBF64 (pub i)
-
-def lanes (c w n stride : Nat) : DReg :=
-  ⟨.K, c, n*stride, [w], n, (List.range n).map fun i => w + stride*i⟩
-
-/-- Check each lane family once. The result holds for every row in that family. -/
-def laneCheck (ly : Lay) (c w n stride : Nat) : Bool :=
-  ly.blocks.all (fun b => decide (b.stK + b.twK * 2 ^ b.l ≤ c ∨ c + n*stride ≤ b.stK)) &&
-  ly.cst.all (fun r => decide (r.1 + r.2.length ≤ c ∨ c + n*stride ≤ r.1)) &&
-  firstCover c (n*stride) (ly.dense ++ ly.inp) == some (lanes c w n stride)
 
 theorem laneCheck_sound {ly : Lay} {c w n stride : Nat} (h : laneCheck ly c w n stride = true)
     (wide : 1 < n) (z : Nat → FK) {r l : Nat} (hr : r < stride) (hl : l < n) :
@@ -61,11 +53,6 @@ theorem laneCheck_sound {ly : Lay} {c w n stride : Nat} (h : laneCheck ly c w n 
     Nat.add_mul_div_left _ _ (by omega : n > 0), Nat.div_eq_of_lt hl, zero_add,
     List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hl,
     Option.map_some, Option.getD_some]
-
-def aliases (ly : Lay) : Bool :=
-  cellsAtRB ly sbC trY 65536 && cellsAtRB ly sgC sigY 597 && cellsAtRB ly pbC pubY 1024 &&
-  laneCheck ly xsC xsY 17 512 && laneCheck ly ysC ysY 4 512 && laneCheck ly mdC mdY 4 1 &&
-  aligned ly
 
 private theorem cell {ly : Lay} {c w n : Nat} (h : cellsAtRB ly c w n = true) (z : Nat → FK)
     {i : Nat} (hi : i < n) : (memOf ly z).k (c+i) = z (w+i) := by
