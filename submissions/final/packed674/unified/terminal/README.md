@@ -28,7 +28,8 @@ against Keccak outputs and wires one signature walk. The native witness
 has 2,052 trace rows, 399 chain rows, 32 key rows, 16 path rows, two
 statement rows and 59 padding rows. The public front check binds F.
 `Terminal.bind_final` proves this using the three header links and the
-accepted front. The private circuit still needs a proof of those links.
+accepted front. The typed circuit establishes the links from the signed
+packet and the two statement hashes.
 
 | Measurement | Specialized program |
 | --- | ---: |
@@ -60,7 +61,33 @@ was `(1311561097407773011,10356891465783386094)`. Two interpreted runs
 spent 1,978 and 2,627 ms on the individual evaluation after building and
 validating the cache. Neither measures compiled badge startup or verification.
 
-The arithmetic and layout checks do not certify a submission. Remaining
-work includes the circuit satisfaction proof for all reductions and links,
-Keccak and packed-bit constraints, the terminal sumcheck and opening
-integration, native terminal proof generation and full certification.
+## From the opening to the two signed children
+
+`grid_stage.py` installs the unary front specification in the packed
+knowledge argument. It uses `Grid.frontSpec` in the sampled test and the
+late extraction proof. After opening the committed stack, `Paid.eligible`
+yields `Grid.good` for exactly that stack. This includes the accumulator
+equation, the sponge relation and the typed wiring relation.
+
+`Terminal.grid_checked` in `TerminalSound.lean` derives the signed packet
+from these constraints. Its arithmetic proof checks the commitment, tree,
+sponge, link and typed phases, followed by one ring batch and one opening
+schedule. The packet proof checks the public key, ordered statements,
+trace digest and signature and establishes exact `runSeq` replay.
+
+`Terminal.wiring` supplies these facts to `Emit.certificate_of_wiring`.
+The outer extractor emits `Wit.node A B J J` from the opened stack. This
+step uses contractual acceptance of the signed children. The intermediate
+extractor separately uses the actual oracle log.
+
+To stage the complete Lean source dependency graph, choose an unused
+directory and run
+
+```bash
+python3 -B "$u/package.py" "$run" "$out/staged" \
+    --wiring TerminalWiring Packed674.Unified.Terminal.wiring
+```
+
+Staging checks imports and source limits. The release still requires a
+clean certificate build with the prover assembly and a timed and secure
+replay of the full stream.
