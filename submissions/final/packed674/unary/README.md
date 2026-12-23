@@ -1,6 +1,18 @@
 # One-to-one terminal compression experiment
 
-The [41-opening release](../YUKON.md) at `d219d67` remains the certified baseline. This directory implements the final merge, the private input to a unary circuit, a reference relation and an isolated BEEP evaluation proof. It does not yet produce a compressed recursive proof.
+The [41-opening release](../YUKON.md) at `d219d67` remains the certified baseline. This directory contains two experiments. The native handoff uses private state retained during an ordinary merge. The smaller proof-only input below still lacks a succinct authentication argument.
+
+## Native handoff with retained child evidence
+
+[transcode.py](transcode.py) runs the ordinary mode-2 Pure4 prover at the final merge. After both stream writers finish and before the sponge uses their buffer, the prover retains the 65,536 words starting at word 327,680. Those two regions include both traces and both signatures. They are private scratch space within the final request. The prover finishes the 95,800-byte merge and takes the previous statement, right leaf statement, public key and 44-coordinate input accumulator from its header. The fresh data root opens the right leaf statement.
+
+The packed prover receives null pointers for both native child objects. It restores the two regions in a fresh stack, reconstructs the terminal witness and proves the same node relation. Only the final packed proof is signed for this node. The intermediate merge never becomes a child or an additional stream output.
+
+This construction re-proves the original node with retained evidence. It does not establish that the Pure4 opening itself verifies inside BEEP. In particular it cannot compress an arbitrary signed Pure4 file obtained after the request has ended. The extra Pure4 opening adds work, and the final argument still has the baseline packed proof's size distribution. The 512 KiB snapshot is not a reduction in the input to BEEP.
+
+[Handoff.lean](Handoff.lean) proves that restricting the stack to these regions preserves the signed children, that the packed extractor's witness equals the witness read from those regions of the packed stack's Pure4 view, and that opening the right leaf preserves the statement. This does not certify the assembly implementation. The release uses the unchanged packed certificate and machine extractor to verify its output independently.
+
+After preparing the [baseline](../YUKON.md), run `bash submissions/final/packed674/unary/package.sh` in the same Nix shell. It stages the handoff in a fresh directory, checks the size caps and prints the archive hash and path. Extract the archive in a prepared organiser checkout with an empty `submissions/final`, then run `rf-cert final`. Use the resulting binary with [replay.py](../integrated/replay.py) and `--require-packed` to check the full stream. The short diagnostic uses a different terminal selector and must stay outside the package.
 
 ## What ran
 

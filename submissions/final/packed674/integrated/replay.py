@@ -145,6 +145,10 @@ def stream(args):
                         assert values['refusals'] == '0'
                     elif args.steps == 16 or args.require_packed:
                         assert proof and proof.pi.startswith(b'S') and proof.pi[7:8] == bytes([3])
+                        if args.require_packed:
+                            assert proof.idx == 2 * (args.steps - 1)
+                            assert values['signatures'] == str(2 * args.steps - 1)
+                            assert values['refusals'] == '0'
         finally:
             svc.stdin.close()
             svc.wait(timeout=10)

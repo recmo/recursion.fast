@@ -28,6 +28,7 @@ dd if="$stream/statements" of="$out/statement-$i.bin" bs=32 skip=$((i-1)) count=
   "$out/statement-$i.bin" "$out/opening-$i.bin"
 export LEAN_PATH="$out:$(cd "$tree" && lake env printenv LEAN_PATH)"
 lean -R "$p" -o "$out/Unary.olean" "$p/Unary.lean"
+lean -R "$p" -o "$out/Handoff.olean" "$p/Handoff.lean"
 lean -R "$p" -o "$out/Fast.olean" "$p/Fast.lean"
 lean -j1 -s131072 --run "$p/Replay.lean" "$stream" "$i" "$out/input-$i.bin"
 cmp "$out/rust-$i.bin" "$out/input-$i.bin"
