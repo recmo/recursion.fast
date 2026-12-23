@@ -2,7 +2,7 @@
 
 The tape, lift and resource proofs operate on XIR. Only the subsequent
 statement-selection proof needs the accepting verifier and its dispatch.
-All declarations are preserved byte for byte.
+The packet proof simplifies projections before comparing field expressions.
 """
 import argparse
 from pathlib import Path
@@ -12,6 +12,24 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "joint"))
 from release import graph, check_sizes
+
+
+def packet_proof(path):
+    # Avoid unfolding the whole projection when checking the final field
+    # of Valid. The packet constructor makes the equality definitional.
+    text = path.read_text()
+    theorem = "theorem LiveTranscript.packet "
+    proof = "  exact ⟨⟨front,st,u,last,initial,cl,dot,eq,exec⟩"
+    last = "    projected⟩"
+    for old, new in [
+        (theorem, "attribute [local irreducible] BEEP.projected BEEP.frontWeight BEEP.baseView\n" + theorem),
+        (proof, proof.replace("exact", "refine")),
+        (last, "    ?_⟩\n  dsimp only [Packet.weight]\n  exact projected"),
+    ]:
+        if text.count(old) != 1:
+            raise ValueError(f"{path.name}: expected one occurrence of {old}")
+        text = text.replace(old, new)
+    path.write_text(text)
 
 
 def earlycost(stage, out):
@@ -40,6 +58,7 @@ def earlycost(stage, out):
         # Start discovering the two independent kernel cost checks before
         # the long chain of packed BEEP modules leading to UnifiedOuter.
         replace("Solution", "UnifiedOuter", ["JointXBudget", "UnifiedGuard", "UnifiedOuter"])
+        packet_proof(dest / "PackedBundle0354.lean")
         deps, order = graph(dest)
         late = set()
         for name in order:

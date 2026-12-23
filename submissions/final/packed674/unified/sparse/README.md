@@ -49,7 +49,11 @@ The sparse terminal uses 455,671 machine statements and the total is
    definitions become available. [Reuse the exact sizes](exactsizes.py)
    of the ordinary decoder and both lifted programs in the combined
    size proof. All three are still counted.
-4. [Bundle](bundle.py) consecutive modules with common external
+4. [Split the extractor frame proofs](earlyframes.py) from the later
+   modules that use them. The packet proof simplifies the weight field
+   before applying the projection equality. This keeps Lean from
+   expanding the verifier's field arithmetic during elaboration.
+5. [Bundle](bundle.py) consecutive modules with common external
    dependencies. Preserve modules referenced by private name. Run the
    source scan before creating the archive.
 
