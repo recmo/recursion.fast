@@ -33,6 +33,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove the decoder emits the signed children for A and the raw blocks for B, choosing A when equal. Check both static guards in the verifier. The [decoder theorem](packed674/unified/UnifiedDecoderSound.lean) establishes the requested relation under the submission’s own acceptance predicate, conditional on real-log recovery and no state collision.
 - [x] Prove that the full machine selects the new decoder for accepted unified proofs in the contract domain. Outside it, recover the key from the verified header and prove the search branch correct under the same real-log hypotheses ([UnifiedEntry.lean](packed674/unified/UnifiedEntry.lean)).
 - [x] Prove real-log recovery for the unified verifier ([UnifiedLogSound.lean](packed674/unified/UnifiedLogSound.lean)). Under the collision and potential thresholds the complete machine entry returns a valid witness for every verification key. Lean checked the 1,895 × 2^-139 per-query drift bound for this branch.
+- [x] Prove that legacy and unified transcript queries are disjoint and combine their error budgets under a zero-drift condition for the terminal verifier.
 - [ ] Combine the new potential with the legacy and terminal charges, prove the remaining dispatch cases and conclude the full knowledge error and completeness theorems.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
 

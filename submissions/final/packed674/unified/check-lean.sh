@@ -41,6 +41,8 @@ check_generated UnifiedForest forest /Lvm6Inner4Whir4Ext.lean
 check_module unified UnifiedSeed
 check_generated UnifiedSimulation simulation /Lvm6Inner4Whir4Ext.lean
 check_module unified UnifiedLogSound
+check_module unified UnifiedSeparation
+check_module unified UnifiedCharge
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
 if [[ -n ${3:-} ]]; then
     lean -j1 -s524288 --run "$p/unified/CheckCheckpoint.lean" "$stream"
