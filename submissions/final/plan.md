@@ -29,8 +29,9 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove that the machine expands all 2^22 committed rows from 194 words to 256 extension-field slots, matching the shared opening oracle. The proof checks zero padding and preservation outside the buffer ([UnifiedExpand.lean](packed674/unified/UnifiedExpand.lean)).
 - [x] Prove that accepted verifier walks on the actual log match the decoder’s event sources and both commitment offsets. Verify the machine reads for 194-word and 64-word rows. The front-end theorem still requires matching opening events and exclusion of state collisions.
 - [x] Prove the eight-fold and five-fold opening offsets and connect opening evidence to the values loaded by the machine ([UnifiedSegment.lean](packed674/unified/UnifiedSegment.lean)). This is conditional on the event history and no state collision.
-- [x] Prove both levels of machine descent and identify all 256 decoded columns with the unique joint witness ([UnifiedDecode.lean](packed674/unified/UnifiedDecode.lean)). This uses the interactive recovery event, event correspondence and no state collision. The real-log probability bound and output projections remain open.
-- [ ] Prove recovery from the actual oracle log, connect the decoded stack to machine execution, and close the knowledge error and completeness proofs.
+- [x] Prove both levels of machine descent and identify all 256 decoded columns with the unique joint witness ([UnifiedDecode.lean](packed674/unified/UnifiedDecode.lean)). This uses the interactive recovery event, event correspondence and no state collision.
+- [x] Prove the decoder emits the signed children for A and the raw blocks for B, choosing A when equal. Check both static guards in the verifier. The [decoder theorem](packed674/unified/UnifiedDecoderSound.lean) establishes the requested relation under the submission’s own acceptance predicate, conditional on real-log recovery and no state collision.
+- [ ] Derive real-log recovery and its probability bound, connect the decoder to the complete machine dispatch, and close the knowledge error and completeness proofs.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
 
 ### Phase 4 — Unary BEEP

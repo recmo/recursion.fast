@@ -1,5 +1,6 @@
 import UnifiedTranscript
 import UnifiedProgram
+import Lvm6Inner4Node
 
 namespace Packed674.Unified
 open RecursionFast Lvm6 Lvm6.Inner4Ary Lvm6.Inner4Ary.Phases Lvm6.Inner4Ary.Asm
@@ -78,8 +79,16 @@ def programF (x y : Hdr4) : VF Bool :=
   VF.bind (batchFJoint [sliceF true t.1, sliceF false s.1]
     (c0 ++ t.2.map (extendF true) ++ (s.2 ++ ty).map (extendF false))) openingF
 
+/-- The arithmetic refinement and child acceptance proofs require both
+    static checks even when the unified argument is verified on its own. -/
 def decision (h : Header) (events : List NV4) : Bool :=
-  runVF4 (ofVF (programF (nodeHeader h) (treeHeader h))) h.wire events
+  runVF4 (ofVF (programF (nodeHeader h) (treeHeader h))) h.wire events &&
+    guardInner4All && Lvm6.Inner4Ary.Node.ksRegAffInner4B
+
+theorem decision_checks {h : Header} {events : List NV4} (ok : decision h events = true) :
+    runVF4 (ofVF (programF (nodeHeader h) (treeHeader h))) h.wire events = true ∧
+    guardInner4All = true ∧ Lvm6.Inner4Ary.Node.ksRegAffInner4B = true := by
+  simpa only [decision,Bool.and_eq_true,and_assoc] using ok
 
 def verifier := verify (replay decision)
 
