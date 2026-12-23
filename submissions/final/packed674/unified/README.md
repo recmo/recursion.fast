@@ -149,7 +149,10 @@ python3 -B "$p/integrated/replay.py" "$out/checkpoint/prover" "$oracle" \
 The timed test produced a 450,199-byte signed file with a 166,408-byte
 argument and 1,585 queries. The last request took 45.299 local seconds
 and used one signature, bringing the stream to eight signatures with zero
-refusals. These figures exclude terminal compression. Run `CheckSigned.lean`
+refusals. Secure replay reproduced all five files and eight signatures,
+including the 61.628-second final intermediate request. Total request time
+was 753.177 seconds timed and 782.419 seconds secure. These figures
+exclude terminal compression. Run `CheckSigned.lean`
 with the stream directory as its argument and the same Lean search path as
 `check-lean.sh` to check both projections and rejection of F.
 
@@ -170,13 +173,17 @@ shell and run `rf-cert final`. Set `cert` to that run's directory and
 `stream` to the completed 16-step replay directory.
 
 ```bash
+python3 -B "$u/audit_stream.py" "$stream" "$stream.log"
 python3 -B "$u/checkpoint.py" "$cert" "$oracle" "$stream" \
   --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
 python3 -B "$u/check_final.py" "$cert" "$oracle" "$stream" \
   --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
 ```
 
-The second script checks the badge digest and recomputes all statements.
+The replay audit compares every file against the timed and secure hashes
+and checks the service totals. Use `--kind checkpoint` for the step-15
+test or `--kind intermediate` for the shortened signed argument test.
+The final checker verifies the badge digest and recomputes all statements.
 Each of three pinned processes receives the harness warm-up and one final
 proof. A fourth process checks the flipped statement, first child and
 altered opening. These are local measurements. The original joint package

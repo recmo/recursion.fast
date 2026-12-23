@@ -42,6 +42,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove extraction through the combined machine for witness-sending, ordinary and previous joint formats. Lean checked [UnifiedCertificate.lean](packed674/unified/UnifiedCertificate.lean) for a terminal decoder satisfying the recovery theorem, resource bounds and size limit of 487,841 statements. Phase 4 tracks the terminal obligations.
 - [x] Generate a single unsigned argument from the real step-15 checkpoint and a fresh 4 MiB test leaf using the [native prover](packed674/unified/witness/README.md). The shared opening and all three reductions produced 166,408 proof bytes and a 278,999-byte trace with 1,585 queries. The isolated test took 43.220 seconds on four local workers.
 - [x] Sign J once through the real service on a [shortened development stream](packed674/unified/README.md#local-test-of-the-signed-intermediate-argument). The timed request produced 450,199 signed bytes in 45.299 local seconds. The five requests used eight signatures with zero refusals.
+- [x] [Audit](packed674/unified/audit_stream.py) the five-step intermediate test. All files and eight signatures replayed. The request producing J took 45.299 s timed and 61.628 s secure. This fixture ends before BEEP.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
 
 ### Phase 4 — Unary BEEP
