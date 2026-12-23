@@ -82,19 +82,20 @@ the unified argument. The private signed trace is used only for child
 acceptance.
 
 `UnifiedOuter.lean` instantiates the decoder and reduces the certificate
-to `Wiring`. The current BEEP circuit still needs replacement. The new
-circuit must prove that the recovered stack contains the correct signed
-packet, that both statements match, and that the shared verifier consumes
-the signed trace exactly once. This condition has not been proved.
+to `Wiring`. [TerminalWiring.lean](TerminalWiring.lean) connects the
+single replay and signature check to the extracted child pair. The
+6,208-byte front shortens the terminal decoder by 116 statements compared
+with the 6,224-byte development layout. The kernel recomputes the count
+in each layout.
 
 | Machine component | Compiled statements |
 | --- | ---: |
 | Shared intermediate decoder including both projections | 125,742 |
 | All inner decoders and guards | 560,651 |
 | Common dispatch, initialization and witness-sending code | 84 |
-| Terminal decoder and duplicated output | 454,129 |
-| Complete extractor | 1,014,864 |
-| Unused program allowance | 33,712 |
+| Terminal decoder and duplicated output | 454,013 |
+| Complete extractor | 1,014,748 |
+| Unused program allowance | 33,828 |
 
 The standalone decoder has a proved affine upper bound of
 242,148,429,141,830 + 2,548 times the tape length, before the dispatch
@@ -148,3 +149,52 @@ and used one signature, bringing the stream to eight signatures with zero
 refusals. These figures exclude terminal compression. Run `CheckSigned.lean`
 with the stream directory as its argument and the same Lean search path as
 `check-lean.sh` to check both projections and rejection of F.
+
+## Release staging and badge checks
+
+Use the [native packaging instructions](terminal/package.md) to create
+`entry-native/prover`. Set `run` to the certified joint run and `out` to
+the directory containing `entry-native`. Use a fresh candidate directory.
+
+```bash
+bash "$u/package.sh" "$run" "$out/entry-native" "$out/candidate"
+(cd "$out/candidate" && sha256sum --quiet -c SHA256SUMS)
+```
+
+The archive contains just `submissions/final`. Extract it into an empty
+submission slot in a clean harness checkout, enter the Nix development
+shell and run `rf-cert final`. Set `cert` to that run's directory and
+`stream` to the completed 16-step replay directory.
+
+```bash
+python3 -B "$u/checkpoint.py" "$cert" "$oracle" "$stream" \
+  --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
+python3 -B "$u/check_final.py" "$cert" "$oracle" "$stream" \
+  --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
+```
+
+The second script checks the badge digest and recomputes all statements.
+Each of three pinned processes receives the harness warm-up and one final
+proof. A fourth process checks the flipped statement, first child and
+altered opening. These are local measurements. The original joint package
+uses a different signature count, selected with `--baseline`.
+
+## Shared evaluation domains
+
+[DomainPrefix.lean](DomainPrefix.lean) checks a proposed change to the
+terminal domain queries against the existing proof obligations. It is a
+diagnostic outside the release imports. Sharing group zero across the
+first two levels already contradicts the injectivity required by
+`PackedTable.missing_inj` in PackedBundle0323 at the empty log. That
+injectivity supports `restrict_replace` and `uniform_projection`. Replacing
+the disjoint union by one assignment to the longest prefix would address
+duplicate keys, but a second obligation remains.
+
+In PackedBundle0344, `hidden_adaptive_tail` uses `HiddenCount.elsewhere`
+to keep the target polynomial fixed while refreshing the tested level.
+A shared point cannot simultaneously take a new value at one level and
+retain a different old value at another. A new bound would have to handle
+the dependence of the target polynomial on those shared coordinates, or
+prove that the particular target is invariant under their replacement.
+Independent opening challenges alone do not prove this. The candidate
+retains separate level tags in the encoder, verifier and extractor.

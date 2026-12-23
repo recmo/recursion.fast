@@ -24,7 +24,7 @@ OBSERVE = """theorem witness_observes (x : Hdr) (_reg : regChkB tiPure4 tiLeaf4C
     Packed674.Unified.Terminal.Grid.observed Packed674.Unified.Terminal.Grid.retained
   refine Observes.guard (Observes.bind fun a => ?_)
   intro pi acc rest t dot h
-  simp only [VF.pure,Option.some.injEq,Prod.mk.injEq] at h
+  simp only [Packed674.Unified.Terminal.Grid.Captured.outputs_eq, VF.pure,Option.some.injEq,Prod.mk.injEq] at h
   obtain ⟨⟨rfl,rfl⟩,rfl⟩ := h
   exact ⟨a.claim x,rfl,rfl,a.dot_ok x,a.mle x⟩
 

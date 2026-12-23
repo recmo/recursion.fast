@@ -94,10 +94,11 @@ check_module unified UnifiedFrob
 check_module unified UnifiedClaimBridge
 check_module unified TerminalPacket
 check_module unified TerminalParse
-for module in UnifiedWire UnifiedTypedPhase UnifiedGrid UnifiedGridSpec UnifiedWireFast UnifiedScalarFast UnifiedWeightFast UnifiedFrontFast TerminalReplay TerminalEvents TerminalAcceptance TerminalWire TerminalInputs TerminalReduce TerminalSlices TerminalPhases TerminalBatch TerminalFold TerminalOpening TerminalSuffix TerminalTail TerminalNodeWeight TerminalTreeWeight TerminalSelect TerminalWeight TerminalSound UnifiedCodec UnifiedPadOpt UnifiedPlaneOpt UnifiedScalarOpt UnifiedLanes UnifiedBlocks UnifiedCoefficient UnifiedContraction UnifiedInputOpt UnifiedOptimized UnifiedDot UnifiedDotState UnifiedDotInput UnifiedDotPlane UnifiedDotFast UnifiedDotCache UnifiedLive; do
+for module in UnifiedWire UnifiedTypedPhase UnifiedGrid UnifiedGridSpec UnifiedWireFast UnifiedScalarFast UnifiedWeightFast UnifiedFrontFast TerminalReplay TerminalEvents TerminalAcceptance TerminalWire TerminalInputs TerminalReduce TerminalSlices TerminalPhases TerminalBatch TerminalFold TerminalOpening TerminalSuffix TerminalTail TerminalNodeWeight TerminalTreeWeight TerminalSelect TerminalWeight TerminalSound UnifiedCodec UnifiedPadOpt UnifiedPlaneOpt UnifiedScalarOpt UnifiedLanes UnifiedBlocks UnifiedCoefficient UnifiedContraction UnifiedInputOpt UnifiedOptimized UnifiedDot UnifiedDotState UnifiedDotInput UnifiedDotPlane UnifiedDotFast UnifiedDotCache UnifiedDotScalar UnifiedDotRuns UnifiedDotBank UnifiedLive; do
     check_module unified "$module"
 done
 lean -j1 -s131072 "$p/unified/CheckCodec.lean"
+lean -j1 -s131072 "$p/unified/DomainPrefix.lean"
 lean -j1 -s131072 "$p/unified/CheckEquation.lean"
 lean -j1 -s131072 --run "$p/unified/TerminalMeasure.lean"
 lean -j1 -s131072 --run "$p/unified/MeasureCircuit.lean"
