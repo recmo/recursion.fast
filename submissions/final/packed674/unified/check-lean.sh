@@ -16,7 +16,7 @@ check_module() {
 }
 check_module joint Joint
 for module in JointInner JointWitness JointDispatch JointFront JointChain JointXRead JointXLift JointXCost JointXTape JointXSelector JointXBudget; do check_module joint "$module"; done
-for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection Fast Refinement Dispatch Machine Budget Guard Combined Select; do
+for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection Fast Refinement Dispatch Machine Budget Guard Combined Select Emit NodeOut; do
     check_module unified "Unified$module"
 done
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"

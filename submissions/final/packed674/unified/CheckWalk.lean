@@ -1,4 +1,5 @@
 import UnifiedFast
+import UnifiedEmit
 
 open RecursionFast Packed674.Unified
 
@@ -18,6 +19,8 @@ def main : IO Unit := do
   IO.println s!"proof={pi.size} queries={qs.length} trace={n}"
   unless qs.map ByteArray.size == lengths && qs.length == 1585 && n == 278999 && qs.all (fun q => q.size ≤ queryCap) do
     throw <| IO.userError "unexpected trace layout"
+  unless Lvm6.Inner4Ary.Link4.reassemble4 Emit.plan tr == pi do
+    throw <| IO.userError "the trace did not reconstruct the proof"
   for c in [a,b] do
     unless (walk z c pi).runSeq tr == some true && (verifier z c pi).runSeq tr == some false do
       throw <| IO.userError "incorrect framing or arithmetic decision"
