@@ -71,10 +71,10 @@ structure Input where
   v2 : FE2
 
 def makeInput (u v : Pages) (n : Nat) (ctx : DotContext) : Input :=
-  let w := fun i => u i * v (i/n)
+  let w := fun i => m2B (u i) (v (i/n))
   let sig := Array.ofFn fun q : Fin 4 =>
     sumRangeFE2 449 fun i => if (60+i)/128 = q.val then
-      w (2052+i) * ctx.low ((60+i)%128) else 0
+      m2B (w (2052+i)) (ctx.low ((60+i)%128)) else 0
   let base := streamBase/128
   let carries := Array.ofFn fun q : Fin 18 =>
     sumRangeFE2 16 fun t => m2B (v t) (ctx.page (base+q.val+17*t))
@@ -106,7 +106,7 @@ def Input.get (x : Input) (g : Prepared) (l : Nat) : FE2 :=
       let msg := if l < 17 then
         dotGFArr x.direct g.digits 0 l (128-l) + dotGFArr x.spill g.digits (16-l) 0 l
         else messageRuns x.u x.v g.ctx (streamBase+l)
-      let sig := ∑ q : Fin 4, x.sig.getD q.val 0 * g.ctx.page (7936+4*l+q.val)
+      let sig := ∑ q : Fin 4, m2B (x.sig.getD q.val 0) (g.ctx.page (7936+4*l+q.val))
       msg + sumRangeFE2 4 (fun i => m2B (x.w (2048+i)) (pageRead g.ctx (messageRead (2048+i) l))) +
         sig
     else 0
@@ -115,7 +115,7 @@ theorem input_eq (r : List FE2) (g : Prepared) :
     (input r g.ctx).get g = inputPages r g := by
   funext l
   simp only [input,eqTable_eq,makeInput,Input.get,inputPages,splitEq,continueRuns,
-    suffixGather,messageGather,sigCache,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,
+    suffixGather,messageGather,sigCache,m2B_mul,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,
     Fin.isLt,dite_true,Option.getD_some,Array.getElem_ofFn]
 
 def lanes (col : ColFn) (lo : List FE2) (state : Pages) (first : Option Pages) : FE2 :=
@@ -165,13 +165,13 @@ theorem part_eq (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult)
 def typed (r lo : List FE2) (ctx : DotContext) (u v t : Pages) : FE2 :=
   let n := 2^(r.take 7).length
   let m := 2^((r.drop 7).take 7).length
-  let upper := fun i => v i * t (i/m)
-  let w := fun i => u i * upper (i/n)
+  let upper := fun i => m2B (v i) (t (i/m))
+  let w := fun i => m2B (u i) (upper (i/n))
   let low := lowPair id 7 r lo
-  let cell := fun a b => w a * (ctx.low b * ctx.page (b/128))
+  let cell := fun a b => m2B (w a) (m2B (ctx.low b) (ctx.page (b/128)))
   let run := fun a b len =>
     if a%128 = 0 ∧ b%128 = 0 then
-      low * sumRangeFE2 (len/128) (fun i => upper (a/128+i) * ctx.page (b/128+i)) +
+      m2B low (sumRangeFE2 (len/128) (fun i => m2B (upper (a/128+i)) (ctx.page (b/128+i)))) +
         sumRangeFE2 (len%128) (fun j => cell (a+(128*(len/128)+j)) (b+(128*(len/128)+j)))
     else sumRangeFE2 len fun i => cell (a+i) (b+i)
   let slot := fun i => eqAtFB r i * (address i).elim 0 (fun j => ctx.low j * ctx.page (j/128))
@@ -190,8 +190,7 @@ def scalar (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2) :=
 
 theorem scalar_eq (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2) :
     scalar o ctx lo = scalarCache o ctx lo := by
-  simp only [scalar,eqTable_eq,scalarCache]
-  rfl
+  simp only [scalar,eqTable_eq,scalarCache,typed,typedCache,pairCache,splitEq,tripleEq,m2B_mul]
 
 structure Ready where
   factor : FE2
