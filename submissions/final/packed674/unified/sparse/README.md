@@ -12,14 +12,15 @@ sources, static glibc and matrix from [native packaging](../terminal/package.md)
 Set `run` to the prior certified joint run. Use fresh output directories
 for both CPU tiers and the archive. Keep `UNIFIED_WIRE=sparse` set for
 both stages so the native and Lean codecs match. Packaging checks the
-wire marker on each native tier. Set `UNIFIED_BUNDLE=1` for the optional
-[Lean bundling pass](bundle.py) before source scanning. The unbundled
-sources then remain outside the archive for comparison.
+wire marker on each native tier. The candidate sets
+`UNIFIED_BUNDLE=compact` before packaging. The intermediate sources
+remain outside the archive for comparison. Set it to `1` for bundling
+alone, or `0` for the unbundled development tree.
 
 ```bash
 u=submissions/final/packed674/unified
 w=$PWD/.lake/674work/unified
-export UNIFIED_WIRE=sparse
+export UNIFIED_WIRE=sparse UNIFIED_BUNDLE=compact
 ps -eo pid,etime,rss,comm --sort=-rss | head
 bash "$u/terminal/package-native.sh" "$w/sparse-native" "$w/term-matrix.packed" "$w/sparse-entry"
 bash "$u/package.sh" "$run" "$w/sparse-entry" "$w/sparse-package"
@@ -33,6 +34,23 @@ checks the restored proof while the extractor reads the physical tape.
 The inverse page map recovers the logical witness for both copies of J.
 The sparse terminal uses 455,671 machine statements and the total is
 1,016,406. Clean certification and a full signed replay remain pending.
+
+## Compact Lean build
+
+1. [Prune](prune.py) unused extractor proofs from the pinned source.
+   Each layer checks its own numerical bands in a separate module.
+   The new grid endpoints reduce weighted evaluations from 32,840 to
+   25,081. Lean still checks all six original validity and bound claims
+   with the kernel. The native schedule and ticket thresholds stay fixed.
+2. [Move imports](earlier.py) so terminal arithmetic can compile before the
+   extractor finishes. Keep statement binding and the acceptance proof
+   together at the end. Import the band and index proofs early in Solution.
+3. [Bundle](bundle.py) consecutive modules with common external
+   dependencies. Preserve modules referenced by private name. Run the
+   source scan before creating the archive.
+
+These staging passes change the submission sources only. Clean
+certification runs on the extracted archive with the original harness.
 
 ## Earlier codec test
 

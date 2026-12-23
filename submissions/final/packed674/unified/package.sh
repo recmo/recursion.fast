@@ -23,12 +23,20 @@ cp -r "$native/prover" "$entry/"
 case ${UNIFIED_WIRE:-dense} in
     dense) python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring ;;
     sparse)
-        if [[ ${UNIFIED_BUNDLE:-0} == 1 ]]; then
-            python3 -B "$u/sparse/assemble.py" "$run" "$out/unbundled"
-            python3 -B "$u/sparse/bundle.py" "$out/unbundled" "$entry"
-        else
-            python3 -B "$u/sparse/assemble.py" "$run" "$entry"
-        fi
+        case ${UNIFIED_BUNDLE:-0} in
+            0) python3 -B "$u/sparse/assemble.py" "$run" "$entry" ;;
+            1|compact)
+                stage="$out/unbundled"
+                python3 -B "$u/sparse/assemble.py" "$run" "$stage"
+                if [[ $UNIFIED_BUNDLE == compact ]]; then
+                    python3 -B "$u/sparse/prune.py" "$stage" "$out/pruned"
+                    python3 -B "$u/sparse/earlier.py" "$out/pruned" "$out/early" --early-imports
+                    stage="$out/early"
+                fi
+                python3 -B "$u/sparse/bundle.py" "$stage" "$entry"
+                ;;
+            *) echo "unknown UNIFIED_BUNDLE" >&2; exit 2 ;;
+        esac
         ;;
     *) echo "unknown UNIFIED_WIRE" >&2; exit 2 ;;
 esac
