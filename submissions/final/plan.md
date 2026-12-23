@@ -3,7 +3,7 @@
 ## Progress
 
 Work is on `codex/unified-whir-unary`. The [implementation notes](packed674/unified/README.md)
-give the test commands and measurements. **The unified package is not yet certified.**
+give the test commands and measurements. **Candidates 20 and 24 passed clean certification. Full secure replay and final badge measurements remain open.**
 
 ### Phase 1 — Witness and extraction feasibility
 
@@ -85,6 +85,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Check the factored state rows and cached end-of-stream reads through the integrated Lean front. All 32 conjugates now reuse the four padded reads for each active input lane. The original function handles indices outside the cached range.
 - [x] Measure candidate 16 on the same offline fixture with the development gate. The 40,492-byte proof replayed in 57.495, 53.668 and 53.494 ms. F passed, A and the truncated trace failed. The median fell 12.242 ms from candidate 13. It still exceeds the local target by 8.913 ms before parsing and signature checks.
 - [x] Measure the signed sparse proof after 16 timed steps. **40,711 proof bytes**, 249 below 40 KiB. The 180,895-byte signed file has 1,125 queries and SHA-256 `6f2145321291ef9400f08dbacf0bcf95f0cb3284eeb552ba443b7c45e6196805`. The service issued 31 signatures with zero refusals. Step 16 took 789.272 s locally (16.575 s projected, 3.425 s margin). All 16 steps took 3,452.783 s (17.954 s projected). The projections use ratios.csv and are unofficial.
+- [x] Generate [exact integer sibling-byte histograms](packed674/unified/sparse/merkle_pmf.py) for all three production trees. Exhaustive small trees, independent first moments and the offline opening costs passed. The [stopping model](packed674/unified/sparse/windows.md#distribution-with-deterministic-batch-stopping) predicts 40,959 p95 bytes with the deployed cutoff. A 40,800 cutoff gives 40,892 p95 bytes at 11% more mean trials. These are estimates under independent oracle draws.
 - [ ] Measure certified verification time on the replayed signed sparse proof.
 
 ### Phase 5 — Release
@@ -122,7 +123,10 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] **Candidate 20 passed clean `rf-cert final`** with native assembly, kernel replay, gate, badge build and prover link. Lean build 1,166.1 s (956.202 projected), comparator 472.3 s (604.544 projected), gate 74.8 s (81.532 projected), badge build 99.7 s (122.631 projected). The kernel projection exceeds 600 s by 4.544 s. The Ubuntu-linked binary has 49,492,096 bytes and SHA-256 `f7bb1e306dd933d6aba3c8b9d5b166c9ef1376d0abfc3880fc3e4ef2d4f95a48`. A separate stream uses that exact executable. The first stream used the same nine assembly sources linked with Nix.
 - [x] Stage candidate 24 with fixed-column runs, segmented lanes, checked rank-one sums, shared stream windows and endpoint tables. The five changed modules passed a combined development check. Source scan passed for 478 files (30,896,986 Lean bytes). Extracted archive matched the manifest. SHA-256 is `28521ba8a9e1f3dd0f9458af2904dc58d9e35d61536198697252ef3c16186e6f`.
 - [x] [Audit the archive](packed674/unified/audit_package.py) against the clean candidate 20 run. Matched all 484 files to the manifest, the Lean sources and assembly hashes to the run, and the badge and linker binary to their recorded digests. The audit rejected the candidate 24 archive with the candidate 20 certificate and separately rejected the Nix relink as a substitute for the Ubuntu executable.
-- [ ] Repeat clean certification with the new verifier optimizations.
+- [x] **Candidate 24 passed clean certification.** Its archive, verifier, assembly sources and Ubuntu-linked prover passed the release audit. The executable matches candidate 20 byte for byte. Local build 1,156.7 s (948.494 projected), comparator 474.3 s (607.104 projected), gate 74.8 s (81.532 projected), badge build 98.8 s (121.524 projected). The kernel projection is 7.104 s over the cap.
+- [x] Measure one local candidate 24 badge startup through warm-up at 16.079 s. The separate intermediate check accepted the shortened stream's signed J for A and B, rejected F, and rejected the altered argument under both statements.
+- [x] Stage candidate 25 with reweighted grid checks and one generic plan walker proof. All three band modules, their combination and the affected plan passed targeted Lean checks. Source scan passed for 478 files (30,851,984 Lean bytes). The extracted files matched the manifest. Archive SHA-256 is `87ed20469601544d4866163390ba68061656455d2aab063a9064412077bd47cc`.
+- [ ] Reduce kernel replay and badge startup, then certify the revised package.
 - [ ] Verify all 16 timed and secure outputs, signature counts, three fresh badge runs, canaries and altered-proof rejection.
 - [ ] Report limits and projected margins, then archive the reproducible package.
 

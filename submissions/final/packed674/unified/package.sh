@@ -30,6 +30,7 @@ case ${UNIFIED_WIRE:-dense} in
                 python3 -B "$u/sparse/assemble.py" "$run" "$stage"
                 if [[ $UNIFIED_BUNDLE == compact ]]; then
                     python3 -B "$u/sparse/prune.py" "$stage" "$out/pruned"
+                    python3 -B "$u/sparse/bandcost.py" "$out/pruned"
                     python3 -B "$u/sparse/earlier.py" "$out/pruned" "$out/early" --early-imports
                     python3 -B "$u/sparse/earlycost.py" "$out/early" "$out/cost"
                     python3 -B "$u/sparse/exactsizes.py" "$out/cost"
@@ -47,6 +48,7 @@ case ${UNIFIED_WIRE:-dense} in
                     python3 -B "$u/sparse/fixedrows.py" "$out/rows"
                     python3 -B "$u/sparse/legacy_twin.py" "$out/rows"
                     python3 -B "$u/sparse/node_parts.py" "$out/rows"
+                    python3 -B "$u/sparse/kernel_walk.py" "$out/rows"
                     python3 -B "$u/sparse/startup.py" "$out/rows"
                     python3 -B "$u/sparse/carry_input.py" "$out/rows" "$out/carry"
                     python3 -B "$u/sparse/tensor_context.py" "$out/carry"

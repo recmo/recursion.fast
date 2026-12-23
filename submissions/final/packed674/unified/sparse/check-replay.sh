@@ -21,7 +21,12 @@ cd "$out"
 # Only the four conflicting entry-point symbols are local in this copy.
 objcopy --localize-symbol=main --localize-symbol=run_main --localize-symbol=_lean_main \
     --localize-symbol=l_main___boxed "$badge/RFBadgeVerify.o" library.o
-leanc -O2 -Dinitialize_Solution=initialize_RFBadgeVerify -c CheckReplay.c -o diagnostic.o
+# Clean rf-cert modules use the rfentry package prefix. The gate emits
+# the same unprefixed submission symbol for both build trees.
+leanc -O2 -Dinitialize_Solution=initialize_RFBadgeVerify \
+    -Dinitialize_rfentry_Solution=initialize_RFBadgeVerify \
+    -Dlp_rfentry_RecursionFast_Challenge_submission=l_RecursionFast_Challenge_submission \
+    -c CheckReplay.c -o diagnostic.o
 rsp="$badge/.lake/build/bin/verify.rsp"
 head -1 "$rsp" | grep -q 'RFBadgeLink.c.o.export'
 test "$(grep -c '/RFBadgeVerify.o"$' "$rsp")" = 1
