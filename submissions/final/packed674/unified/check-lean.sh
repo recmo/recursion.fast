@@ -16,7 +16,7 @@ check_module() {
 }
 check_module joint Joint
 for module in JointInner JointWitness JointDispatch; do check_module joint "$module"; done
-for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection Fast Refinement Dispatch; do
+for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection Fast Refinement Dispatch Machine; do
     check_module unified "Unified$module"
 done
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
@@ -25,3 +25,4 @@ if [[ -n ${3:-} ]]; then
 else
     lean -j1 -s131072 "$p/unified/CheckCheckpoint.lean"
 fi
+lean -j1 -s131072 --run "$p/unified/MeasureMachine.lean"
