@@ -36,11 +36,15 @@ theorem recover (writes : Emits emit) (h : Packet.Paid a L π vk c u extra) (e :
       ∃ d j₀ j₁ j₂, Scheduled a r d j₀ j₁ j₂ ∧ d.message 0 a.exec.first.block = T :=
     fun r _ => ⟨_,_,_,_,h.scheduled e bd vis r,rfl⟩
   have result := obtained h.valid dom.1 dom.2.1 dom.2.2 _ sched
-  let s := semXIR (crTape c π L) beforeFinish (initStFinal (extractorInput c π L))
-  have sz : XB.mem6B ≤ s.M.size := by unfold s; rw [size_sem,initStFinal_size]; omega
-  have empty : s.o = #[] := by unfold s; rw [sem_o _ _ _ beforeFinish_quiet,initStFinal_o]
-  obtain ⟨d,msg,got⟩ := result
+  have sz : XB.mem6B ≤ (semXIR (crTape c π L) beforeFinish (initStFinal (extractorInput c π L))).M.size := by
+    rw [size_sem,initStFinal_size]; omega
+  have empty : (semXIR (crTape c π L) beforeFinish (initStFinal (extractorInput c π L))).o = #[] := by
+    rw [sem_o _ _ _ beforeFinish_quiet,initStFinal_o]
+  change decodeWit (semXIR (crTape c π L) (endProgram emit)
+    (initStFinal (extractorInput c π L))).o.toList = _
   rw [end_eq]
+  generalize semXIR (crTape c π L) beforeFinish (initStFinal (extractorInput c π L)) = s at result sz empty ⊢
+  obtain ⟨d,msg,got⟩ := result
   have atT : DecodedAt 0 T s.M := msg ▸ got.2.2.2
   have deg : DegLE (Recovery.degree 0) T := msg ▸ got.2.1
   exact writes _ s got.1 sz empty _ (Packed674.Front.output_header h.valid.expanded) _ T

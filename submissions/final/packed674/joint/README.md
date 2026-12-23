@@ -42,7 +42,8 @@ original private prover state.
 [rows.rs](rows.rs) constructs padded Keccak messages using the independently
 checked previous statement, verification key, fresh root and count.
 The single trace has one domain tag and one final padding block. The fresh
-root and count must be constrained to equal the outer header values.
+statement must equal the leaf digest computed from the outer header.
+This check makes no inference about equality of Merkle preimages.
 [JointLayout.lean](JointLayout.lean) proves the resulting statement equality
 and checks the arithmetic for the measured trace lengths.
 
@@ -54,7 +55,10 @@ and checks the arithmetic for the measured trace lengths.
 | 3183–3199 | Key authentication path |
 | 3199–3200 | Previous node statement |
 
-This accounts for 25 groups of 128 rows compared with 29 in the baseline.
+The diagnostic above uses exactly 25 groups of 128 rows. The terminal
+witness also fills row 3200 for the fresh leaf and row 3201 for the
+second verifier’s node input. It zeroes unused message inputs and
+computes all six states for every row in the 29 groups.
 Both schedules still require a 12-bit row address. A saving in Keccak work
 does not imply a proportional saving in proof bytes.
 
@@ -163,3 +167,32 @@ be visible inside the Nix Ubuntu environment.
 rf-yukon python3 -B "$j/check.py" "$BADGE" "$ORACLE" "$out/stream" 3 "$out/joint_rows"
 python3 -B "$j/states.py" "$out/stream" 3
 ```
+
+To check the physical stack after the diagnostic writes `joint.header`
+and `joint.rows`, run the following in the same shell.
+
+```bash
+bash "$j/native/build.sh" "$out"
+python3 -B "$j/native/check.py" "$out/joint_stack" "$out/stream" 3 \
+  "$out/checked.stack" "$PACKED674_STAGE/submissions/final/lean"
+```
+
+## Assemble the Lean entry
+
+Use a fresh output directory and the prior 41-opening release’s
+`rf-cert` run. The two commands below reconstruct the Lean modules,
+then combine the joint modules in dependency order. This reduces the
+number of Lean processes during a clean build.
+
+```bash
+python3 -B "$j/release.py" "$RUN" "$out/unbundled"
+python3 -B "$j/bundle.py" "$out/unbundled" "$out/entry"
+```
+
+The generated entry contains `claim.json` and `lean/`. For a development
+check, run `python3 -B "$j/incremental.py" "$RUN" "$out/entry" "$out/cache"`.
+This uses existing dependencies. For certification, place the generated
+entry at `submissions/final` in a fresh prepared organiser checkout and
+run `rf-cert final` there. Inspect `certificate.json` separately from
+the subsequent native link. The intermediate driver cannot be used as
+the terminal prover.
