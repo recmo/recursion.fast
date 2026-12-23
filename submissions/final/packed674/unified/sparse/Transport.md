@@ -105,3 +105,30 @@ bytes, 2,283 dense slots, 334 replay targets, three root and sample
 ranges, and the direct-reader predicates. This is an unsigned terminal
 fixture. These measurements omit the intermediate prover and real service
 replay and cannot establish badge acceptance or a submission score.
+
+## Single-buffer reader
+
+`SparseFast.lean` proves that `Front.expand` depends only on the first
+6,208 bytes, including the offset bounds on every iteration of the
+variable-width body loop. Consequently `sparseCheckFast` needs only the
+physical length and the direct root and high-tail comparisons. The
+`sparse_checked_fast` theorem recovers the same `SparseInput` predicate
+when applied to the logical proof. The actual decoder appends directly
+to one preallocated buffer using `ByteArray.copySlice`. Its equivalence
+theorem covers all byte arrays, including truncated inputs.
+
+With the sparse overlay above the base on `LEAN_PATH`, run the
+following from the source directory in the Nix shell. Set `out` to an
+absolute build directory on `LEAN_PATH` before invoking Lean.
+
+```sh
+ps -eo pid,etime,rss,comm --sort=-rss | head
+lean -j1 -s524288 -o "$out/SparseFast.olean" SparseFast.lean
+lean -j1 -s524288 --run CheckSparseFast.lean "$w/sparse-new"
+```
+
+The measured fixture and ten truncations agreed with the original
+decoder and guards. Over ten iterations the local Lean interpreter
+averaged 2.178 ms for the original restore and guard and 0.132 ms for
+the single-buffer version. These figures exclude the rest of the
+verifier and are not compiled badge timings.
