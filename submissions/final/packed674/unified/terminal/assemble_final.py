@@ -10,6 +10,34 @@ HERE = Path(__file__).resolve().parent
 checkpoint = runpy.run_path(str(HERE.parent / "assemble.py"))
 stage, TIERS = checkpoint["stage"], checkpoint["TIERS"]
 
+# build-final.sh builds both terminal engines for x86-64-v2. Only the
+# accelerated one also requires legacy PCLMULQDQ (leaf 1 ECX bit 1).
+# No AVX state is needed. The recursive dispatcher already established v2.
+# Use a separate frame so CPUID's RBX clobber and unwind information stay
+# local. The tail jump forwards the original return address and alignment
+# to the zero-argument extern "C" hook, which may return on ordinary steps.
+V2_DISPATCH = """
+    .pushsection .text.unified_v2_step,"ax",@progbits
+    .type .Lunified_v2_step,@function
+.Lunified_v2_step:
+    .cfi_startproc
+    pushq %rbx
+    .cfi_adjust_cfa_offset 8
+    .cfi_offset %rbx, -16
+    movl $1, %eax
+    xorl %ecx, %ecx
+    cpuid
+    popq %rbx
+    .cfi_adjust_cfa_offset -8
+    .cfi_restore %rbx
+    testl $2, %ecx
+    jnz unified_step_lvm_unifiedaccelerated
+    jmp unified_step_lvm_unifiedportable
+    .cfi_endproc
+    .size .Lunified_v2_step, .-.Lunified_v2_step
+    .popsection
+"""
+
 
 def inject(text, tier):
     # The pinned stream::run accepts exactly the two bytes of "go" after
@@ -30,9 +58,9 @@ def inject(text, tier):
     ).match(text, start + len(label))
     if after is None:
         raise ValueError(f"{tier} unexpected post-go control flow")
-    engine = "portable" if tier == "v2" else "accelerated"
-    hook = f"\tcallq\tunified_step_lvm_unified{engine}\n"
-    return text[:after.end()] + hook + text[after.end():]
+    target = ".Lunified_v2_step" if tier == "v2" else "unified_step_lvm_unifiedaccelerated"
+    text = text[:after.end()] + f"\tcallq\t{target}\n" + text[after.end():]
+    return text + V2_DISPATCH if tier == "v2" else text
 
 
 def main():
