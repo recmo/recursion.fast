@@ -23,6 +23,12 @@ def twinruns(stage):
         if text.count(old) != 1:
             raise ValueError(f"expected exactly one occurrence of {old!r}")
         text = text.replace(old, new)
+    front = lean / "SparseFront.lean"
+    source = front.read_text()
+    old = "captureDirect,capturePaired,wireDirect_eq h,wireLookup_eq"
+    if source.count(old) != 1:
+        raise ValueError("expected exactly one sparse capture proof")
+    front.write_text(source.replace(old, old + ",TwinRuns.paired_eq"))
     shutil.copyfile(Path(__file__).with_name(module.name), module)
     direct.write_text("import SparsePhi\n" + text)
 
