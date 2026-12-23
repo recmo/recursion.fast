@@ -146,6 +146,33 @@ theorem check_complete {vk c : Digest} {π : Proof} {tr : Trace}
     rw [check, unpack_exact vk c π tr details.1.1.2 n details.2]
     simpa [ok] using authenticate_self tr
 
+/-- Exact obligation for using the Pure4 log extractor. Log order and duplicate
+    reads do not matter, provided answers are consistent. -/
+theorem authenticate_iff {L : Log} (hf : L.Functional) (tr : Trace) :
+    (authenticate tr).runLog L = some true ↔ ∀ e ∈ tr, e ∈ L :=
+  ⟨authenticated tr, OProg.runLog_of_runSeq hf _ tr (authenticate_self tr)⟩
+
+/-- Even with an accepted signed proof in hand, a separate functional log
+    need not contain its first query. This is a statement about replay,
+    not a claim that every possible wrapper is unsound. -/
+theorem signed_replay_gap {S : Submission} {vk c : Digest} {p : Signed}
+    (ok : S.acc vk c p = true) (nonempty : p.tr ≠ []) :
+    SigOk vk (traceDigest p.tr) p.σ = true ∧
+    (S.V vk c p.π).runSeq p.tr = some true ∧
+    ∃ L : Log, L.Functional ∧ (authenticate p.tr).runLog L = none := by
+  simp only [Submission.acc, Bool.and_eq_true, decide_eq_true_eq] at ok
+  refine ⟨ok.1.2, ok.2, [], by simp [Log.Functional], ?_⟩
+  cases h : p.tr with
+  | nil => exact False.elim (nonempty h)
+  | cons e _ => cases e; rfl
+
+/-- The same signed proof can be used directly when the statement advances
+    by one node. No lookup of either child's trace in the new log is needed. -/
+theorem signed_next_node {S : Submission} {vk c d : Digest} {p q : Signed}
+    (left : S.acc vk c p = true) (right : S.acc vk d q = true) :
+    Rel (S.acc vk) (nodeStmt c d) (.node c d p q) :=
+  ⟨rfl, left, right⟩
+
 theorem authenticate_queries (H : ByteArray → Digest) (tr : Trace) :
     ((authenticate tr).queries H).length ≤ tr.length := by
   induction tr with

@@ -18,6 +18,20 @@ The contract still asks for the two original children of the same statement. [Un
 
 The outstanding problem is how the public verifier can establish that condition when the query strings are private. A signature alone cannot establish it in a theorem quantified over every verification key. Merely proving that the Pure4 circuit accepts a supplied trace would drop a premise of `check_extract`. A full design also needs to connect the circuit claims to the opening, certify the combined budget and implement extraction from the outer proof and log.
 
+### Why the ordinary node works
+
+The [relation](../../../../RecursionFast/Contract/Relation.lean#L157) permits any proof architecture. For an accepted signed proof of `c` and an accepted signed proof of `d`, `signed_next_node` gives a witness for `nodeStmt c d`. At step 16 the required statement is already `c = nodeStmt c15 leaf16`. Appending another child would advance the statement. A wrapper preserving `c` must let the extractor recover a witness for `c` itself.
+
+The [certificate](../../../../RecursionFast/Contract/Certificate.lean#L24) allows the adversary to possess the signing key. The [knowledge theorem](../../../../RecursionFast/Contract/Security.lean#L159) supplies the extractor with the final proof, statement and actual oracle log. A private signed trace is a different object. In [Unary.lean](Unary.lean), `signed_replay_gap` shows that even a fully accepted nonempty signed proof need not replay against a separate log. This lemma uses an empty log to isolate the missing implication. It does not rule out a wrapper that enforces additional constraints on its log.
+
+For the existing extraction route, `authenticate_iff` gives the exact replay condition. Every query and answer pair must appear in the functional log. The verifier can reissue all queries if it can reconstruct their inputs. [Replay.lean](Replay.lean) checks this on the signed fixture and removes all copies of the first query from a separate log to test rejection. The fixture has 879 distinct queries occupying 121,727 input bytes. These counts describe the current encoding, not a lower bound. Publishing the 95,800-byte proof already suffices to regenerate the queries adaptively, but exceeds the size target.
+
+Another possible construction would extract the two child proofs from private data and independently establish both acceptance checks and the node digest inside the outer argument. An untrusted private log could help reconstruct the children in this construction. Its contents alone would never authorize acceptance. This requires more than the isolated opening tested here.
+
+### Direct verification experiment
+
+[Fast.lean](Fast.lean) factors regular register sums and tabulates sponge terms. It proves equality to the original verifier and reuses the packed certificate. The diagnostic build imported `Fast` in the generated Solution and used `Packed674.Unary.Fast.candidate` and `Packed674.Unary.Fast.certified`. The local kernel gate and badge build passed. Three fresh checks of the same step-16 proof took 459.757, 467.097 and 465.170 ms. The median remains above 64 ms. This optimization changes neither the proof format nor extraction. It is excluded from the baseline release.
+
 ## Reproduce
 
 Use the repository Nix development shell and the [baseline build instructions](../YUKON.md). Keep the generated source tree and the completed certificate run. Set `CERT_RUN` to the directory containing its `certificate.json` and `ORACLE` to the path of rf-oracle. The stream directory must be fresh. For another run choose a new directory.

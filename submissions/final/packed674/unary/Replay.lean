@@ -26,6 +26,11 @@ def main (args : List String) : IO Unit := do
   unless Lvm6.Inner4Ary.hdrOkWith4 leafStmt nodeStmt (2 ^ 17) vk c (π.extract 0 840) &&
       Lvm.u64At π 8 == 2 && π.size == 95800 do throw (IO.userError "wrong merge")
   unless (authenticate tr).runSeq p.tr == some true do throw (IO.userError "query replay failed")
+  unless (authenticate tr).runLog p.tr == some true do throw (IO.userError "trace inconsistent")
+  let first := p.tr.head!.1
+  let missing := p.tr.filter fun e => e.1 != first
+  unless (authenticate tr).runLog missing == none do
+    throw (IO.userError "replay succeeded without first query")
   if (decode (words ++ [0])).isSome || (decode words.tail).isSome then
     throw (IO.userError "accepted malformed private stream")
   if Lvm6.Inner4Ary.hdrOkWith4 leafStmt nodeStmt (2 ^ 17) vk (statement (i-1)) (π.extract 0 840) then throw (IO.userError "accepted wrong statement")
