@@ -122,9 +122,12 @@ unsafe extern "C" fn joint_open(_:usize,ps:*const usize,bot:&KClaim,top:&KClaim,
     let mu = E::from_limbs(tr.ground_t(1u64 << 62));
     let ts = claims::evaluations(&j.low,&sp,&wire,mu);
     tr.absorb_e(&ts[1..].iter().map(|x|x.to_limbs()).collect::<Vec<_>>());
+    // ringPartB binds the 31 evaluations before the separate nonce query.
+    tr.bind();
     let mut cs = vec![tr.ground_t(1350901668993603)];
     cs.extend(tr.draws(12));
     let cs: Vec<_> = cs.into_iter().map(E::from_limbs).collect();
+    assert_eq!(tr.packed_trace().len(),213);
     let mut w = claims::typed_weights(&j.views,&wire);
     let mut t = claims::dot(&w,&j.low);
     let scales = std::array::from_fn(|k| cs[12]*cs[k/8]*cs[4+k%8]);
