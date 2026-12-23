@@ -48,7 +48,6 @@ theorem accepted_size (m : Mem) (tB sB : Nat) (h : Header)
   split_ifs at read with bad
   cases Option.some.inj read
   have sz := valid.1.1.1
-  simp only [ByteArray.size_extract] at sz
   rw [output_checked.1]
   omega
 

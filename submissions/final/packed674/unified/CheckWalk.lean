@@ -10,8 +10,8 @@ def main : IO Unit := do
   let zeroes := fun n => ByteArray.mk (Array.replicate n (0 : UInt8))
   let a := nodeStmt z z
   let b := leafStmt z (2^17)
-  let h : Header := ⟨a, b, z, zeroes 816 ++ parameterBytes ++ zeroes (166408-952)⟩
-  let pi := transcriptHeader h ++ zeroes (166408-952)
+  let pi := "SUniWH02".toUTF8 ++ Lvm.digestBytes a ++ Lvm.digestBytes b ++ Lvm.digestBytes z ++
+    zeroes 816 ++ parameterBytes ++ zeroes (166408-952)
   let walk := verify (replay fun _ _ => true)
   let qs := (walk z a pi).queries (fun _ => z)
   let tr := qs.map fun q => (q,z)

@@ -40,16 +40,16 @@ structure Header where
   A : Digest
   B : Digest
   vk : Digest
-  body : Proof
+  wire : Proof
 
 def readDigestAt (π : Proof) (i : Nat) : Digest :=
   Vector.ofFn fun j => π.data.getD (i+j.val) 0
 
 /-- SUniWH02 | A | B | vk | protocol-specific commitment and opening.
-    The body verifier must enforce its exact length and canonical encoding. -/
+    The verifier must enforce its exact length and canonical encoding. -/
 def parse (π : Proof) : Option Header :=
   if π.size ≤ 104 || π.extract 0 8 != "SUniWH02".toUTF8 then none
-  else some ⟨readDigestAt π 8, readDigestAt π 40, readDigestAt π 72, π.extract 104 π.size⟩
+  else some ⟨readDigestAt π 8, readDigestAt π 40, readDigestAt π 72, π⟩
 
 def verify (core : Header → OProg Bool) (vk c : Digest) (π : Proof) : OProg Bool :=
   match parse π with

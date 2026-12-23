@@ -27,6 +27,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Strengthen interactive recovery to retain the opening rounds and tail events. Prove that any close stack satisfying the batch is the pinned joint witness. This still requires the real-log and machine proofs.
 - [x] Implement the bounded decoder and prove conditional machine execution with all legacy decoder branches counted. The terminal must satisfy `TerminalOk` and fit 487,841 statements (`f7646c2`).
 - [x] Prove that the machine expands all 2^22 committed rows from 194 words to 256 extension-field slots, matching the shared opening oracle. The proof checks zero padding and preservation outside the buffer ([UnifiedExpand.lean](packed674/unified/UnifiedExpand.lean)).
+- [x] Prove that accepted verifier walks on the actual log match the decoder’s event sources and both commitment offsets. Verify the machine reads for 194-word and 64-word rows. The front-end theorem still requires matching opening events and exclusion of state collisions.
 - [ ] Prove recovery from the actual oracle log, connect the decoded stack to machine execution, and close the knowledge error and completeness proofs.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
 

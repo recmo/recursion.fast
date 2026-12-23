@@ -79,7 +79,7 @@ def programF (x y : Hdr4) : VF Bool :=
     (c0 ++ t.2.map (extendF true) ++ (s.2 ++ ty).map (extendF false))) openingF
 
 def decision (h : Header) (events : List NV4) : Bool :=
-  runVF4 (ofVF (programF (nodeHeader h) (treeHeader h))) h.body events
+  runVF4 (ofVF (programF (nodeHeader h) (treeHeader h))) h.wire events
 
 def verifier := verify (replay decision)
 

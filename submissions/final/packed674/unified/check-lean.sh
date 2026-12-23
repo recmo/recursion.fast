@@ -19,6 +19,14 @@ for module in JointInner JointWitness JointDispatch JointFront JointChain JointX
 for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Descent Recovery Witness Transcript Projection Fast Refinement Dispatch Machine Expand Budget Guard Combined Select Emit NodeOut Binding EmitBudget Direct; do
     check_module unified "Unified$module"
 done
+python3 -B "$p/unified/reader.py" "$tree/submission/Lvm6Inner4XFront.lean" > "$out/UnifiedReader.lean"
+python3 -B "$p/unified/front.py" "$tree/submission" > "$out/UnifiedFront.lean"
+for module in UnifiedReader UnifiedFront; do
+    ps -eo pid,etime,rss,comm --sort=-rss | head
+    echo "Checking $module"
+    lean -j1 -s131072 -R "$out" -o "$out/$module.olean" "$out/$module.lean"
+done
+check_module unified UnifiedAlignment
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
 if [[ -n ${3:-} ]]; then
     lean -j1 -s524288 --run "$p/unified/CheckCheckpoint.lean" "$stream"

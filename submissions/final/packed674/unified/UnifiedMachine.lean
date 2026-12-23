@@ -13,7 +13,7 @@ def messages := (0, headerBytes) :: msgsAux4 shape.levels schedule headerBytes 0
 def message (p : ℕ) := messages.getD (p-1) (0,0)
 def logWord : ℕ := 20806
 def logBase : ℕ := 10000000000
-def rows : ℕ := 1000000000
+def rows : ℕ := 700000000
 def buffer (i : ℕ) := 2000000000 + 2^32 - 2^(32-i)
 def tables : ℕ := 6300000000
 def scratch := tables + 128
@@ -51,12 +51,26 @@ def group (rounds lanes k : ℕ) : GroupX :=
   ⟨sbIR 23 22 scratch columns (2^22) 16391 (tables+16) k,
    ldF tables scratch 22, rounds, lanes, 16394⟩
 
+/-- The level-one frame theorem preserves a prefix of memory. Put both
+    input matrices below its first write and keep its output below buffer 0. -/
+def cutoff := bDep4 + 1000000000
+def buffer1 (i : ℕ) := if i = 0 then wB4 1 else bf4 1 i + 1000000000
+def tables1 := tb4 1 + 1000000000
+def scratch1 := B4 1 + 1000000000
+def columns1 := colB4 1 + 1000000000
+def lastGroup : GroupX :=
+  ⟨sbIR 21 20 scratch1 columns1 (2^20) 516 (tables1+16) 32,
+   ldF tables1 scratch1 20, 5, 64, 519⟩
+def last : LevelX :=
+  ⟨trF 9 5 FDep4.s columns1 (2^20) 20 buffer1 (FDep4.ch 1) tables1 (tables1+16),
+   [lastGroup], scratch1, columns1, 2^20⟩
+
 def first : LevelX :=
-  ⟨.seq (glueIR 9 5 8 (colB4 1) (str4 1) (FDep4.hi 0) columns (2^22))
+  ⟨.seq (glueIR 9 5 8 columns1 (str4 1) (FDep4.hi 0) columns (2^22))
     (.seq expand (trIR 22 0 8 buffer (FDep4.ch 0) tables (tables+16))),
    [group 4 32 16, group 4 512 256], scratch, columns, 2^22⟩
 
-def descent : XIR := .seq (levelX4 20 (Lv4 FDep4 1)) (levelX4 22 first)
+def descent : XIR := .seq (levelX4 20 last) (levelX4 22 first)
 
 /-- Tape words 0..3 hold c and 6..9 hold A, immediately after the tag. -/
 def selectA : XIR :=
@@ -90,7 +104,9 @@ theorem transcript_offsets :
     (∀ k : Fin 5, (message (1158 + 2*k.val)).2 = 72 ∧
       (message (1159 + 2*k.val)).2 = 0) := by decide +kernel
 
-theorem layout : logWord = posL 166408 ∧ rows + 194 * 2^22 ≤ buffer 0 ∧
+theorem layout : logWord = posL 166408 ∧ wB4 1 + 64 * 2^20 ≤ rows ∧
+    rows + 194 * 2^22 ≤ cutoff ∧ cutoff ≤ buffer 0 ∧
+    columns1 + 64 * 2^20 ≤ buffer 0 ∧
     (∀ i : Fin 8, buffer i.val + 2^(31-i.val) = buffer (i.val+1)) ∧
     buffer 8 + 2^23 ≤ tables ∧ fdEnd scratch 22 ≤ columns ∧
     columns + 512 * 2^22 ≤ logBase ∧ logBase < 2^36 := by decide +kernel

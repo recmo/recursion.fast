@@ -14,22 +14,21 @@ def parameterBytes : ByteArray :=
       17,16,2,2,24,12,8,44,0,0,0,0,0,0,0,0]⟩
 
 def nodeHeader (h : Header) : Hdr4 :=
-  let p := (h.body.extract 96 816).data.toList
-  ⟨2, 0, readDigestAt h.body 32, readDigestAt h.body 0, h.vk,
+  let p := (h.wire.extract 200 920).data.toList
+  ⟨2, 0, readDigestAt h.wire 136, readDigestAt h.wire 104, h.vk,
     ((List.range 44).map fun i => rdE p (16*i), rdE p (16*44))⟩
 
 def treeHeader (h : Header) : Hdr4 :=
-  ⟨0, 131072, readDigestAt h.body 64, Lvm.zeroDigest, h.vk, ([],0)⟩
+  ⟨0, 131072, readDigestAt h.wire 168, Lvm.zeroDigest, h.vk, ([],0)⟩
 
 def validHeader (h : Header) : Bool :=
-  decide (h.body.size = 166408 - 104) &&
-  h.body.extract 816 848 == parameterBytes &&
+  decide (h.wire.size = 166408) &&
+  h.wire.extract 920 952 == parameterBytes &&
   decide (h.A = nodeStmt (nodeHeader h).c' (nodeHeader h).h) &&
   decide (h.B = leafStmt (treeHeader h).h (2^17))
 
 def transcriptHeader (h : Header) : ByteArray :=
-  "SUniWH02".toUTF8 ++ Lvm.digestBytes h.A ++ Lvm.digestBytes h.B ++ Lvm.digestBytes h.vk ++
-    h.body.extract 0 848
+  h.wire.extract 0 headerBytes
 
 /-- The arithmetic decision consumes the events of one walk. No requested
     statement reaches the transcript or the arithmetic decision. -/
@@ -37,8 +36,8 @@ def replay (check : Header → List NV4 → Bool) (h : Header) : OProg Bool :=
   if validHeader h then
     .query ⟨q0Inner4.toArray⟩ fun a =>
       .query (Lvm.digestBytes a ++ transcriptHeader h) fun st =>
-        walk4 h.body shape.levels schedule ⟨848, ByteArray.empty, st, [], [], []⟩
-          fun ns => .ret (decide (ns.off = h.body.size) && check h ns.acc)
+        walk4 h.wire shape.levels schedule ⟨headerBytes, ByteArray.empty, st, [], [], []⟩
+          fun ns => .ret (decide (ns.off = h.wire.size) && check h ns.acc)
   else .ret false
 
 theorem replay_queries (check : Header → List NV4 → Bool) (h : Header) (H : ByteArray → Digest) :
@@ -49,9 +48,9 @@ theorem replay_queries (check : Header → List NV4 → Bool) (h : Header) (H : 
   · simp only [ite_true, OProg.queries, List.length_cons]
     have n : (schedule.map (Shape4.queriesI4 shape.levels)).sum = 1583 := by decide +kernel
     let st := H (Lvm.digestBytes (H ⟨q0Inner4.toArray⟩) ++ transcriptHeader h)
-    let ns : NS4 := ⟨848, ByteArray.empty, st, [], [], []⟩
-    let done : NS4 → OProg Bool := fun s => .ret (decide (s.off = h.body.size) && check h s.acc)
-    have hq := queries_walk4_le H h.body shape.levels schedule ns done 0
+    let ns : NS4 := ⟨headerBytes, ByteArray.empty, st, [], [], []⟩
+    let done : NS4 → OProg Bool := fun s => .ret (decide (s.off = h.wire.size) && check h s.acc)
+    have hq := queries_walk4_le H h.wire shape.levels schedule ns done 0
       (fun _ => by simp [done, OProg.queries])
     dsimp only [ns, done, st] at hq
     omega
