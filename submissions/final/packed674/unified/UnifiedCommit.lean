@@ -144,8 +144,8 @@ theorem card_collide2_le (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)
       left_inv := fun u => by
         funext i; dsimp only
         by_cases h : i.val < 22
-        · rw [dif_pos h]
-        · rw [dif_neg h]; congr 1; apply Fin.ext; simp; omega
+        · rw [dite_eq_left h]
+        · rw [dite_eq_right h]; congr 1; apply Fin.ext; simp; omega
       right_inv := fun ⟨u1, u2⟩ => by ext i <;> simp }
   let bad : Finset Stack → Finset (Fin 44 → E2) := fun s =>
     univ.filter fun u => ∃ q ∈ s, ∃ q' ∈ s, q ≠ q' ∧
