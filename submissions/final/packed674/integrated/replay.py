@@ -28,7 +28,8 @@ def request_slot(path):
         yield
 
 def stream(args):
-    driver = getattr(args, 'intermediate_driver', None)
+    final_driver = getattr(args, 'unified_driver', None)
+    driver = final_driver or getattr(args, 'intermediate_driver', None)
     if driver and args.steps < 4:
         raise ValueError('need two signed children, a checkpoint and a fresh leaf')
     out = args.output.resolve()
@@ -90,8 +91,7 @@ def stream(args):
                         start = time.monotonic()
                         request_box = box
                         if driver and i == args.steps:
-                            # Local integration test only. The last file is the signed
-                            # intermediate argument for A and B, not the proof of F.
+                            # Local development only, before linking all requests together.
                             request_box = box.copy()
                             request_box[box.index(args.binary.resolve())] = driver.resolve()
                         with sp.Popen(request_box+opts,stdin=sp.PIPE,stdout=sp.PIPE,stderr=log) as p:
@@ -134,7 +134,14 @@ def stream(args):
                 assert values['mismatches'] == '0'
                 if mode == 'secure':
                     assert values['signatures'] == values['replays']
-                    if driver:
+                    if final_driver:
+                        assert proof and proof.idx == 2 * args.steps - 2
+                        assert proof.pi[0] == 83 and proof.pi[7] == 3
+                        assert len(proof.trace) <= 16384
+                        assert values['signatures'] == str(2 * args.steps - 1)
+                        assert values['refusals'] == '0'
+                        print('Unified terminal replay matched. Badge acceptance remains separate.')
+                    elif driver:
                         assert proof and proof.idx == 2 * args.steps - 3
                         assert proof.pi[:8] == b'SUniWH02' and len(proof.pi) == 166408
                         assert len(proof.trace) == 1585 and len(data) == 450199
@@ -183,6 +190,8 @@ if __name__ == '__main__':
     parser.add_argument('--request-lock',type=Path)
     parser.add_argument('--cpu',choices=('v2','v4','v4p'))
     expected = parser.add_mutually_exclusive_group()
+    expected.add_argument('--unified-driver',type=Path,
+                          help='development only, exercise J and terminal BEEP after a checkpoint')
     expected.add_argument('--intermediate-driver',type=Path,
                           help='development only, exercise J on the last request after a checkpoint')
     expected.add_argument('--require-packed',action='store_true')

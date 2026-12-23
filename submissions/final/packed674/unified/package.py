@@ -69,7 +69,7 @@ def stage(run, dest, wiring):
         raise ValueError("claim differs from the baseline")
     entry = solution(rendered.read_text(), *wiring) if wiring else None
     rendered.unlink()
-    todo = ["Solution" if wiring else "UnifiedOuter"]
+    todo = ["Solution"] if wiring else ["UnifiedOuter", "UnifiedFrontFast", "TerminalPhases"]
     while todo:
         name = todo.pop()
         if name.split(".")[0] in EXTERNAL:

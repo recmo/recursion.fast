@@ -58,6 +58,8 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove [Grid.frontSpec](packed674/unified/UnifiedGridSpec.lean) for a single physical stack, one sponge reduction, one 20-variable typed matrix, a shared Frobenius batch and a single ring switch. The executable verifier and BEEP opening integration remain pending.
 - [x] Prove [terminal acceptance](packed674/unified/TerminalAcceptance.lean) from the signed packet cells and the arithmetic replay obligation. The portable six-segment GKR test reproduced 4,000 bytes and 102 queries on a synthetic stack. Lean matched both claims and all 3,200 weights and rejected a modified transcript.
 - [x] Prove that the [executable typed phase](packed674/unified/UnifiedWireFast.lean) implements the 20-variable zerocheck and 21-round wiring reduction for a checked matrix evaluator.
+- [x] Prove [Grid.fast_twin](packed674/unified/UnifiedFrontFast.lean) for the full single-matrix executable front, assuming checked matrix evaluators. The direct finite sums in the reference weights still need efficient evaluation. Lean accepted the real signed packet’s 1,872-byte typed reduction and rejected a modified round and plane.
+- [x] Generate a [native terminal fixture](packed674/unified/terminal/open.md) from the signed development J. The unsigned outer proof measured 43,379 bytes with 1,162 queries. Native opening checks and independent reconstruction of the first 211 queries passed. This is 2,419 bytes over 40 KiB and has no certified verifier timing.
 - [ ] Replace the terminal circuit and prove the remaining `Wiring` obligation, including signature verification and one exact shared replay.
 - [ ] Generate a real final proof, then optimize and measure size and verification time.
 
