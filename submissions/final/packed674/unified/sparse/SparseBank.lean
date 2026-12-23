@@ -82,9 +82,11 @@ private theorem frobAdd (a b : FE2) : frobFE2 97 (a + b) = frobFE2 97 a + frobFE
 
 private theorem firstPower_eq : firstPower = frobFE2 97 := by
   have r (a b : UInt64) : partR (a ^^^ b) = partR a + partR b := by
-    apply fe2_ext_val <;> simp [fe2_add_re_val,fe2_add_im_val,partR] <;> rfl
+    apply fe2_ext_val <;> simp [fe2_add_re_val,fe2_add_im_val,partR]
+    rfl
   have i (a b : UInt64) : partI (a ^^^ b) = partI a + partI b := by
-    apply fe2_ext_val <;> simp [fe2_add_re_val,fe2_add_im_val,partI] <;> rfl
+    apply fe2_ext_val <;> simp [fe2_add_re_val,fe2_add_im_val,partI]
+    rfl
   funext x
   simp only [firstPower,tableR,tableI,tabRun_eq (fun z => frobFE2 97 (partR z)) (by intros; rw [r,frobAdd]),
     tabRun_eq (fun z => frobFE2 97 (partI z)) (by intros; rw [i,frobAdd]),← frobAdd]
@@ -173,13 +175,116 @@ private def bankExpand (seg lanes : Array FE2) : Array FE2 :=
 
 abbrev BankRows := Array (Array FE2 × Array FE2)
 
+/- The two fixed sigma columns share one pass over the weights. Precompute
+   the reversed high-word multipliers once for all lanes and conjugates. -/
+private structure Masks where
+  a : UInt64
+  b : UInt64
+  c : UInt64
+  d : UInt64
+deriving Inhabited
+
+private def makeMasks (j : Nat) : Masks :=
+  let a := (sigma32FK 0 j).val
+  let b := (sigma32FK 1 j).val
+  ⟨a,b,rev64 a,rev64 b⟩
+
+private def masks := Array.ofFn fun i : Fin 64 => makeMasks i.val
+
+@[inline] private def mix (ar rar : UInt64) (b : FE2) : U6 :=
+  let br := b.re.val; let bi := b.im.val
+  let rbr := rev64 br; let rbi := rev64 bi
+  ⟨bmul64 ar br, 0, bmul64 ar (br ^^^ bi), bmul64 rar rbr, 0, bmul64 rar (rbr ^^^ rbi)⟩
+
+private def duoSum (w : Array FE2) (base : Nat) :
+    Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → FE2 × FE2
+  | 0, a,b,c,d,e,f,g,h => ((⟨a,0,b,c,0,d⟩ : U6).fin, (⟨e,0,f,g,0,h⟩ : U6).fin)
+  | j+1, a,b,c,d,e,f,g,h =>
+    let i := 64-(j+1)
+    let x := w.getD (base+i) 0
+    let m := masks.getD i default
+    let l := mix m.a m.c x
+    let r := mix m.b m.d x
+    duoSum w base j (a ^^^ l.l0) (b ^^^ l.lm) (c ^^^ l.h0) (d ^^^ l.hm)
+       (e ^^^ r.l0) (f ^^^ r.lm) (g ^^^ r.h0) (h ^^^ r.hm)
+
+private def makeRow (w : Array FE2) (p : List FE2) :=
+  let seg := Array.ofFn (n := 6) fun i => eqAtFB p i.val
+  let a := Array.ofFn (n := 25) fun l => duoSum w (64*l.val) 64 0 0 0 0 0 0 0 0
+  (bankExpand seg (a.map Prod.fst),bankExpand seg (a.map Prod.snd))
+
+/- Emit the rows for k = 31 down to 1 in reverse order. No row retains
+   the input array, so it can be reused for the next square. -/
+private def stream (p : Array (Array FE2)) : Nat → Array FE2 → List (Array FE2 × Array FE2) → BankRows
+  | 0, _, out => out.toArray
+  | k+1, w, out =>
+    let r := makeRow w (p.getD (k+1) #[]).toList
+    stream p k (w.map fastSquare) (r::out)
+
 private def bankRows (claim : KClaimF) : BankRows :=
-  let powers := bankPowers 31 (claim.weights.map firstPower)
-  Array.ofFn fun k : Fin 32 =>
-    let w := if k.val = 0 then claim.weights else powers.getD (31-k.val) #[]
-    let p := (claim.point.drop 12).map (invFrobFE2 k.val)
-    let seg := Array.ofFn (n := 6) fun i => eqAtFB p i.val
-    (bankExpand seg (bankLanes w 0), bankExpand seg (bankLanes w 1))
+  let pt := powerRows (claim.point.drop 12).toArray
+  let row0 := makeRow claim.weights (claim.point.drop 12)
+  let streamRows := stream pt 31 (claim.weights.map firstPower) []
+  #[row0] ++ streamRows
+
+private theorem duoSum_eq (w : Array FE2) (base n : Nat) (hn : n ≤ 64)
+    (a b c d e f g h : UInt64) :
+    duoSum w base n a b c d e f g h =
+      ((goSumU (fun z => m2UK (sigma32FK 0 z).val (w.getD (base+z) 0))
+        (64-n) 64 a 0 b c 0 d).fin,
+       (goSumU (fun z => m2UK (sigma32FK 1 z).val (w.getD (base+z) 0))
+        (64-n) 64 e 0 f g 0 h).fin) := by
+  induction n generalizing a b c d e f g h with
+  | zero =>
+    rw [duoSum,goSumU,ite_eq_right (by omega),goSumU,ite_eq_right (by omega)]
+  | succ n ih =>
+    have hm : masks.getD (64-(n+1)) default = makeMasks (64-(n+1)) := by
+      rw [masks,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,dite_eq_left (by omega)]
+      rfl
+    rw [duoSum,hm,ih (by omega),goSumU.eq_1 _ (64-(n+1)),ite_eq_left (by omega),
+      goSumU.eq_1 _ (64-(n+1)),ite_eq_left (by omega),show 64-(n+1)+1 = 64-n by omega]
+    simp only [makeMasks,mix,m2UK,UInt64.xor_zero]
+
+private theorem makeRow_eq (w : Array FE2) (p : List FE2) :
+    makeRow w p =
+      let seg := Array.ofFn (n := 6) fun i => eqAtFB p i.val
+      (bankExpand seg (bankLanes w 0), bankExpand seg (bankLanes w 1)) := by
+  simp only [makeRow,duoSum_eq _ _ 64 (by decide),Array.map_ofFn,Function.comp_def]
+  rfl
+
+private theorem stream_eq (p : Array (Array FE2)) (w : Array FE2) (n : Nat) (hn : n ≤ 31)
+    (out : List (Array FE2 × Array FE2)) :
+    stream p n (w.map (frobFE2 (128-n))) out =
+      (((List.range n).map fun i =>
+        makeRow (w.map (invFrobFE2 (i+1))) (p.getD (i+1) #[]).toList) ++ out).toArray := by
+  induction n generalizing out with
+  | zero => rfl
+  | succ n ih =>
+    rw [stream,fastSquare_eq,Array.map_map,
+      show FE2.sq ∘ frobFE2 (128-(n+1)) = frobFE2 (128-n) by
+        rw [show 128-n = 128-(n+1)+1 by omega]
+        exact funext (bankSquare _),
+      ih (by omega),List.range_succ,List.map_append,List.map_singleton,List.append_assoc,
+      List.singleton_append,show invFrobFE2 (n+1) = frobFE2 (128-(n+1)) by
+        unfold invFrobFE2
+        rw [show (128 - (n+1)%128)%128 = 128-(n+1) by omega]]
+
+private theorem row_eq (claim : KClaimF) (k : Fin 32) :
+    (bankRows claim).getD k.val (#[],#[]) = makeRow (claim.weights.map (invFrobFE2 k.val))
+      ((claim.point.drop 12).map (invFrobFE2 k.val)) := by
+  unfold bankRows
+  dsimp only
+  rw [firstPower_eq,show 97 = 128-31 by rfl,stream_eq _ _ 31 (by decide),List.append_nil]
+  rcases k with ⟨_|k,h⟩
+  · have h : invFrobFE2 0 = id := by rfl
+    simp only [h,Array.map_id,List.map_id]
+    rw [Array.getD_eq_getD_getElem?,Array.getElem?_append_left (by simp)]
+    rfl
+  · simp only
+    rw [Array.getD_eq_getD_getElem?,Array.getElem?_append_right (by simp),Array.size_singleton,
+      Nat.add_sub_cancel,List.getElem?_toArray,List.getElem?_map,List.getElem?_range (by omega),
+      Option.map_some,Option.getD_some,powerRows_eq _ ⟨k+1,h⟩]
+    simp
 
 /-- Two endpoints, each with 32 conjugates and two columns of 150 entries. -/
 def materializeBank (sp : KClaimF × KClaimF) : BankRows × BankRows :=
@@ -204,20 +309,8 @@ private theorem bankExpand_eq (p : List FE2) (lanes : Array FE2) (o : Nat) :
 
 private theorem bankRead_eq (claim : KClaimF) (k : Fin 32) :
     bankRead (bankRows claim) k = coeffCol claim k := by
-  have hw : (if k.val = 0 then claim.weights else
-      (bankPowers 31 (claim.weights.map (frobFE2 97))).getD (31-k.val) #[]) =
-      claim.weights.map (invFrobFE2 k.val) := by
-    by_cases hk : k.val = 0
-    · have h : invFrobFE2 0 = id := by rfl
-      simp only [hk,↓reduceIte,h,Array.map_id]
-    · rw [ite_eq_right hk,bankPowers_eq _ _ _ _ (by omega)]
-      unfold invFrobFE2
-      rw [show 97+(31-k.val) = (128-k.val%128)%128 by omega]
   funext c o
-  have read (f : Fin 32 → Array FE2 × Array FE2) :
-      (Array.ofFn f).getD k.val (#[], #[]) = f k := by
-    rw [Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,dite_eq_left k.isLt,Option.getD_some]
-  simp only [bankRead,bankRows,read,firstPower_eq,hw,bankLanes_eq,List.map_drop,coeffCol]
+  simp only [bankRead,row_eq,makeRow_eq,bankLanes_eq,List.map_drop,coeffCol]
   split <;> rw [bankExpand_eq] <;> rfl
 
 theorem lookupBank_eq (sp : KClaimF × KClaimF) :
