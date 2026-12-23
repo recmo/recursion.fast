@@ -40,6 +40,13 @@ private theorem loneGK (p : PT) (h : p.gk.size = 1) (hok : p.okB = true)
   obtain ⟨⟨⟨ha,⟨⟨⟨hb,hc⟩,_⟩,hd⟩⟩,he⟩,hf⟩ := he
   simp [PT.ents,PT.kents,hg,ha,hb,hc,hd,he,hf]
 
+/-- The high equality kernels must be data before the gathered row and
+    group loops start. A partially applied builder can otherwise recompute
+    the whole kernel for each index. Keep the point for out-of-range reads. -/
+private def highTable (r : List FE2) : List FE2 × Array FE2 :=
+  let p := r.drop 11
+  (p, eqKernelAFB p)
+
 /-- The unified terminal matrix has only a plain gathered block. Build just
     its two high kernels and four low/middle kernels, with no twin tables. -/
 def directGK (g : GK) (plan : GK2L) (f : Nat → FE2) (m b : List FE2) :=
@@ -48,8 +55,10 @@ def directGK (g : GK) (plan : GK2L) (f : Nat → FE2) (m b : List FE2) :=
   let x7 := eqKernelAFB (x.take 7)
   let lo := mkWLo (prepareGather 128 (fun i => x7.getD i 0)) (eqKernelAFB (y.take 6))
   let mid := mkWMidP (eqKernelAFB (x.drop 7)) (eqKernelAFB (y.drop 6))
-  let high := fun r : List FE2 => cubeAt (r.drop 11) (eqKernelAFB (r.drop 11))
-  evalGK2LWithLoVals g plan f (high m) (high b) mid (buildLoVals lo plan.loPats)
+  let mx := highTable m
+  let bys := highTable b
+  evalGK2LWithLoVals g plan f (cubeAt mx.1 mx.2) (cubeAt bys.1 bys.2) mid
+    (buildLoVals lo plan.loPats)
 
 theorem directGK_eq (g : GK) (plan : GK2L) (f : Nat → FE2) (m b : List FE2)
     (hm : m.length = 20) (hb : b.length = 21) (hg : g.okB = true) (hl : g.l = 11)
@@ -69,7 +78,7 @@ theorem directGK_eq (g : GK) (plan : GK2L) (f : Nat → FE2) (m b : List FE2)
   have hh (r : List FE2) : cubeAt r (eqKernelAFB r) = eqAtF r := by
     rw [eqKernelAFB_eq,← kerF_eq]
     exact funext (cubeAt_ker r)
-  simp only [directGK,hh,buildLoVals_eq]
+  simp only [directGK,highTable,hh,buildLoVals_eq]
   exact H
 
 def Cache.direct (m : Cache) (γ : FE2) (p : List FE2) :=
