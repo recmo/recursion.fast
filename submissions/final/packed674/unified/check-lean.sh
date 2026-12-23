@@ -15,8 +15,8 @@ check_module() {
     lean -j1 -s131072 -R "$p/$1" -o "$out/$2.olean" "$p/$1/$2.lean"
 }
 check_module joint Joint
-for module in JointInner JointWitness JointDispatch; do check_module joint "$module"; done
-for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection Fast Refinement Dispatch Machine; do
+for module in JointInner JointWitness JointDispatch JointFront JointChain JointXRead JointXLift JointXCost; do check_module joint "$module"; done
+for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection Fast Refinement Dispatch Machine Budget Guard; do
     check_module unified "Unified$module"
 done
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
