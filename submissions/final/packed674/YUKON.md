@@ -41,3 +41,19 @@ The integrated 16-step test used seed 674 and a fresh oracle. Its **43,301-byte*
 On the i5-14500 the portable timed stream took 3,891.626 s and the secure stream took 3,149.724 s. The last requests took 224.351 s and 227.724 s respectively, exceeding the season limits. This host could not exercise the Zen 4 AVX-512 path.
 
 Three fresh, single-threaded compiled badge processes accepted the signed proof in 96.058, 59.890 and 58.927 ms after the organiser warm-up. The median was 59.890 ms. The previous local #946 proof with its own badge measured 63.928 ms in a separate three-process run on the same core. The spread precludes a reliable speedup estimate. A separate local sampling run over 240 checks attributed 48.6% of samples to frontClaim and 42.5% to projectWith, including 38.8% in frobDot7Fact. These are inclusive percentages. Projection and front arithmetic remain the main verifier optimization opportunities.
+
+## Timing projections
+
+[Recommended multipliers](ratios.csv) convert local i5-14500 measurements
+to estimated Yukon times. Use the verifier median in milliseconds and all
+other durations in seconds. A 64 ms verifier cap at 1.43× allows a local
+median of 44.755 ms. The 59.890 ms measurement above projects to 85.643 ms.
+
+```bash
+python3 -B submissions/final/packed674/project.py --certificate "$RUN/certificate.json" \
+    --replay "$LOG" --verifier-ms 96.058 59.890 58.927
+```
+
+For short terminal tests pass `--steps 3`. Only full streams get total
+projections. Each request is checked against its own 20-second cap. These
+estimates do not replace measurements on the official runner.
