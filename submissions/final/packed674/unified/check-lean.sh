@@ -75,6 +75,7 @@ check_module unified TerminalGuard
 check_module unified TerminalSigned
 check_module unified TerminalMatrix
 check_module unified TerminalPlacement
+check_module unified TerminalStorage
 check_module unified TerminalView
 check_module unified TerminalCells
 check_module unified UnifiedSponge
@@ -91,5 +92,8 @@ check_module unified UnifiedFrob
 check_module unified UnifiedClaimBridge
 check_module unified TerminalPacket
 check_module unified TerminalParse
+for module in UnifiedWire UnifiedTypedPhase UnifiedGrid UnifiedGridSpec TerminalReplay TerminalEvents TerminalAcceptance TerminalWire; do
+    check_module unified "$module"
+done
 lean -j1 -s131072 --run "$p/unified/TerminalMeasure.lean"
 lean -j1 -s131072 --run "$p/unified/MeasureCircuit.lean"

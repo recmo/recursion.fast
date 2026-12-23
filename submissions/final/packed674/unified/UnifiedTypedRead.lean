@@ -1,5 +1,5 @@
 import UnifiedReads
-import TerminalView
+import TerminalStorage
 
 namespace Packed674.Unified.Terminal.Placement
 open LeanVM.Parameters Lvm6 Lvm6.Tower32

@@ -9,8 +9,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 1500000
 set_option maxRecDepth 30000
 
-def words (q : Stack) (pub : Nat → K) (y : Nat) : FK := FK.ofBF64 (Placement.view q pub y)
-
 structure Cells (M : Mem) (q : Stack) (pub : Nat → K) : Prop where
   x : ∀ r < 449, ∀ l < 17,
     M.k (sigI4.xs + 17 * r + l) = FK.ofBF64 (msg q (2052+r) l)

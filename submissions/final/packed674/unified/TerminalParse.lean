@@ -114,17 +114,6 @@ theorem packet_parse (c : Cells M q pub) (f : HeaderFacts M sigI4) :
 
 open Lvm6.Inner4Ary.Ty2 Lvm6.PhB
 
-/-- The 105-word public BEEP header, followed by zeroes in the 1024-word
-    virtual public region. The final 90 words carry the outgoing accumulator. -/
-def publicWords (x : Lvm6.Hdr) (i : Nat) : K :=
-  if i = 0 then (w64 0x030000366D766C53).toBF64
-  else if i = 1 then 1
-  else if i = 2 then (w64 (2^17)).toBF64
-  else if i < 7 then (digWordK x.h (i-3)).toBF64
-  else if i < 11 then (digWordK x.c' (i-7)).toBF64
-  else if i < 15 then (digWordK x.vk (i-11)).toBF64
-  else ((accWordsOf44 x.accIn).getD (i-15) 0).toBF64
-
 variable {x : Lvm6.Hdr}
 
 theorem Cells.flag (c : Cells M q (publicWords x)) : M.k (pbC+1) = 1 := by
