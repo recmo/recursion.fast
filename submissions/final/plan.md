@@ -1,0 +1,600 @@
+# Unary BEEP compression
+
+## Progress
+
+Work is on `codex/unified-whir-unary`. The [implementation notes](packed674/unified/README.md)
+give the test commands and measurements. **The unified package is not yet certified.**
+
+### Phase 1 — Witness and extraction feasibility
+
+- [x] Preserve the certified baseline and verifier optimizations on `codex/packed41-compression` through `308157c`.
+- [x] Run the timed stream through step 15. The 258,655-byte accumulated child and 350,431-byte leaf produced a 609,160-byte witness and a 613,952-byte signed file. The embedded accumulated proof matched step 14 byte for byte.
+- [x] Check both children and the checkpoint with the certified baseline badge. The wrong statement and altered child were rejected (`181c8da`).
+- [x] Prove the shared replay and projection lemmas, including left-first selection for equal statements. Prove preservation of prior recursive acceptance (`844d59f`, `c5f649f`, `f7646c2`).
+- [ ] Check the same checkpoint with the extended verifier and complete the 15-step secure replay.
+- [ ] Repeat acceptance with the final certified submission and key.
+
+### Phase 2 — Cost model and prototype
+
+- [x] Check the 22-variable layout and opening schedule. A synthetic walk reproduced 166,408 proof bytes, 1,585 queries and 278,999 trace bytes. It correctly failed the arithmetic decision. These are intermediate format sizes.
+- [x] Generate and test the authentication rows for one trace, one signature and three statements (`bd7d41c`).
+- [ ] Measure the complete typed verification circuit and physical stack. Compare both stack sizes and both baselines before fixing the terminal layout.
+
+### Phase 3 — Unified WHIR
+
+- [x] Implement the common commitment, interactive reductions, shared opening, executable verifier and dispatch. Check arithmetic refinement and interactive recovery in Lean (`fafee57`, `539168f`, `c5f649f`).
+- [x] Implement the bounded decoder and prove conditional machine execution with all legacy decoder branches counted. The terminal must satisfy `TerminalOk` and fit 487,841 statements (`f7646c2`).
+- [ ] Prove recovery from the actual oracle log, connect the decoded stack to machine execution, and close the knowledge error and completeness proofs.
+- [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
+
+### Phase 4 — Unary BEEP
+
+- [x] Prove the outer emitter writes the node witness with two copies of J. Reconstruct the synthetic proof byte for byte from the ordered trace (`e8fa5b5`).
+- [ ] Connect the terminal stack to the emitter, prove acceptance from one replay, and instantiate the complete extractor.
+- [ ] Generate a real final proof, then optimize and measure size and verification time.
+
+### Phase 5 — Release
+
+- [ ] Complete clean certification with native assembly, comparator, gate, badge and link.
+- [ ] Verify all 16 timed and secure outputs, signature counts, three fresh badge runs, canaries and altered-proof rejection.
+- [ ] Report limits and projected margins, then archive the reproducible package.
+
+## Original plan
+
+We need to correct the architecture of our unary compression experiment.
+
+The current certified joint package at commit 4547f49 (documentation
+3e65c2e) is a useful baseline, but it does not implement the desired
+architecture. It concatenates two independently generated WHIR proofs,
+shares their trace signature, and still verifies both component circuits
+inside BEEP.
+
+Preserve that implementation and its measured results on the existing
+branch. Develop the following architecture on a new branch.
+
+OBJECTIVE
+
+Construct a genuinely unified intermediate WHIR argument followed by
+a unary BEEP compression proof. The final BEEP circuit should verify
+one intermediate argument, with one shared verification core, one
+transcript, one signed trace and one opening protocol.
+
+We are targeting the final-proof-size track.
+
+The design must satisfy the actual Lean contract, full extraction
+requirements, deterministic secure replay and all competition rules.
+
+Do not modify the evaluator. Do not rely on unchecked assumptions,
+signature unforgeability in the knowledge-soundness theorem, or any
+special treatment by the benchmark runner.
+
+1. REQUIRED ARCHITECTURE
+
+Use the following statement names:
+
+C = accumulated statement after step 14
+D = leaf statement for step 15
+A = nodeStmt C D
+B = leaf statement for step 16
+F = nodeStmt A B
+
+The final required statement is F.
+
+Steps 1–14:
+    Keep the existing recursive prover and signed proof formats.
+
+Step 15:
+    Generate the normal signed proof for the fresh step-15 leaf D.
+
+    Retain the signed step-14 accumulated proof pC and signed step-15
+    leaf proof pD.
+
+    Instead of compressing these into another ordinary recursive proof,
+    produce an accepted witness-sending proof for A, encoding:
+
+        Wit.node C D pC pD
+
+    Prefer the existing witness-sending branch of our submission.
+    Check that its dispatch, completeness, trace signing, extraction,
+    size bounds and recursive acceptance all work for this input.
+
+    The output must follow the actual signed-proof format.
+
+    This is how we make the private witness of A legitimately available
+    to the next request without hidden state or access to previous
+    prover memory.
+
+    Based on the existing measured signed proof formats:
+
+        accumulated signed proof       258655 bytes
+        leaf signed proof              350431 bytes
+        encoded node witness           609160 bytes
+        signed witness-sending file    613952 bytes
+
+    These are estimates based on the observed proof shapes. Confirm
+    with actual step-14 and step-15 outputs.
+
+    The competition's pi_cap is 1048576 bytes.
+
+    Verify that the incoming witness-sending representation is accepted
+    under the final submission's actual verifier and key.
+
+Step 16:
+    Parse the step-15 representation and obtain:
+
+        C, D, pC, pD
+
+    Obtain the fresh raw leaf data xs from the runner.
+
+    Construct a SINGLE new WHIR argument J for the conjunction of:
+
+        A = nodeStmt C D
+        acc vk C pC
+        acc vk D pD
+
+    AND
+
+        B = leafStmt (dataRoot xs) xs.length
+        xs.length = 2^17
+
+    The intended intermediate witness is:
+
+        W = (C, D, pC, pD, xs)
+
+    plus whatever private auxiliary information is necessary to prove
+    these statements.
+
+    Do not generate a separate ordinary step-16 leaf proof if the
+    unified argument can directly prove the fresh leaf relation.
+
+    Do not independently construct another ordinary accumulated proof
+    for A and then combine its serialized proof with a leaf proof.
+
+    The computational work of proving the two underlying relations
+    belongs in the intermediate WHIR prover.
+
+    The final BEEP prover should only need to establish acceptance of
+    the resulting unified intermediate proof for its two statements.
+
+2. INTERMEDIATE PROOF INTERFACE
+
+Introduce a distinct, unambiguous intermediate proof format and tag,
+with an ordered pair of statements (A,B).
+
+Implement a verifier conceptually equivalent to:
+
+    VJoint vk c pi =
+        parse pi as (A,B,argument)
+        if c = A or c = B then
+            verifyUnifiedWHIR vk A B argument
+        else
+            reject
+
+The shared core must be literally the same oracle program for both
+accepted statements.
+
+The requested statement must only affect the membership check.
+The ordered pair, verification key, protocol version, commitment,
+domain parameters and all necessary public inputs must be bound
+correctly into the intermediate transcript.
+
+Ensure:
+
+    VJoint vk A pi = VJoint vk B pi
+
+as OProg programs, so the exact same ordered trace can be used in both
+acceptance checks.
+
+Use one genuine SIGN request for the intermediate proof's actual query
+sequence.
+
+The intermediate signed proof is:
+
+    J = (piJ, traceJ, signatureJ)
+
+The proof should have one unified commitment scheme and shared opening
+schedule. Use one initial combined commitment where feasible.
+
+The goal is one batched WHIR verifier. Merely wrapping two independent
+WHIR verification calls in one function is not acceptable.
+
+Do not assume one commitment necessarily implies a sufficiently cheap
+verifier. Measure the complete verification circuit.
+
+3. EXTRACTION ARCHITECTURE
+
+This is the most important part.
+
+There are two distinct extraction obligations.
+
+A. FINAL BEEP EXTRACTION
+
+Given an accepting final BEEP proof of F, recover enough private
+information to reconstruct the complete signed intermediate proof J.
+
+The final extractor must output:
+
+    Wit.node A B J J
+
+Prove:
+
+    Rel (S.acc vk) F (.node A B J J)
+
+Reuse and generalize the existing theorem:
+
+    submissions/final/packed674/joint/Joint.lean
+    Joint.single_replay
+
+That theorem already establishes the generic validity of using one
+signed proof twice when the verifier dispatches both statements to
+the same core.
+
+The final BEEP relation should establish:
+
+    F = nodeStmt A B
+    piJ.size < 2^64
+    traceJ.length <= S.qV
+    all trace queries are within queryCap
+    SigOk vk (traceDigest traceJ) signatureJ = true
+    (verifyUnifiedWHIR vk A B argument).runSeq traceJ = some true
+
+The last condition must be checked once.
+
+The final extractor must not need to execute the intermediate WHIR
+extractor, recover the original raw leaf data, or reconstruct the
+step-14 and step-15 signed proofs.
+
+Its output consists of the two copies of the accepted intermediate
+signed proof required by the node relation.
+
+Count both copies against outCap and the actual machine fuel budget.
+
+B. INTERMEDIATE WHIR EXTRACTION
+
+The new intermediate verifier must have its own genuine knowledge
+soundness proof against Rel (S.acc vk).
+
+For an accepting intermediate argument under the actual random-oracle
+log, establish recovery of a joint witness sufficient to produce:
+
+    For statement A:
+        Wit.node C D pC pD
+
+    For statement B:
+        Wit.leaf xs
+
+Prove directly that the recovered witnesses satisfy the corresponding
+relations under the final submission's own acceptance predicate.
+
+The preferred design is a common decoded witness with two projection
+functions.
+
+The intermediate extractor can select the appropriate output using
+the requested statement and the authenticated proof header.
+
+Reuse the generic Joint.project_sound theorem if appropriate.
+
+Handle A = B explicitly. A deterministic left-first selection is valid
+when its recovered witness establishes the requested relation.
+
+Do not assume that extracting an ordinary proof for A is equivalent to
+extracting a witness for A. The latter requires the two accepted signed
+children C and D.
+
+Do not assume that a valid signed trace is a random-oracle log.
+
+4. CRITICAL SOUNDNESS CONDITIONS
+
+Read the binding contract before implementation:
+
+    RecursionFast/Contract/Certificate.lean
+    RecursionFast/Contract/Security.lean
+    RecursionFast/Contract/Relation.lean
+    RecursionFast/Contract/Extractor.lean
+    RecursionFast/Contract/Oracle.lean
+    RecursionFast/Contract/Signature.lean
+
+The knowledge-soundness theorem must hold for every vk, including
+an adversary that knows the signing key.
+
+Distinguish carefully between:
+
+    runSeq on an authenticated private trace
+    runLog on the actual random-oracle query log
+
+The outer proof is permitted to establish the contractual acceptance
+of J using its signed trace and exact replay.
+
+The intermediate argument's own knowledge-soundness proof must use
+the actual random-oracle model.
+
+Do not invoke the intermediate KS theorem on an arbitrary signed
+private trace.
+
+The final extractor only needs to establish contractual acceptance
+of its two signed children. That is why the architecture can avoid
+nested log extraction.
+
+The intermediate verifier must independently satisfy KS when it is
+invoked as a top-level verifier against a real random oracle.
+
+The extractor receives only:
+
+    c, pi, L
+
+It does not receive vk separately.
+
+Make sure any information needed from vk is recoverable from the
+proof or the log and tied to the actual verified key.
+
+Prove the new dispatch preserves the acceptance needed by all
+existing witness-sending, recursive and terminal branches.
+
+Do not simply assume previous branch soundness transfers to the
+extended verifier.
+
+5. DESIGN THE UNIFIED WHIR ARGUMENT
+
+Investigate the most efficient way to batch the following relations
+within one argument:
+
+    - verification of the signed accumulated child C
+    - verification of the signed leaf child D
+    - direct proof of the new leaf computation B
+
+Start by examining the existing inner-node and leaf protocols and
+their corresponding typed and sponge relations.
+
+Consider:
+
+    - concatenated witness polynomial with disjoint regions
+    - a shared commitment to all required witness columns
+    - a tagged direct-sum constraint system
+    - random linear batching of constraint claims
+    - shared sumcheck reductions
+    - a common WHIR opening and authenticated query schedule
+    - reuse of shared Keccak and algebraic verification machinery
+    - efficient extraction from a jointly committed witness
+    - domain padding and alignment
+    - reducing the number of independent matrix evaluations
+    - minimizing the intermediate verifier's arithmetic circuit
+
+The intermediate proof should be optimized primarily for the cost of
+its verification inside BEEP, rather than its standalone byte size.
+
+We have substantial projected prover-time headroom.
+
+A larger intermediate proof is acceptable if it reduces the terminal
+BEEP proof size and verification time, provided that all relevant
+caps and extraction budgets hold.
+
+Pay particular attention to trace size. Every additional oracle query
+or transmitted authentication path can increase the signed trace
+digest work inside BEEP.
+
+Do not assume the previous WHIR knowledge bound transfers unchanged
+to a larger combined domain.
+
+Derive the new degree bounds, list bounds, query schedules, batching
+error, commitment binding error and total knowledge error.
+
+Use the existing knowledge-potential and certified WHIR machinery
+where possible.
+
+If one shared potential can establish extraction of both components,
+prove it. Otherwise account explicitly for all additional error terms.
+
+6. MACHINE EXTRACTOR
+
+Implement the actual bounded extractor, not only a mathematical
+existence theorem.
+
+Investigate the reusable machinery in:
+
+    JointSecurity.lean
+    JointDispatch.lean
+    JointXBranch.lean
+    JointXReady.lean
+    JointFinish.lean
+    JointResources.lean
+    JointWitness.lean
+    JointPrivate.lean
+
+The existing intermediate extractor selects between two serialized
+ordinary proofs. That implementation cannot simply be reused for a
+unified commitment.
+
+Replace it with a decoder and projection scheme for the new joint
+argument.
+
+Establish:
+
+    Computes S.ext S.E S.fuel
+
+on the full contract domain, including malformed proofs, malformed
+logs and inputs outside the benchmark's normal shape.
+
+Check:
+
+    error <= 2^-128 per query
+    completeness_error <= 2^-40
+    qV <= 2^16
+    logCap = 2^120
+    queryCap = 2^20 bytes
+    outCap = 2^24 words
+    progCap = 2^20 statements
+    fuel(t) <= 2^48 + 2^16*t
+
+Respect the actual declared claim.json values too, which may be
+stricter than these season limits.
+
+Count all decoder branches in program size, even if they are
+mutually exclusive at runtime.
+
+Prove output encoding, exact trace reconstruction, memory bounds,
+word-address safety, data availability, fuel and decoder correctness.
+
+Confirm that the two copies of J fit the outer extractor output and
+that both possible intermediate witness projections fit.
+
+Retain the existing general witness-sending completeness route where
+appropriate, including all leaf sizes and arbitrary accepted node
+witnesses.
+
+7. FINAL BEEP CIRCUIT
+
+Replace the existing joint terminal implementation that verifies two
+ordinary proof components.
+
+The new terminal circuit must verify one unified WHIR argument.
+
+It should contain only:
+
+    - public statement and ordered-pair binding
+    - intermediate proof parsing
+    - one exact intermediate verifier replay
+    - one trace digest
+    - one WOTS/Merkle signature verification
+    - necessary consistency and resource checks
+
+Avoid retaining the underlying leaf and recursive circuits inside
+the final BEEP relation.
+
+Do not retain a second independent WHIR verifier.
+
+The final proof must preserve the required statement F. Do not
+introduce a dummy leaf, an empty leaf, or an extra node.
+
+The final signed BEEP proof must be distinct from the intermediate
+multi-statement proof and must reject the runner's statement canaries.
+
+8. PERFORMANCE TARGETS
+
+Current certified joint baseline:
+
+    Terminal proof            43641 bytes
+    Local verifier median     68.669465 ms
+    Projected verifier        98.20 ms
+    Existing stack            21-bit
+    Existing intermediate     225256 proof bytes
+    Existing trace            2112 queries
+
+Previous packed proof baseline:
+
+    Terminal proof            43301 bytes
+    Local verifier median     59.890 ms
+
+Primary targets:
+
+    Final proof               < 40960 bytes
+    Local verification        < 44.755 ms
+    Projected verification    < 64 ms
+    Full clean certification
+    All native limits satisfied
+    Deterministic secure replay
+
+Use the agreed calibration ratios from packed674/ratios.csv:
+
+    Lean cold build           0.82
+    Kernel replay             1.28
+    Gate                      1.09
+    Badge build               1.23
+    Verifier                  1.43
+
+    Total timed prover        0.0052
+    Total secure replay       0.0162
+    Intermediate timed        0.0041
+    Intermediate secure       0.0150
+    Final timed               0.0210
+    Final secure              0.0350
+
+Treat these as projections, not official results.
+
+Try to fit the terminal circuit into a 20-bit stack if feasible,
+but do not force this at the expense of correctness.
+
+Measure the complete terminal cost, including:
+
+    - intermediate verifier constraint count
+    - typed matrix evaluation cost
+    - Keccak permutation count
+    - signature and trace authentication
+    - physical stack words
+    - intermediate opening schedule
+    - terminal BEEP degree and domain sizes
+    - final proof size
+    - actual compiled verifier timing
+
+9. DEVELOPMENT ORDER
+
+Phase 1: Witness and extraction feasibility
+
+    Implement and test the step-15 witness-sending representation.
+    Prove the generic two-statement signed-proof extraction bridge.
+    Specify the unified intermediate witness and its two projections.
+    Establish the precise KS and machine-extractor obligations.
+    Verify that no private-log or signature-trust assumption is needed.
+
+Phase 2: Cost model and prototype
+
+    Construct the unified intermediate argument layout.
+    Estimate and prototype its verifier circuit.
+    Determine whether it can meaningfully reduce final BEEP work.
+    Compare with the existing joint and packed baselines.
+
+    Do not spend hours certifying a layout that demonstrably cannot
+    reach the required targets. Revise the design based on the data.
+
+Phase 3: Unified WHIR implementation
+
+    Implement the joint prover, verifier and shared opening.
+    Implement the complete extractor.
+    Prove the unified argument's security and resource bounds.
+    Integrate it into the submission dispatch.
+
+Phase 4: Unary BEEP compression
+
+    Implement the single-core terminal verifier circuit.
+    Implement the corresponding outer extractor and its proofs.
+    Generate real terminal BEEP proofs.
+    Optimize the domain sizes and opening schedule.
+
+Phase 5: Release
+
+    Build the actual submission package.
+    Run a clean rf-cert final with the native assembly present.
+    Confirm the Lean comparator, gate, badge build and prover link.
+    Run the full 16-step timed and secure replay.
+    Verify byte-identical outputs and matching signature counts.
+    Check the certified badge in three fresh processes.
+    Check both official statement canaries and altered-proof rejection.
+    Report every measured limit and projected margin.
+    Produce a reproducible submission archive.
+
+10. IMPLEMENTATION DISCIPLINE
+
+Keep all changes under submissions/final/.
+
+Preserve the previous certified implementation and its measurements.
+
+Use the repository's Nix development environment and respect the
+shared machine resource constraints.
+
+Do not weaken the rules, change the evaluator, use sorry, add axioms,
+use unsound native shortcuts or assume unproven cryptographic
+properties.
+
+Do not call the new intermediate protocol Pure4. It is a new unified
+argument and its design is not constrained to the existing ordinary
+inner proof format.
+
+Commit independently verified milestones.
+
+Continue autonomously through implementation and certification.
+If a proposed construction encounters a genuine mathematical obstacle,
+identify the exact failed obligation, investigate alternative compliant
+constructions and explain the consequences.
+
+The definition of success is a fully certified, genuinely unary
+compression package with a measured final proof and all performance
+limits satisfied.
