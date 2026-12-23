@@ -1,4 +1,5 @@
 import UnifiedDotInput
+import UnifiedDotPlane
 
 namespace Packed674.Unified.Terminal.Grid
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Tower32 Lvm6.Subfield32.Fast Finset Placement
@@ -62,13 +63,13 @@ def partDot (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (k : Fin 
   let t := physicalDot true sp.2 k
   let a := invFrobFE2 k.val μ
   let c := invFrobFE2 k.val (μ * μ)
-  let plane := projectDot (planeOpt o.ry k)
+  let plane := planeDot o.ry k
   fun lo hi vs => b lo hi vs + a * t lo hi vs + c * plane lo hi vs
 
 theorem partDot_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (ts : List FE2)
     (k : Fin 32) (lo hi : List FE2) (vs : Array FE2) (hlo : lo.length = 8) (hhi : hi.length = 6) :
     partDot sp o μ k lo hi vs = dot7 ((bundleOpt sp o μ ts).claims k).f lo hi vs.toList := by
-  simp only [partDot,bundleOpt,dot7_add,dot7_scale,physicalDot_eq _ _ _ _ _ _ hlo hhi,projectDot_eq]
+  simp only [partDot,bundleOpt,dot7_add,dot7_scale,physicalDot_eq _ _ _ _ _ _ hlo hhi,planeDot_eq _ _ _ _ _ hlo]
 
 def dotFast (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     (_ts : List FE2) (ds : List Digest) : Dot7 :=
