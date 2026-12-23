@@ -93,8 +93,9 @@ check_module unified UnifiedFrob
 check_module unified UnifiedClaimBridge
 check_module unified TerminalPacket
 check_module unified TerminalParse
-for module in UnifiedWire UnifiedTypedPhase UnifiedGrid UnifiedGridSpec UnifiedWireFast UnifiedScalarFast UnifiedWeightFast UnifiedFrontFast TerminalReplay TerminalEvents TerminalAcceptance TerminalWire TerminalInputs TerminalReduce TerminalSlices TerminalPhases; do
+for module in UnifiedWire UnifiedTypedPhase UnifiedGrid UnifiedGridSpec UnifiedWireFast UnifiedScalarFast UnifiedWeightFast UnifiedFrontFast TerminalReplay TerminalEvents TerminalAcceptance TerminalWire TerminalInputs TerminalReduce TerminalSlices TerminalPhases TerminalBatch UnifiedCodec; do
     check_module unified "$module"
 done
+lean -j1 -s131072 "$p/unified/CheckCodec.lean"
 lean -j1 -s131072 --run "$p/unified/TerminalMeasure.lean"
 lean -j1 -s131072 --run "$p/unified/MeasureCircuit.lean"
