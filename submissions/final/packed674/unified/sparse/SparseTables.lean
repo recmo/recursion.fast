@@ -1,0 +1,250 @@
+import SparseFused
+
+namespace Packed674.Unified.Terminal.Grid
+open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Tower32 Lvm6.Subfield32.Fast Finset Placement
+set_option autoImplicit false
+set_option maxHeartbeats 600000
+set_option maxRecDepth 8000
+
+namespace Tables
+
+/-- Returning a record separates construction of the tables from their
+    application. A partially applied function alone recomputes its lets
+    under the final argument in the generated verifier. -/
+structure Built (α : Type) where
+  read : α
+
+def eqTable (p : List FE2) : Built Pages :=
+  if p.length ≤ 7 then
+    let a := eqKernelAFB p
+    let n := 2^p.length
+    ⟨fun i => a.getD (i%n) 0⟩
+  else ⟨eqAtFB p⟩
+
+theorem eqTable_eq (p : List FE2) : (eqTable p).read = cacheEq p := by
+  unfold eqTable cacheEq
+  split <;> rfl
+
+def makeContext (lo hi : List FE2) (vs : Array FE2) (high : Pages) : DotContext :=
+  let pages := Array.ofFn fun i : Fin 8192 => m2B (high (i.val/128)) (vs.getD (i.val%128) 0)
+  let base : DotContext := ⟨(eqTable lo).read, fun i =>
+    if h : i < 8192 then pages[i]'(by simp [pages,h]) else pageDot hi vs i⟩
+  ⟨base.low,fun j => base.page (SparsePages.move SparsePages.dst 32 (j%8192))⟩
+
+def context (lo hi : List FE2) (vs : Array FE2) : DotContext :=
+  makeContext lo hi vs (eqTable hi).read
+
+theorem context_eq (lo hi : List FE2) (vs : Array FE2) :
+    context lo hi vs = sparseContext lo hi vs := by
+  simp only [context,makeContext,eqTable_eq,sparseContext,dotRunsContext]
+
+structure State where
+  low : FE2
+  last : FE2
+  weights : Array GatherFactor
+
+def makeState (r lo : List FE2) (ctx : DotContext) : State :=
+  ⟨lowPair id 7 r lo, m2B (repeated r) (ctx.low 127),
+    prepareGather 20 (eqTable (r.drop 7)).read⟩
+
+def State.get (s : State) (r lo : List FE2) (g : Prepared) (l : Nat) :=
+  if l < 150 then
+    m2B s.low (dotGFArr s.weights g.rows 0 (20*l) 20) + m2B s.last (g.ctx.page (20*l+19))
+  else stateRuns r lo g.ctx l
+
+theorem state_eq (r lo : List FE2) (g : Prepared) :
+    (makeState r lo g.ctx).get r lo g = stateGather r lo g.ctx g.rows := by
+  funext l
+  simp only [makeState,State.get,eqTable_eq,stateGather]
+
+structure Input where
+  u : Pages
+  v : Pages
+  w : Pages
+  sig : Array FE2
+  direct : Array GatherFactor
+  spill : Array GatherFactor
+  c0 : FE2
+  c1 : FE2
+  v0 : FE2
+  v1 : FE2
+  v2 : FE2
+
+def makeInput (u v : Pages) (n : Nat) (ctx : DotContext) : Input :=
+  let w := fun i => u i * v (i/n)
+  let sig := Array.ofFn fun q : Fin 4 =>
+    sumRangeFE2 449 fun i => if (60+i)/128 = q.val then
+      w (2052+i) * ctx.low ((60+i)%128) else 0
+  let base := streamBase/128
+  let carries := Array.ofFn fun q : Fin 18 =>
+    sumRangeFE2 16 fun t => m2B (v t) (ctx.page (base+q.val+17*t))
+  let wt := fun t extra =>
+    let i := 113*t%128
+    m2B (u i) (carries.getD (17*i/128+extra) 0)
+  let direct := prepareGather 128 fun t => wt t 0
+  let spill := prepareGather 16 fun t => wt (112+t) 1
+  let bucket := fun q => sumRangeFE2 128 fun i =>
+    if (127+i)/128 = q then m2B (u i) (ctx.low ((127+i)%128)) else 0
+  ⟨u,v,w,sig,direct,spill,bucket 0,bucket 1,m2B (w 2048) (ctx.low 127),
+    sumRangeFE2 3 (fun i => m2B (w (2049+i)) (ctx.low i)),
+    sumRangeFE2 31 (fun i => m2B (w (2452+i)) (ctx.low (19+i)))⟩
+
+def input (r : List FE2) (ctx : DotContext) : Input :=
+  let u := (eqTable (r.take 7)).read
+  let v := (eqTable (r.drop 7)).read
+  let n := 2^(r.take 7).length
+  makeInput u v n ctx
+
+def Input.get (x : Input) (g : Prepared) (l : Nat) : FE2 :=
+  let a := yAddr 0 l - 1
+  let carry := fun q => sumRangeFE2 16 fun t => m2B (x.v t) (g.ctx.page (a/128+q+t))
+  let cont := m2B x.c0 (carry 0) + m2B x.c1 (carry 1)
+  let tails := m2B x.v0 (g.ctx.page (a/128+16)) + m2B x.v1 (g.ctx.page (a/128+17)) +
+    m2B x.v2 (g.ctx.page (a/128+20))
+  cont - m2B (x.w 0) (m2B (g.ctx.low a) (g.ctx.page (a/128))) + tails +
+    if l < 17 then
+      let msg := if l < 17 then
+        dotGFArr x.direct g.digits 0 l (128-l) + dotGFArr x.spill g.digits (16-l) 0 l
+        else messageRuns x.u x.v g.ctx (streamBase+l)
+      let sig := ∑ q : Fin 4, x.sig.getD q.val 0 * g.ctx.page (7936+4*l+q.val)
+      msg + sumRangeFE2 4 (fun i => m2B (x.w (2048+i)) (pageRead g.ctx (messageRead (2048+i) l))) +
+        sig
+    else 0
+
+theorem input_eq (r : List FE2) (g : Prepared) :
+    (input r g.ctx).get g = inputPages r g := by
+  funext l
+  simp only [input,eqTable_eq,makeInput,Input.get,inputPages,splitEq,continueRuns,
+    suffixGather,messageGather,sigCache,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,
+    Fin.isLt,dite_true,Option.getD_some,Array.getElem_ofFn]
+
+def lanes (col : ColFn) (lo : List FE2) (state : Pages) (first : Option Pages) : FE2 :=
+  let a := eqAtFB (lo.take 1) 0
+  let b := eqAtFB (lo.take 1) 1
+  let eval := match first with
+    | none => state
+    | some bottom => fun l => if l < 25 then bottom l else state (l-25)
+  sumRangeFE2 150 fun l => m2B (m2B (col 0 l) a + m2B (col 1 l) b) (eval l)
+
+def physical (col : ColFn) (top : Bool) (r : List FE2) (g : Prepared) (lo : List FE2) :=
+  let state := (makeState r lo.tail g.ctx).get r lo.tail g
+  lanes col lo state (if top then none else some ((input r g.ctx).get g))
+
+theorem physical_eq (col : ColFn) (top : Bool) (c : KClaimF) (k : Fin 32)
+    (g : Prepared) (lo : List FE2) :
+    physical col top (coeffRow c k) g lo = physicalPages col top c k g lo := by
+  cases top <;> simp only [physical,state_eq,input_eq,lanes,physicalPages,scaleRuns] <;> rfl
+
+structure Part where
+  cols : ColFn × ColFn
+  bottom : List FE2
+  top : List FE2
+  a : FE2
+  c : FE2
+  fixed : FE2
+  weights : Array FE2
+
+def makePart (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
+    (k : Fin 32) : Part :=
+  let f := invFrobFE2 k.val
+  ⟨cols k, coeffRow sp.1 k, coeffRow sp.2 k, f μ, f (μ*μ),
+    sumRangeFE2 128 (planePage k (o.ry.drop 14)),
+    Array.ofFn fun i : Fin 64 => f (eqAtFB ((o.ry.take 14).drop 8) i.val)⟩
+
+def Part.get (t : Part) (r : List FE2) (k : Fin 32) (g : Prepared) (lo : List FE2) :=
+  let plane := m2B (m2B (lowPair (invFrobFE2 k.val) 8 (r.take 14) lo) t.fixed)
+    (sumRangeFE2 64 (fun i => m2B (t.weights.getD i 0) (g.ctx.page (8128+i))))
+  physical t.cols.1 false t.bottom g lo + t.a * physical t.cols.2 true t.top g lo + t.c * plane
+
+theorem part_eq (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult)
+    (μ : FE2) (k : Fin 32) (g : Prepared) (lo : List FE2) :
+    (makePart cols sp o μ k).get o.ry k g lo = partPages cols sp o μ k g lo := by
+  simp only [makePart,Part.get,physical_eq,partPages,planePages]
+
+/-- Materialize all three equality factors before visiting typed addresses. -/
+def typed (r lo : List FE2) (ctx : DotContext) (u v t : Pages) : FE2 :=
+  let n := 2^(r.take 7).length
+  let m := 2^((r.drop 7).take 7).length
+  let upper := fun i => v i * t (i/m)
+  let w := fun i => u i * upper (i/n)
+  let low := lowPair id 7 r lo
+  let cell := fun a b => w a * (ctx.low b * ctx.page (b/128))
+  let run := fun a b len =>
+    if a%128 = 0 ∧ b%128 = 0 then
+      low * sumRangeFE2 (len/128) (fun i => upper (a/128+i) * ctx.page (b/128+i)) +
+        sumRangeFE2 (len%128) (fun j => cell (a+(128*(len/128)+j)) (b+(128*(len/128)+j)))
+    else sumRangeFE2 len fun i => cell (a+i) (b+i)
+  let slot := fun i => eqAtFB r i * (address i).elim 0 (fun j => ctx.low j * ctx.page (j/128))
+  run 0 (24*page) (17*page) +
+  (run (48*page) (41*page) (5*page) +
+  (run trY streamBase 34875 +
+  (run sigY sigBase 597 +
+  (sumRangeFE2 17 (fun l => run (xsY+512*l+60) (xAddr 0 l) 449) +
+  (sumRangeFE2 4 (fun l => run (ysY+512*l+60) (yAddr 2052 l) 449) +
+    sumRangeFE2 4 (fun i => slot (mdY+i)))))))
+
+def scalar (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2) :=
+  if o.coeff = 0 then 0 else
+    (1+betaFE2+lo.headD 0) * typed o.ry lo.tail ctx (eqTable (o.ry.take 7)).read
+      (eqTable ((o.ry.drop 7).take 7)).read (eqTable ((o.ry.drop 7).drop 7)).read
+
+theorem scalar_eq (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2) :
+    scalar o ctx lo = scalarCache o ctx lo := by
+  simp only [scalar,eqTable_eq,scalarCache]
+  rfl
+
+structure Ready where
+  factor : FE2
+  rows : Array (FE2 × Part)
+  size : rows.size = 32
+
+def build (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
+    (ds : List Digest) (cols : Columns) : Ready :=
+  let out := ringOutB1F ds
+  let cache := Array.ofFn fun k : Fin 32 =>
+    (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, makePart cols sp o μ k)
+  ⟨out.2,cache,Array.size_ofFn ..⟩
+
+def Ready.run (t : Ready) (o : Wire.FastResult) (g : Prepared) (lo : List FE2) :=
+  scalar o g.ctx lo + t.factor * (∑ i : Fin 4, ∑ j : Fin 8,
+    let k : Fin 32 := ⟨8*i.val+j.val,by omega⟩
+    let term := t.rows[k.val]'(by rw [t.size]; exact k.isLt)
+    term.1 * term.2.get o.ry k g lo)
+
+theorem run_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
+    (ds : List Digest) (cols : Columns) (ctx : DotContext) (lo : List FE2) :
+    (build sp o μ ds cols).run o (prepPages ctx) lo = byPages sp o μ ds cols ctx lo := by
+  simp only [build,Ready.run,scalar_eq,byPages,Array.getElem_ofFn,part_eq]
+  rfl
+
+def launch (o : Wire.FastResult) (t : Ready) : Built Dot7 :=
+  ⟨fun lo hi _ vs => t.run o (prepPages (context lo.tail hi vs)) lo⟩
+
+end Tables
+
+open Tables in
+def dotBuilt (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
+    (ts : List FE2) (ds : List Digest) (cols : Columns) : Built Dot7 :=
+  if sp.1.point.length = 15 ∧ sp.2.point.length = 15 then
+    launch o (build sp o μ ds cols)
+  else ⟨dotBasis x sp o μ ts ds cols⟩
+
+open Tables in
+def dotTables (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
+    (ts : List FE2) (ds : List Digest) (cols : Columns) : Dot7 :=
+  if sp.1.point.length = 15 ∧ sp.2.point.length = 15 then
+    (launch o (build sp o μ ds cols)).read
+  else dotBasis x sp o μ ts ds cols
+
+theorem dotTables_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
+    (ts : List FE2) (ds : List Digest) (cols : Columns) :
+    dotTables x sp o μ ts ds cols = dotFused x sp o μ ts ds cols := by
+  simp only [dotTables,Tables.launch,Tables.run_eq,Tables.context_eq,dotFused]
+
+theorem dotBuilt_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
+    (ts : List FE2) (ds : List Digest) (cols : Columns) :
+    (dotBuilt x sp o μ ts ds cols).read = dotTables x sp o μ ts ds cols := by
+  unfold dotBuilt dotTables
+  split <;> rfl
+
+end Packed674.Unified.Terminal.Grid
