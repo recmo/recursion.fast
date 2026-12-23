@@ -1,3 +1,4 @@
+import UnifiedDescent
 import UnifiedReduction
 
 namespace Packed674.Unified
@@ -247,44 +248,6 @@ theorem reductions_noGrind (x y : Hdr4) (c0 : List StackClaim6) :
 theorem program_noGrind (x y : Hdr4) : (program x y).NoGrind :=
   Lvm6.Whir.noGrind_bind (isNG_commit4 194).toNoGrind (reductions_noGrind x y)
 
-/-- Any `NoGrind` program trivially preserves a history-append-closed invariant `Inv` with `V = 0`. -/
-private noncomputable def trivSpec4 {α : Type} {p : VerifierProgram α} (hng : p.NoGrind)
-    (Inv : List Ev → Prop) (hApp : ∀ h l, Inv h → Inv (h ++ l)) :
-    Spec p Inv (fun _ h => Inv h) ε4 0 0 where
-  D h₀ l := Inv (h₀ ++ l)
-  V h₀ l := by classical exact if Inv (h₀ ++ l) then 0 else 1
-  le_one h₀ l := by classical split_ifs <;> simp
-  start_D _ hp := by simpa using hp
-  start_V h₀ hp := by classical simp [hp]
-  read _ _ _ hD := by rw [← List.append_assoc]; exact hApp _ _ hD
-  grind _ ha _ := absurd (Lvm6.Whir.noGrind_after hng ha) id
-  commit _ _ _ _ hD := by rw [← List.append_assoc]; exact hApp _ _ hD
-  sample {h₀ l _} _ _ := by
-    classical
-    split_ifs with hI
-    · have h0 : ∀ c : E, (if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1) = 0 := fun c =>
-        ite_eq_left (by rw [← List.append_assoc]; exact hApp _ _ hI)
-      have hsum : (∑ c : E, if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1) = 0 :=
-        Finset.sum_eq_zero fun c _ => h0 c
-      rw [hsum, mul_zero]
-    · have hle : ∑ c : E, (if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1) ≤ Fintype.card E := by
-        calc ∑ c : E, (if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1)
-            ≤ ∑ _c : E, (1 : ℝ≥0∞) := Finset.sum_le_sum fun _ _ => by split_ifs <;> simp
-          _ = Fintype.card E := by simp
-      calc (Fintype.card E : ℝ≥0∞)⁻¹ * ∑ c : E, (if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1)
-          ≤ (Fintype.card E : ℝ≥0∞)⁻¹ * Fintype.card E := mul_le_mul_of_nonneg_left hle zero_le
-        _ = 1 := by rw [LeanVM.Protocol.card_E, ENNReal.inv_mul_cancel (by positivity) (by finiteness)]
-  query {h₀ l _ _ _ _} _ _ _ := by
-    classical
-    by_cases hI : Inv (h₀ ++ l)
-    · rw [ite_eq_left hI, ite_eq_left (by rw [← List.append_assoc]; exact hApp _ _ hI)]
-    · rw [ite_eq_right hI]; split_ifs <;> simp
-  moveEnd _ _ _ hnD := by classical simp [hnD]
-  retEnd _ _ hnD := by classical simp [hnD]
-  retDoom _ _ hD := by classical simp [hD]
-  post _ _ hD := hD
-  bound _ _ _ hD := by classical simp [hD]
-
 /-- Classical case split on a precondition predicate `P` inside `Spec`. -/
 private noncomputable def specCase4 {α : Type} {p : VerifierProgram α}
     {Pre : List Ev → Prop} {Q : α → List Ev → Prop} (P : List Ev → Prop)
@@ -298,21 +261,99 @@ private noncomputable def specCase4 {α : Type} {p : VerifierProgram α}
     (fun h hp => by classical by_cases hP : P h; exact ⟨true, hp, hP⟩; exact ⟨false, hp, hP⟩)
     (fun _ _ h => h) le_rfl (by simp) le_rfl
 
-/-- Interactive joint recovery. The stack is selected once, before either
-    phase runs, and the same candidate satisfies all three relations. -/
+
+def recovered (x y : Hdr4) (h : List Ev) := ∃ q ∈ cands4 h, jointOK x y q
+
+theorem recovered_append {x y : Hdr4} {h : List Ev} (hp : pinned4 h)
+    (hr : recovered x y h) (l : List Ev) : recovered x y (h ++ l) := by
+  unfold recovered
+  rwa [cands4_append hp.1]
+
+def descentEvidence (h : List Ev) := pinned4 h ∧ ∃ cl : StackClaim6, cl.Multiaffine 22 ∧
+  (∀ q ∈ ball4 h, cl.Holds 22 q → q ∈ cands4 h) ∧ OpeningEvidence cl h
+
+/-- The opening decoder only needs to recover a close stack satisfying
+    the batch. Pinning forces it to be the joint witness from recovery. -/
+theorem recovered_of_opening {x y : Hdr4} {h : List Ev} {q : Stack}
+    (good : recovered x y h) (evidence : descentEvidence h)
+    (decode : ∀ cl : StackClaim6, cl.Multiaffine 22 → OpeningEvidence cl h →
+      q ∈ ball4 h ∧ cl.Holds 22 q) : jointOK x y q := by
+  obtain ⟨w,hw,ok⟩ := good
+  obtain ⟨hp,cl,ma,tie,ev⟩ := evidence
+  obtain ⟨close,holds⟩ := decode cl ma ev
+  exact hp.2 hw (tie q close holds) ▸ ok
+
+private noncomputable def finish_evidence (x y : Hdr4) (c0 : List StackClaim6)
+    (t s : Reduction) (ty : List StackClaim6) :
+    Spec (finish (slices t s) (claims c0 t s ty))
+      (fun h => (commits h).length = 1 ∧ pinned4 h ∧ tied c0 h ∧ formed t 12 ∧
+        formed s 32 ∧ ty.length = 4 ∧ (∀ c ∈ ty, c.Multiaffine 21) ∧ recovered x y h)
+      (fun ok h => ok = true → recovered x y h ∧ descentEvidence h) ε4 0 0 := by
+  by_cases shape : c0.length = 2 ∧ (∀ c ∈ c0, c.Multiaffine 22) ∧ formed t 12 ∧
+      formed s 32 ∧ ty.length = 4 ∧ ∀ c ∈ ty, c.Multiaffine 21
+  swap
+  · exact Spec.dead.mono (fun _ ⟨_, _, ⟨hc, hm⟩, ht, hs, hn, hy, _⟩ =>
+      shape ⟨by rw [hc]; rfl, hm, ht, hs, hn, hy⟩) (fun _ _ h => h) le_rfl zero_le le_rfl
+  obtain ⟨n0,m0,⟨lt,nt,mt⟩,⟨ls,ns,ms⟩,ny,my⟩ := shape
+  have n : (claims c0 t s ty).length = 50 := by simp [claims,n0,nt,ns,ny]
+  have len : ∀ c ∈ slices t s, c.pt.length = 22 := by
+    simp [slices, extendSlice, lt, ls]
+  have ma : ∀ c ∈ claims c0 t s ty, c.Multiaffine 22 := by
+    intro c hc
+    simp only [claims, List.mem_append, List.mem_map] at hc
+    rcases hc with (h | ⟨d,hd,rfl⟩) | ⟨d,hd,rfl⟩
+    · exact m0 c h
+    · exact extend_multiaffine 21 true d (mt d hd)
+    · exact extend_multiaffine 21 false d (hd.elim (ms d) (my d))
+
+  refine (((batch_evidence 17 (by decide) _ _ rfl len ma (by rw [n]; decide)).mono
+    (fun _ h => h.1) (fun _ _ h => h) le_rfl le_rfl le_rfl).traceAnd
+    (fun _ h => pinned4 h ∧ tied c0 h ∧ recovered x y h)
+    (fun _ l _ ⟨_,hp,hc,_,_,_,_,hr⟩ _ _ =>
+      ⟨pinned4_append hp l, tied_append hp hc l, recovered_append hp hr l⟩)).bind' fun cl => ?_
+  refine ((opening_evidence cl).mono (fun _ h => h.1.1) (fun _ _ h => h) le_rfl le_rfl le_rfl).traceAnd
+    (fun _ h => pinned4 h ∧ cl.Multiaffine 22 ∧
+      (∀ q ∈ ball4 h, cl.Holds 22 q → q ∈ cands4 h) ∧ recovered x y h)
+    (fun h l _ ⟨⟨hl,hm,tie⟩,hp,⟨hc,_⟩,hr⟩ _ _ => by
+      have ne : commits h ≠ [] := by intro he; rw [he] at hl; simp at hl
+      refine ⟨pinned4_append hp l, hm, ?_, recovered_append hp hr l⟩
+      rw [cands4_append hp.1 l, ball4_append ne l]
+      intro q hq hold
+      have st := (tie q hq hold).2
+      have h0 : ∀ c ∈ c0, c.Holds 22 q := fun c hmem =>
+        st c (List.mem_append_left _ (List.mem_append_left _ hmem))
+      exact ⟨hq,h0 _ (by rw [hc]; simp), h0 _ (by rw [hc]; simp)⟩) |>.mono
+    (fun _ h => h) (fun _ _ ⟨ev,hp,hm,tie,hr⟩ ok => ⟨hr,hp,cl,hm,tie,ev ok⟩)
+    le_rfl le_rfl le_rfl
+
+/-- Pin the joint witness and preserve the events needed to recover that
+    same witness by descending the shared commitment. -/
 noncomputable def program_spec (hSL : StaticOkLeaf4) (hSP : StaticOkPure4) (x y : Hdr4) :
     Spec (program x y) (fun h => h = [])
-      (fun ok h => ok = true → pinned4 h ∧ ∃ q ∈ cands4 h, jointOK x y q) ε4 0 0 := by
+      (fun ok h => ok = true → recovered x y h ∧ descentEvidence h) ε4 0 0 := by
   refine (commitSpec4 194).bind' fun c0 => ?_
-  let found := fun h => ∃ q ∈ cands4 h, jointOK x y q
-  refine specCase4 found ?_ ?_
-  · refine (trivSpec4 (reductions_noGrind x y c0) (fun h => pinned4 h ∧ found h) ?_).mono
-      (fun _ ⟨⟨_,hp,_,_⟩,hf⟩ => ⟨hp,hf⟩) (fun _ _ h _ => h) le_rfl le_rfl le_rfl
-    rintro h l ⟨hp,hf⟩
-    refine ⟨pinned4_append hp l, ?_⟩
-    unfold found at *
-    rw [cands4_append hp.1 l]
-    exact hf
+  refine specCase4 (recovered x y) ?_ ?_
+  · refine (((tree_spec (fun _ => False) y).mono
+      (fun h ⟨⟨hl,hp,_,_⟩,_⟩ => ⟨hl,hp,(view_doom _ _ _ h).mpr (fun _ _ p => p.2)⟩)
+      (fun _ _ h => h) le_rfl le_rfl le_rfl).traceAnd
+      (fun _ h => tied c0 h ∧ recovered x y h)
+      (fun _ l _ ⟨⟨_,hp,hc,hm⟩,hr⟩ _ _ =>
+        ⟨tied_append hp ⟨hc,hm⟩ l, recovered_append hp hr l⟩)).bind' fun t => ?_
+    refine (((sponge_spec (fun _ => False) true x (fun _ => False)).mono
+      (fun _ ⟨⟨hl,hp,_,_,_,_⟩,_⟩ => ⟨hl,hp,fun _ _ p => p.2⟩)
+      (fun _ _ h => h) le_rfl le_rfl le_rfl).traceAnd
+      (fun _ h => tied c0 h ∧ formed t 12 ∧ recovered x y h)
+      (fun _ l _ ⟨⟨_,hp,lt,nt,mt,_⟩,hc,hr⟩ _ _ =>
+        ⟨tied_append hp hc l,⟨lt,nt,mt⟩,recovered_append hp hr l⟩)).bind' fun s => ?_
+    refine (((typed_spec (fun _ => False) hSL hSP true x (fun _ => False)).mono
+      (fun _ ⟨⟨hl,hp,_,_,_,_⟩,_⟩ => ⟨hl,hp,fun _ _ p => p.2⟩)
+      (fun _ _ h => h) le_rfl le_rfl le_rfl).traceAnd
+      (fun _ h => tied c0 h ∧ formed t 12 ∧ formed s 32 ∧ recovered x y h)
+      (fun _ l _ ⟨⟨_,hp,ls,ns,ms,_⟩,hc,ht,hr⟩ _ _ =>
+        ⟨tied_append hp hc l,ht,⟨ls,ns,ms⟩,recovered_append hp hr l⟩)).bind' fun ty => ?_
+    exact (finish_evidence x y c0 t s ty).mono
+      (fun _ ⟨⟨hl,hp,ny,my,_⟩,hc,ht,hs,hr⟩ => ⟨hl,hp,hc,ht,hs,ny,my,hr⟩)
+      (fun _ _ h => h) le_rfl le_rfl le_rfl
   · exact (reductions_spec hSL hSP x y c0).mono
       (fun _ ⟨⟨hl,hp,hc,hm⟩,hn⟩ => ⟨hl,hp,⟨hc,hm⟩,fun q hq h => hn ⟨q,hq,h⟩⟩)
       (fun _ _ h h' => by simp [h] at h') le_rfl le_rfl le_rfl

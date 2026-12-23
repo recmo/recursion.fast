@@ -24,6 +24,7 @@ give the test commands and measurements. **The unified package is not yet certif
 ### Phase 3 — Unified WHIR
 
 - [x] Implement the common commitment, interactive reductions, shared opening, executable verifier and dispatch. Check arithmetic refinement and interactive recovery in Lean (`fafee57`, `539168f`, `c5f649f`).
+- [x] Strengthen interactive recovery to retain the opening rounds and tail events. Prove that any close stack satisfying the batch is the pinned joint witness. This still requires the real-log and machine proofs.
 - [x] Implement the bounded decoder and prove conditional machine execution with all legacy decoder branches counted. The terminal must satisfy `TerminalOk` and fit 487,841 statements (`f7646c2`).
 - [ ] Prove recovery from the actual oracle log, connect the decoded stack to machine execution, and close the knowledge error and completeness proofs.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
