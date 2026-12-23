@@ -37,7 +37,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove that legacy and unified transcript queries are disjoint and combine their error budgets under a zero-drift condition for the terminal verifier.
 - [x] Prove zero terminal drift at unified transcript queries and combine the three charges ([UnifiedTerminalLaw.lean](packed674/unified/UnifiedTerminalLaw.lean)). All 17 affected baseline modules rebuilt with the guarded scheduler.
 - [x] Prove the full verifier query bound and perfect completeness for every key and witness. Reduce knowledge soundness at 2^-128 per query to extraction for the other dispatch cases ([UnifiedSecurity.lean](packed674/unified/UnifiedSecurity.lean)).
-- [x] Prove extraction through the combined machine for witness-sending, ordinary and previous joint formats. Lean checked [UnifiedCertificate.lean](packed674/unified/UnifiedCertificate.lean) for a terminal decoder satisfying the recovery theorem, resource bounds and size limit of 487,841 statements. The new terminal circuit must still supply those hypotheses.
+- [x] Prove extraction through the combined machine for witness-sending, ordinary and previous joint formats. Lean checked [UnifiedCertificate.lean](packed674/unified/UnifiedCertificate.lean) for a terminal decoder satisfying the recovery theorem, resource bounds and size limit of 487,841 statements. Phase 4 tracks the terminal obligations.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
 
 ### Phase 4 — Unary BEEP
@@ -45,7 +45,8 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove the outer emitter writes the node witness with two copies of J. Reconstruct the synthetic proof byte for byte from the ordered trace (`e8fa5b5`).
 - [x] Prove that the emitted digests match the reconstructed header and that one authenticated replay establishes the node relation ([UnifiedBinding.lean](packed674/unified/UnifiedBinding.lean)).
 - [x] Prove the accepted node output occupies 112,559 words including both copies. The standalone emitter uses 15,432 statements and 3,497,228 machine steps, with a conservative output bound of 115,407 words ([UnifiedEmitBudget.lean](packed674/unified/UnifiedEmitBudget.lean)).
-- [ ] Prove that the terminal circuit supplies the replay and signature checks from its decoded stack, then instantiate the complete extractor.
+- [x] Instantiate the outer extractor and prove its resource bounds. The terminal decoder uses 454,129 statements. The complete machine uses 1,014,864, leaving 33,712 under the cap. [UnifiedOuter.lean](packed674/unified/UnifiedOuter.lean) proves recovery of both copies of the signed packet conditional on terminal circuit correctness.
+- [ ] Replace the terminal circuit and prove the remaining `Wiring` obligation, including signature verification and one exact shared replay.
 - [ ] Generate a real final proof, then optimize and measure size and verification time.
 
 ### Phase 5 — Release

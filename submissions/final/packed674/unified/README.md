@@ -79,15 +79,22 @@ in `UnifiedCertificate.lean` handles out-of-domain inputs by recovering
 the verification key from the proof header. `UnifiedFallback.lean` proves
 the remaining dispatch cases and uses the real-log recovery theorem for
 the unified argument. The private signed trace is used only for child
-acceptance. The certificate theorem still requires a terminal decoder
-with proved bounds and a recovery theorem for its circuit.
+acceptance.
+
+`UnifiedOuter.lean` instantiates the decoder and reduces the certificate
+to `Wiring`. The current BEEP circuit still needs replacement. The new
+circuit must prove that the recovered stack contains the correct signed
+packet, that both statements match, and that the shared verifier consumes
+the signed trace exactly once. This condition has not been proved.
 
 | Machine component | Compiled statements |
 | --- | ---: |
 | Shared intermediate decoder including both projections | 125,742 |
 | All inner decoders and guards | 560,651 |
 | Common dispatch, initialization and witness-sending code | 84 |
-| Remaining allowance for terminal decoder | 487,841 |
+| Terminal decoder and duplicated output | 454,129 |
+| Complete extractor | 1,014,864 |
+| Unused program allowance | 33,712 |
 
 The standalone decoder has a proved affine upper bound of
 242,148,429,141,830 + 2,548 times the tape length, before the dispatch
