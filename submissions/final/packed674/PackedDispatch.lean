@@ -11,7 +11,10 @@ set_option maxRecDepth 6000
 abbrev Dispatch := Log → ByteArray → Log → Test
 
 def demands (f : Dispatch) : Demand := fun pre q t =>
-  t = if q.size = 69 ∨ q.size = 261 then Test.skip else f pre q (history pre q)
+  -- Only terminal transcript queries may reserve terminal test capital.
+  -- In particular, an absent history must not trigger the grid fallback.
+  t = if q.size = 69 ∨ q.size = 261 then Test.skip
+      else if Chain pre q then f pre q (history pre q) else Test.skip
 
 variable {L t : Log} {q : ByteArray} {a : Digest}
 
@@ -30,7 +33,9 @@ theorem History.issued (h : History L q t) (clean : ¬FullBad L) (f : Dispatch)
   subst L
   have ok := not_fullBad_of_append (not_fullBad_of_append clean)
   refine ⟨hp.ne,schedule_issues ?_ hp.chain ok⟩
-  have e : demands f pre q (f pre q t) := by unfold demands; rw [hp.canonical ok,ite_eq_right (not_or.mpr size)]
+  have e : demands f pre q (f pre q t) := by
+    unfold demands
+    rw [hp.canonical ok,ite_eq_right (not_or.mpr size),ite_eq_left hp.chain]
   exact ⟨e,fun _ e' => congrArg Test.run (Eq.trans e' (Eq.symm e))⟩
 
 theorem History.fields {n : Nat} {s : BEEP.Segment (n+1)} (h : History L s.query t)

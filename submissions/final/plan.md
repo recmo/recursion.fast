@@ -34,7 +34,9 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove that the full machine selects the new decoder for accepted unified proofs in the contract domain. Outside it, recover the key from the verified header and prove the search branch correct under the same real-log hypotheses ([UnifiedEntry.lean](packed674/unified/UnifiedEntry.lean)).
 - [x] Prove real-log recovery for the unified verifier ([UnifiedLogSound.lean](packed674/unified/UnifiedLogSound.lean)). Under the collision and potential thresholds the complete machine entry returns a valid witness for every verification key. Lean checked the 1,895 × 2^-139 per-query drift bound for this branch.
 - [x] Prove that legacy and unified transcript queries are disjoint and combine their error budgets under a zero-drift condition for the terminal verifier.
-- [ ] Combine the new potential with the legacy and terminal charges, prove the remaining dispatch cases and conclude the full knowledge error and completeness theorems.
+- [x] Prove zero terminal drift at unified transcript queries and combine the three charges ([UnifiedTerminalLaw.lean](packed674/unified/UnifiedTerminalLaw.lean)). All 17 affected baseline modules rebuilt with the guarded scheduler.
+- [x] Prove the full verifier query bound and perfect completeness for every key and witness. Reduce knowledge soundness at 2^-128 per query to extraction for the other dispatch cases ([UnifiedSecurity.lean](packed674/unified/UnifiedSecurity.lean)).
+- [ ] Prove the remaining dispatch cases for the combined machine and close the knowledge-soundness theorem.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
 
 ### Phase 4 — Unary BEEP

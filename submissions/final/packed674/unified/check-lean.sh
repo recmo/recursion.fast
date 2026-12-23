@@ -6,6 +6,7 @@ p=$(realpath submissions/final/packed674)
 tree=$(realpath "${1:?path to the baseline certificate run}/work/tree")
 out=$(realpath -m "${2:-.lake/674work/unified/lean}")
 mkdir -p "$out"
+bash "$p/unified/check-terminal.sh" "$1" "$out"
 if [[ -n ${3:-} ]]; then stream=$(realpath "$3"); fi
 cd "$tree"
 export LEAN_PATH="$out:$(lake env printenv LEAN_PATH)"
@@ -43,6 +44,8 @@ check_generated UnifiedSimulation simulation /Lvm6Inner4Whir4Ext.lean
 check_module unified UnifiedLogSound
 check_module unified UnifiedSeparation
 check_module unified UnifiedCharge
+check_module unified UnifiedTerminalLaw
+check_module unified UnifiedSecurity
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
 if [[ -n ${3:-} ]]; then
     lean -j1 -s524288 --run "$p/unified/CheckCheckpoint.lean" "$stream"
