@@ -138,6 +138,23 @@ private theorem bankPowers_eq (n : Nat) (w : Array FE2) (a i : Nat) (hi : i < n)
       rw [fastSquare_eq,Array.map_map,show FE2.sq ∘ frobFE2 a = frobFE2 (a+1) by exact funext (bankSquare a),
         ih _ _ (by omega),show a+1+i = a+(i+1) by omega]
 
+/-- The complete set of inverse conjugates, indexed by the requested power. -/
+def powerRows (w : Array FE2) : Array (Array FE2) :=
+  let powers := bankPowers 31 (w.map firstPower)
+  Array.ofFn fun k : Fin 32 =>
+    if k.val = 0 then w else powers.getD (31-k.val) #[]
+
+theorem powerRows_eq (w : Array FE2) (k : Fin 32) :
+    (powerRows w).getD k.val #[] = w.map (invFrobFE2 k.val) := by
+  simp only [powerRows,firstPower_eq,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,
+    dite_eq_left k.isLt,Option.getD_some]
+  by_cases hk : k.val = 0
+  · have h : invFrobFE2 0 = id := by rfl
+    simp only [hk,↓reduceIte,h,Array.map_id]
+  · rw [ite_eq_right hk,bankPowers_eq _ _ _ _ (by omega)]
+    unfold invFrobFE2
+    rw [show 97+(31-k.val) = (128-k.val%128)%128 by omega]
+
 private def bankLanes (w : Array FE2) (c : Nat) : Array FE2 :=
   Array.ofFn (n := 25) fun l =>
     sumU (fun z => m2UK (sigma32FK c z).val (w.getD (64*l.val+z) 0)) 0 64
