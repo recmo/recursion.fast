@@ -11,9 +11,9 @@ private def jointPacked (r12 lo : List FE2) (m0 : FE2) (wt sig : Array GatherFac
   let e3 := eqKernelAFB (lo.take 3)
   let e4 := eqKernelAFB (lo.drop 3)
   let hg := prepareGather 16 fun i => e4.getD i 0
-  let ag := prepareGather 24 (streamCell e3 a)
-  let bg := prepareGather 24 (streamCell e3 b)
-  let cg := prepareGather 24 (streamCell e3 c)
+  let ag := jointCells e3 a
+  let bg := jointCells e3 b
+  let cg := jointCells e3 c
   m2B m0 (sumRangeFE2 128 fun i =>
     let v := if i = 10 ∨ i = 63 then
         sumRangeFE2 17 fun l => jointSlices tab r low high s (a.getD l 0) (b.getD l 0) (c.getD l 0) (17*i+l)
@@ -30,7 +30,7 @@ private theorem jointPacked_eq (r12 lo : List FE2) (hr12 : r12.length = 12) (hlo
   rw [← spBotStreamJointFast_eq r12 hr12]
   unfold jointPacked spBotStreamJointFast
   dsimp only
-  rw [jointShared_eq]
+  rw [jointShared_eq, jointCells_eq, jointCells_eq, jointCells_eq]
   simp only [m2B_mul, sumRangeFE2_eq]
   conv_rhs => rw [Finset.sum_comm]
   refine congrArg (m0 * ·) (Finset.sum_congr rfl fun i _ => ?_)

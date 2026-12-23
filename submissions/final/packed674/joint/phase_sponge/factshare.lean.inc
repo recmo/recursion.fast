@@ -33,8 +33,9 @@ private theorem jointExtend_left (r hi s : Array FE2) (base start n : ℕ) :
   simp only [Nat.add_assoc start 1, Nat.add_comm 1]
 
 private def jointShared (r hi s : Array FE2) : JointTables :=
-  let a := jointTable r hi s 7424 0 9
-  let b := jointTable r hi s 7525 10 11
+  let sp := prepareGather 128 fun i => s.getD i 0
+  let a := jointColumns r hi sp 7424 0 9
+  let b := jointColumns r hi sp 7525 10 11
   let b12 := jointExtend r hi s 7525 21 b
   ⟨jointExtend r hi s 7424 9 a, a, b12, jointExtend r hi s 7525 9 b12,
     jointExtend r hi s 7525 9 b⟩
@@ -43,5 +44,5 @@ private theorem jointShared_eq (r hi s : Array FE2) :
     jointShared r hi s = prepareJoint r hi s := by
   unfold jointShared prepareJoint
   dsimp only
-  rw [jointExtend_right r hi s 7424 0 9, jointExtend_right r hi s 7525 10 11,
+  rw [jointColumns_eq, jointColumns_eq, jointExtend_right r hi s 7424 0 9, jointExtend_right r hi s 7525 10 11,
       jointExtend_left r hi s 7525 9 12, jointExtend_left r hi s 7525 9 11]

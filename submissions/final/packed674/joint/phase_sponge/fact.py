@@ -5,6 +5,10 @@ import sys
 
 source = Path(sys.argv[1]).read_text()
 
+source = (source
+      .replace('    unfold spBotHi5; dsimp only', '    unfold spBotHi5; dsimp only\n    rw [jointFold_eq 29 (by decide)]')
+      .replace('    unfold spBotYCont; dsimp only', '    unfold spBotYCont; dsimp only\n    rw [jointFold_eq 21 (by decide)]'))
+
 def section(a, b):
     p = source.index(a)
     return source[p:source.index(b, p)]
@@ -25,30 +29,35 @@ print(source[:source.index('  unfold xChunkFactor\n')])
 print("""  unfold xChunkFactor jointXWindow
   split_ifs <;> simp only [frobFE2_sum, frobFE2_mul, frobFE2_eqAtF]
 """)
-print(section('private theorem frobFE2_contShiftF', '  let u12 := m2B (rHi5.getD 12'))
+print(section('private theorem frobFE2_contShiftF', 'private def spBotHi5 '))
+print(section("private theorem list_range'_eq_map ", 'private theorem spBotStreams_row_eq'))
+print(fragment('factfold'))
+print(section('private def spBotHi5 ', '  let sFold := Array.ofFn (n := 4)'))
+print('  let sFold := jointFold 29 (fun u => eqXHi.getD u 0) sKA (fun _ x => x)')
+print(section('  m2B eLo7 (sumRangeFE2 25 fun l =>', '  let u12 := m2B (rHi5.getD 12'))
 print("""  let u21 := m2B (rHi5.getD 21 0) (dotGFArr rLo7P eqLo7P 1 0 63)
   let u24 := m2B (rHi5.getD 24 0) (dotGFArr rLo7P eqLo7P 80 79 31)
-  let yFold := Array.ofFn (n := 4) fun s2 =>
-    let base := 32 * s2.1
-    (sumRangeFE2 21 fun u => m2B (uVal u) (sKA.getD (base + u) 0)) +
+  let yFold := jointFold 21 uVal sKA fun base acc =>
+    acc +
     m2B u21 (sKA.getD (base + 21) 0) +
     m2B u24 (sKA.getD (base + 24) 0)""")
 print(section('  m2B m0 (sumRangeFE2 25 fun l =>', 'private def spBotStreamsGo'))
 print(fragment('factx'))
 print(fragment('factwindow'))
 loop = copy_bits(section('private def spBotX10Go', 'private def spBotX10 ('))
-print(loop.replace('(r12 loK : List FE2)', '(factor : ℕ → ℕ → FE2)')
+print(loop.replace('(r12 loK : List FE2)', '(factor : JointWindow)')
       .replace('    let y9 := loK.tail ++ bitsF jLo2 2\n', '')
-      .replace('xChunkFactorB r12 y9', 'factor jLo2')
+      .replace('xChunkFactorB r12 y9', 'windowAt factor jLo2')
       .replace('spBotX10Go r12 loK', 'spBotX10Go factor'))
 print(section('private def spBotX10 (', '/-- Fast `O(1)` factored `spBot`')
       .replace('spBotX10Go r12 loK', 'spBotX10Go (jointWindow r12 loK.tail)'))
 print(section('private theorem eqAtF_r12_75 ', '/-- Helper: `eqAtF r11'))
 print(fragment('factstream'))
 print(fragment('factrows'))
+print(fragment('facthigh'))
 print(fragment('factshare'))
-print(section("private theorem list_range'_eq_map ", 'private theorem spBotStreams_row_eq'))
 print(section('private def streamCell ', 'private def streamRows '))
+print(fragment('factcells'))
 print(fragment('factpack'))
 print(section('def spBotDot7U6 ', '  spBotStreams m0').replace('  let encP := prepareGather 17 fun l => encArr.getD l 0\n', ''))
 print("""  jointPacked r12 loK.tail m0 wt1P sigKP eqLo7K hiTabK sKA encArr +
