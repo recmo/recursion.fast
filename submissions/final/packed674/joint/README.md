@@ -1,0 +1,159 @@
+# Joint intermediate proof
+
+This experiment targets a final proof below 40 KiB (40,960 bytes). The
+[41-opening release](../YUKON.md) remains the certified entry. The driver
+in this directory ends at the joint proof, which is an input to a future
+terminal circuit. Its output will fail a check against the parent statement.
+
+## What is shared
+
+At the last step let A be the running statement and B the fresh leaf
+statement. The driver takes the previous argument and the new leaf argument,
+discards their signatures and requests one signature over the concatenation
+of their verifier traces. The service recomputes all answers. The driver
+checks the answers and signature before emitting the packet.
+
+The 225,256 proof bytes are the eight-byte tag `SJoint01`, 95,800 bytes
+for A and 129,448 bytes for B. Both components use their existing WHIR
+commitments. The packet derives A and B from the respective headers. For
+either requested statement it runs both component verifiers in the same
+order. Any other statement is rejected. In particular it cannot serve
+directly as a proof of `nodeStmt A B`.
+
+[Joint.lean](Joint.lean) proves that a single replay and signature check,
+together with the contract caps, suffice for the node witness with the
+same packet in both slots. [JointSecurity.lean](JointSecurity.lean)
+proves knowledge soundness for the extended verifier against its own
+recursive acceptance predicate. The extractor reads the log and selects
+the component for the statement being extracted. It does not rely on
+signature unforgeability. The two components share the same potential.
+The intermediate query bound is 2,880 and the full dispatch retains 16,384.
+
+The outer witness can retain the two trace sections and one signature.
+[JointWitness.lean](JointWitness.lean) reassembles both argument bodies.
+Alternatively [JointPrivate.lean](JointPrivate.lean) reconstructs the
+queries from proof bytes and answers. The private payload for that representation
+is 225,256 + 2,112 × 32 + 4,776 = 297,616 bytes before auxiliary columns.
+The packet has no second signature and needs no copy of either child’s
+original private prover state.
+
+## Terminal cost
+
+[rows.rs](rows.rs) constructs padded Keccak messages using the independently
+checked previous statement, verification key, fresh root and count.
+The single trace has one domain tag and one final padding block. The fresh
+root and count must be constrained to equal the outer header values.
+[JointLayout.lean](JointLayout.lean) proves the resulting statement equality
+and checks the arithmetic for the measured trace lengths.
+
+| Rows, end excluded | Work |
+|---|---|
+| 0–2752 | One trace digest, with 158,063 and 216,191 bytes of entries |
+| 2752–3151 | 133 WOTS chains, three steps each |
+| 3151–3183 | One WOTS key leaf |
+| 3183–3199 | Key authentication path |
+| 3199–3200 | Previous node statement |
+
+This accounts for 25 groups of 128 rows compared with 29 in the baseline.
+Both schedules still require a 12-bit row address. A saving in Keccak work
+does not imply a proportional saving in proof bytes.
+
+[states.py](states.py) instead stores four states per permutation, one
+every six rounds. It checks each final state against the harness and
+verifies the signature chain endpoints, key leaf, path and previous
+statement. [JointCapacity.lean](JointCapacity.lean) counts the words
+in dense storage. Six states and the trace alone require 526,784
+64-bit words, exceeding the 524,288 available in a half-size stack.
+Four states, the padded trace and one signature leave 156,907 words.
+The remaining typed circuit must fit that space. The new segment length
+also requires a different GKR proof and may change the front size.
+
+## Evidence and remaining work
+
+The three-step x86-64-v2 development run used full-size leaves, seed 674
+and an extended timeout. The packet was 604,302 bytes including the
+signature and trace. The diagnostic badge accepted it under A and B and
+rejected the parent, truncation, changed tag, changes to either argument
+and a changed signature. Lean reconstructed the proof and trace byte for
+byte. Direct checks of A and B each took over four seconds on this host.
+These checks do not measure terminal verifier time.
+All three secure outputs matched byte for byte. The service replayed all
+five signatures with no refusals or mismatches. The timed run took 449.132 s
+and secure replay took 459.223 s, well above the competition limits.
+
+[JointEntry.lean](JointEntry.lean) proves security and completeness for
+the extended dispatch. Its certificate theorem still requires a machine
+that computes the new extractor and fits the program cap. The existing
+terminal still verifies two signatures. The new terminal needs a proof
+that its actual wiring implies the checks in [JointStack.lean](JointStack.lean),
+an output program that writes both child slots, and a matching native
+prover. No release script installs the diagnostic verifier.
+
+[JointFront.lean](JointFront.lean) shifts the component addresses without
+moving the shared log. [JointChain.lean](JointChain.lean) proves that the
+scan reads the original component queries. [JointResources.lean](JointResources.lean)
+bounds these two front programs at 25,000 and 40,000 instructions, with
+at most 2⁴⁰ + 4,000t steps each. The selector, remaining descent, output
+and end-to-end machine proof are still open.
+
+[size.py](size.py) screens the existing numerical bands and then samples
+5,000 Merkle path costs with the release model. The best screened
+18/13/9 schedule had a median of 43,397 bytes and a 95th percentile of
+43,768. None met the target. A hypothetical halving of the entire stack
+gave a median of 41,236 bytes and 621 of 5,000 below target. The joint
+layout alone does not halve the stack. Neither forecast establishes
+soundness, timing or an actual final proof size.
+
+The candidate in [JointParameters.lean](JointParameters.lean) uses domains
+of 2²², 2²¹ and 2²¹ with 18, 13 and 9 openings. With nonce windows of
+256, 80 and 96 million, the model gave 40,388 bytes at the median and
+40,667 at the 95th percentile. Of 5,000 samples, 4,999 met the target.
+This assumes an unchanged front and a 64-coefficient low polynomial.
+The windows are 16 times the baseline and have no service timing result.
+
+Lean checked the seed inequalities with the release cutoffs, the row
+arithmetic and label loads. [price.py](price.py) regenerated 90 numerical
+bands. Lean checked coverage and each band against its new layer. These
+are standalone numerical checks. The protocol still needs to connect
+the actual committed polynomial and its degree to these layers.
+
+[stop.py](stop.py) models a deterministic stopping rule. Stop the first
+layer at 9,300 path bytes or less. In the middle layer allow the remaining
+space up to 40,959 bytes after reserving 4,942 for the last path. Take the
+first eligible last opening. When a window misses its size goal, keep the
+best eligible result, continuing until the first hit if necessary.
+In 5,000 simulations the mean fell from 464 million to 151 million attempts.
+4,982 samples met the target, with median 40,698 bytes and p95 40,884.
+This leaves only 75 bytes at p95 for any growth in the fixed part.
+[Validation output](validation.txt) includes the three-step replay,
+diagnostic gate results and simulations. Neither gate run certifies
+a terminal submission.
+
+## Reproduce
+
+Use the repository Nix shell after building the packed release. Set
+`RUN` to the baseline rf-cert run directory, `ORACLE` to the service
+binary, and `PACKED674_STAGE` to the native release stage.
+
+```bash
+p=submissions/final/packed674
+j=$p/joint
+out=$PWD/.lake/joint-test
+bash "$j/build.sh" "$out" 3
+bash "$j/rows.sh" "$out"
+python3 "$p/integrated/replay.py" "$out/prover" "$ORACLE" "$out/stream" \
+  --cpu v2 --steps 3 --timeout 1200 --require-joint
+bash "$j/lean.sh" "$RUN" "$out/lean" "$out/stream" 3
+python3 -B "$j/size.py" "$RUN/work/tree/submission/PackedBands.lean"
+python3 -B "$j/stop.py"
+```
+
+For the signed membership tests, use a diagnostic badge compiled from
+`JointCheck` with root `Packed674.JointInner.diagnostic_secure` and
+badge definition `Packed674.JointInner.diagnostic`. Both binaries must
+be visible inside the Nix Ubuntu environment.
+
+```bash
+rf-yukon python3 -B "$j/check.py" "$BADGE" "$ORACLE" "$out/stream" 3 "$out/joint_rows"
+python3 -B "$j/states.py" "$out/stream" 3
+```

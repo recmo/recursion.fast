@@ -1,0 +1,30 @@
+timed 1 ready=0.607s step=136.820s file=350431 pi=129448 queries=1226 sha256=9f459116988638792f8a4ecdbaa7eab0b7b8f70e5b2fccabfb04132234411833
+timed 2 ready=3.126s step=174.298s file=258655 pi=95800 queries=886 sha256=d3aa4b5ed39e83d572ee002f3d536fb53c9379ba24b31c90876510b454a6adf2
+timed 3 ready=3.186s step=138.015s file=604302 pi=225256 queries=2112 sha256=ec22bd6675de0be777a1e77b52e2b80c265c542ef76c00c8a16862c41d0016e6
+timed total=449.132s stats requests=5 queries=6676 query_bytes=913850 signatures=5 refusals=0 replays=0 mismatches=0 live=0
+secure 1 ready=0.602s step=137.360s file=350431 pi=129448 queries=1226 sha256=9f459116988638792f8a4ecdbaa7eab0b7b8f70e5b2fccabfb04132234411833
+secure 2 ready=3.014s step=178.761s file=258655 pi=95800 queries=886 sha256=d3aa4b5ed39e83d572ee002f3d536fb53c9379ba24b31c90876510b454a6adf2
+secure 3 ready=3.284s step=143.102s file=604302 pi=225256 queries=2112 sha256=ec22bd6675de0be777a1e77b52e2b80c265c542ef76c00c8a16862c41d0016e6
+secure total=459.223s stats requests=99840 queries=56525358 query_bytes=17796925312 signatures=5 refusals=0 replays=5 mismatches=0 live=0
+proof=225256 file=604302 queries=2112 sponge blocks=2753 separate, 2752 joint
+previous accept 4258625025
+fresh accept 4122155882
+parent reject 2200169
+truncated reject 167283
+tag reject 1762771
+left reject 2094060
+right reject 3951348507
+signature reject 1712037
+checker=0
+reconstructed 225256 proof bytes and 2112 trace entries
+replay=0
+3200 permutations, 320000 dense state words, verified both public digests
+gate: Packed674.JointInner.diagnostic_secure: closure of 69273 constants, axioms [propext, Classical.choice, Quot.sound]
+gate: PASS
+gate: Packed674.JointInner.certificate_of_machine: closure of 85990 constants, axioms [propext, Classical.choice, Quot.sound]
+gate: PASS
+(0, 0, 0) median/p95 bytes 40388.0 40667 below target 4999 mean/p95 attempts 463657305 607840607
+(9200, 6300, 20471) median/p95 bytes 40543.0 40791 below target 4998 mean/p95 attempts 183062079 390252861
+(9300, None, 20471) median/p95 bytes 40698.0 40884 below target 4982 mean/p95 attempts 151484984 346158246
+(9400, None, 20471) median/p95 bytes 40729.0 40915 below target 4867 mean/p95 attempts 151771198 347036704
+(9500, None, 20471) median/p95 bytes 40729.0 40977 below target 4629 mean/p95 attempts 154192813 352135449
