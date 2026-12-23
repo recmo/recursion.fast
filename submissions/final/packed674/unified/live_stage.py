@@ -13,7 +13,9 @@ theorem Accepted.live_ok {vk c : Digest} {pi : Proof} (h : Accepted L vk c pi) :
     Packed674.Unified.Terminal.liveOk = true := by
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,rest⟩ := h.start
   obtain ⟨_,_,_,_,_,_,_,_,_,_,claim,_,_⟩ := after_seed rest
-  unfold frontClaim Packed674.Unified.Terminal.Grid.observed at claim
+  unfold frontClaim at claim
+  rw [Packed674.Unified.Terminal.Grid.observedDirect_eq] at claim
+  unfold Packed674.Unified.Terminal.Grid.observed at claim
   exact live_guard claim
 
 """
@@ -21,7 +23,8 @@ theorem Accepted.live_ok {vk c : Digest} {pi : Proof} (h : Accepted L vk c pi) :
 OBSERVE = """theorem witness_observes (x : Hdr) (_reg : regChkB tiPure4 tiLeaf4Copy1 = true) :
     Observes (Front.frontClaim x) (frontWitness x) := by
   unfold Front.frontClaim frontWitness
-    Packed674.Unified.Terminal.Grid.observed Packed674.Unified.Terminal.Grid.retained
+  rw [Packed674.Unified.Terminal.Grid.observedDirect_eq]
+  unfold Packed674.Unified.Terminal.Grid.observed Packed674.Unified.Terminal.Grid.retained
   refine Observes.guard (Observes.bind fun a => ?_)
   intro pi acc rest t dot h
   simp only [Packed674.Unified.Terminal.Grid.Captured.outputs_eq, VF.pure,Option.some.injEq,Prod.mk.injEq] at h
@@ -53,9 +56,9 @@ theorem tw_front (x : Hdr) (flag : Lvm6.V.flagB = true) (checked : liveOk = true
 
 def live_stage(name: str, source: str) -> str:
     if name == "PackedBundle0308":
-        return "import UnifiedLive\n" + _between(
+        return "import UnifiedDotDirect\n" + _between(
             source, "def factored (sp :", "def finishFactored",
-            "def frontClaim := Packed674.Unified.Terminal.Grid.observed\n\n")
+            "def frontClaim := Packed674.Unified.Terminal.Grid.observedDirect\n\n")
     if name == "PackedBundle0338":
         end = "end Packed674.Front\n\nend ScopePackedDrive"
         return _replace(source, end, LIVE + end)

@@ -1,4 +1,4 @@
-import UnifiedLive
+import UnifiedDotDirect
 import UnifiedInstance
 import UnifiedCodec
 import PackedBundle0308
@@ -22,7 +22,7 @@ def equation (pi : ByteArray) : OProg Bool :=
           if last.off != front.size || !last.buf.isEmpty then .ret false
           else
             let x := hdrView P17B (hdrBytesB front)
-            match Grid.observed x front last.acc.reverse with
+            match Grid.observedDirect x front last.acc.reverse with
             | none => .ret false
             | some ((target,dot), rest) =>
               if !rest.isEmpty then .ret false else

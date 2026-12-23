@@ -76,7 +76,7 @@ theorem continuationOpt_eq (r p : List FE2) (l : Nat) :
     continuationOpt r p l = ∑ x ∈ range 3712, continuation r p l x := by
   let a := yAddr 0 l-1
   let f := fun x => eqAtF r x * eqAtF p (a+x)
-  have init : ∑ x ∈ range 2048, continuation r p l x =
+  have initialChunk : ∑ x ∈ range 2048, continuation r p l x =
       (∑ x ∈ range 2048, f x) - f 0 := by
     rw [show 2048 = 2047+1 by decide, sum_range_succ', sum_range_succ' f]
     have h : continuation r p l 0 = 0 := by simp [continuation,cont]
@@ -107,7 +107,7 @@ theorem continuationOpt_eq (r p : List FE2) (l : Nat) :
     have := mem_range.mp hi
     rw [cont_at _ _ _ _ (by omega),ite_eq_left (by omega)]
   rw [show 3712 = 2052 + 1660 by decide,sum_range_add,late,
-    show 2052 = 2048 + 4 by decide,sum_range_add,init,tail]
+    show 2052 = 2048 + 4 by decide,sum_range_add,initialChunk,tail]
   simp only [continuationOpt,stride_eq,sumRangeFE2_eq,eqAtFB_eq,one_mul,f,a,add_zero,show (2:Nat)^11 = 2048 by decide]
 
 private def messageTerm (r p : List FE2) (l x : Nat) :=
@@ -120,7 +120,7 @@ def messageOpt (r p : List FE2) (l : Nat) :=
 
 private theorem messageOpt_eq (r p : List FE2) (l : Nat) (hl : l < 17) :
     messageOpt r p l = ∑ x ∈ range 3712, messageTerm r p l x := by
-  have init : ∑ i ∈ range 2048, messageTerm r p l i = stride r p (streamBase+l) 17 11 := by
+  have initialChunk : ∑ i ∈ range 2048, messageTerm r p l i = stride r p (streamBase+l) 17 11 := by
     rw [stride_eq,show (2:Nat)^11 = 2048 by decide]
     refine sum_congr rfl fun i hi => ?_
     have := mem_range.mp hi
@@ -143,7 +143,7 @@ private theorem messageOpt_eq (r p : List FE2) (l : Nat) (hl : l < 17) :
       ite_eq_right (show ¬ 2501+i < 2501 by omega),Read.linear,mul_zero]
   rw [show 3712 = 2501+1211 by decide,sum_range_add,tail,add_zero,
     show 2501 = 2052+449 by decide,sum_range_add,chunk,
-    show 2052 = 2048+4 by decide,sum_range_add, init]
+    show 2052 = 2048+4 by decide,sum_range_add, initialChunk]
   simp only [messageOpt,sumRangeFE2_eq,messageTerm,eqAtFB_eq]
 
 /-- Only the 17 rate lanes absorb a message. The other eight lanes

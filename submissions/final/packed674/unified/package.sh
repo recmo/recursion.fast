@@ -12,6 +12,7 @@ test -f "$native/prover/unified-portable.s"
 test -f "$native/prover/unified-accelerated.s"
 cp -r "$native/prover" "$entry/"
 python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring
+python3 -I scripts/source-rule.py "$entry/lean"
 (
   cd "$out"
   find submissions/final -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
