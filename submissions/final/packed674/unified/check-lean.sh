@@ -6,6 +6,7 @@ p=$(realpath submissions/final/packed674)
 tree=$(realpath "${1:?path to the baseline certificate run}/work/tree")
 out=$(realpath -m "${2:-.lake/674work/unified/lean}")
 mkdir -p "$out"
+if [[ -n ${3:-} ]]; then stream=$(realpath "$3"); fi
 cd "$tree"
 export LEAN_PATH="$out:$(lake env printenv LEAN_PATH)"
 check_module() {
@@ -14,6 +15,13 @@ check_module() {
     lean -j1 -s131072 -R "$p/$1" -o "$out/$2.olean" "$p/$1/$2.lean"
 }
 check_module joint Joint
-for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection Fast Refinement; do
+for module in JointInner JointWitness JointDispatch; do check_module joint "$module"; done
+for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection Fast Refinement Dispatch; do
     check_module unified "Unified$module"
 done
+lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
+if [[ -n ${3:-} ]]; then
+    lean -j1 -s131072 --run "$p/unified/CheckCheckpoint.lean" "$stream"
+else
+    lean -j1 -s131072 "$p/unified/CheckCheckpoint.lean"
+fi

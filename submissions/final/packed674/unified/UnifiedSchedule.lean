@@ -19,8 +19,19 @@ def shape : Shape4 := { PLeaf4_t8 with
 def schedule : List Item4 := shape.commitPart2 ++ shape.treePart ++
   spongePartD8 12 ++ typedPart2 ++ shape.ringPart true ++ shape.openPart2
 
-def lengths := 7 :: (32 + headerBytes) ::
-  Shape4.chainLensAux4 shape.levels schedule 0 ++ Shape4.merkleLens4W shape.levels schedule
+/-- The length separation test groups chain and Merkle queries by kind.
+    Signed replay instead sees the paths at each opening, before later draws. -/
+def wireLengths (levels : List Lev4) : List Item4 → ℕ → List ℕ
+  | [], _ => []
+  | .E k :: rest, b => wireLengths levels rest (b + 16*k)
+  | .K k :: rest, b => wireLengths levels rest (b + 8*k)
+  | .D 0 :: rest, b => wireLengths levels rest b
+  | .open4 i :: rest, b =>
+      Shape4.merkleLens4W levels [.open4 i] ++ wireLengths levels rest b
+  | item :: rest, b =>
+      Shape4.chainLensAux4 levels [item] b ++ wireLengths levels rest 0
+
+def lengths := 7 :: (32 + headerBytes) :: wireLengths shape.levels schedule 0
 
 def proofBytes := headerBytes + (schedule.map (Shape4.bytesI4 shape.levels)).sum
 def traceBytes := (lengths.map (fun q => q+40)).sum

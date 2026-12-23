@@ -243,7 +243,7 @@ private theorem regW6_lt_21_sflat (copy : ℕ) (isB2 : Bool) (_hcp : copy < 2) (
       by_cases ha : (a.src == .sflat) = true
       · simp only [List.filter_cons, ha, ite_true, List.cons.injEq] at hc
         rcases hc with ⟨rfl, -⟩
-        simp [List.find?_cons, hi16]
+        simp [hi16]
       · simp only [List.filter_cons, ha, Bool.false_eq_true, ite_false] at hc
         simp only [List.find?_cons, ha, Bool.false_and]
         exact ih hc
