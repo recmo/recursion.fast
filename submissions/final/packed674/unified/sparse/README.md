@@ -1,7 +1,42 @@
 # Sparse first-layer rows
 
-This is an isolated experiment. The candidate prover, its verifier and their
-fixture files are unchanged. The command below builds a one-worker native
+The first complete offline fixture measured **40,492 proof bytes** with
+1,118 terminal queries. It used the real signed intermediate from the
+shortened stream and a local oracle for BEEP. See [the in-place wire
+and measurements](Transport.md) for what was checked.
+
+## Building the sparse candidate
+
+Start in the repository Nix development shell with the staged native
+sources, static glibc and matrix from [native packaging](../terminal/package.md).
+Set `run` to the prior certified joint run. Use fresh output directories
+for both CPU tiers and the archive. Keep `UNIFIED_WIRE=sparse` set for
+both stages so the native and Lean codecs match. Packaging checks the
+wire marker on each native tier. Set `UNIFIED_BUNDLE=1` for the optional
+[Lean bundling pass](bundle.py) before source scanning. The unbundled
+sources then remain outside the archive for comparison.
+
+```bash
+u=submissions/final/packed674/unified
+w=$PWD/.lake/674work/unified
+export UNIFIED_WIRE=sparse
+ps -eo pid,etime,rss,comm --sort=-rss | head
+bash "$u/terminal/package-native.sh" "$w/sparse-native" "$w/term-matrix.packed" "$w/sparse-entry"
+bash "$u/package.sh" "$run" "$w/sparse-entry" "$w/sparse-package"
+(cd "$w/sparse-package" && sha256sum --quiet -c SHA256SUMS)
+```
+
+The [staging script](assemble.py) applies the 17/12/10 opening schedule,
+restores omitted row suffixes and packed nonces, specializes the verifier
+dispatch, then installs the physical stack permutation. The verifier
+checks the restored proof while the extractor reads the physical tape.
+The inverse page map recovers the logical witness for both copies of J.
+The sparse terminal uses 455,671 machine statements and the total is
+1,016,406. Clean certification and a full signed replay remain pending.
+
+## Earlier codec test
+
+The command below builds a one-worker native
 test in a separate directory. It requires the staged native tree used by
 `../terminal/check-open.sh`, the packed terminal matrix, a signed unified
 proof, and the directory containing the existing **18/13/10** terminal
@@ -47,7 +82,7 @@ the extractor can invert any committed vector. The encoder checks that the
 omitted bytes are zero, and the decoder always restores 64 zeros before
 the verifier absorbs, hashes or folds a first-layer row.
 
-## Opening nonces
+## Earlier sequential nonce encoding
 
 The experimental codec uses the final reserved front byte as a selector.
 With selector 1, bytes 6208–6255 carry 384 bits in little-endian order for
@@ -79,8 +114,7 @@ invalid selectors, truncation and nonzero omitted data. With fitting nonces,
 18/13/10 saves 1,272 bytes and 17/12/10 or 17/12/9 saves 1,208 bytes for
 the same Merkle path lengths. Fallback costs 120 more bytes.
 
-These are codec deltas. A new commitment will change challenges and path
-lengths. A complete proof still requires reindexing the verifier’s weight
-evaluation, adapting the bounded extractor and proving the decoder
-correspondence. No measured final size or certification follows from this
-test alone.
+These deltas apply at fixed path lengths. The in-place codec used by
+the sparse package preserves all direct root and high-coefficient
+offsets. Its wire has no selector byte. The measured result and its
+nonce bounds are documented in [Transport.md](Transport.md).

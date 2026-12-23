@@ -10,8 +10,28 @@ entry="$out/submissions/final"
 mkdir -p "$entry"
 test -f "$native/prover/unified-portable.s"
 test -f "$native/prover/unified-accelerated.s"
+for tier in portable accelerated; do
+    marker=$(tail -n1 "$native/prover/unified-$tier.s")
+    # Legacy dense tiers predate the wire marker.
+    if [[ $marker != "# unified-wire=${UNIFIED_WIRE:-dense}" ]] &&
+       [[ ${UNIFIED_WIRE:-dense} != dense || $marker == "# unified-wire="* ]]; then
+        echo "native $tier wire differs from UNIFIED_WIRE" >&2
+        exit 2
+    fi
+done
 cp -r "$native/prover" "$entry/"
-python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring
+case ${UNIFIED_WIRE:-dense} in
+    dense) python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring ;;
+    sparse)
+        if [[ ${UNIFIED_BUNDLE:-0} == 1 ]]; then
+            python3 -B "$u/sparse/assemble.py" "$run" "$out/unbundled"
+            python3 -B "$u/sparse/bundle.py" "$out/unbundled" "$entry"
+        else
+            python3 -B "$u/sparse/assemble.py" "$run" "$entry"
+        fi
+        ;;
+    *) echo "unknown UNIFIED_WIRE" >&2; exit 2 ;;
+esac
 python3 -I scripts/source-rule.py "$entry/lean"
 (
   cd "$out"

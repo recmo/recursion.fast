@@ -9,7 +9,11 @@ matrix=$(realpath "${2:?compact terminal matrix}")
 bash "$u/witness/stage.sh" "$out" joint
 sed -i 's/^name = "unified_joint"/name = "unified_final"/' "$out/Cargo.toml"
 cp "$stage/src/crates/r3core/examples/packed674/service.rs" "$out/src/"
-python3 -B "$u/terminal/stage_open.py" "$stage/src/crates" "$out/src/terminal"
+case ${UNIFIED_WIRE:-dense} in
+    dense) python3 -B "$u/terminal/stage_open.py" "$stage/src/crates" "$out/src/terminal" ;;
+    sparse) python3 -B "$u/sparse/stage.py" --terminal-only "$stage/src/crates" "$out/src/terminal" ;;
+    *) echo "unknown UNIFIED_WIRE" >&2; exit 2 ;;
+esac
 cp "$matrix" "$out/src/terminal/matrix.bin"
 {
     echo '#![allow(dead_code)]'
@@ -41,6 +45,7 @@ if [[ -n ${FINAL_ASM:-} ]]; then
         --emit=asm -C linker-plugin-lto=no
     python3 -B "$stage/src/tools/asm-compat.py" "$out"/target/release/deps/unified_final-*.s "$out/final.tmp"
     python3 -B "$stage/src/tools/suffix-asm.py" "unified$FINAL_ASM" "$out/final.tmp" "$out/final.s"
+    printf "\n# unified-wire=%s\n" "${UNIFIED_WIRE:-dense}" >> "$out/final.s"
     exit
 fi
 static=()
