@@ -30,7 +30,8 @@ give the test commands and measurements. **The unified package is not yet certif
 ### Phase 4 — Unary BEEP
 
 - [x] Prove the outer emitter writes the node witness with two copies of J. Reconstruct the synthetic proof byte for byte from the ordered trace (`e8fa5b5`).
-- [ ] Connect the terminal stack to the emitter, prove acceptance from one replay, and instantiate the complete extractor.
+- [x] Prove that the emitted digests match the reconstructed header and that one authenticated replay establishes the node relation ([UnifiedBinding.lean](packed674/unified/UnifiedBinding.lean)).
+- [ ] Prove that the terminal circuit supplies the replay and signature checks from its decoded stack, then instantiate the complete extractor.
 - [ ] Generate a real final proof, then optimize and measure size and verification time.
 
 ### Phase 5 — Release
