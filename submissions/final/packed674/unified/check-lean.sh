@@ -14,6 +14,6 @@ check_module() {
     lean -j1 -s131072 -R "$p/$1" -o "$out/$2.olean" "$p/$1/$2.lean"
 }
 check_module joint Joint
-for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection; do
+for module in Bridge Ladder Schedule Resources Candidates Commit Opening Selector Batch Phases Program Reduction Recovery Witness Transcript Projection Fast Refinement; do
     check_module unified "Unified$module"
 done
