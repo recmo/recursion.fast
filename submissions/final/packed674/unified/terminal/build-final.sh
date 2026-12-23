@@ -11,7 +11,12 @@ sed -i 's/^name = "unified_joint"/name = "unified_final"/' "$out/Cargo.toml"
 cp "$stage/src/crates/r3core/examples/packed674/service.rs" "$out/src/"
 case ${UNIFIED_WIRE:-dense} in
     dense) python3 -B "$u/terminal/stage_open.py" "$stage/src/crates" "$out/src/terminal" ;;
-    sparse) python3 -B "$u/sparse/stage.py" --terminal-only "$stage/src/crates" "$out/src/terminal" ;;
+    sparse|nine)
+        python3 -B "$u/sparse/stage.py" --terminal-only "$stage/src/crates" "$out/src/terminal"
+        if [[ $UNIFIED_WIRE == nine ]]; then
+            python3 -B "$u/sparse/nine.py" native "$out/src/terminal"
+        fi
+        ;;
     *) echo "unknown UNIFIED_WIRE" >&2; exit 2 ;;
 esac
 cp "$matrix" "$out/src/terminal/matrix.bin"

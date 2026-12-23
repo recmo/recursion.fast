@@ -10,16 +10,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from audit_stream import audit, signed
 
 
-def check(proof, logs, first):
+def check(proof, logs, first, nine=False):
+    layout, counts, tickets, fixed = w.NONCES, w.QUERIES, w.TICKETS, w.FIXED
+    if nine:
+        from nine import nonce_layout, SCHEDULE, NEW
+        _, layout = nonce_layout()
+        counts = tuple(row[-1] for row in SCHEDULE)
+        tickets = NEW
+        fixed -= w.model.WIDTH[-1]
     packed = int.from_bytes(proof.pi[w.TABLE:w.TABLE + 48], "little")
     nonces = []
-    for j, (_, bits) in enumerate(w.NONCES):
+    for j, (_, bits) in enumerate(layout):
         if j in w.DRAW_SLOTS:
             nonces.append(packed % (1 << bits))
         packed >>= bits
     paths = []
     trace = proof.trace
-    for i, (n, count, ticket, nonce) in enumerate(zip(w.model.BASE, w.QUERIES, w.TICKETS, nonces)):
+    for i, (n, count, ticket, nonce) in enumerate(zip(w.model.BASE, counts, tickets, nonces, strict=True)):
         extra = (count - 4 + 5) // 6
         candidates = [k for k, (q, h) in enumerate(trace)
                       if len(q) == 40 and q[32:] == nonce.to_bytes(8, "little")
@@ -55,18 +62,19 @@ def check(proof, logs, first):
             if trials <= nonce or (first and trials != (nonce // w.BATCH + 1)*w.BATCH):
                 raise ValueError(f"L{i} trial count differs")
         paths.append(size)
-    if len(paths) != 3 or w.FIXED + sum(paths) != len(proof.pi):
+    if len(paths) != 3 or fixed + sum(paths) != len(proof.pi):
         raise ValueError("sparse wire size differs")
-    return dict(nonces=nonces, paths=paths, fixed=w.FIXED, total=len(proof.pi))
+    return dict(nonces=nonces, paths=paths, fixed=fixed, total=len(proof.pi))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stream", type=Path)
     parser.add_argument("--first", action="store_true", help="check the stopping batch at each layer")
+    parser.add_argument("--nine", action="store_true", help="audit the 17/12/9 opening")
     args = parser.parse_args()
     d = args.stream
     n = audit(d, d.with_suffix(".log"), "terminal")["steps"]
     proof = signed.parse((d / f"proof-{n}.bin").read_bytes())
     print(json.dumps(check(proof, [(d / f"{m}-{n}.log").read_text()
-                                  for m in ("timed", "secure")], args.first)))
+                                  for m in ("timed", "secure")], args.first, args.nine)))

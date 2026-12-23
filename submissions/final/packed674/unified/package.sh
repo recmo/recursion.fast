@@ -22,7 +22,11 @@ done
 cp -r "$native/prover" "$entry/"
 case ${UNIFIED_WIRE:-dense} in
     dense) python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring ;;
-    sparse)
+    sparse|nine)
+        if [[ $UNIFIED_WIRE == nine && ${UNIFIED_BUNDLE:-0} != compact ]]; then
+            echo "nine requires UNIFIED_BUNDLE=compact" >&2
+            exit 2
+        fi
         case ${UNIFIED_BUNDLE:-0} in
             0) python3 -B "$u/sparse/assemble.py" "$run" "$entry" ;;
             1|compact)
@@ -59,6 +63,10 @@ case ${UNIFIED_WIRE:-dense} in
                     python3 -B "$u/sparse/rank_bank.py" "$out/carry"
                     python3 -B "$u/sparse/shared_windows.py" "$out/carry"
                     python3 -B "$u/sparse/endpoint_tables.py" "$out/carry"
+                    if [[ $UNIFIED_WIRE == nine ]]; then
+                        python3 -B "$u/sparse/nine.py" lean "$out/carry/lean"
+                        python3 -B "$u/sparse/draw_price.py" "$out/carry"
+                    fi
                     python3 -B "$u/sparse/broad.py" "$out/carry" "$out/broad"
                     stage="$out/broad"
                 fi
