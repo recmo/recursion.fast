@@ -131,3 +131,45 @@ service latency. The 238.77-second four-worker fixture in
 extensions. Its elapsed time cannot establish either timed or secure
 runner headroom. The cutoff needs a native trial and deterministic
 secure replay before choosing it for a release.
+
+## Distribution with deterministic batch stopping
+
+[The exact integer recurrence](merkle_pmf.py) counts ordered 40-bit draws,
+including duplicate positions and the shorter leaves in the uneven tree.
+It uses the revealed-node decomposition described in
+[Merkle Multi-Proofs](https://xn--2-umb.com/25/merkle-multi-proof/).
+A visited parent with only one visited child incurs one sibling digest.
+With both children visited, convolve the two costs and count all ways of
+assigning the ordered draws to the children. The three histograms have
+7,835, 3,356 and 2,556 distinct costs.
+
+[The stopping model](stopping.py) converts these counts to binary64
+probabilities and assumes independent uniform oracle answers. For a fixed
+prefix, let F(x) be the last path CDF, p the ticket probability, K the
+largest path that fits and B the batch size. A complete batch has chance
+`1 − (1 − p F(x))^B` of producing a path at most x. For x below K,
+weight each batch by the probability all earlier batches missed K.
+Count the final short batch at its actual length. If the entire window
+contains no ticket, the first eligible draw has CDF F. At or above K the
+CDF equals that of a full-window search.
+
+For 900/400/1,200 million draws, the model gives a 98.432% probability
+of landing below 40 KiB. Changing only the strict stopping threshold gives
+the following estimates. Work includes fallback batches and excludes
+other oracle queries.
+
+| Stop below (bytes) | Mean bytes | Median | p95 | p99 | Mean draw trials |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 40,960 (current) | 40,861.73 | 40,895 | 40,959 | 40,990 | 1.788 billion |
+| 40,800 | 40,726.09 | 40,740 | 40,892 | 40,990 | 1.980 billion |
+| 40,700 | 40,662.14 | 40,649 | 40,892 | 40,990 | 2.153 billion |
+| Full windows | 40,527.40 | 40,551 | 40,892 | 40,990 | 2.926 billion |
+
+Full windows lower p95 by 67 bytes at a cost of 64% more mean trials.
+The 40,800 cutoff reaches the same modeled p95 for 11% more mean trials.
+Neither alternative has been timed in a full stream.
+
+```bash
+RF_FULL_PMF=1 python3 -B "$sp/test_merkle_pmf.py"
+python3 -B "$sp/stopping.py" --cutoffs 40960 40800 40700 0
+```
