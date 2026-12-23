@@ -35,9 +35,15 @@ theorem finish_static (t : Nat) :
     unfold XB.halfStrideB
     exact (Nat.add_le_add (Nat.add_le_add bd (Nat.add_le_add (Nat.add_le_add e (le_refl _)) (le_refl _))) (le_refl _)).trans (by decide)
 
-theorem terminal_size : sizeIR terminal = 454129 := by decide +kernel
+/-- The development harness also checks the previous packed reader. The
+    shorter unary schedule removes 116 statements from its chain scanner.
+    The kernel recomputes the exact size in either build. -/
+def terminalWords : Nat :=
+  if Packed674.Front.packedSize = 6208 then 454013 else 454129
 
-theorem total_size : (Machine.machine terminal).body.size = 1014864 := by
+theorem terminal_size : sizeIR terminal = terminalWords := by decide +kernel
+
+theorem total_size : (Machine.machine terminal).body.size = terminalWords + 560735 := by
   rw [Machine.program_words,terminal_size]
 
 theorem resources : TerminalOk terminal ∧ sizeIR terminal ≤ 487841 :=
