@@ -144,7 +144,9 @@ def specification : LSpec :=
   let powers := powAnsOf Emit.plan
   { inK := inKInner4, aliasOf := fun _ _ => none,
     auxWords := auxWordsOfInner4 powers (specs so),
-    auxOf := auxOfInner4 powers (specs so), cst := [(zC, [0])],
+    auxOf := auxOfInner4 powers (specs so),
+    -- QIn4 names the schedule even when all accesses are direct.
+    cst := [(zC, [0]), (qtC, qltData6F Emit.plan Cost.layout)],
     inLanes := inLanesInner4 }
 
 end Packed674.Unified.Terminal

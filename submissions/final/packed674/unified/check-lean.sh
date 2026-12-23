@@ -68,8 +68,16 @@ fi
 lean -j1 -s131072 --run "$p/unified/MeasureMachine.lean"
 check_module unified TerminalCore
 check_module unified TerminalTyped
+check_module unified TerminalLinks
+check_module unified TerminalTrace
+check_module unified TerminalGuard
 check_module unified TerminalMatrix
 check_module unified TerminalPlacement
 check_module unified TerminalView
+check_module unified TerminalCells
+check_module unified UnifiedSponge
+check_module unified UnifiedSignature
+check_module unified UnifiedDigest
+check_module unified UnifiedEndpoints
 lean -j1 -s131072 --run "$p/unified/TerminalMeasure.lean"
 lean -j1 -s131072 --run "$p/unified/MeasureCircuit.lean"
