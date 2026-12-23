@@ -61,6 +61,11 @@ The sparse terminal uses 455,671 machine statements and the total is
    expanding the verifier's field arithmetic during elaboration.
 5. [Coalesce adjacent matrix runs](twinruns.py) with the verified interval
    evaluator. Nonmatching runs still use the original evaluator.
+   [Reorder matrix tables](locality.py) for sequential access, then
+   [share repeated products](products.py) after checking that each
+   slot denotes the expected group. [Factor the input calculation](carry_input.py)
+   to reuse products across the 17 message lanes and reduce the
+   signature and continuation sums over aligned windows.
 6. [Combine adjacent proofs](broad.py) that have the same external
    imports and differ only by a direct dependency. Check the resulting
    dependency graph before generating the submission.

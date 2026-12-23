@@ -42,7 +42,9 @@ case ${UNIFIED_WIRE:-dense} in
                     python3 -B "$u/sparse/earlyframes.py" "$out/rows"
                     python3 -B "$u/sparse/twinruns.py" "$out/rows"
                     python3 -B "$u/sparse/locality.py" "$out/rows"
-                    python3 -B "$u/sparse/broad.py" "$out/rows" "$out/broad"
+                    python3 -B "$u/sparse/products.py" "$out/rows"
+                    python3 -B "$u/sparse/carry_input.py" "$out/rows" "$out/carry"
+                    python3 -B "$u/sparse/broad.py" "$out/carry" "$out/broad"
                     stage="$out/broad"
                 fi
                 python3 -B "$u/sparse/bundle.py" "$stage" "$entry"
