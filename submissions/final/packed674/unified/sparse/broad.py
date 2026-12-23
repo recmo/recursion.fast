@@ -36,7 +36,9 @@ def external(texts, deps, order):
 
 
 def partition(texts, deps, order, before, outside, cap):
-    fixed = set()
+    # Importing LvmDecideBase through PackedBundle0037 also brings Lvm.dot
+    # and the FE reader into unrelated Nat and E proofs. Preserve its boundary.
+    fixed = {"LvmDecideBase", "PackedBundle0037"}
     for text in texts.values():
         fixed.update(OPEN.findall(text))
         fixed.update(re.findall(r"\b_private\.(\w+)\.", text))

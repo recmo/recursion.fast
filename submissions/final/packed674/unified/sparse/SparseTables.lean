@@ -108,10 +108,40 @@ theorem message_eq (r lo : List FE2) (v : Pages) (ctx : DotContext) (h : ctx.low
     · rw [ite_eq_right hl]
   · rw [ite_eq_right hp]
 
+/-- Materialize the four end-of-stream reads before traversing the conjugates.
+    The original function handles arbitrary out-of-range indices. -/
+def padRows (ctx : DotContext) : Built (Nat → Nat → FE2) :=
+  let f := fun l i => pageRead ctx (messageRead (2048+i) l)
+  let a := Array.ofFn fun l : Fin 17 => Array.ofFn fun i : Fin 4 => f l.val i.val
+  ⟨fun l i => if h : l < 17 ∧ i < 4 then
+    (a[l]'(by simpa only [a,Array.size_ofFn] using h.1))[i]'(by
+      simpa only [a,Array.getElem_ofFn,Array.size_ofFn] using h.2)
+    else f l i⟩
+
+theorem padRows_eq (ctx : DotContext) :
+    (padRows ctx).read = fun l i => pageRead ctx (messageRead (2048+i) l) := by
+  funext l i
+  simp only [padRows,Array.getElem_ofFn,dite_eq_ite,ite_self]
+
+def padWords (w : Pages) : Built Pages :=
+  let a := Array.ofFn fun i : Fin 4 => w (2048+i.val)
+  ⟨fun i => if h : i < 4 then a[i]'(by simpa only [a,Array.size_ofFn] using h) else w (2048+i)⟩
+
+theorem padWords_eq (w : Pages) :
+    (padWords w).read = fun i => w (2048+i) := by
+  funext i
+  simp only [padWords,Array.getElem_ofFn,dite_eq_ite,ite_self]
+
+def fourTerms (f : Nat → FE2) : FE2 := f 0 + f 1 + f 2 + f 3
+
+theorem fourTerms_eq (f : Nat → FE2) : fourTerms f = ∑ q : Fin 4, f q.val := by
+  rw [Fin.sum_univ_eq_sum_range]
+  simp [fourTerms,sum_range_succ]
+
 structure Input where
-  u : Pages
+  w0 : FE2
   v : Pages
-  w : Pages
+  pad : Pages
   sig : Array FE2
   msg : Pages
   weights : Array GatherFactor
@@ -127,7 +157,7 @@ def makeInput (digits : Array GatherFactor) (msg u v : Pages) (n : Nat) (ctx : D
   let sig := Strides.sigBand u v ctx.low row digits n
   let c := m2B (u 0) (ctx.low 127)
   let d := dotGFArr row digits 1 0 127
-  ⟨u,v,w,sig,msg,Strides.weights v c d,c,d,m2B (w 2048) (ctx.low 127),
+  ⟨w 0,v,(padWords w).read,sig,msg,Strides.weights v c d,c,d,m2B (w 2048) (ctx.low 127),
     sumRangeFE2 3 (fun i => m2B (w (2049+i)) (ctx.low i)),
     sumRangeFE2 31 (fun i => m2B (w (2452+i)) (ctx.low (19+i)))⟩
 
@@ -137,22 +167,22 @@ def input (r lo : List FE2) (ctx : DotContext) (digits : Array GatherFactor) : I
   let n := 2^(r.take 7).length
   makeInput digits (message (r.take 7) lo v ctx).read u v n ctx
 
-def Input.get (x : Input) (g : Prepared) (l : Nat) : FE2 :=
+def Input.get (x : Input) (g : Prepared) (pads : Nat → Nat → FE2) (l : Nat) : FE2 :=
   let a := yAddr 0 l - 1
   let cont := Strides.cont x.weights g.rows x.v g.ctx x.c0 x.c1 (a/128)
   let tails := m2B x.v0 (g.ctx.page (a/128+16)) + m2B x.v1 (g.ctx.page (a/128+17)) +
     m2B x.v2 (g.ctx.page (a/128+20))
-  cont - m2B (x.w 0) (m2B (g.ctx.low a) (g.ctx.page (a/128))) + tails +
+  cont - m2B x.w0 (m2B (g.ctx.low a) (g.ctx.page (a/128))) + tails +
     if l < 17 then
-      let sig := ∑ q : Fin 4, m2B (x.sig.getD q.val 0) (g.ctx.page (7936+4*l+q.val))
-      x.msg l + sumRangeFE2 4 (fun i => m2B (x.w (2048+i)) (pageRead g.ctx (messageRead (2048+i) l))) +
+      let sig := fourTerms fun q => m2B (x.sig.getD q 0) (g.ctx.page (7936+4*l+q))
+      x.msg l + sumRangeFE2 4 (fun i => m2B (x.pad i) (pads l i)) +
         sig
     else 0
 
 theorem input_eq (r lo : List FE2) (ctx : DotContext) (h : ctx.low = eqAtFB lo) :
-    (input r lo ctx (compact ctx).digits).get (compact ctx) = inputPages r (compact ctx) := by
+    (input r lo ctx (compact ctx).digits).get (compact ctx) (padRows ctx).read = inputPages r (compact ctx) := by
   funext l
-  simp only [input,eqTable_eq,message_eq _ _ _ _ h,makeInput,Input.get,inputPages,compact,
+  simp only [input,eqTable_eq,message_eq _ _ _ _ h,makeInput,Input.get,inputPages,compact,padRows_eq,padWords_eq,fourTerms_eq,
     Strides.sigBand_eq,Strides.cont_eq,splitEq,continueRuns,suffixGather,sigCache,Stripes.slice_eq,
     Strides.bucket0,Strides.bucket1,
     Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,Fin.isLt,dite_true,Option.getD_some,Array.getElem_ofFn]
@@ -193,20 +223,20 @@ private theorem lanes_eq (col : ColFn) (lo : List FE2) (state : Pages) (first : 
     blend_eq,scaleRuns,sumRangeFE2_eq,m2B_mul]
 
 def physical (col : ColFn) (top : Bool) (r : List FE2) (g : Prepared) (lo : List FE2)
-    (b : Periodic.Basis) :=
+    (b : Periodic.Basis) (pads : Nat → Nat → FE2) :=
   let state := (makeState r lo.tail g.ctx b).get r lo.tail g
-  lanes col lo state (if top then none else some ((input r lo.tail g.ctx g.digits).get g))
+  lanes col lo state (if top then none else some ((input r lo.tail g.ctx g.digits).get g pads))
 
 theorem physical_eq (col : ColFn) (top : Bool) (c : KClaimF) (k : Fin 32)
     (ctx : DotContext) (lo : List FE2) (b : Periodic.Basis) (hb : Periodic.Supports b ctx) (hl : ctx.low = eqAtFB lo.tail) :
-    physical col top (coeffRow c k) (compact ctx) lo b =
+    physical col top (coeffRow c k) (compact ctx) lo b (padRows ctx).read =
       physicalPages col top c k (prepPages ctx) lo := by
   have he (r : List FE2) : inputPages r (compact ctx) = inputPages r (prepPages ctx) := rfl
   have hs (r : List FE2) :
       (makeState r lo.tail (compact ctx).ctx b).get r lo.tail (compact ctx) =
       stateGather r lo.tail (prepPages ctx).ctx (prepPages ctx).rows :=
     (state_eq r lo.tail (compact ctx) b hb).trans (stateGather_eq r lo.tail ctx).symm
-  have hi (r : List FE2) : (input r lo.tail (compact ctx).ctx (compact ctx).digits).get (compact ctx) = inputPages r (compact ctx) := input_eq r lo.tail ctx hl
+  have hi (r : List FE2) : (input r lo.tail (compact ctx).ctx (compact ctx).digits).get (compact ctx) (padRows ctx).read = inputPages r (compact ctx) := input_eq r lo.tail ctx hl
   cases top <;> simp only [physical,hs,hi,he,lanes_eq,physicalPages,scaleRuns] <;> rfl
 
 private theorem orbitEq (k : Nat) (r : List FE2) (i : Nat) :
@@ -243,16 +273,17 @@ def makePart (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (�
     Array.ofFn fun i : Fin 64 => f (eqAtFB ((o.ry.take 14).drop 8) i.val)⟩
 
 def Part.get (t : Part) (g : Prepared) (lo : List FE2)
-    (b : Periodic.Basis) :=
+    (b : Periodic.Basis) (pads : Nat → Nat → FE2) :=
   let plane := m2B (m2B (lowPair id 8 t.planePoint lo) t.fixed)
     (sumRangeFE2 64 (fun i => m2B (t.weights.getD i 0) (g.ctx.page (8128+i))))
-  physical t.cols.1 false t.bottom g lo b + t.a * physical t.cols.2 true t.top g lo b + t.c * plane
+  physical t.cols.1 false t.bottom g lo b pads + t.a * physical t.cols.2 true t.top g lo b pads + t.c * plane
 
 theorem part_eq (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult)
     (μ : FE2) (k : Fin 32) (ctx : DotContext) (lo : List FE2) (b : Periodic.Basis)
     (hb : Periodic.Supports b ctx) (hl : ctx.low = eqAtFB lo.tail) :
-    (makePart cols sp o μ k).get (compact ctx) lo b =
+    (makePart cols sp o μ k).get (compact ctx) lo b (padRows (compact ctx).ctx).read =
       partPages cols sp o μ k (prepPages ctx) lo := by
+  rw [show (padRows (compact ctx).ctx).read = (padRows ctx).read by rfl]
   simp only [makePart,Part.get,orbitPair,physical_eq _ _ _ _ ctx lo b hb hl,partPages,planePages]
   rfl
 
@@ -303,10 +334,11 @@ def build (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
   ⟨out.2,cache,Array.size_ofFn ..⟩
 
 def Ready.run (t : Ready) (o : Wire.FastResult) (g : Prepared) (lo : List FE2) (b : Periodic.Basis) :=
+  let pads := (padRows g.ctx).read
   scalar o g.ctx lo + t.factor * (∑ i : Fin 4, ∑ j : Fin 8,
     let k : Fin 32 := ⟨8*i.val+j.val,by omega⟩
     let term := t.rows[k.val]'(by rw [t.size]; exact k.isLt)
-    term.1 * term.2.get g lo b)
+    term.1 * term.2.get g lo b pads)
 
 theorem run_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     (ds : List Digest) (cols : Columns) (lo hi : List FE2) (vs : Array FE2) :

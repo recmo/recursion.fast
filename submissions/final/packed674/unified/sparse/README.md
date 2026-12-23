@@ -51,6 +51,10 @@ The sparse terminal uses 455,671 machine statements and the total is
    size proof. All three are still counted. [Derive the totals](share_cost.py)
    from the component sizes and [prove lane offsets](lane_index.py)
    before applying the decoder to avoid unfolding it during unification.
+   [Use the no-output lemma](front_output.py) for cap readers and
+   [state the operation list types](explicit_ops.py) explicitly.
+   [Remove superseded experiment reports](prune_profiles.py) after
+   checking the pinned source and the remaining references.
 4. [Split the extractor frame proofs](earlyframes.py) from the later
    modules that use them. The packet proof simplifies the weight field
    before applying the projection equality. This keeps Lean from
