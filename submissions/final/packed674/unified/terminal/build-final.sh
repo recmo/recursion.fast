@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Build the development step-16 prover from the same signed-checkpoint input
+# as the intermediate driver. Only the outer signed file is written to /work.
+set -euo pipefail
+u=submissions/final/packed674/unified
+stage=$(realpath "${PACKED674_STAGE:-.lake/674work/native-agent/release}")
+out=$(realpath -m "${1:?driver build directory}")
+matrix=$(realpath "${2:?compact terminal matrix}")
+bash "$u/witness/stage.sh" "$out" joint
+sed -i 's/^name = "unified_joint"/name = "unified_final"/' "$out/Cargo.toml"
+cp "$stage/src/crates/r3core/examples/packed674/service.rs" "$out/src/"
+python3 -B "$u/terminal/stage_open.py" "$stage/src/crates" "$out/src/terminal"
+cp "$matrix" "$out/src/terminal/matrix.bin"
+{
+    echo '#![allow(dead_code)]'
+    echo 'mod terminal;'
+    sed -n '/^mod checkpoint;/,/^    assert_eq!(&j.pi\[72\.\.104\]/p' "$u/driver.rs"
+    cat <<'RUST'
+    let (pi,tr) = terminal::prove(oracle::get(), &j, vk, node_stmt(&a,&b),
+        include_bytes!("terminal/matrix.bin"));
+    let queries:Vec<_> = tr.iter().map(|(q,_)|q.as_slice()).collect();
+    let (answers,sig) = signer.sign(&queries);
+    assert!(answers.iter().eq(tr.iter().map(|(_,a)| a)));
+    assert_eq!(signer.signs.load(std::sync::atomic::Ordering::Relaxed), 2);
+    assert!(format::sig_ok(&vk, &format::trace_digest(&tr), &sig));
+    let bytes = format::to_file(&format::Signed{pi,tr,sig});
+    std::fs::write("proof.bin", bytes).unwrap();
+    println!("done");
+    std::io::stdout().flush().unwrap();
+}
+RUST
+} > "$out/src/main.rs"
+ps -eo pid,etime,rss,comm --sort=-rss | head
+static=()
+if [[ -n ${GLIBC_STATIC_LIB:-} ]]; then static=(-L "native=$GLIBC_STATIC_LIB"); fi
+RUSTFLAGS="${FINAL_FLAGS:--C target-cpu=x86-64-v2 -C target-feature=+pclmulqdq,+crt-static -C opt-level=2}" \
+    cargo rustc --offline --manifest-path "$out/Cargo.toml" --release -j1 -- "${static[@]}"

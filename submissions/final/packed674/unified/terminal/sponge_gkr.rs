@@ -183,8 +183,7 @@ fn round(ps: &mut ProverState, claim: &mut E, h: &[E], r: Option<E>, grind: u32)
         ps.add_scalars(&h[..1]);
         ps.add_scalars(&h[2..]);
     }
-    ps.grind(grind);
-    let t = ps.sample();
+    let t = E::from_limbs(ps.chain().unwrap().ground_t(1u64 << (64 - grind)));
     *claim = eval(h, t);
     t
 }
@@ -287,8 +286,7 @@ fn layer<const TOP: bool>(
     if TOP {
         ps.add_scalars(&b[0]);
     }
-    ps.grind(3);
-    let beta = ps.sample();
+    let beta = E::from_limbs(ps.chain().unwrap().ground_t(1u64 << 61));
     let mut p = [E::ONE; 5];
     for j in 1..5 {
         p[j] = p[j - 1] * beta;
@@ -309,8 +307,10 @@ fn layer<const TOP: bool>(
 
 pub fn prove(ps: &mut ProverState, inputs: &[State], q: &[u64]) -> [Claim; 2] {
     let l = layers(inputs, q);
-    ps.grind(6);
-    let r = ps.sample_vec(27);
+    // Use this schedule directly. MAGIC_B also identifies a legacy grind-chain plan.
+    let tr = ps.chain().unwrap();
+    let mut r = vec![E::from_limbs(tr.ground_t(1u64 << 58))];
+    r.extend(tr.draws(26).into_iter().map(E::from_limbs));
     let wb = outer(&eq_table(&r[15..24]), &eq_table(&r[24..]));
     let start = Claim {
         point: r[..15].to_vec(),
