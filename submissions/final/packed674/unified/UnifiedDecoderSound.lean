@@ -16,15 +16,18 @@ def RecoveredRun (h : Header) (L : Log) (ns : NS4) : Prop :=
   ∃ ev, History h.wire L ns ev ∧
     recovered (nodeHeader h) (treeHeader h) ev ∧ descentEvidence ev
 
+def RecoveryAt (vk : Digest) (π : Proof) (L : Log) : Prop :=
+  ∀ h, parse π = some h → h.vk = vk → validHeader h = true →
+      ∀ ns : NS4, WalkEnd h L ns → decision h ns.acc = true → ns.off = proofSize →
+      ns.caps = [(952,22,6,1552),(68992,20,6,512)] →
+      List.Forall₂ (NV4MatchesSrc4 query h.wire L) ns.acc.reverse sources →
+      RecoveredRun h L ns
+
 theorem decoder_sound (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.qV = qVlvm)
     (vk c : Digest) (π : Proof) (L : Log)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
     (nh : ¬ StateHit L)
-    (recovery : ∀ h, parse π = some h → h.vk = vk → validHeader h = true →
-      ∀ ns : NS4, WalkEnd h L ns → decision h ns.acc = true → ns.off = proofSize →
-      ns.caps = [(952,22,6,1552),(68992,20,6,512)] →
-      List.Forall₂ (NV4MatchesSrc4 query h.wire L) ns.acc.reverse sources →
-      RecoveredRun h L ns)
+    (recovery : RecoveryAt vk π L)
     (ok : (verifier vk c π).runLog L = some true)
     (s : St) (inv : Inv s.M) (empty : s.o = #[])
     (hsz : logBase + L.length + L.length ≤ s.M.size) (space : 2^36 ≤ s.M.size) :

@@ -38,6 +38,7 @@ ps -eo pid,etime,rss,comm --sort=-rss | head
 lean -j1 -s131072 -R "$out" -o "$out/UnifiedProjections.olean" "$out/UnifiedProjections.lean"
 check_module unified UnifiedOutput
 check_module unified UnifiedDecoderSound
+check_module unified UnifiedEntry
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
 if [[ -n ${3:-} ]]; then
     lean -j1 -s524288 --run "$p/unified/CheckCheckpoint.lean" "$stream"

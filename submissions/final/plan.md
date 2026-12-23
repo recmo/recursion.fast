@@ -31,6 +31,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove the eight-fold and five-fold opening offsets and connect opening evidence to the values loaded by the machine ([UnifiedSegment.lean](packed674/unified/UnifiedSegment.lean)). This is conditional on the event history and no state collision.
 - [x] Prove both levels of machine descent and identify all 256 decoded columns with the unique joint witness ([UnifiedDecode.lean](packed674/unified/UnifiedDecode.lean)). This uses the interactive recovery event, event correspondence and no state collision.
 - [x] Prove the decoder emits the signed children for A and the raw blocks for B, choosing A when equal. Check both static guards in the verifier. The [decoder theorem](packed674/unified/UnifiedDecoderSound.lean) establishes the requested relation under the submission’s own acceptance predicate, conditional on real-log recovery and no state collision.
+- [x] Prove that the full machine selects the new decoder for accepted unified proofs in the contract domain. Outside it, recover the key from the verified header and prove the search branch correct under the same real-log hypotheses ([UnifiedEntry.lean](packed674/unified/UnifiedEntry.lean)).
 - [ ] Derive real-log recovery and its probability bound, connect the decoder to the complete machine dispatch, and close the knowledge error and completeness proofs.
 - [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
 
