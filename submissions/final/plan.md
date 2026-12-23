@@ -45,12 +45,14 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove the outer emitter writes the node witness with two copies of J. Reconstruct the synthetic proof byte for byte from the ordered trace (`e8fa5b5`).
 - [x] Prove that the emitted digests match the reconstructed header and that one authenticated replay establishes the node relation ([UnifiedBinding.lean](packed674/unified/UnifiedBinding.lean)).
 - [x] Prove the accepted node output occupies 112,559 words including both copies. The standalone emitter uses 15,432 statements and 3,497,228 machine steps, with a conservative output bound of 115,407 words ([UnifiedEmitBudget.lean](packed674/unified/UnifiedEmitBudget.lean)).
+- [x] Prove that the fixed trace always has 1,585 queries of at most 8,304 bytes. Derive the proof size bound from the parsed packet and successful replay ([UnifiedPacket.lean](packed674/unified/UnifiedPacket.lean)).
 - [x] Instantiate the outer extractor and prove its resource bounds. The terminal decoder uses 454,129 statements. The complete machine uses 1,014,864, leaving 33,712 under the cap. [UnifiedOuter.lean](packed674/unified/UnifiedOuter.lean) proves recovery of both copies of the signed packet conditional on terminal circuit correctness.
 - [ ] Replace the terminal circuit and prove the remaining `Wiring` obligation, including signature verification and one exact shared replay.
 - [ ] Generate a real final proof, then optimize and measure size and verification time.
 
 ### Phase 5 — Release
 
+- [x] Stage the development Lean dependency closure with [package.py](packed674/unified/package.py). The initial 527 modules occupy 30,575,116 bytes, leaving 2,979,316 bytes before adding the terminal wiring proof. The six generated modules and guarded scheduler matched the targeted check byte for byte.
 - [ ] Complete clean certification with native assembly, comparator, gate, badge and link.
 - [ ] Verify all 16 timed and secure outputs, signature counts, three fresh badge runs, canaries and altered-proof rejection.
 - [ ] Report limits and projected margins, then archive the reproducible package.

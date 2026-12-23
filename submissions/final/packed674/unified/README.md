@@ -112,6 +112,7 @@ the staged packed sources described by the parent package.
 ```bash
 u=submissions/final/packed674/unified
 python3 -B "$u/layout.py"
+python3 -B "$u/package.py" "$run" .lake/674work/unified/partial --partial
 bash "$u/test-checkpoint.sh" "$stream"
 bash "$u/check-lean.sh" "$run" .lake/674work/unified/clean "$stream"
 python3 -B "$u/checkpoint.py" "$run" "$oracle" "$stream" \

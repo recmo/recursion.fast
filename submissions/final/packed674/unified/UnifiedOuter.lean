@@ -1,4 +1,4 @@
-import UnifiedFinishSem
+import UnifiedPacket
 
 namespace Packed674.Unified.Emit
 open Packed674.JointInner.View (endProgram end_eq)
@@ -48,7 +48,10 @@ def Wiring (vk : Digest) (extra : Chain.Extras) : Prop :=
   ∀ {L : Log} {π : Proof} {c : Digest} {a : Packet} {u : Assignment keys},
     V.flagB = true → Packed674.Front.Accepted L vk c π →
     Packet.Paid a L π vk c u extra → ∀ e : Packet.Roots a L, Packet.Openings e extra →
-    ∃ hdr, Checked vk c (data e u) hdr
+    ∃ hdr : Header, hdr.vk = vk ∧ c = nodeStmt hdr.A hdr.B ∧
+      parse (packet (data e u)).π = some hdr ∧
+      SigOk vk (traceDigest (packet (data e u)).tr) (packet (data e u)).σ = true ∧
+      (replay decision hdr).runSeq (packet (data e u)).tr = some true
 
 attribute [local irreducible] keys Table.complete coordinates policies packedPolicies
 theorem terminal_finish (off : Log → Prop) (additional : Log → ℝ≥0)
@@ -58,7 +61,8 @@ theorem terminal_finish (off : Log → Prop) (additional : Log → ℝ≥0)
   have front := Packed674.Front.accepted verify
   obtain ⟨a,e,u,paid,paths,visible⟩ :=
     joint_choice opening cap good clean budget signed term flag guard front
-  obtain ⟨hdr,ok⟩ := wire flag front paid e paths
+  obtain ⟨hdr,key,stmt,read,sig,run⟩ := wire flag front paid e paths
+  have ok := checked_of_replay key stmt read sig run
   exact ⟨output (data e u) hdr,ok.rel,fun dom => recover paid e paths visible dom ok⟩
 
 theorem certificate_of_wiring (wire : ∀ vk, Wiring vk Binding.extra) :

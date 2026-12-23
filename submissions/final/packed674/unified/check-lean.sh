@@ -56,6 +56,7 @@ check_module joint JointXTerminal
 check_module unified UnifiedUnpack
 check_module unified UnifiedFinish
 check_module unified UnifiedFinishSem
+check_module unified UnifiedPacket
 check_module unified UnifiedOuter
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
 if [[ -n ${3:-} ]]; then

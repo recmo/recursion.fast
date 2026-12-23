@@ -24,11 +24,15 @@ private theorem traced (ls : List Nat) (W : Nat → Word)
   rw [readTrace6,List.map_cons,rest]
   simp [q0Ent,wordBytes_length]
 
-theorem trace_sizes (m : Mem) (tB sB : Nat) :
-    (child m tB sB).tr.map (fun e => e.1.size) = lengths := by
+theorem trace_sizes_of_words (W : Nat → Word) :
+    (readTrace6 (blkLens spec.trBlks) W).map (fun e => e.1.size) = lengths := by
   have f := plan4OutFacts_of_ok geometry.2.2.2
-  exact (traced _ (fun i => rd m (tB+i)) (fun l hl => (f.hLens8 l hl).1)).trans
+  exact (traced _ W (fun l hl => (f.hLens8 l hl).1)).trans
     (f.hPlens.symm.trans (eq_of_beq geometry.1))
+
+theorem trace_sizes (m : Mem) (tB sB : Nat) :
+    (child m tB sB).tr.map (fun e => e.1.size) = lengths :=
+  trace_sizes_of_words (fun i => rd m (tB+i))
 
 theorem accepted_size (m : Mem) (tB sB : Nat) (h : Header)
     (read : parse (child m tB sB).π = some h)
