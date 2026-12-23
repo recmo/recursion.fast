@@ -73,8 +73,9 @@ pub fn messages(s: &Signed, vk: Digest, f: Digest) -> Vec<u8> {
     let b = absorb(&mut rows, &[b"L".as_slice(), &s.pi[168..200], &(1u64<<17).to_le_bytes()].concat());
     assert_eq!(&s.pi[8..40], &a);
     assert_eq!(&s.pi[40..72], &b);
-    assert_eq!(absorb(&mut rows, &[b"N".as_slice(), &a, &b].concat()), f);
-    assert_eq!(rows.len(), 2502 * 136);
+    // The public BEEP header checks F directly (Terminal.bind_final).
+    assert_eq!(crate::keccak::node_stmt(&a, &b), f);
+    assert_eq!(rows.len(), 2501 * 136);
     rows.resize(2560 * 136, 0);
     rows
 }
@@ -103,7 +104,9 @@ mod tests {
         assert_eq!(rows[2483*136],b'M');
         assert_eq!(rows[2499*136],b'N');
         assert_eq!(rows[2500*136],b'L');
-        assert_eq!(rows[2501*136],b'N');
-        assert!(rows[2502*136..].iter().all(|&b| b==0));
+        assert!(rows[2501*136..].iter().all(|&b| b==0));
+        let mut wrong = f;
+        wrong[0] ^= 1;
+        assert!(std::panic::catch_unwind(|| messages(&s,vk,wrong)).is_err());
     }
 }

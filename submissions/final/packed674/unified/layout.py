@@ -106,6 +106,8 @@ UNIFIED = Plan(952,194,8,17,(tree,node),2)
 if __name__ == '__main__':
     for plan in [NODE,TREE,UNIFIED]:
         print(plan.width, plan.cost())
+    # F is checked from the BEEP public header. The private circuit hashes A and B.
+    assert UNIFIED.cost()["auth"] + 2 == 2501
     for plan, expected in [(NODE,(95800,886,158063)), (TREE,(129448,1226,216191))]:
         c = plan.cost()
         assert (c['pi'], c['queries'], c['trace']) == expected

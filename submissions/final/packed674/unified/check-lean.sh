@@ -58,6 +58,7 @@ check_module unified UnifiedFinish
 check_module unified UnifiedFinishSem
 check_module unified UnifiedPacket
 check_module unified UnifiedOuter
+check_module unified TerminalHeader
 lean -j1 -s131072 --run "$p/unified/CheckWalk.lean"
 if [[ -n ${3:-} ]]; then
     lean -j1 -s524288 --run "$p/unified/CheckCheckpoint.lean" "$stream"
@@ -65,4 +66,10 @@ else
     lean -j1 -s131072 "$p/unified/CheckCheckpoint.lean"
 fi
 lean -j1 -s131072 --run "$p/unified/MeasureMachine.lean"
+check_module unified TerminalCore
+check_module unified TerminalTyped
+check_module unified TerminalMatrix
+check_module unified TerminalPlacement
+check_module unified TerminalView
+lean -j1 -s131072 --run "$p/unified/TerminalMeasure.lean"
 lean -j1 -s131072 --run "$p/unified/MeasureCircuit.lean"

@@ -42,14 +42,14 @@ theorem outer_size (J : Signed) (vk A B : Digest)
   exact output_checked.2.2.2.1
 
 /-- Reserve 128-row groups, the padded trace and one signature. Count
-    A, B and F as separate statement hashes for this capacity estimate. -/
+    A and B here. The terminal public header already binds F. -/
 def digestBlocks := (traceBytes + 1) / 136 + 1
-def messageRows := digestBlocks + 133*3 + 32 + 16 + 3
+def messageRows := digestBlocks + 133*3 + 32 + 16 + 2
 def paddedRows := ((messageRows + 127) / 128) * 128
 def freeWords (segments : Nat) :=
   2^19 - (paddedRows * 25 * segments + digestBlocks * 17 + 597)
 
-theorem capacity : digestBlocks = 2052 ∧ messageRows = 2502 ∧ paddedRows = 2560 ∧
+theorem capacity : digestBlocks = 2052 ∧ messageRows = 2501 ∧ paddedRows = 2560 ∧
     freeWords 6 = 104807 ∧ freeWords 4 = 232807 ∧ freeWords 2 = 360807 := by
   unfold freeWords paddedRows messageRows digestBlocks
   rw [output_checked.2.1]
