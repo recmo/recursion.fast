@@ -132,6 +132,30 @@ extensions. Its elapsed time cannot establish either timed or secure
 runner headroom. The cutoff needs a native trial and deterministic
 secure replay before choosing it for a release.
 
+## First eligible nonce
+
+The first eligible nonce preserves the raw sibling distribution under
+independent uniform oracle draws. It retains all three ticket thresholds.
+The exact distributions give these means for the current domains.
+
+| Layer | Openings | Expected sibling bytes |
+| --- | ---: | ---: |
+| 0 | 17 | 9,367.435868 |
+| 1 | 12 | 6,505.969461 |
+| 2 | 10 | 5,268.292152 |
+
+Adding the 20,016 fixed and opened-row bytes gives **41,157.697481
+expected proof bytes**. The first-eligible selector has median 41,174,
+p95 41,516 and p99 41,639 bytes. Mean draw work is 1.228 billion trials,
+including the rest of each last batch. The p95 and p99 trial counts are
+3.085 and 4.514 billion. These are distribution estimates, not timings.
+
+Run `python3 -B "$sp/first_eligible.py"` for the exact first moment
+without computing the full distributions. The calculation groups equal
+subtree spans by their two possible preimage counts at each depth. Its
+integer total agrees with the full PMF at production sizes and on 1,008
+small cases, including zero draws and leaves with zero mass.
+
 ## Distribution with deterministic batch stopping
 
 [The exact integer recurrence](merkle_pmf.py) counts ordered 40-bit draws,

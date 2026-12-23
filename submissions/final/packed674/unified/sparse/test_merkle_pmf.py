@@ -8,6 +8,7 @@ import os
 import unittest
 
 import merkle_pmf as pmf
+import first_eligible
 
 
 def path_oracle(n, widths):
@@ -152,6 +153,17 @@ class MerklePMF(unittest.TestCase):
             self.assertIn(observed, h)
             self.assertEqual(sum(h.values()), 1 << (40*q))
             self.assertEqual(sum(k*v for k, v in h.items()), release_moment(i, n, q))
+
+            self.assertEqual(first_eligible.layer(i,n,q)*sum(h.values()), sum(k*v for k,v in h.items()))
+
+    def test_first_moment(self):
+        for n in range(1,43):
+            widths = [29+i%3 for i in range((n-1).bit_length())]
+            for bits in (0,3,7,40):
+                for q in range(6):
+                    h = pmf.counts(n,q,widths,bits=bits)
+                    self.assertEqual(first_eligible.numerator(n,q,widths,bits),
+                                     sum(x*p for x,p in h.items()), (n,q,bits))
 
     def test_invalid_inputs(self):
         for args in [(0, 1, []), (1, -1, []), (3, 1, [1]), (2, 1, [-1])]:
