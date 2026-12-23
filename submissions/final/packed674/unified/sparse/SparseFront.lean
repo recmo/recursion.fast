@@ -1,5 +1,5 @@
 import SparseClaim
-import SparseTables
+import SparseCached
 import SparseBank
 import UnifiedDotDirect
 
@@ -25,11 +25,11 @@ def Captured.sparseOut (x : Hdr) (a : Captured) : FE2 × Dot7 :=
   let cols := lookupBank data
   let fb := bundleBank a.sp a.o a.μ a.ts cols
   let cl := claimOfBHF fb [scalarOpt x a.o] (ringOutB1F a.ds)
-  (cl.v, (dotBuilt x a.sp a.o a.μ a.ts a.ds cols).read)
+  (cl.v, (Tables.cachedDot x a.sp a.o a.μ a.ts a.ds cols).read)
 
 theorem Captured.sparseOut_eq (x : Hdr) (a : Captured) :
     a.sparseOut x = ((a.claim x).v, a.sparseDot x) := by
-  simp only [sparseOut, lookupBank_eq, dotBuilt_eq, dotTables_eq, bundleBank_eq, claim, sparseDot]
+  simp only [sparseOut, lookupBank_eq, Tables.cachedDot_eq, dotBuilt_eq, dotTables_eq, bundleBank_eq, claim, sparseDot]
 
 def sparseObserved (x : Hdr) : VF (FE2 × Dot7) :=
   VF.guard liveOk <| VF.bind (capture x) fun a => VF.pure (a.sparseOut x)
