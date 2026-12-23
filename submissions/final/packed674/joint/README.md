@@ -244,3 +244,32 @@ evidence of meeting the official 20-second step limit. The checker recomputes
 the statement from the input blocks, verifies the badge digest and measures
 three fresh processes. It also checks rejection for a different statement and
 a changed opening. Only the official runner determines timing eligibility.
+
+## Current three-step measurement
+
+Commit `53250a7` produced a 43,641-byte terminal proof with 1,172 verifier
+queries. The timed and secure files matched at all three steps. The service
+replayed six signatures with zero refusals and zero mismatches. The final
+signed file was 189,696 bytes with SHA-256
+`80ac84172ac6ca43f583f156d4627ce83cbe5e56fed8ba4614cace7933079180`.
+A single extended run of the certified badge accepted this proof in
+335.084 seconds. This is far outside the 64 ms verifier cap. The three-run
+timing check timed out, so there is no verifier median for this candidate.
+
+The [updated calibration](../ratios.csv) multiplies the local time by each
+recommended factor. These estimates use full-size leaves in a shortened
+stream. The intermediate values are maxima over the first two requests.
+
+| Component | Local | Factor | Estimated Yukon | Cap |
+| --- | ---: | ---: | ---: | ---: |
+| Lean cold build | 1,151 s | 0.82 | 943.82 s | 1,200 s |
+| Kernel replay | 431 s | 1.28 | 551.68 s | 600 s |
+| Gate | 67.6 s | 1.09 | 73.68 s | 120 s |
+| Badge build | 86.7 s | 1.23 | 106.64 s | 180 s |
+| Timed intermediate | 209.138 s | 0.0041 | 0.857 s | 20 s |
+| Secure intermediate | 238.596 s | 0.0150 | 3.579 s | 20 s |
+| Timed terminal | 237.545 s | 0.0210 | 4.988 s | 20 s |
+| Secure terminal | 238.404 s | 0.0350 | 8.344 s | 20 s |
+
+The 1.43 verifier multiplier puts the local cap at 44.755 ms. Reserve the
+0.0052 timed and 0.0162 secure total multipliers for a full 16-step stream.
