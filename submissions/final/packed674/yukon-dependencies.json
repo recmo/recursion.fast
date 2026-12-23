@@ -1,4 +1,22 @@
 [
- {"submissionId":"3cdd883e-3ad6-461d-96d1-015cbdf6e9d1","rationale":"Direct base for the recursive prover, graded Merkle layout and Lean certificate.","evidence":"Compare the Lvm6Inner4 modules, prover-v4.s, prover-v4p.s and circuit blobs against ArthurOstapenko's ce3abc6515a8e818858b22dbd99c5a7c0316f843."},
- {"submissionId":"feec977e-2d03-4e8e-bf9e-943681f1f2bb","rationale":"Reuses the BEEP soundness and extractor work, multipoint encoding and terminal prover from Compact43 Fast.","evidence":"Compare the packed BEEP modules and PackedExtChainRecover in lean and the pack.s terminal with the Compact43 Fast opening and extraction implementation."}
+  {
+    "submissionId": "3cdd883e-3ad6-461d-96d1-015cbdf6e9d1",
+    "rationale": "Direct base for the recursive prover, graded Merkle layout and Lean certificate.",
+    "evidence": "Compare the Lvm6Inner4 modules, prover-v4.s, prover-v4p.s and circuit blobs against ArthurOstapenko's ce3abc6515a8e818858b22dbd99c5a7c0316f843."
+  },
+  {
+    "submissionId": "feec977e-2d03-4e8e-bf9e-943681f1f2bb",
+    "rationale": "Reuses the BEEP soundness and extractor work, multipoint encoding and terminal prover from Compact43 Fast.",
+    "evidence": "Compare the packed BEEP modules and PackedExtChainRecover in lean and the pack.s terminal with the Compact43 Fast opening and extraction implementation."
+  },
+  {
+    "submissionId": "8bd8a392-ef2e-49f9-9e43-98b6eff1490c",
+    "rationale": "Packed BEEP baseline with four folds at each layer and graded Merkle paths.",
+    "evidence": "Compare the packed terminal, transcript and machine extraction proofs with #946."
+  },
+  {
+    "submissionId": "9140cd6a-8bcd-48b3-a9ff-b963d5e8adbd",
+    "rationale": "Eight-way CRT evaluator and the first two numerical grids, repriced for packed dimensions.",
+    "evidence": "The fast evaluator in pack.s and the first two layers of PackedBands.lean derive from Fast-BEEP #939, commit ee6f9fb432ffb9dd78f7409878a7a644753ef1e5."
+  }
 ]

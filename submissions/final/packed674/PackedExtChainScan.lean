@@ -6,7 +6,7 @@ set_option autoImplicit false
 set_option maxHeartbeats 450000
 set_option maxRecDepth 10000
 def lengthTest : XIR := .seq (readAt 222 4)
-  (.blk [.const 223 (toWord 19288),.op .ltu 223 222 223])
+  (.blk [.const 223 (toWord 18264),.op .ltu 223 222 223])
 
 theorem lengthTest_static : WF lengthTest ∧ Lo lengthTest ∧ NoLoopT lengthTest ∧
     hasOut lengthTest = false ∧ sizeIR lengthTest = 7 ∧ ∀ t, cost lengthTest t = 7 := by
@@ -15,7 +15,7 @@ theorem lengthTest_static : WF lengthTest ∧ Lo lengthTest ∧ NoLoopT lengthTe
 theorem lengthTest_sem (c : Digest) (π : Proof) (log : Log) (s : St) (hs : Inv s.M)
     (hp : π.size < 2^64) :
     let t := semXIR (crTape c π log) lengthTest s
-    Inv t.M ∧ (rd t.M 223 = 0 ↔ 19288 ≤ π.size) ∧
+    Inv t.M ∧ (rd t.M 223 = 0 ↔ 18264 ≤ π.size) ∧
     ∀ z, regs ≤ z → rd t.M z = rd s.M z := by
   let I := crTape c π log
   obtain ⟨hw,hl,_⟩ := lengthTest_static
@@ -25,7 +25,7 @@ theorem lengthTest_sem (c : Digest) (π : Proof) (log : Log) (s : St) (hs : Inv 
   rw [he'] at he
   rw [lengthTest,semXIR_seq,kc_blk_rd (by simp [Prim.dst]) I _ hz,he]
   simp [kcEval,kcStep,upd,XOp.eval,BitVec.lt_def,toNat_toWord hp,
-    toNat_toWord (by decide : 19288 < 2^64)]
+    toNat_toWord (by decide : 18264 < 2^64)]
 
 def startReplay : XIR := .seq dynPLIR resetDenseB
 
@@ -77,7 +77,7 @@ theorem guarded_safe (tab : List Word) (ht : tab.length = 1348) : SafeStage (gua
   rw [BoundsOk]
   split
   next he =>
-    have len : 19288 ≤ π.size := short.mp he
+    have len : 18264 ≤ π.size := short.mp he
     have size : XB.mem6B ≤ u.M.size := by unfold u; rw [size_sem]; omega
     obtain ⟨hv,off,zero,_⟩ := startReplay_sem c π log u hp hu size
     let v := semXIR I startReplay u

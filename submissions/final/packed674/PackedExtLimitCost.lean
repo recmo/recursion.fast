@@ -24,7 +24,7 @@ def terminalProgram (chain : XIR) :=
   indexed (ingest (stagedSetup (prepareInputs (.seq setLimits chain)))) finish
 
 theorem terminalProgram_ok (chain : XIR) (safe : SafeStage chain) (quiet : hasOut chain = false)
-    (size : sizeIR chain ≤ 216475) (steps : ∀ t, cost chain t ≤ 257899999959749 + 299*t) :
+    (size : sizeIR chain ≤ 216475) (steps : ∀ t, cost chain t ≤ 239999999959749 + 299*t) :
     TerminalOk (terminalProgram chain) ∧ sizeIR (terminalProgram chain) ≤ 793000 := by
   obtain ⟨sf,hq,sz,_⟩ := setLimits_static 0
   refine terminal_resources _ (sf.seq safe) (by simp [hasOut,hq,quiet]) ?_ ?_

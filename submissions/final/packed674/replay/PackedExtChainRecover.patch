@@ -31,7 +31,7 @@
 +    sizeIR recover ≤ 72500 ∧ ∀ t, cost recover t ≤ 99000 :=
 +  recover_static_of_length slots slots_length
  
- theorem fits (size : Nat) (h : denseBase + 2411 ≤ size) :
+ theorem fits (size : Nat) (h : denseBase + 2283 ≤ size) :
      ∀ e ∈ slots.zipIdx, SlotFits size e := by
 @@ -97,6 +101,8 @@
    have good := of_decide_eq_true (List.all_eq_true.mp slots_good _ (List.mem_of_getElem? entry))

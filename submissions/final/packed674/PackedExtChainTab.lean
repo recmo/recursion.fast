@@ -22,9 +22,9 @@ def frontSpans := msgsAux [] Front.schedule 976 96
 def initialSpans : List Span := [(0,0),(0,840)] ++ draws 840 40 29
 
 def schedule : List Span := initialSpans ++ frontSpans ++ [(7392,56)] ++
-  four 7448 ++ bridge 8264 3 5376 ++ four 13856 ++ bridge 14672 2 3584 ++ four 18472
+  four 7448 ++ bridge 8264 3 4608 ++ four 13088 ++ bridge 13904 2 3328 ++ four 17448
 
-def validSpan (m : Span) : Prop := m.1 % 8 = 0 ∧ m.2 % 8 = 0 ∧ m.1+m.2 ≤ 19288
+def validSpan (m : Span) : Prop := m.1 % 8 = 0 ∧ m.2 % 8 = 0 ∧ m.1+m.2 ≤ 18264
 instance (m : Span) : Decidable (validSpan m) := by unfold validSpan; infer_instance
 
 theorem lengths : frontSpans.length = 181 ∧ schedule.length = 336 := by decide +kernel
@@ -61,7 +61,7 @@ theorem replayTab_length : replayTab.length = 1348 := by
     exact Nat.mul_comm _ _
   exact h 337
 
-theorem replayTab_spec (c : Digest) (v : Proof) (L : Log) (hv : 19288 ≤ v.size) :
+theorem replayTab_spec (c : Digest) (v : Proof) (L : Log) (hv : 18264 ≤ v.size) :
     TabW (crTape c v L) (target v) 336 replayTab := by
   refine ⟨replayTab_length,fun p hp hpN => ?_⟩
   have addr := getD_flatMap4 replayEntry replayEntry_length 337 p 1 (by omega) (by decide)

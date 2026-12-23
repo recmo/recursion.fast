@@ -39,7 +39,7 @@ def stagedSetup (prepare : Fin 3 → XIR) (k : Fin 3) := XIR.seq (prepare k) (re
 theorem staged_resources (prepare : Fin 3 → XIR)
     (safe : ∀ i, SafeStage (prepare i)) (quiet : ∀ i, hasOut (prepare i) = false)
     (size : sizeIR (prepare 0) + sizeIR (prepare 1) + sizeIR (prepare 2) ≤ 235000)
-    (steps : ∀ t, cost (prepare 0) t + cost (prepare 1) t + cost (prepare 2) t ≤ 257900000000000 + 309*t) :
+    (steps : ∀ t, cost (prepare 0) t + cost (prepare 1) t + cost (prepare 2) t ≤ 240000000000000 + 309*t) :
     TerminalOk (indexed (ingest (stagedSetup prepare)) finish) ∧
     sizeIR (indexed (ingest (stagedSetup prepare)) finish) ≤ 793000 := by
   apply probe_resources

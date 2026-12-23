@@ -36,7 +36,7 @@ theorem Valid.last_input (h : a.Valid L π) (tr : Trail L (a.tape π) t n s)
     (hi : 318 ≤ n) (hist : History L q t) (first : PointsOK u L 0) (middle : PointsOK u L 1) :
     mixInput u 1 2 (middleWeightAt u) t (groupSeg a.exec.middle.groupStart a.exec.j).query =
       exactInput a.exec.middle (a.exec.middleWeight a.weight) := by
-  refine tr.mix_input hist h.clean h.ver h.view (k := 1) (l := 2) (u := u) (o := 12824) (by decide) (by decide)
+  refine tr.mix_input hist h.clean h.ver h.view (k := 1) (l := 2) (u := u) (o := 12056) (by decide) (by decide)
     schedule_fit.middle h.hist.middle h.hist.cs₁ h.run.middle h.run.lastSeed (by decide) middle
     (le_trans (by decide) hi) (le_trans (by decide) hi) h.hist.right.group
     (le_trans (by decide) hi) h.hist.right.beforeDraw ?_ ?_

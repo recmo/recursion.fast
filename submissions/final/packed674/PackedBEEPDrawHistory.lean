@@ -40,7 +40,7 @@ theorem history_tail {q : ByteArray} {pair : ByteArray × Digest} (h : History L
 
 theorem final_draw_history {st z : Wire.State} {b : Block} {c w : Wire.Cursor}
     (h : View π front v) (run : FinalRun L st z c w b req)
-    (a : CursorAt L v π 319 17440 0 c)
+    (a : CursorAt L v π 319 16416 0 c)
     (ver : (piece v (span 1)).data.getD 7 0 = 3) :
     ∃ t, DrawHistory L v 2 req t ∧ terminalAt t = z.2.2.2.2.2 := by
   obtain ⟨ss,u,high,fold,read,poly⟩ := run.terminalLink

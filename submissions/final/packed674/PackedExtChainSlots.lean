@@ -38,7 +38,7 @@ def validBody : List Slot → Nat → Nat → Bool
 
 def bodySpec := (frontSpec.extract 6 268).toList
 def headerSlots : List Slot := [(216173015878495315,65),(1,65),(131072,65)] ++ raw 1 102
-def slots := headerSlots ++ raw 778 17 ++ bodySlots bodySpec 103 0 ++ raw 795 1487
+def slots := headerSlots ++ raw 778 17 ++ bodySlots bodySpec 103 0 ++ raw 795 1359
 
 theorem body_valid : validBody bodySpec 103 0 := by decide +kernel
 theorem slots_length : slots.length = Dense.denseWordsB := by decide +kernel

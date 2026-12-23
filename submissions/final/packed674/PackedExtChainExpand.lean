@@ -67,9 +67,9 @@ theorem header_eq (π : Proof) (hp : 6224 ≤ π.size) :
   congr 1
 
 def virtualPrefix (π front : Proof) :=
-  front.extract 0 840 ++ π.extract 6224 6360 ++ front.extract 840 7256 ++ π.extract 6360 18256
+  front.extract 0 840 ++ π.extract 6224 6360 ++ front.extract 840 7256 ++ π.extract 6360 17232
 
-theorem full_prefix (π front : Proof) (hp : 18256 ≤ π.size)
+theorem full_prefix (π front : Proof) (hp : 17232 ≤ π.size)
     (h : expand π = some front) (sz : front.size = 7256) :
     concatBytes (slots.map (unpack π)) = virtualPrefix π front := by
   let body := concatBytes ((bodySlots bodySpec 103 0).map (unpack π))
@@ -84,7 +84,7 @@ theorem full_prefix (π front : Proof) (hp : 18256 ≤ π.size)
     rw [← sz,he,← hs,ByteArray.size_append,show (frontHeader π).size = (frontHeader π).size+0 from rfl,Nat.add_assoc,ByteArray.extract_append_size_add]
     simp
   rw [slots,List.map_append,List.map_append,List.map_append,concatBytes_append,concatBytes_append,
-    concatBytes_append,header_eq _ (by omega),raw_eq π 778 17 (by omega),raw_eq π 795 1487 (by omega),
+    concatBytes_append,header_eq _ (by omega),raw_eq π 778 17 (by omega),raw_eq π 795 1359 (by omega),
     virtualPrefix,left,right]
 
 end Packed674.Machine.Chain

@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import sys
 
-root = Path(".lake/674work/submissions/final/lean")
+root = Path(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "--rust" else Path(".lake/674work/submissions/final/lean")
 source = (root / "ShortFrontBDef.lean").read_text()
 spec = source.split("def frontSpec :", 1)[1].split("#[", 1)[1].split("]", 1)[0]
 slots = [(int(t), int(x)) for t, x in re.findall(r"\((\d+), (\d+)\)", spec)]
@@ -23,7 +23,7 @@ bits = sum(x for t, x in prefix if t == 3)
 assert all(t in (0, 3) for t, _ in prefix)
 retained = 2 + words * 8 + (bits+7)//8
 assert (cut, words, bits, retained) == (267, 762, 1002, 6224)
-if sys.argv[1:] == ["--rust"]:
+if sys.argv[1:2] == ["--rust"]:
     print("const SLOTS: &[(usize, usize)] = &[")
     for tag, n in prefix:
         print(f"    ({tag}, {n}),")

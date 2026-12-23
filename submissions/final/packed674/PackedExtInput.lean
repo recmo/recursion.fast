@@ -9,7 +9,7 @@ set_option maxHeartbeats 450000
 
 -- The two intermediate high tails and the terminal polynomial all start
 -- at word boundaries because the variable paths are serialized last.
-def highOffset : Fin 3 → Nat | 0 => 7232 | 1 => 13640 | 2 => 18256
+def highOffset : Fin 3 → Nat | 0 => 7232 | 1 => 12872 | 2 => 17232
 
 def tapeRange (src dst n : Nat) :=
   (List.range n).map (fun i => (false,5+src+i,dst+i))

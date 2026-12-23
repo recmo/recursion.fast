@@ -7,7 +7,7 @@ open Multiproof.TruncatedMerkle
 set_option maxRecDepth 7000
 set_option maxHeartbeats 450000
 
-def rootOffset : Fin 3 → Nat | 0 => 6224 | 1 => 7296 | 2 => 13704
+def rootOffset : Fin 3 → Nat | 0 => 6224 | 1 => 7296 | 2 => 12936
 
 def readRoot (l : Fin 3) : XIR :=
   cpsIR (tapeRange (rootOffset l/8) (headerAddr l+1) 4)

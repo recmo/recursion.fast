@@ -23,7 +23,7 @@ theorem rows_offsets {start : Nat} {ps : List Nat} {live : Layer.Live} {rows : A
     (e : (openRows l root cs poly start ps live rows c).runLog L = some (some (size,out),t))
     (le : start ≤ c.k)
     (buf : c.pending = if l == .last then ByteArray.empty else c.pi.extract start c.k) :
-    t.k = c.k + ps.length * rowBytes l ∧
+    (c.k ≤ c.pi.size → t.k ≤ c.pi.size) ∧ t.k = c.k + ps.length * rowBytes l ∧
       t.pending = if l == .last then ByteArray.empty else c.pi.extract start t.k := by
   induction ps generalizing live rows c with
   | nil =>
@@ -34,7 +34,7 @@ theorem rows_offsets {start : Nat} {ps : List Nat} {live : Layer.Live} {rows : A
     | some k =>
       simp only [OProg.runLog,Option.some.injEq,Prod.mk.injEq] at hr
       rw [← hr.2]
-      exact ⟨by simp,buf⟩
+      exact ⟨id,by simp,buf⟩
   | cons p ps ih =>
     rw [openRows] at e
     split at e
@@ -55,15 +55,15 @@ theorem rows_offsets {start : Nat} {ps : List Nat} {live : Layer.Live} {rows : A
             split
             · rfl
             · exact Lvm6.Inner4Ary.Node.extract_append_extract _ le step sz
-          obtain ⟨k,b⟩ := ih hs (le.trans step) nextBuf
-          rw [pi] at b
-          refine ⟨?_,b⟩
+          obtain ⟨bound,k,b⟩ := ih hs (le.trans step) nextBuf
+          rw [pi] at b bound
+          refine ⟨fun _ => bound sz,?_,b⟩
           rw [k,hk,List.length_cons,Nat.add_mul,one_mul]
           omega
     · cases e
 
-theorem auth_offsets (h : Success L (authenticate l root cs poly) c (size,out) t) :
-    t.k = c.k+8+l.draws*rowBytes l ∧
+theorem auth_bounds (h : Success L (authenticate l root cs poly) c (size,out) t) :
+    t.k ≤ c.pi.size ∧ t.k = c.k+8+l.draws*rowBytes l ∧
       t.pending = if l == .last then ByteArray.empty else c.pi.extract (c.k+8) t.k := by
   unfold authenticate at h
   obtain ⟨d,v,hd,h⟩ := success_bind h
@@ -76,7 +76,8 @@ theorem auth_offsets (h : Success L (authenticate l root cs poly) c (size,out) t
   obtain ⟨_,_,guarded,hb⟩ := success_bind hb
   unfold guard at guarded
   split at guarded
-  · obtain ⟨rfl,rfl⟩ := pure_ok guarded
+  next fits =>
+    obtain ⟨rfl,rfl⟩ := pure_ok guarded
     obtain ⟨_,_,set,ret⟩ := success_bind hb
     change some (some PUnit.unit,_) = some (some _,_) at set
     cases set
@@ -105,7 +106,12 @@ theorem auth_offsets (h : Success L (authenticate l root cs poly) c (size,out) t
       cases get
       have res := rows_offsets h le_rfl (by simp)
       rw [hl] at res
-      exact res
-  · cases guarded
+      exact ⟨res.1 fits,res.2⟩
+  next => cases guarded
+
+theorem auth_offsets (h : Success L (authenticate l root cs poly) c (size,out) t) :
+    t.k = c.k+8+l.draws*rowBytes l ∧
+      t.pending = if l == .last then ByteArray.empty else c.pi.extract (c.k+8) t.k :=
+  (auth_bounds h).2
 
 end Packed674.Wire

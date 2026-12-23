@@ -33,7 +33,7 @@ theorem layerBase_eq (hr : ¬Repeats 16 (coordinates u k)) (R : ↥(Charts.choic
 theorem post_layer {seedCur endSeed cur last : Wire.Cursor} {b : Block}
     {init : Digest × Array Packed674.Sample} (clean : ¬FullBad L)
     (ver : (piece v (span 1)).data.getD 7 0 = 3)
-    (hv : 19288 ≤ v.size) (seed : Seeded L k init seedCur endSeed) (pin : b.seed.query = Wire.seedQuery seedCur)
+    (hv : 18264 ≤ v.size) (seed : Seeded L k init seedCur endSeed) (pin : b.seed.query = Wire.seedQuery seedCur)
     (seedAt : At L v (seedIndex k+30) endSeed.st)
     (foldAt : At L v (blockIndex k) cur.st) (empty : cur.pending = .empty)
     (layout : b.Layout L cur last init.2)

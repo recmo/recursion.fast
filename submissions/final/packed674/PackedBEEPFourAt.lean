@@ -19,7 +19,7 @@ theorem Trail.fourAt (tr : Trail L v t m s) (h : History L q t)
     (clean : ¬FullBad L) (ver : (piece v (span 1)).data.getD 7 0 = 3)
     (late : blockIndex k+17 ≤ m)
     (fold : Folded L k st c u b ss y) (a : CursorAt L v π (blockIndex k) o 0 c)
-    (view : View π front v) (lo : 6360 ≤ o) (hi : o+816 ≤ 18256)
+    (view : View π front v) (lo : 6360 ≤ o) (hi : o+816 ≤ 17232)
     (fit : Fits (blockIndex k) (four (o+1032)))
     (samples : Chain.samplesAt t (seedIndex k) = st.1.2) : Chain.fourAt t k = summary b := by
   obtain ⟨_,endFold⟩ := folds_trace view fold.run lo hi fit a

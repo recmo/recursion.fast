@@ -97,7 +97,7 @@ theorem walk_split (l : Layer) (r : Reader c π L) (p : Nat) (hp : p < l.count)
     intro s h ht
     obtain ⟨ready,hx,_⟩ := found _ (hit s h ht).1 (hit s h ht).2
     rw [ite_eq_left inner] at len
-    have lim : l.count ≤ 5242880 := by cases l <;> decide
+    have lim : l.count ≤ 8388608 := by cases l <;> decide
     dsimp only
     rw [walk,semXIR_seq,semXIR_seq]
     exact ⟨ready.half_frame I shift, half_raw r _ _ shift k ready (by omega) (by omega) hk hx (by omega)⟩

@@ -8,9 +8,9 @@ inductive Layer where | first | middle | last
 
 namespace Layer
 def idx : Layer → Nat | .first => 0 | .middle => 1 | .last => 2
-def count : Layer → Nat | .first => 5242880 | .middle => 3145728 | .last => 2359296
+def count : Layer → Nat | .first => 8388608 | .middle => 4194304 | .last => 2359296
 def height : Layer → Nat | .first => 23 | _ => 22
-def draws : Layer → Nat | .first => 21 | .middle => 14 | .last => 10
+def draws : Layer → Nat | .first => 18 | .middle => 13 | .last => 10
 def deep (l : Layer) := 2 * l.count - 2 ^ l.height
 def leaf (l : Layer) (p : Nat) :=
   if p < l.deep then 2 ^ l.height + p else l.count + p - l.deep

@@ -8,7 +8,7 @@ local instance : Monad OProg where
   bind := OProg.bind
 
 -- Fixed front and algebraic messages, including all opened rows.
-def pathStart : Nat := 22776
+def pathStart : Nat := 21752
 
 structure Cursor where
   pi : ByteArray

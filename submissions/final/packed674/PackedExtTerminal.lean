@@ -8,7 +8,7 @@ open scoped NNReal Classical
 set_option maxRecDepth 6000
 
 theorem certificate_of_chain (chain : XIR) (safe : SafeStage chain) (quiet : hasOut chain = false)
-    (size : sizeIR chain ≤ 216475) (steps : ∀ t, cost chain t ≤ 257899999959749 + 299*t)
+    (size : sizeIR chain ≤ 216475) (steps : ∀ t, cost chain t ≤ 239999999959749 + 299*t)
     (off : Log → Prop)
     (small : ∀ (G : OProg (Digest × Proof)) (n : Nat), (∀ H, (G.queries H).length ≤ n) → n ≤ logCap →
       prob (fun _ L => off L) G [] ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 141)

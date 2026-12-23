@@ -8,7 +8,7 @@ set_option maxRecDepth 6000
 set_option maxHeartbeats 370000
 set_option exponentiation.threshold 2048
 
-def allowance : Layer → Nat | .first => 143313+658+20 | .middle => 14280+49+20 | .last => 1089+21+20
+def allowance : Layer → Nat | .first => 139937+658+20 | .middle => 11748+49+20 | .last => 1089+21+20
 
 def total (l : Layer) (m : Nat) :=
   (m*l.bucket)^4 * l.threshold * 256^4 * capacity l m l.extra 4

@@ -43,7 +43,7 @@ theorem certificate_of_load (probe restore : Fin 3 → XIR) (finish : XIR)
     (hz : sizeIR (probe 0) + sizeIR (restore 0) + sizeIR (probe 1) + sizeIR (restore 1) +
       sizeIR (probe 2) + sizeIR (restore 2) + sizeIR finish ≤ 691384)
     (hc : ∀ t, work probe restore 0 t + work probe restore 1 t + work probe restore 2 t +
-      cost finish t ≤ 271187528753727 + 309*t)
+      cost finish t ≤ 270000000000000 + 309*t)
     (pot : Digest → Log → ℝ≥0) (law : ∀ vk, RemainingLaw risk (pot vk))
     (extract : ∀ vk, TerminalExtraction (indexed (load probe restore) finish)
       (withDomain risk (pot vk)) vk) :

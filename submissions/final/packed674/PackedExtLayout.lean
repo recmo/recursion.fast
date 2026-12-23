@@ -16,6 +16,7 @@ structure InputLayout (pi : Proof) (initial : Digest × Array Packed674.Sample) 
   high₁ : HighBytes 1 pi e.middle.tail
   high₂ : HighBytes 2 pi e.poly
   stop : e.k.k = pathStart
+  fits : pathStart ≤ pi.size
 
 theorem input_layout {L : Log} {pi : Proof} {st : Digest} {u : Cursor}
     {initial : Digest × Array Packed674.Sample} {e : Execution} {target : FE2} {eq : Equation}
@@ -40,7 +41,7 @@ theorem input_layout {L : Log} {pi : Proof} {st : Digest} {u : Cursor}
     rw [kv,h]; change u.k+48+8+816 = _; rw [ku]; rfl
   obtain ⟨h₀,r₁,ai,pi₁,ki⟩ := early_positions (j := 1) run.first av file offset rfl (by decide)
   obtain ⟨h₁,r₂,aj,pi₂,kj⟩ := early_positions (j := 2) run.middle ai pi₁ (by rw [ki]; rfl) rfl (by decide)
-  obtain ⟨h₂,_,stop⟩ := final_positions run.last aj pi₂ (by rw [kj]; rfl)
-  exact ⟨root₀,r₁,r₂,h₀,h₁,h₂,stop⟩
+  obtain ⟨h₂,_,stop,bound⟩ := final_positions run.last aj pi₂ (by rw [kj]; rfl)
+  exact ⟨root₀,r₁,r₂,h₀,h₁,h₂,stop,stop ▸ bound⟩
 
 end Packed674.Machine

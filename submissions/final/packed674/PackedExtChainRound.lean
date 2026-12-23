@@ -28,7 +28,7 @@ variable {L : Log} {c t : Cursor} {π front v : Proof} {p o b : Nat}
 theorem round_trace {price j : Nat} {s : RState} {out : ForInStep RState}
     (h : View π front v) (run : Success L (roundStep price s) c out t)
     (range : s.2.2.2 = [j:4]) (small : j < 4)
-    (low : 6360 ≤ o) (high : o+payload j b ≤ 18256)
+    (low : 6360 ≤ o) (high : o+payload j b ≤ 17232)
     (fit : Fits p (draws (o+1032) (payload j b) (1+restCount j))) (a : CursorAt L v π p o b c) :
     ∃ z ab, out = .yield z ∧ z.2.2.2 = [j+1:4] ∧ z.1 = s.1.push ab ∧
       Queried L v p ab ∧ CursorAt L v π (p+2+restCount j) (o+payload j b) (if j < 3 then 16 else 0) t := by

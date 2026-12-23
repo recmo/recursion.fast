@@ -2,14 +2,14 @@
 //! three variable-length Merkle multiproofs after all the fixed-width data.
 pub const FRONT: usize = 6_224;
 pub const SEED: usize = 136;
-pub const FIXED: usize = 22_776;
+pub const FIXED: usize = 21_752;
 
 pub fn paths_last(pi: &[u8], sizes: [usize; 3], front: usize) -> Vec<u8> {
     let skipped = FRONT - front;
     let mut out = Vec::with_capacity(pi.len());
     let mut rest = pi;
     let mut siblings = [&[][..]; 3];
-    for (i, end) in [7_440 + 21 * 256, 13_848 + 14 * 256, 20_376 + 10 * 240]
+    for (i, end) in [7_440 + 18 * 256, 13_080 + 13 * 256, 19_352 + 10 * 240]
         .into_iter().enumerate()
     {
         let (fields, tail) = rest.split_at(end - skipped - out.len());

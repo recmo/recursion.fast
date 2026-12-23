@@ -20,7 +20,7 @@ def firstMix (msg : Log → Log → Tup E2 4) : Dispatch := fun pre q t =>
 namespace Packet
 variable {a : Packet} {L : Log} {π : Proof}
 
-theorem target_separate {v : Proof} (hv : 19288 ≤ v.size) {p : Nat} (hp : 0 < p) (s : Digest) :
+theorem target_separate {v : Proof} (hv : 18264 ≤ v.size) {p : Nat} (hp : 0 < p) (s : Digest) :
     (Chain.target v p s).size ≠ 69 ∧ (Chain.target v p s).size ≠ 261 := by
   obtain ⟨_,div,cap⟩ := Chain.span_valid p
   rw [Chain.target,ite_eq_right hp.ne',ByteArray.size_append,

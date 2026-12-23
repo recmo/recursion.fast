@@ -38,7 +38,7 @@ theorem probe_resources (setup : Fin 3 → XIR) (finish : XIR)
     (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
     (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
     (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 261314572558788 + 309*t) :
+      cost finish t ≤ 250000000000000 + 309*t) :
     TerminalOk (indexed (ingest setup) finish) ∧ sizeIR (indexed (ingest setup) finish) ≤ 793000 := by
   have h (k : Fin 3) := ingest_static setup k (hs k) (ho k)
   refine indexed_resources _ finish (fun i => (h i).1) hf (fun i => (h i).2.1)
@@ -60,7 +60,7 @@ theorem certificate_of_masks (setup : Fin 3 → XIR) (finish : XIR)
     (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
     (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
     (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 261314572558788 + 309*t)
+      cost finish t ≤ 250000000000000 + 309*t)
     (off : Log → Prop)
     (small : ∀ (G : OProg (Digest × Proof)) (n : Nat), (∀ H, (G.queries H).length ≤ n) → n ≤ logCap →
       prob (fun _ L => off L) G [] ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 141)

@@ -16,19 +16,23 @@ else
         tar --strip-components=3 -C "$src" -x
 fi
 # Reuse the public fold prover and make its independent replay reader available to this example.
-python3 - "$src" <<'PY'
+python3 - "$src" "$here/crt.rs" <<'PY'
 from pathlib import Path
 import sys
 root=Path(sys.argv[1])
 p=root/'crates/r3core/src/open6.rs'
 s=p.read_text()
+# Keep #901's transcript/reader. Replace just the multipoint evaluator.
+a=s.index('pub mod crt {',s.index('pub mod balanced {'))
+b=s.index('/// Flatten the physical B stack',a)
+s=s[:a]+Path(sys.argv[2]).read_text()+'\n'+s[b:]
 a=s.index('mod reader {',s.index('pub mod balanced {'))
 b=s.index('pub fn replay_node(',a)
 p.write_text(s[:a]+'pub '+s[a:b].replace('pub(super)','pub')+s[b:])
 PY
 mkdir -p "$src/crates/r3core/examples/packed674"
 cp "$here"/*.rs "$src/crates/r3core/examples/packed674/"
-python3 "$here/front.py" --rust > "$src/crates/r3core/examples/packed674/slots.rs"
+python3 "$here/front.py" --rust "$stage/submissions/final/lean" > "$src/crates/r3core/examples/packed674/slots.rs"
 sed -i '/^\[dependencies\]/a keccak256.workspace = true' "$src/crates/r3core/Cargo.toml"
 cp "$src/prover/src/"{format,keccak,service}.rs "$src/crates/r3core/examples/packed674/"
 sed -i 's/use crate::oracle::Trace;/use fs6::Trace;/' "$src/crates/r3core/examples/packed674/format.rs"

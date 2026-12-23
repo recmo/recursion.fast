@@ -27,7 +27,7 @@ def Answers (L : Log) (v : Proof) (M : Array Word) : Prop :=
     rd M (ansB + 4*p + m) = (packBytes a.toList).getD m 0
 
 theorem scanned (c : Digest) (π : Proof) (L : Log) (s : St)
-    (len : 19288 ≤ π.size) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
+    (len : 18264 ≤ π.size) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L)
     (hInv : Inv s.M) (hScratch : DenseScratchZero s)
     (hsz : chEnd ≤ s.M.size) (hPL : rd s.M pLSlot = toWord (posL π.size)) :
@@ -57,7 +57,7 @@ theorem scanned (c : Digest) (π : Proof) (L : Log) (s : St)
   rw [hans p hpl m hm,List.getD_eq_getElem?_getD (l := (scanC (target v) 336 zeroDL L).2.2),hsc,Option.getD_some]
 
 theorem virtual_eq (π : Proof) {s t : St}
-    (keep : ∀ i < 2411, rd t.M (denseBase+i) = rd s.M (denseBase+i)) :
+    (keep : ∀ i < 2283, rd t.M (denseBase+i) = rd s.M (denseBase+i)) :
     Dense.virtualOf π t = Dense.virtualOf π s := by
   have eq : Dense.prefixWords t = Dense.prefixWords s := by
     unfold Dense.prefixWords
@@ -65,7 +65,7 @@ theorem virtual_eq (π : Proof) {s t : St}
   rw [Dense.virtualOf,Dense.virtualOf,eq]
 
 theorem guarded_sem (c : Digest) (π : Proof) (L : Log) (s : St)
-    (hp : π.size ≤ 8*outCap) (len : 19288 ≤ π.size) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
+    (hp : π.size ≤ 8*outCap) (len : 18264 ≤ π.size) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L)
     (hs : Inv s.M) (hz : XB.mem6B ≤ s.M.size) (hPL : rd s.M pLSlot = toWord (posL π.size)) :
     let t := semXIR (crTape c π L) (guardedScan replayTab) s

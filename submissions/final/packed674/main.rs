@@ -18,8 +18,8 @@ mod service;
 mod signed;
 mod tree;
 mod wire;
-const N: [usize; 3] = [5 << 20, 3 << 20, 9 << 18];
-const BUDGET: [usize; 3] = [14_000_000, 10_000_000, 6_000_000];
+const N: [usize; 3] = [1 << 23, 1 << 22, 9 << 18];
+const BUDGET: [usize; 3] = [16_000_000, 5_000_000, 6_000_000];
 const fn layer(
     i: usize,
     k: usize,
@@ -48,8 +48,8 @@ const LEVELS: [Level; 3] = [
         0,
         15,
         23,
-        21,
-        8277733890486,
+        18,
+        1241277175149,
         &[Block {
             active: &[6, 7, 8, 9],
             seed: threshold(6889),
@@ -65,8 +65,8 @@ const LEVELS: [Level; 3] = [
         1,
         11,
         22,
-        14,
-        8027903492669,
+        13,
+        19231137994910,
         &[Block {
             active: &[6, 7, 8, 9],
             seed: threshold(128),
@@ -170,7 +170,8 @@ fn open(tr: &mut Transcript, bound: Bound, weights: &[E], target: E) -> [usize; 
             tr.bind();
         }
         assert_eq!(last, tr.state());
-        let payload = cur.open(i, &pos);
+        let opened = cur.opened_rows(i, &pos);
+        let payload = cur.open(i, &pos, &opened);
         path_sizes[i] = payload.len() - (if i == 2 { 240 } else { 256 }) * l.queries;
         let bound = if i < 2 { 256 * l.queries } else { 0 };
         tr.absorb(&payload[..bound]);
@@ -184,9 +185,9 @@ fn open(tr: &mut Transcript, bound: Bound, weights: &[E], target: E) -> [usize; 
             break;
         }
         let mut rows = vec![];
-        for &p in &pos {
+        for (&p, row) in pos.iter().zip(&opened) {
             let x = domain::point(o, i, p).unwrap().0;
-            let fields = cur.rows[p * 32..p * 32 + 32]
+            let fields = row
                 .chunks_exact(2)
                 .map(|a| E::new(a[0].0, a[1].0))
                 .collect::<Vec<_>>();

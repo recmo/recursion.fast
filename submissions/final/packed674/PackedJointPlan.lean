@@ -100,7 +100,7 @@ theorem certificate_of_family (setup : Fin 3 → XIR) (finish : XIR)
     (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
     (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
     (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 261314572558788 + 309*t)
+      cost finish t ≤ 250000000000000 + 309*t)
     (p : Digest → Future.Family) (sep : ∀ vk u, Future.Separate (p vk u))
     (recover : ∀ vk, JointRecovery (indexed (ingest setup) finish) (p vk) vk) :
     CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) :=

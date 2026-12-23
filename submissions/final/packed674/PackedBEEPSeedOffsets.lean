@@ -9,8 +9,8 @@ set_option maxHeartbeats 850000
 set_option maxRecDepth 10000
 noncomputable section
 
-def sampleOffset : Fin 3 → Nat := ![6264,7336,13744]
-def virtualSamples : Fin 3 → Nat := ![880,8368,14776]
+def sampleOffset : Fin 3 → Nat := ![6264,7336,12976]
+def virtualSamples : Fin 3 → Nat := ![880,8368,14008]
 
 theorem sample_span (k : Fin 3) :
     (span (seedIndex k+30)).1 = virtualSamples k ∧ 96 ≤ (span (seedIndex k+30)).2 := by
@@ -32,7 +32,7 @@ theorem View.sample_piece (h : View π front v) (k : Fin 3) :
   fin_cases k
   · exact h.seed 6264 6360 (by decide) (by decide) (by decide)
   · exact h.disk 7336 7432 (by decide) (by decide) (by decide)
-  · exact h.disk 13744 13840 (by decide) (by decide) (by decide)
+  · exact h.disk 12976 13072 (by decide) (by decide) (by decide)
 
 theorem Trail.seed_samples (h : Trail L v t m s) (clean : ¬FullBad L) (view : View π front v)
     (hi : seedIndex k+30 < m) (seed : Seeded L k initial c u) (a : At L v (seedIndex k+30) u.st)

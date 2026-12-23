@@ -41,7 +41,7 @@ theorem chainStage_sem (c : Digest) (π front : Proof) (L : Log) (s : St) {e : B
     let t := semXIR (crTape c π L) chainStage s
     X.Inv t.M ∧ Challenges 0 e.first.block.challenges t.M ∧
     Challenges 1 e.middle.block.challenges t.M ∧ Challenges 2 e.last.challenges t.M ∧
-    ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) → (z < denseBase ∨ denseBase + 2411 ≤ z) →
+    ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) → (z < denseBase ∨ denseBase + 2283 ≤ z) →
       Chain.Outside z → rd t.M z = rd s.M z := by
   let I := crTape c π L
   let u := semXIR I Chain.recover s

@@ -1,8 +1,12 @@
 # Packed #674 native integration
 
-[build.sh](build.sh) combines the pinned #674 prover assembly with the #901 encoder and packed PCS. The scored entry is untouched. The output directory contains the GNU assembly for one static executable. The archived dispatch chooses v4 on a compatible Zen 4, with a portable engine for the other tiers. The #674 front and the new opening each keep a separate service client. Each client is limited to 12 pooled connections and 8 I/O workers, leaving room for the signing connections under the service limit of 32.
+## Current 41-opening release
 
-[splice.py](splice.py) checks all three source hashes and patches the terminal B branch. [entry.rs](entry.rs) commits to the native stack in that process, hands the six answers to the original front, batches its two claims, evaluates the opening, replays the verifier trace, signs and checks the signature. The proof has 22,776 fixed bytes followed by the three ordered Merkle multiproofs. The trace retains the original query order.
+See the [release notes](../YUKON.md) for the #939 CRT port on #946, domain sizes, build instructions and certification results. The fixed portion is 21,752 bytes. The historical measurements and configurations below predate this change.
+
+[build.sh](build.sh) combines the pinned #674 prover assembly with the #939 CRT encoder in the #901 source tree and packed PCS. The scored entry is untouched. The output directory contains the GNU assembly for one static executable. The archived dispatch chooses v4 on a compatible Zen 4, with a portable engine for the other tiers. The #674 front and the new opening each keep a separate service client. Each client is limited to 12 pooled connections and 8 I/O workers, leaving room for the signing connections under the service limit of 32.
+
+[splice.py](splice.py) checks all three source hashes and patches the terminal B branch. [entry.rs](entry.rs) commits to the native stack in that process, hands the six answers to the original front, batches its two claims, evaluates the opening, replays the verifier trace, signs and checks the signature. The proof has 21,752 fixed bytes followed by the three ordered Merkle multiproofs. The trace retains the original query order.
 
 ## Running locally
 

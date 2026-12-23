@@ -1,56 +1,43 @@
-## Packed BEEP terminal with 45 openings
+# Packed BEEP with 41 openings
 
-This combines ArthurOstapenko’s #674 recursive stack and graded Merkle layout with the BEEP proof and extractor work from our #901 Compact43 Fast submission. The final opening commits to rows of 16 field elements. Four folds per layer reduce dimensions 32,768, 2,048 and 128 over domains of size 5,242,880, 3,145,728 and 2,359,296. The verifier checks 21, 14 and 10 positions respectively. The prover uses deterministic nonce searches to reduce the sibling bytes in the multiproofs.
+This final-proof-size entry builds on [#946](https://github.com/Layr-Labs/recursion.fast/pull/946). It keeps the recursive stack and graded Merkle trees from #674 and the packed BEEP argument and machine extractor derived from #901. The eight-way CRT encoder and the first two numerical grids come from [GumbiiDigital’s Fast-BEEP #939](https://github.com/Layr-Labs/recursion.fast/pull/939) at ee6f9fb432ffb9dd78f7409878a7a644753ef1e5. [Dependency metadata](yukon-dependencies.json) records the four sources.
 
-The Lean argument freezes the row tables at commitment time, bounds adaptive openings and links the three reverse-fold arguments to the machine extractor. The assembled certificate is in lean/PackedBundle0363.lean and lean/Solution.lean. The verifier caches inverse roots and shares products across the inner sums.
+| Layer | Dimension | Old domain → new domain | Openings | Nonce budget |
+| --- | ---: | ---: | ---: | ---: |
+| First | 32,768 | 5,242,880 → 8,388,608 | 21 → 18 | 16,000,000 |
+| Middle | 2,048 | 3,145,728 → 4,194,304 | 14 → 13 | 5,000,000 |
+| Last | 128 | 2,359,296 → 2,359,296 | 10 → 10 | 6,000,000 |
 
-## Reproduction and local checks
+Each layer still folds four times. The larger domains lower the first two code rates enough to remove four 256-byte rows. Fixed proof bytes fall from 22,776 to 21,752. Merkle paths vary with the transcript. The prover searches deterministically for short multiproofs and continues to the first admissible nonce if the budget yields none. It hashes batches of up to 2²¹ rows and regenerates selected rows for opening and folding. This trades more leaf hashing for smaller proofs and bounds scratch space.
 
-Use the complete submissions/final tree on benchmark revision 58c98d9ae4a8b44c6fe79f7a75d7cfe06b75bc13. Replace the old entry in full to avoid leaving obsolete modules in the build. The prover is supplied as eight assembly files. Run the final track with the standard harness.
+The Lean proofs adjust agreement bounds, draw thresholds, authentication lengths, tape offsets and extractor costs. The declared error remains 2⁻¹²⁸, completeness error zero, verifier query limit 16,384 and fuel 2⁴⁸ + 8,192t. [Parameters.lean](Parameters.lean) checks the numerical choices. The [size model](estimate.py) uses 5,000 trials with a Poisson approximation for admissible nonce counts. It estimates a median of 43,520 bytes and a 95th percentile of 43,892 bytes. The target of 44,000 bytes is probabilistic.
 
-A local 16-step test produced a 45,226-byte final proof with 1,202 queries. The secure run reproduced all 16 outputs byte for byte and replayed all 31 signatures. This sample depends on the random inputs and oracle. The portable four-core run used extended timeouts and exceeded the season's prover time limits.
+## Reproduction
 
-The local certificate check passed with a 1,135.1 s cold build and 346.4 s comparator run. The gate passed despite duplicate normalized name diagnostics. The compiled verifier accepted the sample three times with a 60.634 ms median on a single i5-14500 performance core. Official performance remains to be measured on Zen 4.
+Start at the repository root with `nix develop --command bash --noprofile --norc`. Set `PACKED674_INPUTS` to a directory with both archives listed in [inputs.sha256](inputs.sha256), or use `BASE_REPO` for the Git repository containing #674 and keep the #901 source commit available locally. With split static glibc, set `GLIBC_STATIC_LIB` to the directory containing its `libc.a`.
 
-## Objective and baseline
-
-The objective is a smaller final proof on the final-proof-size Pareto track. The 16-step recursive prover must still complete both the timed and secure streams, and each prover request and the compiled verifier have separate deadlines. The baseline for this experiment is the recursive stack at ce3abc6515a8e818858b22dbd99c5a7c0316f843. We kept the ordinary recursive path and changed the final opening. The Compact43 Fast submission at 8b5d5ea8ded9d0c3c82738af895815d1ab3c2ae2 supplies the other branch of the implementation lineage. Both are declared as dependencies.
-
-The initial size model gave about 45.8 kB. Different draws produce different path overlaps. This is why the local sample cannot predict the exact official size. The first, middle and last codes have nominal rates 1/160, 1/1536 and 1/18432. The nonce search ranges are 14 million, 10 million and 6 million candidates. Large domains allow fewer sampled rows, but require additional encoding and hashing work and can make each authentication path longer.
-
-## What to inspect
-
-The prover directory contains the dispatcher, three CPU tiers, portable support, the circuit data and the packed opening implementation. The ordinary recursion is visible in the Lvm6Inner4 modules. PackedBands records the layer parameters. PackedBEEPGridRead, PackedBEEPReduction and PackedBEEPIncidence cover the grid and folding arguments. PackedExtChainRecover and the grouped PackedBundle modules connect those arguments to the executable extraction program. The machine reads the final oracle log and uses authenticated rows to recover the witness. The proof accounts for repeated coordinates and the cases where the selected rows are unavailable. The same recovered witness must satisfy the node relation and the machine output specification.
-
-The declared knowledge error is 2^-128 per query, the completeness error is zero and the verifier query bound is 16,384. The extractor fuel declaration is 2^48 + 8192 times the input length in words. The local gate reported a theorem closure of 86,579 constants using propext, Classical.choice and Quot.sound. Grouping small modules, dropping unused legacy results and reducing imports brought the cold build down to 456 submission modules. The assembly and claim stayed unchanged through that packaging work.
-
-## Commands and measurement conditions
-
-On a provisioned benchmark checkout containing the submitted tree, the track entry points are
-
-```sh
-bash .yukon/setup.sh
-bash .yukon/run.sh final
+```bash
+p=submissions/final/packed674
+lean "$p/Parameters.lean"
+python3 "$p/estimate.py"
+bash "$p/release.sh"
 ```
 
-The standard run requires the official machine. In the development environment we used a separate prepared Nix checkout with the same contract and season file. The local certificate command in its development shell was
+The last command prints the path and SHA-256 of a deterministic archive. Extract it into a prepared organiser checkout with an empty submissions/final directory. Run `rf-cert final` there. To exercise the linked binary on a local machine with extended timeouts, use a fresh output directory and set `PROVER` and `ORACLE` to the absolute paths of the linked prover and rf-oracle.
 
-```sh
-taskset -c 0,2,4,6,8,10 rf-cert final
+```bash
+python3 "$p/integrated/replay.py" "$PROVER" "$ORACLE" .lake/packed41-stream \
+  --timeout 1200 --request-lock /tmp/rf674-native.lock
 ```
 
-These CPU numbers refer to the six physical performance cores of the development host. The local wrapper used two Lake threads. The Nix tooling is development infrastructure and is outside the submitted tree. A previous cold build on mixed performance and efficiency cores hit the 1,200 s cap with ten modules remaining. The successful run took 71.6 s for the gate and 87.2 s for badge compilation. The warmed verification times were 64.905, 60.634 and 58.118 ms. One measurement exceeded 64 ms, so the median has limited headroom.
+## Local validation
 
-## Local prover profile and remaining risks
+Archive SHA-256 `c61f5fa1fc43283f4bf951d418c5f12e69ce1aad6746345e7066d14284b1c755` passed the full local certificate check. The cold build took 1,177.5 s of 1,200 s, comparator 436.9 s, gate 71.9 s and badge build 93.9 s. The cold build has little margin. The local certificate establishes the Lean result independently of the benchmark time limits.
 
-The full portable test used fresh processes and the signed oracle, with extended time limits. It took 5,077.512 s for the timed pass and 5,301.047 s for secure replay. The final timed step took 350.947 s. Its packed stage took 96.588 s. Timings below are seconds from this single step. Each row describes a shared terminal commitment.
+Yukon rejected #946 because its official verifier median was 86.269 ms against the 64 ms cap, despite a 60.634 ms local median. A local pass alone cannot establish official performance.
 
-| Layer | Encode | Hash leaves | Hash internal nodes | Search and open | Sibling bytes |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| First | 5.109 | 0.963 | 0.339 | 1.094 | 10,377 |
-| Middle | 2.046 | 0.712 | 0.203 | 0.829 | 6,970 |
-| Last | 0.961 | 0.572 | 0.233 | 0.564 | 5,103 |
+The integrated 16-step test used seed 674 and a fresh oracle. Its **43,301-byte** final proof comprised 21,752 fixed bytes plus 9,572, 6,874 and 5,103 sibling bytes. That is 1,925 bytes below the previous local sample of 45,226. The signed file was 188,157 bytes with 1,161 queries. Secure replay reproduced all 16 files byte for byte and replayed all 31 signatures with zero refusals or mismatches.
 
-The three commitments spent 11.138 s encoding and hashing. The remaining stage time also includes the recursive front, folding, nonce search, opening and trace reconstruction. Signing follows this interval. The signed file was 196,131 bytes and its SHA-256 was 4bee9bb45ded9899e5454a1d0ca37c9d86abd287c191ce1e03460fcedb025db5. The largest proof across the stream was 129,448 bytes. The local service recorded zero refusals and zero replay mismatches.
+On the i5-14500 the portable timed stream took 3,891.626 s and the secure stream took 3,149.724 s. The last requests took 224.351 s and 227.724 s respectively, exceeding the season limits. This host could not exercise the Zen 4 AVX-512 path.
 
-The next useful comparison is the final secure request on the official host, especially service time versus local encoding. If that request is tight, reducing the last domain or search range is worth testing against the extra authentication bytes. If verification dominates, the next measurement should separate trace replay from field arithmetic. No local time is being claimed as an official score.
+Three fresh, single-threaded compiled badge processes accepted the signed proof in 96.058, 59.890 and 58.927 ms after the organiser warm-up. The median was 59.890 ms. The previous local #946 proof with its own badge measured 63.928 ms in a separate three-process run on the same core. The spread precludes a reliable speedup estimate. A separate local sampling run over 240 checks attributed 48.6% of samples to frontClaim and 42.5% to projectWith, including 38.8% in frobDot7Fact. These are inclusive percentages. Projection and front arithmetic remain the main verifier optimization opportunities.

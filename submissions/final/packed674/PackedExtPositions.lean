@@ -43,14 +43,14 @@ theorem early_positions {k j : Fin 3} {e : Early} (run : EarlyRun L k s z c t e)
 
 theorem final_positions {b : Block} {r : Request} (run : FinalRun L s z c t b r)
     (anchor : Anchored L c.st) (file : c.pi = pi) (pos : c.k+816 = highOffset 2) :
-    HighBytes 2 pi z.2.2.2.2.2 ∧ t.pi = pi ∧ t.k = pathStart := by
+    HighBytes 2 pi z.2.2.2.2.2 ∧ t.pi = pi ∧ t.k = pathStart ∧ t.k ≤ pi.size := by
   obtain ⟨ss,u,high,fold,read,poly⟩ := run.terminalLink
   obtain ⟨au,pu,ku,_,_,_⟩ := folds_run fold.run anchor
   obtain ⟨len,h,_,v⟩ := take_ok read
   have up : u.pi = pi := pu.trans file
   obtain ⟨n,rows,auth⟩ := run.authLink
   obtain ⟨_,pt,_⟩ := auth_run auth (by rw [v]; exact au)
-  refine ⟨?_,pt.trans (by rw [v]; exact up),?_⟩
+  refine ⟨?_,pt.trans (by rw [v]; exact up),?_,?_⟩
   · rw [up] at len h
     rw [poly,h]
     exact high_bytes 2 pi u.k 132 len (ku.trans pos) rfl
@@ -58,5 +58,8 @@ theorem final_positions {b : Block} {r : Request} (run : FinalRun L s z c t b r)
     change u.k+2112+8+10*240 = pathStart
     rw [ku.trans pos]
     rfl
+  · have bound := (auth_bounds auth).1
+    rw [v] at bound
+    exact bound.trans (le_of_eq (congrArg ByteArray.size up))
 
 end Packed674.Machine

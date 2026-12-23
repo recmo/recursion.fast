@@ -19,7 +19,7 @@ variable {L : Log} {c t : Cursor} {π front v : Proof} {p o : Nat}
 theorem folds_trace {l : Layer} {cs : Array (FE2 × FE2)}
     {ss samples : Array Packed674.Sample} {y goal : FE2}
     (h : View π front v) (run : Success L (folds l samples goal) c (cs,ss,y) t)
-    (low : 6360 ≤ o) (high : o+816 ≤ 18256)
+    (low : 6360 ≤ o) (high : o+816 ≤ 17232)
     (fit : Fits p (four (o+1032))) (a : CursorAt L v π p o 0 c) :
     Captured L v p cs ∧ CursorAt L v π (p+17) (o+816) 0 t := by
   unfold four at fit

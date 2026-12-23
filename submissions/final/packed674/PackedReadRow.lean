@@ -109,7 +109,7 @@ theorem reader_budget (b slot t : Nat) :
       sizeIR (l.readRow b slot l.height) + sizeIR (l.readRow b slot (l.height-1)) + 1
     code .first + code .middle + code .last ≤ 61000 ∧
       count .first * steps .first + count .middle * steps .middle + count .last * steps .last ≤
-        2000000000000 := by
+        2800000000000 := by
   have bounds (l : Layer) := And.intro (row_static l b slot l.height t).2.2.2
     (row_static l b slot (l.height-1) t).2.2.2
   have h0 := bounds .first

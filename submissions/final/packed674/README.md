@@ -1,5 +1,11 @@
 # Packed terminal opening for #674
 
+## Current 41-opening release
+
+See the [release notes](YUKON.md) for the #939 CRT port on #946, domain sizes, build instructions and certification results. The fixed portion is 21,752 bytes. The historical measurements and configurations below predate this change.
+
+## Previous 45-opening release (#946)
+
 **The unmodified [16-step release run](integrated/README.md) produced a 45,226-byte final proof with 1,202 queries.** The signed file is 196,131 bytes. Secure replay reproduced all 16 outputs byte for byte and replayed all 31 signatures with zero refusals or mismatches. The interpreted Lean badge accepted it using the assembled submission. The portable four-core run took 5,077.512 s in total, including 350.947 s on step 16. These local times exceed the season limits. Only a Yukon evaluation can establish the frontier result.
 
 [PackedCertified.lean](PackedCertified.lean) proves the certificate for the packed machine. The [456-module release](CERTIFICATION.md#certified-local-release) passed the full local `rf-cert final` check, including a 1,135.1 s cold build, 346.4 s kernel replay, gate, badge build and prover link. The resulting badge accepted the signed proof in three fresh processes with a 60.634 ms median. The scored entry and evaluator are unchanged.

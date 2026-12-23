@@ -20,7 +20,7 @@ def PointsOK (u : Assignment keys) (L : Log) (k : Fin 3) : Prop :=
 attribute [local irreducible] fourAt rowsAt highAt
 theorem Trail.mix_input (tr : Trail L v t n s) (hist : History L q t) (clean : ¬FullBad L)
     (ver : (piece v (span 1)).data.getD 7 0 = 3)
-    (view : View π front v) (lo : 6360 ≤ o) (hi : o+816 ≤ 18256)
+    (view : View π front v) (lo : 6360 ≤ o) (hi : o+816 ≤ 17232)
     (fit : Fits (blockIndex k) (four (o+1032)))
     (a : CursorAt L v π (blockIndex k) o 0 c)
     (cap : Captured L v (blockIndex k) e.block.challenges)

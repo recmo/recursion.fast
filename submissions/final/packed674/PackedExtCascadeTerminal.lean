@@ -47,7 +47,7 @@ theorem obtained (h : a.Valid L π) (hp : π.size ≤ 8*outCap)
   let u := semXIR I (DomainLog.scan 2) (initStFinal (extractorInput c π L))
   let s := semXIR I initStage u
   obtain ⟨inv,⟨r,cut,roots⟩,ch₀,ch₁,ch₂,points,clear⟩ :=
-    initStage_scan c π a.front L hp hq ht ((by decide : 19638 ≤ highOffset 2 + 16 * highCount 2).trans h.layout.high₂.len) h.clean h.expanded h.hist
+    initStage_scan c π a.front L hp hq ht ((by decide : 19638 ≤ Wire.pathStart).trans h.layout.fits) h.clean h.expanded h.hist
   obtain ⟨d,j₀,j₁,j₂,sched,msg⟩ := assign r cut
   have ready : Start 2 r a.exec s.M :=
     ⟨⟨(roots 0).mem,fun i _ => roots i,clear,ch₀,ch₁,ch₂⟩,points⟩

@@ -23,7 +23,7 @@ structure Milestones (L : Log) (v π : Proof) (p o : Nat) (k : Fin 3) (z : Wire.
 
 theorem early_trace {k : Fin 3} {s z : Wire.State} {e : Early}
     (h : View π front v) (run : EarlyRun L k s z c t e)
-    (lo : 6360 ≤ o) (hi : o+816+208+(tree k).draws*rowBytes (tree k)+8 ≤ 18256)
+    (lo : 6360 ≤ o) (hi : o+816+208+(tree k).draws*rowBytes (tree k)+8 ≤ 17232)
     (early : (tree k == .last) = false) (anchor : Anchored L c.st)
     (fit : Fits p (four (o+1032))) (link : Fits (p+17) (between k o))
     (a : CursorAt L v π p o 0 c) :
@@ -68,9 +68,9 @@ structure ScheduleFit : Prop where
   mix : span 213 = (7392,56)
   first : Fits 214 (four 7448)
   left : Fits 231 (between 0 6416)
-  middle : Fits 267 (four 13856)
-  right : Fits 284 (between 1 12824)
-  last : Fits 319 (four 18472)
+  middle : Fits 267 (four 13088)
+  right : Fits 284 (between 1 12056)
+  last : Fits 319 (four 17448)
 
 theorem schedule_fit : ScheduleFit := by
   have f := fits_all
@@ -133,9 +133,9 @@ theorem starting {st d : Digest} {u : Cursor} {last : V.NS}
 structure HistoryAt (L : Log) (v π : Proof) (e : Execution) : Prop where
   first : CursorAt L v π 214 6416 0 e.v
   left : Milestones L v π 214 6416 0 e.a e.first
-  middle : CursorAt L v π 267 12824 0 e.i
-  right : Milestones L v π 267 12824 1 e.b e.middle
-  last : CursorAt L v π 319 17440 0 e.j
+  middle : CursorAt L v π 267 12056 0 e.i
+  right : Milestones L v π 267 12056 1 e.b e.middle
+  last : CursorAt L v π 319 16416 0 e.j
   cs₀ : Captured L v 214 e.first.block.challenges
   cs₁ : Captured L v 267 e.middle.block.challenges
   cs₂ : Captured L v 319 e.last.challenges
@@ -147,10 +147,10 @@ theorem history {e : Execution} {goal : FE2} {initial : Digest × Array Packed67
   have sf := schedule_fit
   obtain ⟨l₀,b₀,h₁,a₁⟩ := early_trace h run.first (by decide) (by decide) (by decide)
     anchor sf.first sf.left a
-  change CursorAt L v π 267 12824 0 e.i at a₁
+  change CursorAt L v π 267 12056 0 e.i at a₁
   obtain ⟨l₁,b₁,_,a₂⟩ := early_trace h run.middle (by decide) (by decide) (by decide)
     h₁ sf.middle sf.right a₁
-  change CursorAt L v π 319 17440 0 e.j at a₂
+  change CursorAt L v π 319 16416 0 e.j at a₂
   obtain ⟨_,_,_,fold,_⟩ := run.last.terminalLink
   exact ⟨a,b₀,a₁,b₁,a₂,l₀,l₁,(folds_trace h fold.run (by decide) (by decide) sf.last a₂).1⟩
 

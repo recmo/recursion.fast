@@ -22,7 +22,7 @@ set_option maxHeartbeats 6000000
 set_option maxRecDepth 8192
 set_option exponentiation.threshold 32768
 ''' + source('Solution',(1697,1723)) + gen[gen.index('def layer0'):].split('end Packed674.Numerics')[0]
-for i, n in enumerate((22,23,29)):
+for i, n in enumerate((32,29,29)):
     checks = ', '.join(f'band{i}_{j}_ok' for j in range(n))
     body += f'''
 theorem checked{i} : rows{i}.all (fun b => b.check layer{i}) = true := by
@@ -92,9 +92,9 @@ set_option maxRecDepth 10000
 set_option exponentiation.threshold 2048
 noncomputable section
 
-def domainSize (l : Fin 3) : Nat := if l = 0 then 5242880 else if l = 1 then 3145728 else 2359296
+def domainSize (l : Fin 3) : Nat := if l = 0 then 8388608 else if l = 1 then 4194304 else 2359296
 abbrev Position (l : Fin 3) := Fin (domainSize l)
-def agreement (l : Fin 3) : Nat := if l = 0 then 143313 else if l = 1 then 14280 else 1089
+def agreement (l : Fin 3) : Nat := if l = 0 then 139937 else if l = 1 then 11748 else 1089
 ''' + source('BalancedProof1',(590,590),(1353,1361)) + source('Solution',(1410,1479),
     (1516,1543))+'''
   · fin_cases l <;> norm_num [power, Packed674.Recovery.degree, allowance]
@@ -126,7 +126,7 @@ end Lvm6.Balanced.Adaptive.DensePruning
 '''
 marked = (marked.replace('2^Roots.height l','domainSize l')
           .replace('Samples.degree','Packed674.Recovery.degree')
-          .replace('then 19 else','then 18 else').replace('else 110','else 114'))
+          .replace('then 19 else','then 17 else').replace('then 8 else','then 7 else').replace('then 44 else','then 50 else').replace('else 110','else 114'))
 write('PackedMarked','PackedBands\nimport PackedRecovery',marked)
 
 # Extend the count to four positions per oracle answer and partial logs.

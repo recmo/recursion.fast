@@ -9,6 +9,6 @@ def highBlock (π : Proof) (off : Nat) : Bool :=
   (List.range 4).any fun j => decide (readE π (off + 16*j) ≠ 0)
 
 def highGuard (π : Proof) : Bool :=
-  highBlock π 7232 && highBlock π 13640 && highBlock π 20304
+  highBlock π 7232 && highBlock π 12872 && highBlock π 19280
 
 end Packed674

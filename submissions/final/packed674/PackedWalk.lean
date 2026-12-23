@@ -74,7 +74,7 @@ theorem node_raw (l : Layer) (r : Reader c π L) (p shift i : Nat)
     change x.toArray.size + y.toArray.size = 64
     rw [x.size_toArray,y.size_toArray]
   have hp64 : l.leaf p < 2^64 := by
-    have hc' : l.count ≤ 5242880 := by cases l <;> decide
+    have hc' : l.count ≤ 8388608 := by cases l <;> decide
     have hb := (l.leaf_range p hp).2
     clear * - hc' hb; omega
   obtain ⟨k,hk,hek⟩ := frozen_entry (r := r) he

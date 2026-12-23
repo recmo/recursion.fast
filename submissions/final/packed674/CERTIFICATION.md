@@ -1,5 +1,9 @@
 # Certification work on the packed terminal
 
+## Current 41-opening release
+
+See the [release notes](YUKON.md) for the #939 CRT port on #946, domain sizes, build instructions and certification results. The fixed portion is 21,752 bytes. The historical measurements and configurations below predate this change.
+
 [PackedCertified.lean](PackedCertified.lean) proves `Packed674.Machine.packedCertificate` for `candidate packedProgram` and the #674 declaration at logCap 2^120. The targeted Lean check reported only `propext`, `Classical.choice` and `Quot.sound`. The [entry builder](stage.py) renders the challenge and uses the theorem to prove `RecursionFast.Challenge.certified` for that submission. Kernel replay of the assembled entry and the native benchmark are separate checks.
 
 ## How the proof closes

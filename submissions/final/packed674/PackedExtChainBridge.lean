@@ -41,13 +41,13 @@ theorem draw_route {l : Layer} {a d : Digest} {ps : List Nat}
     · cases hr
   · cases h
 
-theorem on_disk (h : View π front v) (a n : Nat) (lo : 6360 ≤ a) (hi : a+n ≤ 18256) :
+theorem on_disk (h : View π front v) (a n : Nat) (lo : 6360 ≤ a) (hi : a+n ≤ 17232) :
     piece v (a+1032,n) = π.extract a (a+n) := by
   dsimp only [piece]
   rw [show a+1032+n = a+n+1032 by omega,h.disk _ _ lo (by omega) hi]
 
 theorem high_seed {l : Layer} {initial : Digest × Array Packed674.Sample} {u : Cursor}
-    {high : ByteArray} (h : View π front v) (low : 6360 ≤ o) (hi : o+200 ≤ 18256)
+    {high : ByteArray} (h : View π front v) (low : 6360 ≤ o) (hi : o+200 ≤ 17232)
     (a : CursorAt L v π p o 0 c) (read : Success L (takeBytes 64) c high u)
     (seeded : Success L (Wire.seed l) u initial t) :
     Route L v (draws (o+1032) 104 29) c.st t.st ∧ t.pi = π ∧ t.k = o+200 ∧
@@ -67,7 +67,7 @@ theorem high_seed {l : Layer} {initial : Digest × Array Packed674.Sample} {u : 
 
 theorem auth_route {l : Layer} {root : Digest} {cs : Array (FE2 × FE2)} {poly : Array FE2}
     {r : Cursor} {n : Nat} {out : Array Packed674.Sample} {mix : FE2} {price : Nat}
-    (h : View π front v) (lo : 6360 ≤ o) (hi : o+208+l.draws*rowBytes l+8 ≤ 18256)
+    (h : View π front v) (lo : 6360 ≤ o) (hi : o+208+l.draws*rowBytes l+8 ≤ 17232)
     (early : (l == .last) = false) (anchor : Anchored L c.st)
     (file : c.pi = π) (pos : c.k = o+200) (pending : c.pending = π.extract (o+104) (o+200))
     (auth : Success L (authenticate l root cs poly) c (n,out) r)

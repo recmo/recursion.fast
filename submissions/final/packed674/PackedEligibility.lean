@@ -102,7 +102,7 @@ theorem certificate_of_probe (setup : Fin 3 → XIR) (finish : XIR)
     (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
     (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
     (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 261314572558788 + 309*t)
+      cost finish t ≤ 250000000000000 + 309*t)
     (pot : Digest → Log → ℝ≥0) (law : ∀ vk, RemainingLaw PackedTable.risk (pot vk))
     (extract : ∀ vk, TerminalExtraction (indexed (ingest setup) finish)
       (withDomain PackedTable.risk (pot vk)) vk) :

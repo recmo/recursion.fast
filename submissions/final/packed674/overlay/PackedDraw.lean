@@ -4,8 +4,8 @@ namespace Packed674.Layer
 open RecursionFast
 
 def threshold : Layer → Nat
-  | .first => 8277733890486
-  | .middle => 8027903492669
+  | .first => 1241277175149
+  | .middle => 19231137994910
   | .last => 21333302637708
 
 def extra : Layer → Nat | .first => 3 | .middle => 2 | .last => 1

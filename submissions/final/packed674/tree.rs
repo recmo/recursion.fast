@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub struct Tree {
     pub nodes: Vec<Digest>,
-    pub rows: Vec<F64>,
+    prep: b::crt::Prepared,
+    points: Vec<F64>,
 }
 fn width(i: usize, node: usize) -> usize {
     let depth = node.ilog2() as usize;
@@ -60,18 +61,42 @@ pub fn build(o: &dyn Oracle, i: usize, f: &[E]) -> Tree {
     let prep = b::crt::Prepared::new(&cols);
     let mut pts = vec![F64::ZERO; n];
     domain::fill(o, i, 0, &mut pts).unwrap();
-    let mut rows = vec![F64::ZERO; n * 32];
-    parallel::chunks_mut(&mut rows, k * 32, |j, block| {
-        prep.block(&pts[j * k..(j + 1) * k], block)
-    });
-    let enc = t.elapsed();
+    // Keep eight workers busy at k=32768, with at most 512 MiB of row buffers.
+    // The shallow and deep ranges are individually contiguous in heap order.
     let mut nodes = vec![[0; 32]; 2 * n];
     let deep = 2 * n - (1 << LEVELS[i].height);
-    oracle::batch(o, &mut nodes[n..], &|j, buf| {
-        let p = (j + deep) % n;
-        row_bytes(&rows[32 * p..32 * p + 32], buf);
-        header(buf, i, n + j);
-    });
+    let mut rows = vec![F64::ZERO; n.min(1 << 21) * 32];
+    let mut enc = t.elapsed();
+    let mut hashing = std::time::Duration::ZERO;
+    for range in [0..deep, deep..n] {
+        for start in range.clone().step_by(1 << 21) {
+            let count = (range.end - start).min(1 << 21);
+            let dst = &mut rows[..count * 32];
+            let now = Instant::now();
+            parallel::chunks_mut(dst, 8 * k * 32, |j, tile| {
+                let base = start + j * 8 * k;
+                let points = &pts[base..base + tile.len() / 32];
+                if points.len() == 8 * k {
+                    prep.blocks8(points, |b, block| {
+                        tile[b * k * 32..(b + 1) * k * 32].copy_from_slice(block);
+                    });
+                } else {
+                    for (xs, out) in points.chunks_exact(k).zip(tile.chunks_exact_mut(k * 32)) {
+                        prep.block(xs, out);
+                    }
+                }
+            });
+            enc += now.elapsed();
+            let now = Instant::now();
+            let first = leaf(i, start);
+            oracle::batch(o, &mut nodes[first..first + count], &|j, buf| {
+                row_bytes(&dst[32 * j..32 * (j + 1)], buf);
+                header(buf, i, first + j);
+            });
+            hashing += now.elapsed();
+        }
+    }
+    drop(rows);
     let leaves = t.elapsed();
     for depth in (0..LEVELS[i].height).rev() {
         let start = 1 << depth;
@@ -84,10 +109,10 @@ pub fn build(o: &dyn Oracle, i: usize, f: &[E]) -> Tree {
     }
     eprintln!(
         "L{i} encode {enc:?} leaves {:?} nodes {:?}",
-        leaves - enc,
+        hashing,
         t.elapsed() - leaves
     );
-    Tree { nodes, rows }
+    Tree { nodes, prep, points: pts }
 }
 fn path(i: usize, pos: &[usize]) -> Vec<usize> {
     let mut live: BTreeSet<_> = pos.iter().map(|&p| leaf(i, p)).collect();
@@ -158,13 +183,30 @@ pub fn choose(o: &dyn Oracle, i: usize, state: Digest) -> (u64, Vec<usize>, Dige
     (nonce, pos, last)
 }
 impl Tree {
-    pub fn open(&self, i: usize, pos: &[usize]) -> Vec<u8> {
+    // Rebuild each touched CRT block once, retaining only the selected rows.
+    pub fn opened_rows(&self, i: usize, pos: &[usize]) -> Vec<[F64; 32]> {
+        let k = 1 << LEVELS[i].log_k;
+        let blocks: Vec<_> = pos.iter().map(|p| p / k).collect::<BTreeSet<_>>()
+            .into_iter().collect();
+        let hits = parallel::map_collect(blocks.len(), |j| {
+            let b = blocks[j];
+            let mut rows = vec![F64::ZERO; k * 32];
+            self.prep.block(&self.points[b * k..(b + 1) * k], &mut rows);
+            pos.iter().enumerate().filter(|(_, p)| **p / k == b).map(|(index, p)| {
+                let off = p % k * 32;
+                (index, <[F64; 32]>::try_from(&rows[off..off + 32]).unwrap())
+            }).collect::<Vec<_>>()
+        });
+        let mut result = vec![[F64::ZERO; 32]; pos.len()];
+        for (index, row) in hits.into_iter().flatten() {
+            result[index] = row;
+        }
+        result
+    }
+    pub fn open(&self, i: usize, pos: &[usize], rows: &[[F64; 32]]) -> Vec<u8> {
         let mut result = vec![];
-        for &p in pos {
-            row_bytes(
-                &self.rows[p * 32..p * 32 + if i == 2 { 30 } else { 32 }],
-                &mut result,
-            );
+        for row in rows {
+            row_bytes(&row[..if i == 2 { 30 } else { 32 }], &mut result);
         }
         for node in path(i, pos) {
             result.extend_from_slice(&self.nodes[node][..24]);

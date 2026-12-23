@@ -35,11 +35,11 @@ theorem InitFrame.points {M N : Mem} (frame : InitFrame M N) (k : Fin 3) (j : Po
   rw [f 4 le_rfl,f (j.val%4) (by omega)]
 
 theorem across_chain {M N : Mem} (fr : ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) →
-    (z < denseBase ∨ denseBase + 2411 ≤ z) → Chain.Outside z → rd N z = rd M z)
+    (z < denseBase ∨ denseBase + 2283 ≤ z) → Chain.Outside z → rd N z = rd M z)
     (z : Nat) (hz : z = pLSlot ∨ (2^32 ≤ z ∧ z < challenge 0 0) ∨ XB.mem6B ≤ z) :
     rd N z = rd M z := by
   have p : regs ≤ pLSlot ∧ pLSlot < denseBase ∧ chEnd ≤ pLSlot ∧
-      denseBase + 2411 ≤ 2^32 ∧ pLSlot < 2^32 ∧ 2^32 ≤ XB.mem6B := by decide
+      denseBase + 2283 ≤ 2^32 ∧ pLSlot < 2^32 ∧ 2^32 ≤ XB.mem6B := by decide
   refine fr z (by omega) (.inr (by omega)) (by omega) ?_
   intro k
   rcases hz with h|h|h

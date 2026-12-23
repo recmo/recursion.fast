@@ -28,7 +28,7 @@ def prepareInputs (chain : XIR) (k : Fin 3) : XIR :=
   if k = 2 then .seq chain (stageInputs k) else stageInputs k
 
 theorem terminal_resources (chain : XIR) (safe : SafeStage chain) (quiet : hasOut chain = false)
-    (size : sizeIR chain ≤ 216636) (steps : ∀ t, cost chain t ≤ 257899999959910 + 309*t) :
+    (size : sizeIR chain ≤ 216636) (steps : ∀ t, cost chain t ≤ 239999999959910 + 309*t) :
     TerminalOk (indexed (ingest (stagedSetup (prepareInputs chain))) finish) ∧
     sizeIR (indexed (ingest (stagedSetup (prepareInputs chain))) finish) ≤ 793000 := by
   apply staged_resources

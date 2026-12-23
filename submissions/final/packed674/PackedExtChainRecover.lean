@@ -24,7 +24,7 @@ theorem recover_static : WF recover ∧ NoLoopT recover ∧ hasOut recover = fal
     have := c t
     simp only [recover,cost]; unfold Dense.denseWordsB at h; omega
 
-theorem fits (size : Nat) (h : denseBase + 2411 ≤ size) :
+theorem fits (size : Nat) (h : denseBase + 2283 ≤ size) :
     ∀ e ∈ slots.zipIdx, SlotFits size e := by
   intro e he
   rw [List.mem_zipIdx_iff_getElem?] at he
@@ -82,8 +82,8 @@ theorem extract_unpacked (p : ByteArray) (slots : List (Nat × Nat)) {j : Nat} (
       exact ih (by simpa using hj)
 
 theorem recover_word (c : Digest) (p : Proof) (L : Log) (s : St)
-    (hp : shortFrontBytes + 16 ≤ p.size) (hs : Inv s.M) (hz : denseBase + 2411 ≤ s.M.size)
-    {j : Nat} (hj : j < 2411) :
+    (hp : shortFrontBytes + 16 ≤ p.size) (hs : Inv s.M) (hz : denseBase + 2283 ≤ s.M.size)
+    {j : Nat} (hj : j < 2283) :
     let v := semXIR (extractorInput c p L).toArray recover s
     rd v.M (denseBase+j) = toWord (ofLE (unpack p (slots[j]'(by rw [slots_length]; exact hj))).data.toList) := by
   let I := (extractorInput c p L).toArray

@@ -28,7 +28,7 @@ theorem address_sem (l : Layer) (I : Array Word) (s : St) (hs : Inv s.M)
     rd (semXIR I (l.address shift (l.nodeTag i)) s).M rHdr =
       hdr5Word (l.nodeTag i) (l.idx * 2^29+i) := by
   have hb := (l.leaf_range p hp).2
-  have hc : l.count ≤ 5242880 := by cases l <;> decide
+  have hc : l.count ≤ 8388608 := by cases l <;> decide
   have hdiv := Nat.div_le_self (l.leaf p) (2^shift)
   have hn := node_range l (l.leaf p / 2^shift) (by omega)
   have h64 : l.leaf p < 2 ^ 64 := by omega
