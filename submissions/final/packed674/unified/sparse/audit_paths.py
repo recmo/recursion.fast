@@ -1,0 +1,72 @@
+"""Audit sparse draw tickets, positions and path charges after secure replay."""
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+import windows as w
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from audit_stream import audit, signed
+
+
+def check(proof, logs, first):
+    packed = int.from_bytes(proof.pi[w.TABLE:w.TABLE + 48], "little")
+    nonces = []
+    for j, (_, bits) in enumerate(w.NONCES):
+        if j in w.DRAW_SLOTS:
+            nonces.append(packed % (1 << bits))
+        packed >>= bits
+    paths = []
+    trace = proof.trace
+    for i, (n, count, ticket, nonce) in enumerate(zip(w.model.BASE, w.QUERIES, w.TICKETS, nonces)):
+        extra = (count - 4 + 5) // 6
+        candidates = [k for k, (q, h) in enumerate(trace)
+                      if len(q) == 40 and q[32:] == nonce.to_bytes(8, "little")
+                      and int.from_bytes(h[16:24], "little") < ticket
+                      and [len(x) for x, _ in trace[k+1:k+extra+3]] == [32]*extra + [16, 261]]
+        if len(candidates) != 1:
+            raise ValueError(f"ambiguous or missing L{i} ticket")
+        k, = candidates
+        draws = []
+        for j in range(extra + 1):
+            q, h = trace[k+j]
+            if j and q != trace[k+j-1][1]:
+                raise ValueError("broken draw expansion")
+            data = h if j else h[:16] + h[24:]
+            draws.extend(int.from_bytes(data[t:t+5], "little") * n >> 40
+                         for t in range(0, len(data)-4, 5))
+        draws = draws[:count]
+        nodes = [int.from_bytes(q[-4:], "little") % (1 << 29) for q, _ in trace
+                 if len(q) == 261 and q[-5] in (0xE2, 0xE3)
+                 and int.from_bytes(q[-4:], "little") >> 29 == i]
+        full = 1 << (n-1).bit_length()
+        if nodes != [p+full if p < 2*n-full else p+full-n for p in draws]:
+            raise ValueError(f"L{i} opening positions differ")
+        fast, heap = w.model.path_functions(i, n)
+        size = fast(draws)
+        if heap(draws) != size:
+            raise ValueError("path models disagree")
+        for log in logs:
+            matches = re.findall(rf"^L{i} search (\d+) trials, (\d+) sibling bytes$", log, re.M)
+            if len(matches) != 1 or int(matches[0][1]) != size:
+                raise ValueError(f"L{i} path charge differs")
+            trials = int(matches[0][0])
+            if trials <= nonce or (first and trials != (nonce // w.BATCH + 1)*w.BATCH):
+                raise ValueError(f"L{i} trial count differs")
+        paths.append(size)
+    if len(paths) != 3 or w.FIXED + sum(paths) != len(proof.pi):
+        raise ValueError("sparse wire size differs")
+    return dict(nonces=nonces, paths=paths, fixed=w.FIXED, total=len(proof.pi))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stream", type=Path)
+    parser.add_argument("--first", action="store_true", help="check the stopping batch at each layer")
+    args = parser.parse_args()
+    d = args.stream
+    n = audit(d, d.with_suffix(".log"), "terminal")["steps"]
+    proof = signed.parse((d / f"proof-{n}.bin").read_bytes())
+    print(json.dumps(check(proof, [(d / f"{m}-{n}.log").read_text()
+                                  for m in ("timed", "secure")], args.first)))

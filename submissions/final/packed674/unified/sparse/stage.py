@@ -1,5 +1,6 @@
 """Produce an experimental offline sparse native prover in its own directory."""
 from pathlib import Path
+import os
 import shutil
 import sys
 
@@ -18,6 +19,11 @@ def edit(path, replacements):
 
 
 def stage_terminal(crates, dest):
+    mode = os.environ.get("UNIFIED_SEARCH", "window")
+    if mode not in ("first", "window"):
+        raise ValueError(f"unknown UNIFIED_SEARCH={mode!r}")
+    # Zero optional draws enters the existing deterministic fallback immediately.
+    budget = "0, 0, 0" if mode == "first" else "900_000_000, 400_000_000, 1_200_000_000"
     stage(crates, dest)
     shutil.copyfile(here / "layout.rs", dest / "layout.rs")
     shutil.copyfile(here / "holes.rs", dest / "compact_wire.rs")
@@ -33,7 +39,7 @@ def stage_terminal(crates, dest):
         ("tree::choose(o, i, tr.state())",
          "tree::choose(o, i, tr.state(), path_sizes[..i].iter().sum())"),
         ("mod bridge;", "mod bridge; mod layout; mod compact_wire;"),
-        ("16_000_000, 5_000_000, 6_000_000", "900_000_000, 400_000_000, 1_200_000_000"),
+        ("16_000_000, 5_000_000, 6_000_000", budget),
         ("18,\n        1241277175149", "17,\n        20807050464"),
         ("13,\n        19231137994910", "12,\n        54181661054"),
         ("let bound = bind(&mut tr, commit(oracle, &low));", """
