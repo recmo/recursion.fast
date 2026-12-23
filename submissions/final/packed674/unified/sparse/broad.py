@@ -77,6 +77,14 @@ def broad(stage, out, *, cap=185000):
         raise ValueError("use a fresh output directory or an entry containing only prover/")
     deps, order = graph(src)
     texts = {m: (src / f"{m}.lean").read_text() for m in order}
+    # When zstepF is in the same file, simp can close the equality itself.
+    # Run reflexivity only on any goals it leaves open.
+    key = "Lvm6VPhiChkG"
+    finish = "simp only [getD_map_snd, findKs_eq]\n    rfl"
+    if key in texts:
+        if texts[key].count(finish) != 1:
+            raise ValueError("review the bundled zpassK_eq proof")
+        texts[key] = texts[key].replace(finish, finish.replace("\n    ", " <;> "))
     before = ancestors(deps, order)
     outside = external(texts, deps, order)
     groups = partition(texts, deps, order, before, outside, cap)
