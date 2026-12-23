@@ -8,7 +8,9 @@ with deterministic batch stopping.
 It reaches an estimated **98.47%** with 1.788 billion mean draw trials,
 against 1.823 billion for the original full windows. The higher ceiling can
 increase tail latency, and early stopping can produce larger successful proofs.
-No new measurements are available for this candidate yet.
+One local 16-step timed stream produced a 40,711-byte final proof with
+1,125 queries and 20,695 sibling bytes. The final request took 789.272 s.
+This sample establishes neither a success rate nor secure replay time.
 
 ## Fixture check
 

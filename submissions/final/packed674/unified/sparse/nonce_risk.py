@@ -2,6 +2,7 @@
 from math import exp, log2
 
 from slots import NONCES
+from windows import BATCH, DRAW_SLOTS, WINDOWS
 
 
 def threshold(price):
@@ -17,9 +18,12 @@ tickets = [
     21333302637708,
 ]
 assert len(tickets) == len(NONCES)
-for i, window in ((7, 3_600_000_000), (14, 1_600_000_000), (20, 384_000_000)):
+# Cover the largest configured window in each layer, including the
+# 1,200-million terminal ceiling used by the native stopping rule.
+for i, trials in zip(DRAW_SLOTS, zip(*WINDOWS, strict=True), strict=True):
+    window = max(trials) * 1_000_000
     # A full batch has 2^18 trials. Preserve room for rounding up.
-    assert window + 2**18 < 2 ** NONCES[i][1]
+    assert window + BATCH < 2 ** NONCES[i][1]
     print(f"draw at {NONCES[i][0]} has window {window:,} and capacity {2**NONCES[i][1]:,}")
 
 # For a first-hit search with per-trial success probability p, the

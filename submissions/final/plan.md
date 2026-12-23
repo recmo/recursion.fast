@@ -84,7 +84,8 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Recheck the corrected candidate 13 development overlay on the offline 40,492-byte proof. The development gate passed. Three replays took 66.273, 65.586 and 65.910 ms. F passed, A and the truncated trace failed. The **65.910 ms** median excludes file parsing and final signature checks.
 - [x] Check the factored state rows and cached end-of-stream reads through the integrated Lean front. All 32 conjugates now reuse the four padded reads for each active input lane. The original function handles indices outside the cached range.
 - [x] Measure candidate 16 on the same offline fixture with the development gate. The 40,492-byte proof replayed in 57.495, 53.668 and 53.494 ms. F passed, A and the truncated trace failed. The median fell 12.242 ms from candidate 13. It still exceeds the local target by 8.913 ms before parsing and signature checks.
-- [ ] Measure the signed sparse proof on all 16 steps and its certified verification time.
+- [x] Measure the signed sparse proof after 16 timed steps. **40,711 proof bytes**, 249 below 40 KiB. The 180,895-byte signed file has 1,125 queries and SHA-256 `6f2145321291ef9400f08dbacf0bcf95f0cb3284eeb552ba443b7c45e6196805`. The service issued 31 signatures with zero refusals. Step 16 took 789.272 s locally (16.575 s projected, 3.425 s margin). All 16 steps took 3,452.783 s (17.954 s projected). The projections use ratios.csv and are unofficial.
+- [ ] Measure certified verification time on the replayed signed sparse proof.
 
 ### Phase 5 — Release
 
