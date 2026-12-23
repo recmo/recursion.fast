@@ -37,6 +37,37 @@ trace tag. The synthetic walk checks lengths and order with a constant oracle.
 It must fail the arithmetic decision. These numbers describe the intermediate
 format. No final BEEP proof size follows from them.
 
+## Terminal cost prototype
+
+`MeasureCircuit.lean` builds loop programs and counts expanded rows and
+written base-field cells. The unified opening uses the 98 node lanes and
+96 tree lanes, merges both folds with the eighth challenge, and evaluates
+the batched weights at the same point. The link table has 1,192 entries.
+Padding to 2,048 entries used 64,866 cells for links. Direct checks of
+the fixed length and four digest words use 27,818 cells including the
+Merkle links. `Packed674.Unified.directTable_spec` proves the entry property
+used by the existing link proof.
+
+| Component | Expanded rows | Written cells |
+| --- | ---: | ---: |
+| Tree, sponge and typed reductions | 135,049 | 134,831 |
+| Direct links | 35,793 | 27,818 |
+| Signature walk and precomputation | 27,511 | 19,906 |
+| Shared opening and batching | 112,111 | 110,769 |
+| Prototype total | 310,464 | 293,324 |
+| Earlier tree and node programs together | 427,372 | 397,441 |
+
+The baseline includes its header checks. The prototype still borrows
+public and accumulator cell addresses for counting. It omits final header
+wiring, statement checks, bit planes, matrix evaluation and page alignment.
+These counts cannot establish a full circuit saving or a verifier time.
+
+With 2,560 padded rows, 2,052 trace blocks and 597 signature words, dense
+storage takes 584,805 words at four states or 712,805 at six. Four states
+already exceed the 20-bit layout by 60,517 words. Three states leave only
+3,483 words before the omitted costs. Use the 21-bit layout for the first
+working proof. Revisit smaller stacks after measuring the complete layout.
+
 ## Extraction
 
 `UnifiedCombined.lean` proves bounded execution on the contract domain for

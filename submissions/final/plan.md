@@ -18,6 +18,7 @@ give the test commands and measurements. **The unified package is not yet certif
 
 - [x] Check the 22-variable layout and opening schedule. A synthetic walk reproduced 166,408 proof bytes, 1,585 queries and 278,999 trace bytes. It correctly failed the arithmetic decision. These are intermediate format sizes.
 - [x] Generate and test the authentication rows for one trace, one signature and three statements (`bd7d41c`).
+- [x] Prototype the shared arithmetic opening and prove direct fixed-address link checks. Direct links save 37,048 cells. The prototype uses 293,324 cells before final wiring and packing. Four Keccak states exceed the 20-bit budget by 60,517 words. Continue with 21 bits for the first proof.
 - [ ] Measure the complete typed verification circuit and physical stack. Compare both stack sizes and both baselines before fixing the terminal layout.
 
 ### Phase 3 — Unified WHIR
