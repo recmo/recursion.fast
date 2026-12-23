@@ -33,7 +33,18 @@ dispatch, then installs the physical stack permutation. The verifier
 checks the restored proof while the extractor reads the physical tape.
 The inverse page map recovers the logical witness for both copies of J.
 The sparse terminal uses 455,671 machine statements and the total is
-1,016,406. Clean certification and a full signed replay remain pending.
+1,016,406. Candidate 20 passed clean certification. A later source
+revision needs a new certificate. See [the release log](../../../plan.md)
+for individual measurements and pending checks.
+
+After `rf-cert final`, set `cert` to the clean run directory. Compare every
+archived Lean file with the compiled source tree, check the assembly
+digests from the linker record, and check the verifier and prover hashes.
+If the replay used a different path, supply its actual executable below.
+
+```bash
+python3 -B "$u/audit_package.py" "$w/sparse-package" "$cert" --replay-binary "$cert/bin/prover"
+```
 
 ## Compact Lean build
 
