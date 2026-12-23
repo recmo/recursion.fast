@@ -37,7 +37,7 @@ theorem lookupBank_eq (sp : KClaimF × KClaimF) :
   simp only [laneView,lookupBank,materializeBank,bankRead_eq]
 -- Lane contraction
 /-- Blend the two columns once, then apply their 25 coefficients to all six
-    segments before weighting the six partial sums. -/
+    segments before weighting the six segment sums. -/
 private def laneContract (col : LaneRow) (a b : FE2) (eval : Pages) : FE2 :=
   let complement := decide (a = 1+b)
   let w := prepareGather 25 fun l => blend complement a b (col.left.getD l 0) (col.right.getD l 0)

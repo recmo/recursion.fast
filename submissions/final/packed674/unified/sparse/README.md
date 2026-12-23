@@ -75,6 +75,12 @@ The sparse terminal uses 455,671 machine statements and the total is
    startup](startup.py). The initialization pass buckets integer indices,
    streams the matrix check in entry order, and reuses the typed
    instance in the guards. The verifier still checks the generated table.
+   [Group fixed-column runs](fixedrows.py) and [blend lanes once per
+   segment group](segmented_lanes.py). [Check the top endpoint for a
+   rank-one factorization](rank_bank.py) before using the smaller sum.
+   The original evaluation handles all other inputs. Share [stream and
+   plane reads](shared_windows.py) across rows, and [endpoint equality
+   tables](endpoint_tables.py) across evaluation points.
 6. [Combine adjacent proofs](broad.py) that have the same external
    imports and differ only by a direct dependency. Check the resulting
    dependency graph before generating the submission.
