@@ -1,4 +1,4 @@
-import SparseMessage
+import SparseSignBand
 
 namespace Packed674.Unified.Terminal.Grid
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Tower32 Lvm6.Subfield32.Fast Finset Placement
@@ -104,23 +104,21 @@ structure Input where
   v1 : FE2
   v2 : FE2
 
-def makeInput (msg u v : Pages) (n : Nat) (ctx : DotContext) : Input :=
+def makeInput (digits : Array GatherFactor) (msg u v : Pages) (n : Nat) (ctx : DotContext) : Input :=
   let w := fun i => m2B (u i) (v (i/n))
-  let sig := Array.ofFn fun q : Fin 4 =>
-    Stripes.slice (fun i => m2B (w (2052+i)) (ctx.low ((60+i)%128))) q
-  let bucket := fun q => sumRangeFE2 128 fun i =>
-    if (127+i)/128 = q then m2B (u i) (ctx.low ((127+i)%128)) else 0
-  let c := bucket 0
-  let d := bucket 1
+  let row := prepareGather 128 u
+  let sig := Strides.sigBand u v ctx.low row digits n
+  let c := m2B (u 0) (ctx.low 127)
+  let d := dotGFArr row digits 1 0 127
   ⟨u,v,w,sig,msg,Strides.weights v c d,c,d,m2B (w 2048) (ctx.low 127),
     sumRangeFE2 3 (fun i => m2B (w (2049+i)) (ctx.low i)),
     sumRangeFE2 31 (fun i => m2B (w (2452+i)) (ctx.low (19+i)))⟩
 
-def input (r lo : List FE2) (ctx : DotContext) : Input :=
+def input (r lo : List FE2) (ctx : DotContext) (digits : Array GatherFactor) : Input :=
   let u := (eqTable (r.take 7)).read
   let v := (eqTable (r.drop 7)).read
   let n := 2^(r.take 7).length
-  makeInput (message (r.take 7) lo v ctx).read u v n ctx
+  makeInput digits (message (r.take 7) lo v ctx).read u v n ctx
 
 def Input.get (x : Input) (g : Prepared) (l : Nat) : FE2 :=
   let a := yAddr 0 l - 1
@@ -135,11 +133,13 @@ def Input.get (x : Input) (g : Prepared) (l : Nat) : FE2 :=
     else 0
 
 theorem input_eq (r lo : List FE2) (ctx : DotContext) (h : ctx.low = eqAtFB lo) :
-    (input r lo ctx).get (compact ctx) = inputPages r (compact ctx) := by
+    (input r lo ctx (compact ctx).digits).get (compact ctx) = inputPages r (compact ctx) := by
   funext l
   simp only [input,eqTable_eq,message_eq _ _ _ _ h,makeInput,Input.get,inputPages,compact,
-    Strides.cont_eq,splitEq,continueRuns,suffixGather,sigCache,Stripes.slice_eq,m2B_mul,
+    Strides.sigBand_eq,Strides.cont_eq,splitEq,continueRuns,suffixGather,sigCache,Stripes.slice_eq,
+    Strides.bucket0,Strides.bucket1,
     Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,Fin.isLt,dite_true,Option.getD_some,Array.getElem_ofFn]
+  simp only [m2B_mul]
 
 def lanes (col : ColFn) (lo : List FE2) (state : Pages) (first : Option Pages) : FE2 :=
   let a := eqAtFB (lo.take 1) 0
@@ -152,7 +152,7 @@ def lanes (col : ColFn) (lo : List FE2) (state : Pages) (first : Option Pages) :
 def physical (col : ColFn) (top : Bool) (r : List FE2) (g : Prepared) (lo : List FE2)
     (b : Periodic.Basis) :=
   let state := (makeState r lo.tail g.ctx b).get r lo.tail g
-  lanes col lo state (if top then none else some ((input r lo.tail g.ctx).get g))
+  lanes col lo state (if top then none else some ((input r lo.tail g.ctx g.digits).get g))
 
 theorem physical_eq (col : ColFn) (top : Bool) (c : KClaimF) (k : Fin 32)
     (ctx : DotContext) (lo : List FE2) (b : Periodic.Basis) (hb : Periodic.Supports b ctx) (hl : ctx.low = eqAtFB lo.tail) :
@@ -163,7 +163,7 @@ theorem physical_eq (col : ColFn) (top : Bool) (c : KClaimF) (k : Fin 32)
       (makeState r lo.tail (compact ctx).ctx b).get r lo.tail (compact ctx) =
       stateGather r lo.tail (prepPages ctx).ctx (prepPages ctx).rows :=
     (state_eq r lo.tail (compact ctx) b hb).trans (stateGather_eq r lo.tail ctx).symm
-  have hi (r : List FE2) : (input r lo.tail (compact ctx).ctx).get (compact ctx) = inputPages r (compact ctx) := input_eq r lo.tail ctx hl
+  have hi (r : List FE2) : (input r lo.tail (compact ctx).ctx (compact ctx).digits).get (compact ctx) = inputPages r (compact ctx) := input_eq r lo.tail ctx hl
   cases top <;> simp only [physical,hs,hi,he,lanes,physicalPages,scaleRuns] <;> rfl
 
 structure Part where
