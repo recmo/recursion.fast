@@ -84,5 +84,12 @@ check_module unified UnifiedEndpoints
 check_module unified UnifiedReads
 check_module unified UnifiedTranspose
 check_module unified UnifiedPhysical
+check_module unified UnifiedTypedRead
+check_module unified UnifiedTypedWeight
+check_module unified UnifiedPlanes
+check_module unified UnifiedFrob
+check_module unified UnifiedClaimBridge
+check_module unified TerminalPacket
+check_module unified TerminalParse
 lean -j1 -s131072 --run "$p/unified/TerminalMeasure.lean"
 lean -j1 -s131072 --run "$p/unified/MeasureCircuit.lean"
