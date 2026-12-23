@@ -73,7 +73,7 @@ fn message(q: &[u64], row: usize, lane: usize) -> u64 {
 }
 
 // The two extra statement messages use the last two X aliases of copy 1.
-fn x_cell(row: usize, lane: usize) -> usize {
+pub fn x_cell(row: usize, lane: usize) -> usize {
     let j = if row < 3200 { 60 + row - TRACE } else { 1019 + row - 3200 };
     X + lane*1024 + j
 }
@@ -88,7 +88,7 @@ fn pad_one(blocks: &mut Vec<u8>, msg: &[u8]) {
 
 /// Fill the columns on the unpacked physical stack. Header order is
 /// vk, previous statement, fresh root, fresh block count.
-pub fn write(q: &mut [u64], packet: &format::Signed, header: &[u8;104]) {
+pub fn write(q: &mut [u64], packet: &format::Signed, header: &[u8;104]) -> Vec<[u64;25]> {
     assert_eq!(q.len(), WORDS);
     let vk = header[..32].try_into().unwrap();
     let previous = header[32..64].try_into().unwrap();
@@ -107,6 +107,7 @@ pub fn write(q: &mut [u64], packet: &format::Signed, header: &[u8;104]) {
     for (j, value) in words(&sig).enumerate() {
         q[SIG+j] = value;
     }
+    let mut inputs = Vec::with_capacity(ACTIVE);
     let mut state = [0; 25];
     for r in 0..ACTIVE {
         if !(1..TRACE).contains(&r) && !(3152..3183).contains(&r) {
@@ -120,6 +121,7 @@ pub fn write(q: &mut [u64], packet: &format::Signed, header: &[u8;104]) {
             assert_eq!(m, value, "bad virtual message at ({r}, {l})");
             state[l] ^= m;
         }
+        inputs.push(state);
         for (seg, constants) in RC.chunks_exact(4).enumerate() {
             for &rc in constants {
                 round(&mut state, rc);
@@ -134,6 +136,7 @@ pub fn write(q: &mut [u64], packet: &format::Signed, header: &[u8;104]) {
             assert_eq!(q[STRIDE*(125 + lane) + r], w);
         }
     }
+    inputs
 }
 
 /// Each physical word is represented by two low-subfield values.

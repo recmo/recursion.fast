@@ -1,8 +1,8 @@
 # Joint intermediate proof
 
 This experiment targets a final proof below 40 KiB (40,960 bytes). The
-[41-opening release](../YUKON.md) remains the certified entry. The driver
-in this directory ends at the joint proof, which is an input to the joint
+[41-opening release](../YUKON.md) remains the certified entry. The diagnostic driver
+in [build.sh](build.sh) ends at the joint proof, which is an input to the joint
 terminal circuit. Its output will fail a check against the parent statement.
 
 ## What is shared
@@ -98,8 +98,15 @@ into the certificate used in the generated Solution.
 The offline witness generator in [native](native) checks both typed
 matrices and the shared accumulator. The independent Python check on
 step 3 matched 611,848 physical words and found no overlap with the
-421,440 typed and bit-plane words. This check does not generate a
-terminal BEEP proof. The native terminal prover still needs integration.
+421,440 typed and bit-plane words. The field audit checked the two
+sponge claims, all 32 conjugate evaluations and their batched opening.
+
+The split Lean entry passed the organiser's clean certificate run. The build
+took 1,151 seconds, the Lean comparator 431 seconds, the gate 67.6 seconds
+and the compiled badge 86.7 seconds. The record reports no provisional
+reasons. This run staged only the claim and Lean sources, so the subsequent
+prover build reported missing assembly. The integrated package needs its
+own prover build and replay.
 
 ## Size estimates
 
@@ -196,3 +203,44 @@ entry at `submissions/final` in a fresh prepared organiser checkout and
 run `rf-cert final` there. Inspect `certificate.json` separately from
 the subsequent native link. The intermediate driver cannot be used as
 the terminal prover.
+
+## Native terminal and package
+
+The diagnostic driver above stops at the signed intermediate. The terminal
+adapter in `native/` signs the same intermediate, places the common witness
+on the packed stack, runs the sponge and typed phases, and opens the combined
+claim. Its release selector runs on step 16. The short build changes the
+selector in a separate directory for development.
+
+Use the Nix development shell from the repository root. Set
+`PACKED674_STAGE` to the prepared workspace from the
+[packed build](../integrated/build.sh), `RUN` to the prior packed certificate
+run, and `oracle` to the organiser's rf-oracle executable. Use fresh output
+directories and run one build or stream at a time.
+
+```bash
+j=submissions/final/packed674/joint
+bash "$j/native/terminal.sh" "$short" 3 --portable
+python3 -B "$j/../integrated/replay.py" "$short/prover.bin" "$oracle" \
+    "$short/stream" --steps 3 --cpu v2 --timeout 1200 --require-terminal
+bash "$j/package.sh" "$RUN" "$out"
+```
+
+The package builder writes `submissions/final/`, a checksum manifest, and
+`joint.tar.gz` under the requested directory. It checks the season file
+caps. Run `rf-cert final` in a prepared checkout containing this entry.
+Check both certificate and prover records. For a local full replay, set
+`cert` to that run directory and use the binary from its prover build.
+
+```bash
+python3 -B "$j/../integrated/replay.py" "$cert/bin/prover" "$oracle" \
+    "$out/stream" --timeout 1200 --require-terminal
+python3 -B "$j/native/check_terminal.py" "$cert" "$oracle" "$out/stream" \
+    --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
+```
+
+The local timeout allows development on the portable CPU path. It gives no
+evidence of meeting the official 20-second step limit. The checker recomputes
+the statement from the input blocks, verifies the badge digest and measures
+three fresh processes. It also checks rejection for a different statement and
+a changed opening. Only the official runner determines timing eligibility.

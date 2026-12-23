@@ -5,6 +5,8 @@ mod keccak;
 mod rows;
 mod stack;
 mod typed;
+mod audit;
+mod claims;
 use std::io::Write;
 
 fn main() {
@@ -12,10 +14,11 @@ fn main() {
     let packet = format::from_file(&std::fs::read(&args[1]).unwrap()).unwrap();
     let header = std::fs::read(&args[2]).unwrap();
     let mut q = vec![0; stack::WORDS];
-    stack::write(&mut q, &packet, header.as_slice().try_into().unwrap());
+    let inputs = stack::write(&mut q, &packet, header.as_slice().try_into().unwrap());
     if let Some(setup) = args.get(4) {
         parallel::init();
-        let acc = typed::generate(&mut q, header.as_slice().try_into().unwrap(), setup.as_ref());
+        let (acc, views) = typed::generate(&mut q, header.as_slice().try_into().unwrap(), setup.as_ref());
+        if args.get(5).map(String::as_str)==Some("--claims") {audit::check(&inputs, &q, &views);}
         std::fs::write(format!("{}.acc", args[3]), acc[..90].iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>()).unwrap();
     }
     let q32 = stack::embed(&q);

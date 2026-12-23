@@ -125,7 +125,13 @@ def stream(args):
                 assert values['mismatches'] == '0'
                 if mode == 'secure':
                     assert values['signatures'] == values['replays']
-                    if args.require_joint:
+                    if args.require_terminal:
+                        assert args.steps >= 3 and proof and proof.idx == 2 * args.steps - 1
+                        assert proof.pi.startswith(b'S') and proof.pi[7:8] == bytes([3])
+                        assert len(proof.trace) <= 16384
+                        assert values['signatures'] == str(2 * args.steps)
+                        assert values['refusals'] == '0'
+                    elif args.require_joint:
                         assert args.steps >= 3 and proof and proof.idx == 2 * (args.steps - 1)
                         assert proof.pi[:8] == b'SJoint01'
                         assert len(proof.pi) == 225256 and len(proof.trace) == 2112
@@ -155,6 +161,8 @@ if __name__ == '__main__':
     parser.add_argument('--cpu',choices=('v2','v4','v4p'))
     expected = parser.add_mutually_exclusive_group()
     expected.add_argument('--require-packed',action='store_true')
+    expected.add_argument('--require-terminal',action='store_true',
+                          help='check the signed joint intermediate followed by terminal BEEP')
     expected.add_argument('--require-joint',action='store_true')
     expected.add_argument('--require-inner',action='store_true',
                           help='check the ordinary Pure4 merge before unary compression')

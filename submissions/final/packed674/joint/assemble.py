@@ -11,7 +11,10 @@ from splice import TIERS
 def install(data, tier, index):
     if sha256(data).hexdigest() != TIERS[tier][0]:
         raise ValueError(f"{tier}: unexpected upstream assembly")
-    text = data.decode()
+    return inject(data.decode(), tier, index)
+
+
+def inject(text, tier, index, engine=None):
     entry = re.search(r"cmpq\t\$28, 112\(%rbx\)\n\tjne\t\.LBB\d+_\d+\n", text)
     if entry is None or '7prove_b7prove_b' not in text[entry.end():entry.end()+900]:
         raise ValueError("terminal dispatch missing")
@@ -43,6 +46,10 @@ def install(data, tier, index):
     ud2
     .cfi_adjust_cfa_offset -48
 """
+    if engine is not None:
+        # The dispatch recomputes all arguments after the branch.
+        code = code.replace("callq joint_finish_lvm_joint\n    ud2",
+                            f"callq joint_prepare_lvm_{engine}\n    addq $48,%rsp")
     return prefix + code + suffix
 
 

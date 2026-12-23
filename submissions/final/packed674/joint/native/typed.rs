@@ -2,13 +2,18 @@ use r3typed::{qbin, circuit::{REC_BASE, Src}, witness::{self, Aux}};
 use primitives::field::{F128 as E, F64};
 use std::path::Path;
 
-pub fn generate(q: &mut [u64], header: &[u8;104], setup: &Path) -> Vec<u64> {
-    let a = project(q, header, setup, false, &[]);
-    project(q, header, setup, true, &a);
-    a
+pub struct Projection {
+    pub z: Vec<F64>,
+    pub map: Vec<(usize, usize)>,
 }
 
-fn project(q: &mut [u64], header: &[u8;104], setup: &Path, leaf: bool, a: &[u64]) -> Vec<u64> {
+pub fn generate(q: &mut [u64], header: &[u8;104], setup: &Path) -> (Vec<u64>, [Projection; 2]) {
+    let (a, left) = project(q, header, setup, false, &[]);
+    let (_, right) = project(q, header, setup, true, &a);
+    (a, [left, right])
+}
+
+fn project(q: &mut [u64], header: &[u8;104], setup: &Path, leaf: bool, a: &[u64]) -> (Vec<u64>, Projection) {
     let name = if leaf { "lvm6-q-leaf.bin" } else { "lvm6-q.bin" };
     let (_, mut loaded) = qbin::decode(&std::fs::read(setup.join(name)).unwrap()).unwrap();
     let c = &mut loaded.c;
@@ -110,7 +115,51 @@ fn project(q: &mut [u64], header: &[u8;104], setup: &Path, leaf: bool, a: &[u64]
     } else {
         a.extend_from_slice(&value.to_limbs());
     }
-    a
+    let mut map = Vec::new();
+    for &(src, dst, count) in if leaf { MOVES1 } else { MOVES0 } {
+        map.extend((0..count*64).map(|i| (64*src+i, 64*dst+i)));
+    }
+    for reg in &c.regs {
+        if !matches!(reg.src, Src::Sflat | Src::Sigma | Src::Ks) { continue; }
+        for i in 0..reg.len() {
+            if reg.src == Src::Sflat && i >= 32768 { break; }
+            let at = reg.stack_idx(i);
+            let dst = if at >= REC_BASE && at < REC_BASE + len {
+                base + at - REC_BASE
+            } else if (REC_BASE+28672..REC_BASE+29696).contains(&at) {
+                (479 << 11) + (at-REC_BASE-28672)
+            } else if (96*4096..121*4096).contains(&at) {
+                let r = at % 4096;
+                let lane = at / 4096 - 96;
+                let row = if r == (if leaf {1589} else {1162}) {
+                    2751
+                } else if (1596..2045).contains(&r) {
+                    let j = r-1536;
+                    2752-60 + if leaf && j >= 507 {j+1} else {j.min(507)}
+                } else { continue };
+                (125+lane)*4096 + row
+            } else if (1536*1024..1553*1024).contains(&at) && (60..509).contains(&(at%1024)) {
+                let j = at%1024;
+                (992+at/1024-1536)*1024 + if leaf && j >= 507 {512+j} else {j.min(507)}
+            } else { continue };
+            map.push((reg.base+i,dst));
+        }
+    }
+    let mut present = vec![false; w.z.len()];
+    for &(y, dst) in &map {
+        assert!(!present[y], "duplicate typed target {y}");
+        present[y] = true;
+        assert_eq!(w.z[y].0, q[dst], "typed target mismatch at {y} -> {dst}");
+    }
+    for reg in &c.regs {
+        if !matches!(reg.src, Src::Ks | Src::Sflat | Src::Sigma) { continue; }
+        for y in reg.base..reg.base+reg.len() {
+            if !present[y] {
+                assert_eq!(w.z[y].0, 0, "missing typed target {y} ({:?})", reg.src);
+            }
+        }
+    }
+    (a, Projection { z: w.z, map })
 }
 
 include!("moves.rs");
