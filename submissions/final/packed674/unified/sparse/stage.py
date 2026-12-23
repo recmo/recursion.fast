@@ -21,9 +21,19 @@ def stage_terminal(crates, dest):
     stage(crates, dest)
     shutil.copyfile(here / "layout.rs", dest / "layout.rs")
     shutil.copyfile(here / "holes.rs", dest / "compact_wire.rs")
+    edit(dest / "tree.rs", [
+        ("pub fn choose(o: &dyn Oracle, i: usize, state: Digest)",
+         "pub fn choose(o: &dyn Oracle, i: usize, state: Digest, prior: usize)"),
+        ("        offset += len;", """        offset += len;
+        if best.as_ref().is_some_and(|x| compact_wire::fits(i, prior, x.0)) {
+            break;
+        }"""),
+    ])
     edit(dest / "mod.rs", [
+        ("tree::choose(o, i, tr.state())",
+         "tree::choose(o, i, tr.state(), path_sizes[..i].iter().sum())"),
         ("mod bridge;", "mod bridge; mod layout; mod compact_wire;"),
-        ("16_000_000, 5_000_000, 6_000_000", "900_000_000, 400_000_000, 96_000_000"),
+        ("16_000_000, 5_000_000, 6_000_000", "900_000_000, 400_000_000, 1_200_000_000"),
         ("18,\n        1241277175149", "17,\n        20807050464"),
         ("13,\n        19231137994910", "12,\n        54181661054"),
         ("let bound = bind(&mut tr, commit(oracle, &low));", """

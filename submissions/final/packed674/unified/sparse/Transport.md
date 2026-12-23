@@ -3,9 +3,17 @@
 The experimental offline prover in `stage.py` moves the physical low limbs and
 all batched weights using the permutation from `layout.rs`. It keeps 17, 12
 and 10 samples on the existing domains with respective ticket thresholds
-20,807,050,464, 54,181,661,054 and 21,333,302,637,708. Its native search
-windows are 900, 400 and 96 million trials. If a window has no qualifying
-ticket, the prover continues in the same order to the first qualifying one.
+20,807,050,464, 54,181,661,054 and 21,333,302,637,708. The original 40,492-byte fixture used search windows of 900, 400
+and 96 million trials. The release candidate retains the first two
+windows and allows up to 1,200 million trials in the last window.
+After each final-layer batch it stops if the three paths together
+occupy at most 20,943 bytes. The fixed part occupies 21,224 − 1,208
+= 20,016 bytes, so equality gives 40,959 proof bytes. The prover
+keeps the shortest eligible path found so far, breaking ties by nonce.
+If a window has no qualifying ticket, the prover continues in the
+same order to the first qualifying one. The stopping rule depends only
+on the ordered oracle answers and prior path lengths. It does not alter
+the verifier, thresholds, or number of samples.
 
 ## Wire
 
@@ -31,7 +39,7 @@ bytes or nonce overflow. The last condition is a native reliability
 concern. Under independent uniform ticket lanes the sum over all 21
 slots of `exp(-threshold * 2^width / 2^64)` is below `2^-210`.
 The draw fields fit even the larger 3.6 billion, 1.6 billion and
-384 million search windows. This estimate does not enter the Lean
+1,200 million search windows. This estimate does not enter the Lean
 soundness or completeness theorems.
 
 ## Bounded extraction

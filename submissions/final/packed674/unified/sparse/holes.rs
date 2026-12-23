@@ -123,3 +123,22 @@ mod tests {
         assert!(encode(&vec![0; PATHS + SAVE - 1]).is_none());
     }
 }
+
+// Only the last layer knows the lengths of both earlier paths. Keep the
+// smallest eligible candidate in a whole deterministic batch, then stop
+// if the signed proof's pi field will be strictly below 40 KiB.
+pub fn fits(level: usize, prior: usize, path: usize) -> bool {
+    level == 2 && prior + path < 40 * 1024 - (PATHS - SAVE)
+}
+
+#[test]
+fn last_layer_budget() {
+    for level in 0..2 {
+        assert!(!fits(level, 0, 0));
+    }
+    let prior = 9147 + 6567;
+    assert!(fits(2, prior, 4762));
+    assert!(fits(2, prior, 20943 - prior));
+    assert!(!fits(2, prior, 20944 - prior));
+    assert!(!fits(2, 22000, 1));
+}
