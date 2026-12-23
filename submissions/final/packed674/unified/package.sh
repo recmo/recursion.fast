@@ -31,7 +31,9 @@ case ${UNIFIED_WIRE:-dense} in
                 if [[ $UNIFIED_BUNDLE == compact ]]; then
                     python3 -B "$u/sparse/prune.py" "$stage" "$out/pruned"
                     python3 -B "$u/sparse/earlier.py" "$out/pruned" "$out/early" --early-imports
-                    stage="$out/early"
+                    python3 -B "$u/sparse/earlycost.py" "$out/early" "$out/cost"
+                    python3 -B "$u/sparse/exactsizes.py" "$out/cost"
+                    stage="$out/cost"
                 fi
                 python3 -B "$u/sparse/bundle.py" "$stage" "$entry"
                 ;;

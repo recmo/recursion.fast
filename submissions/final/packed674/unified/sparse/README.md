@@ -45,7 +45,11 @@ The sparse terminal uses 455,671 machine statements and the total is
 2. [Move imports](earlier.py) so terminal arithmetic can compile before the
    extractor finishes. Keep statement binding and the acceptance proof
    together at the end. Import the band and index proofs early in Solution.
-3. [Bundle](bundle.py) consecutive modules with common external
+3. [Schedule extractor costs](earlycost.py) after the tape and lift
+   definitions become available. [Reuse the exact sizes](exactsizes.py)
+   of the ordinary decoder and both lifted programs in the combined
+   size proof. All three are still counted.
+4. [Bundle](bundle.py) consecutive modules with common external
    dependencies. Preserve modules referenced by private name. Run the
    source scan before creating the archive.
 
