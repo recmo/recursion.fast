@@ -49,3 +49,45 @@ For the positive check, replace the fixture directory argument with a
 The file path runs the full matrix check and then changes the public
 statement, public key, digest and signature in four independent checks.
 The negative test alone does not establish a successful signed run.
+
+## Single-matrix sumcheck
+
+Using `t`, `tree` and `out` from above, test the sumcheck independently
+of the sponge reduction. Both cases use the full 20 row and 21 column
+coordinates and the physical tower placement. One fixture uses a nonzero
+three-row matrix. The other exercises the zero matrix coefficient, for
+which the sumcheck endpoint and the scaled private claim must both vanish.
+
+```bash
+check_typed_phase() (
+    cd "$tree"
+    export LEAN_PATH="$out/terminal:$out:$(lake env printenv LEAN_PATH)"
+    ps -eo pid,etime,rss,comm --sort=-rss | head
+    nice -n 19 lean -j1 -s524288 --run "$t/typed_sum_check.lean" "$1" "$2"
+)
+for mode in --fixture --empty; do
+    dir="$out/terminal-sum-${mode#--}"
+    nice -n 19 bash "$t/typed-sum-check.sh" "$dir" "$mode"
+    check_typed_phase "$dir" "$mode"
+done
+```
+
+With a matching signed intermediate file at `$signed`, run the same
+two checks against the actual terminal matrix. This path first builds the
+full typed witness and checks every constraint.
+
+```bash
+nice -n 19 bash "$t/typed-sum-check.sh" "$out/terminal-sum-actual" \
+    "$out/term-matrix.packed" "$signed"
+check_typed_phase "$out/terminal-sum-actual" --actual
+```
+
+The phase sends 1,872 bytes and uses 62 challenge draws. The fixture
+adds a closing bind to absorb the final unscaled plane. The production
+`reduce` leaves that scalar pending for the next phase. The test stores
+two independent direct evaluations of the virtual vector and its bit
+planes in `typed-sum.check` so Lean can check the sumcheck endpoint and
+the plane. Neither evaluation file nor the extra bind is part of the
+submission proof. The test also checks the scaled private target against
+the physical stack and rejects changes to a round message and the final
+plane.
