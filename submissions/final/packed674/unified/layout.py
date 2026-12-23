@@ -42,13 +42,15 @@ class Plan:
                 + 5 * [('E',4), ('G',16), ('D',1)]
                 + [('E',517), ('B',0), ('pos',1), ('open',1)] + 9 * rounds(2,2))
 
-    def cost(self):
+    def wire(self):
         lens = [7, 32+self.header]
         merkle = []
+        ordered = lens.copy()
         pi = self.header
         buf = 0
         levels = [(27,22,8*self.width), (20,20,512)]
         for op, k in self.items():
+            start = len(lens)
             if op in ('E','K'):
                 size = k * (16 if op == 'E' else 8)
                 pi += size
@@ -58,7 +60,9 @@ class Plan:
                 q, height, width = levels[k]
                 path = (height-6)//2
                 pi += q*(width+96*path)
-                merkle.extend(q * ([width] + path*[128]))
+                paths = q * ([width] + path*[128])
+                merkle.extend(paths)
+                ordered.extend(paths)
                 continue
             if op == 'cap':
                 assert buf == 0
@@ -76,9 +80,14 @@ class Plan:
                     lens.extend([32]*(ceil(q/(128//height))-1))
             else:
                 raise ValueError(op)
+            ordered.extend(lens[start:])
             buf = 0
         assert buf == 0 and not set(lens).intersection(merkle)
-        all_q = lens + merkle
+        assert sorted(ordered) == sorted(lens + merkle)
+        return pi, ordered, len(merkle)
+
+    def cost(self):
+        pi, all_q, paths = self.wire()
         assert max(all_q) <= 1<<20 and len(all_q) <= 16384
         trace = sum(all_q) + 40*len(all_q)
         blocks = (trace+1)//136 + 1
@@ -87,7 +96,7 @@ class Plan:
         signed_words = 599 + ceil(pi/8) + sum(5+ceil(n/8) for n in all_q)
         return dict(pi=pi, queries=len(all_q), trace=trace, digest=blocks, auth=auth,
                     signed=pi+trace+4792, outer_words=9+2*signed_words,
-                    largest=max(all_q), merkle=len(merkle), chain=len(lens))
+                    largest=max(all_q), merkle=paths, chain=len(all_q)-paths)
 
 
 NODE = Plan(840,98,7,17,(node,),1)

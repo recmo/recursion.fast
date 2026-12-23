@@ -9,7 +9,7 @@ src=$stage/src
 base=$stage/submissions/final/prover
 ex=$src/crates/r3core/examples
 mkdir -p "$out" "$ex/handoff674"
-cp "$p"/{main,checkpoint}.rs "$ex/handoff674/"
+cp "$p"/{main,checkpoint,rows}.rs "$ex/handoff674/"
 cp "$ex/packed674"/{format,keccak,service}.rs "$ex/handoff674/"
 python3 -B "$p/assemble.py" "$base" "$out" "$steps"
 ps -eo pid,etime,rss,comm --sort=-rss | head

@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 use fs6::oracle;
 mod checkpoint;
+mod rows;
 mod format;
 mod keccak;
 mod service;
