@@ -1,4 +1,4 @@
-import TerminalView
+import TerminalCells
 
 open Packed674.Unified Packed674.Unified.Terminal
 open Lvm Lvm.Loop Lvm.Typed Lvm6 Lvm6.Inner4Ary
@@ -13,7 +13,7 @@ def main : IO Unit := do
   let .ok l := Matrix.solve q s | throw <| IO.userError "layout failed"
   let lay := l.lay
   IO.println s!"classes={repr l.geo}"
-  unless Placement.aligned lay do throw <| IO.userError "typed input view disagrees with layout"
+  unless Terminal.aliases lay do throw <| IO.userError "typed input view disagrees with layout"
   let auxRows := (lay.aux.map fun b => b.rows.length * 2^b.l).sum
   IO.println s!"glue slots={l.slotsP} wb={l.wb} comLog={l.comLog} aux rows={auxRows}"
   let ok := Gsp.okBX lay q
@@ -22,6 +22,8 @@ def main : IO Unit := do
   let scalar := Gsp.noE3BH q lay
   IO.println s!"layout={ok} wf={wf} twins={twins} scalar={scalar}"
   unless ok && wf && twins && scalar do throw <| IO.userError "invalid typed circuit"
+  unless Terminal.guard lay do throw <| IO.userError "auxiliary or read checks failed"
+  IO.println "all cell aliases and auxiliary checks passed"
   let es := V.rowsKG q lay
   IO.println s!"matrix entries={es.size}"
   let mut maxX := 0
