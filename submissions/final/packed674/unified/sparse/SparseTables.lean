@@ -1,4 +1,4 @@
-import SparseFused
+import SparsePeriodic
 
 namespace Packed674.Unified.Terminal.Grid
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Tower32 Lvm6.Subfield32.Fast Finset Placement
@@ -41,21 +41,28 @@ theorem context_eq (lo hi : List FE2) (vs : Array FE2) :
 structure State where
   low : FE2
   last : FE2
-  weights : Array GatherFactor
+  rows : Array (FE2 × FE2)
+  high : Pages
 
-def makeState (r lo : List FE2) (ctx : DotContext) : State :=
+def makeState (r lo : List FE2) (ctx : DotContext) (b : Periodic.Basis) : State :=
   ⟨lowPair id 7 r lo, m2B (repeated r) (ctx.low 127),
-    prepareGather 20 (eqTable (r.drop 7)).read⟩
+    Periodic.table (prepareGather 20 (eqTable (r.drop 7)).read) b.digits,b.high⟩
 
 def State.get (s : State) (r lo : List FE2) (g : Prepared) (l : Nat) :=
   if l < 150 then
-    m2B s.low (dotGFArr s.weights g.rows 0 (20*l) 20) + m2B s.last (g.ctx.page (20*l+19))
+    m2B s.low (Periodic.row s.rows s.high l) + m2B s.last (g.ctx.page (20*l+19))
   else stateRuns r lo g.ctx l
 
-theorem state_eq (r lo : List FE2) (g : Prepared) :
-    (makeState r lo g.ctx).get r lo g = stateGather r lo g.ctx g.rows := by
+theorem state_eq (r lo : List FE2) (g : Prepared) (b : Periodic.Basis)
+    (hb : Periodic.Supports b g.ctx) :
+    (makeState r lo g.ctx b).get r lo g = stateRuns r lo g.ctx := by
   funext l
-  simp only [makeState,State.get,eqTable_eq,stateGather]
+  by_cases h : l < 150
+  · simp only [makeState,State.get,h,↓reduceIte,eqTable_eq,Periodic.row_eq b g.ctx hb _ _ h,
+      stateRuns,sumRangeFE2_eq,m2B_mul]
+  · simp only [State.get,h,↓reduceIte]
+
+def compact (ctx : DotContext) : Prepared := ⟨ctx,#[],prepareGather 128 ctx.low⟩
 
 structure Input where
   u : Pages
@@ -126,14 +133,21 @@ def lanes (col : ColFn) (lo : List FE2) (state : Pages) (first : Option Pages) :
     | some bottom => fun l => if l < 25 then bottom l else state (l-25)
   sumRangeFE2 150 fun l => m2B (m2B (col 0 l) a + m2B (col 1 l) b) (eval l)
 
-def physical (col : ColFn) (top : Bool) (r : List FE2) (g : Prepared) (lo : List FE2) :=
-  let state := (makeState r lo.tail g.ctx).get r lo.tail g
+def physical (col : ColFn) (top : Bool) (r : List FE2) (g : Prepared) (lo : List FE2)
+    (b : Periodic.Basis) :=
+  let state := (makeState r lo.tail g.ctx b).get r lo.tail g
   lanes col lo state (if top then none else some ((input r g.ctx).get g))
 
 theorem physical_eq (col : ColFn) (top : Bool) (c : KClaimF) (k : Fin 32)
-    (g : Prepared) (lo : List FE2) :
-    physical col top (coeffRow c k) g lo = physicalPages col top c k g lo := by
-  cases top <;> simp only [physical,state_eq,input_eq,lanes,physicalPages,scaleRuns] <;> rfl
+    (ctx : DotContext) (lo : List FE2) (b : Periodic.Basis) (hb : Periodic.Supports b ctx) :
+    physical col top (coeffRow c k) (compact ctx) lo b =
+      physicalPages col top c k (prepPages ctx) lo := by
+  have he (r : List FE2) : inputPages r (compact ctx) = inputPages r (prepPages ctx) := rfl
+  have hs (r : List FE2) :
+      (makeState r lo.tail (compact ctx).ctx b).get r lo.tail (compact ctx) =
+      stateGather r lo.tail (prepPages ctx).ctx (prepPages ctx).rows :=
+    (state_eq r lo.tail (compact ctx) b hb).trans (stateGather_eq r lo.tail ctx).symm
+  cases top <;> simp only [physical,hs,input_eq,he,lanes,physicalPages,scaleRuns] <;> rfl
 
 structure Part where
   cols : ColFn × ColFn
@@ -151,15 +165,19 @@ def makePart (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (�
     sumRangeFE2 128 (planePage k (o.ry.drop 14)),
     Array.ofFn fun i : Fin 64 => f (eqAtFB ((o.ry.take 14).drop 8) i.val)⟩
 
-def Part.get (t : Part) (r : List FE2) (k : Fin 32) (g : Prepared) (lo : List FE2) :=
+def Part.get (t : Part) (r : List FE2) (k : Fin 32) (g : Prepared) (lo : List FE2)
+    (b : Periodic.Basis) :=
   let plane := m2B (m2B (lowPair (invFrobFE2 k.val) 8 (r.take 14) lo) t.fixed)
     (sumRangeFE2 64 (fun i => m2B (t.weights.getD i 0) (g.ctx.page (8128+i))))
-  physical t.cols.1 false t.bottom g lo + t.a * physical t.cols.2 true t.top g lo + t.c * plane
+  physical t.cols.1 false t.bottom g lo b + t.a * physical t.cols.2 true t.top g lo b + t.c * plane
 
 theorem part_eq (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.FastResult)
-    (μ : FE2) (k : Fin 32) (g : Prepared) (lo : List FE2) :
-    (makePart cols sp o μ k).get o.ry k g lo = partPages cols sp o μ k g lo := by
-  simp only [makePart,Part.get,physical_eq,partPages,planePages]
+    (μ : FE2) (k : Fin 32) (ctx : DotContext) (lo : List FE2) (b : Periodic.Basis)
+    (hb : Periodic.Supports b ctx) :
+    (makePart cols sp o μ k).get o.ry k (compact ctx) lo b =
+      partPages cols sp o μ k (prepPages ctx) lo := by
+  simp only [makePart,Part.get,physical_eq _ _ _ _ ctx _ b hb,partPages,planePages]
+  rfl
 
 /-- Materialize all three equality factors before visiting typed addresses. -/
 def typed (r lo : List FE2) (ctx : DotContext) (u v t : Pages) : FE2 :=
@@ -204,20 +222,24 @@ def build (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, makePart cols sp o μ k)
   ⟨out.2,cache,Array.size_ofFn ..⟩
 
-def Ready.run (t : Ready) (o : Wire.FastResult) (g : Prepared) (lo : List FE2) :=
+def Ready.run (t : Ready) (o : Wire.FastResult) (g : Prepared) (lo : List FE2) (b : Periodic.Basis) :=
   scalar o g.ctx lo + t.factor * (∑ i : Fin 4, ∑ j : Fin 8,
     let k : Fin 32 := ⟨8*i.val+j.val,by omega⟩
     let term := t.rows[k.val]'(by rw [t.size]; exact k.isLt)
-    term.1 * term.2.get o.ry k g lo)
+    term.1 * term.2.get o.ry k g lo b)
 
 theorem run_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ds : List Digest) (cols : Columns) (ctx : DotContext) (lo : List FE2) :
-    (build sp o μ ds cols).run o (prepPages ctx) lo = byPages sp o μ ds cols ctx lo := by
-  simp only [build,Ready.run,scalar_eq,byPages,Array.getElem_ofFn,part_eq]
+    (ds : List Digest) (cols : Columns) (lo hi : List FE2) (vs : Array FE2) :
+    (build sp o μ ds cols).run o (compact (context lo.tail hi vs)) lo
+      (Periodic.basis (eqTable hi).read vs) =
+      byPages sp o μ ds cols (sparseContext lo.tail hi vs) lo := by
+  simp only [build,Ready.run,scalar_eq,byPages,Array.getElem_ofFn,context_eq,eqTable_eq,cacheEq_eq,
+    part_eq _ _ _ _ _ _ _ _ (Periodic.supports lo.tail hi vs)]
   rfl
 
 def launch (o : Wire.FastResult) (t : Ready) : Built Dot7 :=
-  ⟨fun lo hi _ vs => t.run o (prepPages (context lo.tail hi vs)) lo⟩
+  ⟨fun lo hi _ vs => t.run o (compact (context lo.tail hi vs)) lo
+    (Periodic.basis (eqTable hi).read vs)⟩
 
 end Tables
 
@@ -238,7 +260,7 @@ def dotTables (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE
 theorem dotTables_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     (ts : List FE2) (ds : List Digest) (cols : Columns) :
     dotTables x sp o μ ts ds cols = dotFused x sp o μ ts ds cols := by
-  simp only [dotTables,Tables.launch,Tables.run_eq,Tables.context_eq,dotFused]
+  simp only [dotTables,Tables.launch,Tables.run_eq,dotFused]
 
 theorem dotBuilt_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     (ts : List FE2) (ds : List Digest) (cols : Columns) :
