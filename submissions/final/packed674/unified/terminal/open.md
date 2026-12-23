@@ -85,3 +85,31 @@ the logical header, seed and all messages through query 211 directly
 from the packed proof and compared them with the chained trace.
 The result exceeds 40 KiB by 2,419 bytes. It is a single native fixture
 measurement and gives no certified verifier timing.
+
+## Lean wire and extractor geometry
+
+`unified/repack.py` projects the new schedule and decoder from
+`UnifiedCodec.lean` into the pinned joint modules. It leaves the semantic
+front replacements to the package builder. The physical offsets after
+the packed front decrease by 16 bytes, while the virtual transcript
+after the logical front moves back by 32 bytes. The reused dense buffer
+still covers 2,283 words. Its last four words are copied from the disk
+range starting at 17,216 and are outside the replay spans. This preserves
+the existing redirection boundary and tape layout.
+
+The front now contributes 179 chain transitions. The extractor scans
+334 targets through byte 18,232. Its table contains 335 records of four
+words, including the final sentinel. The following development check
+rebuilds the 16 affected modules against a compiled joint tree and tests
+the resulting Lean reader against the recorded native fixture.
+
+```bash
+tree=.lake/674work/unary/joint/cert/logs/cert/run.8Srzjx1b/work/tree
+bash "$t/check-repack.sh" "$tree" "$out/repack-check" "$out/terminal-live"
+```
+
+The check compares all restored slots with the virtual prefix and each
+replayed target with the native chain. It checks all three commitment
+roots and sample ranges, and rejects nonzero reserved bits. The overlay
+isolates byte layout and replay geometry. It does not certify the new
+arithmetic relation or replace a clean build.
