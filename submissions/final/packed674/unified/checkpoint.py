@@ -99,7 +99,7 @@ def check(run, oracle, stream, loader, step):
         with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               env=dict(os.environ, LEAN_NUM_THREADS="1")) as proc:
             results, why = checks.serve(proc, lines, time.monotonic() + 180)
-            if why or [v for v, _ in results] != [ok for _, _, ok in tests]:
+            if why or [row[0] for row in results] != [ok for _, _, ok in tests]:
                 raise RuntimeError(f"checkpoint acceptance failed {why} {results}")
         print(f"certified C,D,A,wrong-statement,changed-child {results}")
 

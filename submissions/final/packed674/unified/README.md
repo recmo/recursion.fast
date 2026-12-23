@@ -1,0 +1,80 @@
+# Unified WHIR experiment
+
+This directory contains a development build. The certified package in
+`../joint/` remains the baseline. Its proof size and timings apply only
+to that package.
+
+## Handoff
+
+Steps 1–14 use the original recursive prover. Step 15 generates the ordinary
+signed leaf D, encodes the node witness for A = nodeStmt C D, and signs the
+empty verifier trace. In the 15-step local timed stream the accumulated
+child was 258,655 bytes and the leaf was 350,431 bytes. The step-15 proof
+was 609,160 bytes (76,145 words), or 613,952 bytes signed. The signed file
+had SHA-256 `e7c008733457d13bb480c76a1ea3dc367e69c28bd4072ccb38d58fb156f290a6`.
+The original certified badge accepted both children and the checkpoint.
+The badge rejected a wrong statement and a modified child. The embedded
+accumulated proof matched step 14 byte for byte. There were
+29 signatures and no refusals. The timed requests totaled 3,046.041 local
+seconds. This is a partial stream on a shared host.
+
+## Intermediate argument
+
+The version tag is `SUniWH02`. The first 952 bytes contain the tag,
+A, B, vk, C, D, the new data root, 45 extension field elements and the
+32-byte parameter identifier. The transcript absorbs this entire header.
+Only membership in the ordered pair depends on the requested statement.
+
+The data tree and signed-child relation occupy opposite halves of a
+22-variable stack. Each initial row carries 96 tree words followed by
+98 node words. The first fold takes eight variables. Two ring-switch
+reductions feed one batch and one opening. The second level takes five
+variables. The query counts are 27 and 20.
+
+The checked schedule has 166,408 proof bytes and 1,585 queries. Trace
+encoding costs 278,999 bytes, or 2,052 padded Keccak blocks including the
+trace tag. The synthetic walk checks lengths and order with a constant oracle.
+It must fail the arithmetic decision. These numbers describe the intermediate
+format. No final BEEP proof size follows from them.
+
+## Extraction
+
+`UnifiedCombined.lean` proves bounded execution on the contract domain for
+a terminal satisfying `TerminalOk`. The mathematical extractor on that
+domain is the denotation of the machine. Knowledge soundness separately
+requires proving that this denotation yields a valid witness on accepting
+logs outside the charged events. The out-of-domain extractor is still a
+parameter. The signature on a private trace supplies no random-oracle log.
+
+| Machine component | Compiled statements |
+| --- | ---: |
+| Shared intermediate decoder including both projections | 125,742 |
+| All inner decoders and guards | 560,651 |
+| Common dispatch, initialization and witness-sending code | 84 |
+| Remaining allowance for terminal decoder | 487,841 |
+
+The standalone decoder has a proved affine upper bound of
+242,148,429,141,830 + 2,548 times the tape length, before the dispatch
+guard. The larger projection reserves 524,290 output words. The outer
+node needs 112,559 words for two copies of the signed argument and the
+node header at the checked lengths.
+
+## Targeted checks
+
+Run in the repository Nix shell. Set `run` to an existing certified joint
+run with its dependency tree, `stream` to the 15-step stream directory,
+and `oracle` to the built oracle executable. The native tests also require
+the staged packed sources described by the parent package.
+
+```bash
+u=submissions/final/packed674/unified
+python3 -B "$u/layout.py"
+bash "$u/test-checkpoint.sh" "$stream"
+bash "$u/check-lean.sh" "$run" .lake/674work/unified/clean "$stream"
+python3 -B "$u/checkpoint.py" "$run" "$oracle" "$stream" \
+    --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
+```
+
+The step-15 build stops at the handoff. The native combined prover,
+real-log recovery and machine semantics bridge, terminal circuit, and
+full submission certificate remain under development.
