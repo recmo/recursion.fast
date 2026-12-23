@@ -46,19 +46,12 @@ def restrictHalf (selector : C2) (gs : List (List C2 → Cell → BM (List C2)))
   let ws ← mapB (fun gen => gen (x.take 21) g) gs
   mapB (fun w => g2Mul w selector z) ws.flatten
 
-/-- Cost prototype. The public, accumulator and signature addresses still
-    need the terminal layout. Cell indices do not affect these gate counts. -/
-def opening (t : TreeOutC) (o : PureOutE) (layL layP : Lay) (B : ℕ) (gate : Cell) : BM Unit := do
-  let (z, one, tv) ← ccPreL t
+/-- The shared opening following the two-slice ring batch. -/
+def afterBatch (t : TreeOutC) (o : PureOutE) (layL layP : Lay) (B : ℕ) (gate : Cell)
+    (z one : C2) (rp : RingPhC) : BM Unit := do
   let z0All := geo.drawsIn 1 2
   let z0 := z0All.take 22
   let z0' := z0All.drop 22
-  let y0 := geo.scalarsAt 2
-  let vs := y0 ++ tv ++ ((List.range 4).map fun m ↦ t.dd.getD (4 + m) z) ++
-    ((List.range 4).map fun m ↦ (⟨hdrLaneC (21 + m), z.re⟩ : C2)) ++
-    [o.sp.cout] ++ o.sp.v ++ o.link.vals ++
-    [o.ty.rv.getD 1 z, o.ty.rv.getD 2 z, o.ty.rv.getD 0 z, o.ty.rv.getD 3 z]
-  let rp ← ringPhaseGen 17 t.s o.sp.s vs (geo.laneAt iring) gate
   let o0 := Emit.openings.getD 0 default
   let o1 := Emit.openings.getD 1 default
   let i0Rnd := iopen
@@ -122,6 +115,16 @@ def opening (t : TreeOutC) (o : PureOutE) (layL layP : Lay) (B : ℕ) (gate : Ce
     (geo.laneAt i1Rnd) (geo.laneAt i1Sc) (geo.laneAt i1Pos)
     (geo.laneAt i1Sum) o1 (eLane6 Emit.plan o1.i0) 64 s1 gate
   pure ()
+
+def opening (t : TreeOutC) (o : PureOutE) (layL layP : Lay) (B : ℕ) (gate : Cell) : BM Unit := do
+  let (z, one, tv) ← ccPreL t
+  let y0 := geo.scalarsAt 2
+  let vs := y0 ++ tv ++ ((List.range 4).map fun m ↦ t.dd.getD (4 + m) z) ++
+    ((List.range 4).map fun m ↦ (⟨hdrLaneC (21 + m), z.re⟩ : C2)) ++
+    [o.sp.cout] ++ o.sp.v ++ o.link.vals ++
+    [o.ty.rv.getD 1 z, o.ty.rv.getD 2 z, o.ty.rv.getD 0 z, o.ty.rv.getD 3 z]
+  let rp ← ringPhaseGen 17 t.s o.sp.s vs (geo.laneAt iring) gate
+  afterBatch t o layL layP B gate z one rp
 
 def reductions : BM (TreeOutC × PureOutE) := do
   let t ← treeG6 18 (geo.laneAt itree) gateC
