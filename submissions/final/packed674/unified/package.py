@@ -55,6 +55,10 @@ def solution(rendered, module, theorem):
 
 
 def stage(run, dest, wiring):
+    if wiring:
+        from repack import repack
+        from live_stage import live_stage
+        from grid_stage import grid_stage
     base = run / "work/tree/submission"
     if not (base / "SharedTerminal.lean").is_file():
         raise ValueError("expected the certified joint run directory")
@@ -69,7 +73,7 @@ def stage(run, dest, wiring):
         raise ValueError("claim differs from the baseline")
     entry = solution(rendered.read_text(), *wiring) if wiring else None
     rendered.unlink()
-    todo = ["Solution"] if wiring else ["UnifiedOuter", "UnifiedFrontFast", "TerminalOpening", "UnifiedCodec", "UnifiedPadOpt", "UnifiedPlaneOpt"]
+    todo = ["Solution"] if wiring else ["UnifiedOuter", "UnifiedFrontFast", "TerminalSound", "UnifiedCodec", "UnifiedLive"]
     while todo:
         name = todo.pop()
         if name.split(".")[0] in EXTERNAL:
@@ -91,6 +95,8 @@ def stage(run, dest, wiring):
             text = (folder / target.name).read_text()
             if name == "PackedBundle0346":
                 text = scheduler(text)
+            if wiring and folder == base:
+                text = grid_stage(name, live_stage(name, repack(name, text)))
         target.write_text(text)
         todo.extend(IMPORT.findall(text))
         todo.extend(re.findall(r"^open private .*? from ([\w.]+)\s*$", text, re.MULTILINE))

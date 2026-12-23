@@ -1,5 +1,5 @@
 import UnifiedInstance
-import UnifiedDot
+import UnifiedDotCache
 import Lvm6VPhiInner4
 import Subfield32TwinVTwBFast
 import PackedClaim
@@ -63,12 +63,12 @@ theorem captured_eq (x : Hdr) :
   rfl
 
 def Captured.dot (x : Hdr) (a : Captured) : Dot7 :=
-  dotOpt x a.sp a.o a.μ a.ts a.ds
+  dotCached x a.sp a.o a.μ a.ts a.ds
 
 theorem Captured.dot_ok (x : Hdr) (a : Captured) (lo hi : List FE2) (vs : Array FE2)
     (hl : lo.length = 8) (hh : hi.length = 6) :
     a.dot x lo hi vs.toList vs = dot7 (a.claim x).f lo hi vs.toList :=
-  dotOpt_eq x a.sp a.o a.μ a.ts a.ds lo hi vs hl hh
+  dotCached_eq x a.sp a.o a.μ a.ts a.ds lo hi vs hl hh
 
 def observed (x : Hdr) : VF (FE2 × Dot7) :=
   VF.guard liveOk <| VF.bind (capture x) fun a => VF.pure ((a.claim x).v, a.dot x)

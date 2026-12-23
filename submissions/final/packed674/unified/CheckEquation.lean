@@ -1,4 +1,4 @@
-import UnifiedOptimized
+import UnifiedLive
 import UnifiedInstance
 import UnifiedCodec
 import PackedBundle0308
@@ -22,14 +22,12 @@ def equation (pi : ByteArray) : OProg Bool :=
           if last.off != front.size || !last.buf.isEmpty then .ret false
           else
             let x := hdrView P17B (hdrBytesB front)
-            match Grid.fastOpt liveCache.eval phiFastPure4 phiFastLeaf4 x front last.acc.reverse with
+            match Grid.observed x front last.acc.reverse with
             | none => .ret false
-            | some (cl, rest) =>
+            | some ((target,dot), rest) =>
               if !rest.isEmpty then .ret false else
-              ((Wire.opening cl.v initial).run.run {r.2 with st := last.st, pending := last.buf}).bind
-                fun result => match result.1 with
-                  | none => .ret false
-                  | some (_,eq) => .ret (checkEquation cl eq)
+              Front.finishFactored target dot {r.2 with st := last.st, pending := last.buf} initial
+
 def main (args : List String) : IO Unit := do
   let [dir] := args | throw <| IO.userError "expected native terminal directory"
   let pi ← IO.FS.readBinFile (dir ++ "/terminal.bin")

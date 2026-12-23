@@ -65,7 +65,8 @@ give the test commands and measurements. **The unified package is not yet certif
 - [x] Prove [grid_checked](packed674/unified/TerminalSound.lean) for the full single-argument circuit, including the common opening, trace authentication and signed replay. Staging this theorem against the actual terminal dispatch remains pending.
 - [x] Prove the [optimized unary evaluator](packed674/unified/UnifiedOptimized.lean) equals its reference implementation. The [checked matrix](packed674/unified/UnifiedInstance.lean) and [live projection](packed674/unified/UnifiedLive.lean) bind it to a single typed layout.
 - [x] Link a [single static prover](packed674/unified/terminal/package.md) for all 16 requests. Its nine assembly files occupy 198,431,151 bytes. The local timed and secure stream test is underway.
-- [ ] Replace the terminal circuit and prove the remaining `Wiring` obligation, including signature verification and one exact shared replay.
+- [x] Prove [terminal wiring](packed674/unified/TerminalWiring.lean) for a single replay and one signature. The semantic overlay built through Solution with the previous layout. The [repacked reader](packed674/unified/repack.py) matched all 2,283 slots, 334 chain targets and three seed roots on the native fixture.
+- [ ] Check the semantic changes and new layout together through Solution.
 - [ ] Generate a real final proof, then optimize and measure size and verification time.
 
 ### Phase 5 — Release
@@ -74,6 +75,7 @@ give the test commands and measurements. **The unified package is not yet certif
 - [ ] Complete clean certification with native assembly, comparator, gate, badge and link.
 - [ ] Verify all 16 timed and secure outputs, signature counts, three fresh badge runs, canaries and altered-proof rejection.
 - [ ] Report limits and projected margins, then archive the reproducible package.
+- [x] [Stage a full candidate](packed674/unified/package.sh) with the native assembly, generated Solution, file checksums and a timestamp-normalized archive. Candidate 2 has 597 Lean files (30,933,401 bytes) and nine assembly files (198,431,151 bytes). The later cached projection is separate from this candidate.
 
 ## Original plan
 
