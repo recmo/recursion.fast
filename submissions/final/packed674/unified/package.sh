@@ -41,6 +41,7 @@ case ${UNIFIED_WIRE:-dense} in
                     python3 -B "$u/sparse/share_rows.py" "$out/cost" "$out/rows"
                     python3 -B "$u/sparse/earlyframes.py" "$out/rows"
                     python3 -B "$u/sparse/twinruns.py" "$out/rows"
+                    python3 -B "$u/sparse/locality.py" "$out/rows"
                     python3 -B "$u/sparse/broad.py" "$out/rows" "$out/broad"
                     stage="$out/broad"
                 fi
