@@ -15,6 +15,23 @@ sys.path.insert(0, str(Path("harness").resolve()))
 from rfh import checks, digest, signed
 
 
+def warmed_run(command, lines):
+    """Include process launch and the warm-up response in the local startup measurement."""
+    start = time.monotonic()
+    elapsed = []
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          env=dict(os.environ, LEAN_NUM_THREADS="1")) as proc:
+        try:
+            results, why = checks.serve(proc, lines, start + 600,
+                                        after_first=lambda: elapsed.append(time.monotonic() - start))
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    if not elapsed:
+        raise RuntimeError(f"badge did not answer the warm-up request: {why}")
+    return results, why, elapsed[0]
+
+
 def check(run, oracle, stream, loader, steps, baseline):
     record = json.loads((run / "certificate.json").read_text())
     if record["status"] != "ok" or record["reasons"] or record["provisional_reasons"]:
@@ -54,17 +71,12 @@ def check(run, oracle, stream, loader, steps, baseline):
                 lines = lines[:1] + [f"{vk} {stmt.hex()} {path}" for _, stmt in canaries]
                 lines.append(f"{vk} {statements[-1].hex()} {bad}")
                 expected = [False]*4
-            with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  env=dict(os.environ, LEAN_NUM_THREADS="1")) as proc:
-                try:
-                    results, why = checks.serve(proc, lines, time.monotonic()+600)
-                finally:
-                    if proc.poll() is None:
-                        proc.kill()
-                if why or [row[0] for row in results] != expected:
-                    raise RuntimeError(f"badge check failed {why} {results}")
-                if i < 3:
-                    times.append(results[1][1])
+            results, why, startup = warmed_run(command, lines)
+            print(f"process {i+1} startup through warm-up {startup:.6f} s")
+            if why or [row[0] for row in results] != expected:
+                raise RuntimeError(f"badge check failed {why} {results}")
+            if i < 3:
+                times.append(results[1][1])
     with (Path(__file__).resolve().parents[1] / "ratios.csv").open() as f:
         ratio = float(next(r for r in csv.DictReader(f) if r["component"] == "verifier")["recommended"])
     print("Rejected", [name for name, _ in canaries] + ["changed-opening"])
