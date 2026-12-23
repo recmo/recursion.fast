@@ -31,6 +31,7 @@ give the test commands and measurements. **The unified package is not yet certif
 
 - [x] Prove the outer emitter writes the node witness with two copies of J. Reconstruct the synthetic proof byte for byte from the ordered trace (`e8fa5b5`).
 - [x] Prove that the emitted digests match the reconstructed header and that one authenticated replay establishes the node relation ([UnifiedBinding.lean](packed674/unified/UnifiedBinding.lean)).
+- [x] Prove the accepted node output occupies 112,559 words including both copies. The standalone emitter uses 15,432 statements and 3,497,228 machine steps, with a conservative output bound of 115,407 words ([UnifiedEmitBudget.lean](packed674/unified/UnifiedEmitBudget.lean)).
 - [ ] Prove that the terminal circuit supplies the replay and signature checks from its decoded stack, then instantiate the complete extractor.
 - [ ] Generate a real final proof, then optimize and measure size and verification time.
 
