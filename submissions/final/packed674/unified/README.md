@@ -163,30 +163,38 @@ with the stream directory as its argument and the same Lean search path as
 Follow [native packaging](terminal/package.md) for the Nix shell,
 staged release sources, matrix and static library paths. Set `run` to
 the certified joint run and use fresh build and entry directories.
-Candidate 30 uses the [17/12/9 schedule](sparse/ScheduleScreen.md).
-Keep these environment settings for the native and Lean stages. A zero
-optional window still requires the first passing ticket on every layer.
+The current [17/11/9 profile](sparse/ListBounds.md) uses the
+[130,000-agreement proof](sparse/rs130/README.md) and 223 shared chunks.
+Keep the same environment settings for the native and Lean stages.
+For the earlier candidate 30 use `UNIFIED_WIRE=nine UNIFIED_SEARCH=first`
+and audit its paths with `--nine --first`.
 Omit the last two native arguments to rebuild the step-15 witness sender
 when the previous assembly is unavailable.
 
 ```bash
-export UNIFIED_WIRE=nine UNIFIED_SEARCH=first UNIFIED_BUNDLE=compact
+export UNIFIED_WIRE=eleven130 UNIFIED_SEARCH=adaptive UNIFIED_CHUNKS=223 UNIFIED_BUNDLE=compact
 ps -eo pid,etime,rss,comm --sort=-rss | head
-bash "$u/terminal/package-native.sh" "$out/nine-native" "$out/term-matrix.packed" \
-  "$out/nine-entry" "$out/entry-native/prover/handoff.s" 15
-bash "$u/package.sh" "$run" "$out/nine-entry" "$out/candidate"
+bash "$u/terminal/package-native.sh" "$out/width-native" "$out/term-matrix.packed" \
+  "$out/width-entry" "$out/entry-native/prover/handoff.s" 15
+bash "$u/package.sh" "$run" "$out/width-entry" "$out/candidate"
 (cd "$out/candidate" && sha256sum --quiet -c SHA256SUMS)
 ```
 
 The archive contains just `submissions/final`. Extract it into an empty
 submission slot in a clean harness checkout, enter the Nix development
-shell and run `rf-cert final`. Set `cert` to that run's directory and
-`stream` to the completed 16-step replay directory.
+shell and run `rf-cert final` only for the selected release. Set `cert`
+to that run's directory and `stream` to a new directory. Use the linked
+prover for the entire replay. Wait for secure replay before checking
+any files.
 
 ```bash
 python3 -B "$u/audit_package.py" "$out/candidate" "$cert" --replay-binary "$cert/bin/prover"
+ps -eo pid,etime,rss,comm --sort=-rss | head
+python3 -B "$p/integrated/replay.py" "$cert/bin/prover" "$oracle" "$stream" \
+  --steps 16 --timeout 7200 --request-lock /tmp/rf674-native.lock \
+  --require-packed --seed unified-width-adaptive > "$stream.log" 2>&1
 python3 -B "$u/audit_stream.py" "$stream" "$stream.log"
-python3 -B "$u/sparse/audit_paths.py" "$stream" --nine --first
+python3 -B "$u/sparse/audit_paths.py" "$stream" --width --chunks 223
 python3 -B "$u/checkpoint.py" "$cert" "$oracle" "$stream" \
   --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
 python3 -B "$u/check_final.py" "$cert" "$oracle" "$stream" \
