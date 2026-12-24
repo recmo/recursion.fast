@@ -86,3 +86,101 @@ by itself does not establish a smaller proof.
 
 The local compact42 and compact40 matrix blobs both have SHA-256
 ae43231f6a3f2b7a933ab32be8e70c3f64b3ebb3a8d23b11d3c6ccb5d608760d.
+
+## Four checkpoints after the first elimination pass
+
+[checkpoint_screen.py](checkpoint_screen.py) reads the signed five-step
+fixture and the reduced matrix with its original column IDs. It finds
+16,470 additional independent substitutions using additive equations
+with at most five unit terms per coordinate. Reconstruct these cells first,
+then the 54,991 cells from the original pass. The second pass allows up to
+four inputs per XOR and has no reference cap. Its raw expansion estimate
+is −36,817 terms before cancellation. It does not measure distinct cached
+patterns. There is no new compiled matrix or certified extractor yet.
+
+| Region | K words | Derivation |
+|---|---:|---|
+| Four checkpoints | 252,800 | 4 × 25 × 2,528, including 27 dummy rows |
+| Typed cells | 229,329 | 245,799 − 16,470 |
+| Bit planes | 8,192 | Unchanged |
+| Trace and signature | 29,259 | 28,662 + 597 |
+| Input windows | 3,100 | 399 × 6 + 32 × 17 + 18 × 9 |
+| Total | 522,680 | 1,608 words free |
+
+This assumes dense packing across region boundaries. Each region rounded
+separately would exceed 128 pages. The 397 alignment gaps in the prior
+tile experiment would fit, but the new placement needs its own benchmark.
+Retain all variable input lanes and restore the known padding in WOTS,
+Merkle and statement blocks. Reuse the last zero-input state for virtual
+rows. The stride changes endpoint indexing, placement and weights.
+
+The signed trace still costs 2,052 Keccak permutations. Its physical
+representation omits 1,585 fixed lengths and 1,157 chain prefixes of
+32 bytes that repeat the preceding answer. The script restored the full
+279,000-byte tagged stream exactly on the fixture. The verifier must
+derive lengths from the checked schedule and enforce these aliases.
+The extractor must output the original trace twice. No assumption about
+the oracle answers or the signature can replace exact replay.
+
+With six checkpoints and the original stride, the same storage costs
+653,880 words. This fits 160 pages with 1,480 words to spare. At 17 first
+openings the next 16-byte suffix saves 272 bytes. This is the preferred
+first prototype. Verify cache locality, endpoint weights, extractor size
+and timing before committing to a smaller stack.
+
+### Incoming WHIR sensitivity
+
+The trace includes 94,464 bytes of tree reduction, 79,272 and 34,560 of
+opening replay, and 70,703 elsewhere. Each current first-level draw costs
+2,936 bytes and each second-level draw costs 1,728, excluding draw-chain
+changes. With four checkpoints, 56 typed pages, one window page, two bit
+pages, separate page rounding and no trace aliases, a cut of 9,313 bytes
+reaches 2,432 padded rows. With six checkpoints the cut is 113,761 bytes.
+
+[checkpoint_price.py](checkpoint_price.py) screens two-level folds 7–8
+and 4–6 at cap 64, keeping the query exponent proportional to the log
+inverse rate times the draw count. It assumes an ideal 97-lane embedding
+at fold 7. The best trace cut in each row uses folds 7/6. The estimates
+include the residual coefficients and exclude chain and circuit changes.
+
+| Domain logs | Draws | Estimated trace cut | Encoded leaf bytes vs original |
+|---|---|---:|---:|
+| 22/20 | 31/20 | 2,072 | 0.61× |
+| 22/22 | 31/17 | 5,936 | 1.07× |
+| 24/20 | 24/20 | 13,160 | 2.00× |
+| 24/22 | 24/17 | 17,024 | 2.46× |
+
+Larger domains need a new admission proof, new lane map and fresh secure
+timing. Folds 7/6 also double the second opened row width, so the typed
+cost cannot be assumed constant. The storage approach avoids this risk.
+
+### Terminal size screen
+
+The screen keeps the #1053 domains, masks, price and nonce envelope,
+and permits at most 110 million expected trials, roughly the baseline
+mean. It reuses the balanced fold accounting, with one fewer initial
+variable at 20 bits. At 3/4/4 the first row is 128 bytes and the tail
+still has 128 coefficients. At 4/4/4 the first row is 256 bytes without
+sparse suffixes. Estimates exclude changes to front nonces and other
+wiring. The added sponge fields follow the calculation above.
+
+| Layout | Folds | Draws | Estimated mean bytes |
+|---|---|---|---:|
+| Six states, 169 pages | 4/4/4 | 17/11/9 | 39,862 |
+| Six states, 160 pages | 4/4/4 | 17/11/9 | 39,590 |
+| Four states, 20 bits | 3/4/4 | 17/11/9 | 40,582 |
+| Three states, 20 bits | 3/4/4 | 17/11/9 | 42,470 |
+
+Even optimistic linear scaling of the agreement with dimension gives
+39,290 bytes at 4/4/3 and 15/10/9, with modeled secure final mean 18.97 s
+and p99 23.07 s. Square-root scaling gives 40,844 at those folds and
+16/11/9. These are sensitivity cases. Neither scaling is proved. The
+timing model holds #1053 fixed work constant and cannot predict a changed
+circuit. Even the reference schedule has a modeled mean of 22.39 s on
+this calibration despite passing on its official draw.
+
+Run after [the elimination experiment](Elimination.md#reproduce), with
+`out` pointing to its output directory.
+
+    nix develop --command python3 -B "$sp/checkpoint_screen.py" "$w/signed5/proof-5.bin" "$out/placed/logical.bin"
+    nix develop --command python3 -B "$sp/checkpoint_price.py"
