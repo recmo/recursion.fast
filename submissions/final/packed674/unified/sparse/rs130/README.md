@@ -49,3 +49,13 @@ cache. The five supporting modules together took 4.89 user CPU
 seconds across separate processes. These targeted diagnostics exclude
 the rest of the submission and do not establish a clean certification
 time or a proof-size improvement.
+
+## Release grid checks
+
+The initial per-band variant passed incremental verification, but the
+clean build terminated in this module when Lean could not create another
+thread. The release evaluates each of the three width regimes in one
+`decide +kernel` proof. All 54 rows and all cell and coverage tests
+remain identical. The revised module passed the incremental build
+through `Solution` and isolated `leanchecker` replay (5.96 user seconds,
+2,409,748 KiB maximum RSS).
