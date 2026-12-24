@@ -171,8 +171,16 @@ and audit its paths with `--nine --first`.
 Omit the last two native arguments to rebuild the step-15 witness sender
 when the previous assembly is unavailable.
 
+The [Yukon entry](https://github.com/Layr-Labs/recursion.fast/pull/1043)
+uses `UNIFIED_UPLOAD=1` to fit the 25 MiB compressed upload limit.
+This keeps the v2 and v4 recursive engines, omits the optional v4p engine
+and uses the accelerated terminal on both paths. The v2 path now requires
+PCLMULQDQ. Unset the flag for the full nine-file assembly bundle.
+See the [submission note](YUKON.md) and [dependencies](yukon-dependencies.json).
+
 ```bash
 export UNIFIED_WIRE=eleven130 UNIFIED_SEARCH=adaptive UNIFIED_CHUNKS=223 UNIFIED_BUNDLE=compact
+export UNIFIED_UPLOAD=1
 ps -eo pid,etime,rss,comm --sort=-rss | head
 bash "$u/terminal/package-native.sh" "$out/width-native" "$out/term-matrix.packed" \
   "$out/width-entry" "$out/entry-native/prover/handoff.s" 15

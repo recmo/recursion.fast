@@ -28,7 +28,11 @@ for tier in portable accelerated; do
         exit 2
     fi
 done
-cp -r "$native/prover" "$entry/"
+case ${UNIFIED_UPLOAD:-0} in
+    0) cp -r "$native/prover" "$entry/" ;;
+    1) python3 -B "$u/terminal/upload.py" "$native/prover" "$entry/prover" ;;
+    *) echo "unknown UNIFIED_UPLOAD" >&2; exit 2 ;;
+esac
 case ${UNIFIED_WIRE:-dense} in
     dense) python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring ;;
     sparse|nine|eleven|eleven132|eleven130)
