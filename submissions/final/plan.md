@@ -13,7 +13,7 @@ give the test commands and measurements. **Candidate 29 passed clean certificati
 - [x] Prove the shared replay and projection lemmas, including left-first selection for equal statements. Prove preservation of prior recursive acceptance (`844d59f`, `c5f649f`, `f7646c2`).
 - [x] Run the extended Lean verifier against the recorded key and signed checkpoint. It accepted step 15 and rejected step 14 for the same 609,160-byte proof.
 - [x] Complete the 15-step secure replay. All 15 files matched. The service replayed 29 signatures with zero mismatches and zero refusals. Local request totals were 3,046.041 s timed and 3,507.492 s secure.
-- [ ] Repeat acceptance with the final certified submission and key.
+- [x] Repeat acceptance with the final certified submission and key. The 16-step certified badge accepted C, D and A and rejected the wrong statement and changed child.
 
 ### Phase 2 — Cost model and prototype
 
@@ -44,7 +44,7 @@ give the test commands and measurements. **Candidate 29 passed clean certificati
 - [x] Sign J once through the real service on a [shortened development stream](packed674/unified/README.md#local-test-of-the-signed-intermediate-argument). The timed request produced 450,199 signed bytes in 45.299 local seconds. The five requests used eight signatures with zero refusals.
 - [x] [Audit](packed674/unified/audit_stream.py) the five-step intermediate test. All files and eight signatures replayed. The request producing J took 45.299 s timed and 61.628 s secure. This fixture ends before BEEP.
 - [x] [Check the signed intermediate](packed674/unified/check_joint.py) from the shortened stream against the two independently reconstructed statements. Both the Lean interpreter and the development badge accepted exactly the same 450,199-byte file for A and B and rejected F. The badge also rejected an altered argument under both A and B. These are intermediate checks, separate from terminal verification.
-- [ ] Produce a real native step-16 argument from the checkpoint and fresh data. Sign its exact trace once and verify it for A and B.
+- [x] Produce the private native step-16 argument and sign its trace once. The certified terminal verifies one replay for A and B. Direct tests of both projections use the separate signed intermediate fixture, as the full stream exports only F.
 
 ### Phase 4 — Unary BEEP
 
@@ -162,6 +162,7 @@ give the test commands and measurements. **Candidate 29 passed clean certificati
 - [x] Correct the release build after candidate 35 failed to create a thread in `PackedBandLayer0`. Group the 54 checks into three width ranges with identical data and conditions. The changed module and incremental `Solution` build passed. Isolated kernel replay took 5.96 user seconds. Verified all 493 files of candidate 36, including an exact match to the incremental sources and unchanged native assembly.
 - [x] **Candidate 36 passed clean `rf-cert final`** with no provisional reasons. SHA-256 `fc4d4ee4e685e4f26711229874f56a3e84837b3c102b336373ad04cd735ebeaf`. The archive audit matched 483 Lean modules, nine native sources, the claim, badge and 49,495,432-byte linked prover. Local and projected seconds were build 1,048.4 / 859.688, kernel 421.4 / 539.392, gate 74.5 / 81.205 and badge 101.7 / 125.091.
 - [x] Submitted `badaff68-5f73-435d-8269-eac807c2751b` to Yukon. [Validation PR #1043](https://github.com/Layr-Labs/recursion.fast/pull/1043) at `021ef804836d050019ed418369abe8f5ee8a2a3d` matches all 491 regenerated files. Candidate 37 drops the optional v4p engine and portable terminal to fit the 25 MiB upload cap. The v2 engine now requires PCLMULQDQ. All 483 Lean files are unchanged. The deterministic local archive SHA-256 is `36dc3371206a26fa01a66a25799a7b96bc8a0d6ce401793870cb119553506b9c`.
+- [x] Complete [the full-bundle release checks](packed674/unified/Release1043.md). All 16 files and 31 signatures replayed exactly. The final proof was 39,901 bytes. CPU 0 measured 36.654 ms median (52.415 ms projected), CPU 19 measured 58.038 ms (82.995 ms projected). Both rejected both statement canaries and a changed opening. The official run uses the smaller seven-file assembly package.
 - [ ] Verify all 16 timed and secure outputs, signature counts, three fresh badge runs, canaries and altered-proof rejection.
 - [ ] Report limits and projected margins, then archive the reproducible package.
 
