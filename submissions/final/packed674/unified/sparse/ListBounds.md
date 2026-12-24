@@ -20,3 +20,21 @@ With 16 first-layer openings the 132,000 bound permits a ticket of 3,270,508,506
 The 44-bit and 57-bit list caps may also support cheaper seed probes. The current nonce table occupies 48 bytes and reducing the field widths alone does not remove a whole eight-byte slot. No reduction in verifier time, field values, or sibling widths is assumed here.
 
 These estimates require independent random-oracle answers. The benchmark results and certificate of the original 17/11/9 profile do not transfer to a changed threshold. Use the separate `eleven132` staging profile and recheck Lean, the extractor bounds, replay, and the signed verifier before release.
+
+## Runtime and size tradeoff
+
+Run `python3 -B runtime_frontier.py STREAM CACHE --tight` in this directory with a completed original 17/11/9 stream and its PMF cache. Add `--tight-stream` for a stream that used the new threshold. The audit checks both replay logs, all file hashes, the packing of the three opening nonces and the work charged by the native chooser. The model uses the stopping policy actually stored in the repository. After the nominal budget runs out, it weights the conditional first-hit batch distributions by the probability of reaching each layer without a hit.
+
+The original four-step 223-chunk calibration used 7,482,638,336 trials in both modes. Timed search and opening averaged 79.38 ns per trial with 40.49 s of other work. Secure averaged 55.14 ns with 39.15 s of other work. The table applies ratios 0.021 and 0.035 to those fitted local times. Each row trades additional work for fewer expected bytes. The cap probabilities cover ticket variability under constant throughput only. They omit host noise and any change in the cost of processing additional eligible draws.
+
+| Chunks | Mean bytes | Projected mean timed s | Projected mean secure s | Projected p99.9 secure s | Modeled secure over 20 s |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 40,134.21 | 2.61 | 3.41 | 13.18 | 0.002% |
+| 128 | 39,526.67 | 8.05 | 9.71 | 15.22 | 0.006% |
+| 192 | 39,403.23 | 11.60 | 13.82 | 17.16 | 0.018% |
+| 223 | 39,359.62 | 13.33 | 15.82 | 18.23 | 0.034% |
+| 238 | 39,340.98 | 14.17 | 16.79 | 18.78 | 0.048% |
+| 253 | 39,323.66 | 15.01 | 17.76 | 19.34 | 0.067% |
+| 268 | 39,307.49 | 15.84 | 18.73 | 19.92 | 0.095% |
+
+At 223 chunks the next 15 chunks buy 18.64 bytes at nearly a further second of projected secure time. The following two increments buy 17.32 and 16.17 bytes and leave progressively less room for machine variability. Select 223 for native testing. Running `python3 -B simulate_search.py 223 --tight` on 100,000 independent simulated draws gave a 39,359.32-byte mean (standard error 0.67), median 39,352, p95 39,691, p99 39,871 and 445 fallbacks. No sample reached 40 KiB. This is a sample, not a maximum proof-size guarantee.
