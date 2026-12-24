@@ -46,8 +46,9 @@ Three fresh, single-threaded compiled badge processes accepted the signed proof 
 
 [Recommended multipliers](ratios.csv) convert local i5-14500 measurements
 to estimated Yukon times. Use the verifier median in milliseconds and all
-other durations in seconds. A 64 ms verifier cap at 1.43× allows a local
-median of 44.755 ms. The 59.890 ms measurement above projects to 85.643 ms.
+other durations in seconds. A 64 ms verifier cap at 1.66× allows a local
+median of 38.554 ms. The 59.890 ms measurement above projects to 99.417 ms.
+See [the #1053 calibration](unified/Calibration1053.md) for the limits of whole-step timing projections.
 
 ```bash
 python3 -B submissions/final/packed674/project.py --certificate "$RUN/certificate.json" \

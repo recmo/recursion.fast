@@ -4,8 +4,8 @@ from fast_schedule18 import prices
 from first_eligible import layer
 from nine_pmf import work_law
 
-# #1043, calibration.service.threads_8.calls_per_s, 64-byte queries.
-RATE = 19_076_155
+# #1053, calibration.service.threads_8.calls_per_s, 64-byte queries.
+RATE = 19_039_591
 
 
 def forecast(draws):

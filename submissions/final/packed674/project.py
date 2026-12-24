@@ -52,6 +52,7 @@ if __name__ == "__main__":
     if args.verifier_ms:
         report("verifier", statistics.median(args.verifier_ms))
     if args.replay:
+        print("Whole-step factors use one #1053 draw. Use sparse/headroom.py for secure search variance.")
         for row in stream_times(args.replay.read_text(), args.steps):
             report(*row)
     if not any((args.certificate,args.replay,args.verifier_ms)):

@@ -175,7 +175,7 @@ checked by [cpu_floor.py](terminal/cpu_floor.py). For a shortened local
 AVX2 test, use `UNIFIED_CPU=v3` and checkpoint step 3. The release
 packager requires the v4 marker. Both variants use eight workers.
 [fast_cost.py](sparse/fast_cost.py) estimates secure search time separately
-from fixed work using the [official #1043 calibration](Release1043.md).
+from fixed work using the [official #1053 calibration](Calibration1053.md).
 Keep the same environment settings for the native and Lean stages.
 For the earlier candidate 30 use `UNIFIED_WIRE=nine UNIFIED_SEARCH=first`
 and audit its paths with `--nine --first`.
