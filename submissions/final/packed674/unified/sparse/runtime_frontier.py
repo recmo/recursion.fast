@@ -37,12 +37,12 @@ def fit(log, seconds):
     return seconds-elapsed, elapsed/sum(int(t) for _, t in trials)
 
 
-def calibration(stream, actual, tight=False):
+def calibration(stream, actual, tight=False, width=False):
     source = stream.with_suffix(".log")
     n = audit(stream, source, "terminal")["steps"]
     modes = ("timed", "secure")
     logs = [(stream/f"{mode}-{n}.log").read_text() for mode in modes]
-    check(signed.parse((stream/f"proof-{n}.bin").read_bytes()), logs, False, chunks=actual, eleven=not tight, tight=tight)
+    check(signed.parse((stream/f"proof-{n}.bin").read_bytes()), logs, False, chunks=actual, eleven=not (tight or width), tight=tight, width=width)
     with (Path(__file__).resolve().parents[2]/"ratios.csv").open() as f:
         ratios = {r["component"]: r for r in csv.DictReader(f)}
     for mode, log in zip(modes, logs, strict=True):
@@ -64,16 +64,21 @@ if __name__ == "__main__":
     parser.add_argument("cache", type=Path)
     parser.add_argument("--actual", type=int, default=223)
     parser.add_argument("--chunks", type=int, nargs="+", default=[0, 128, 192, 223, 238, 253, 268])
-    parser.add_argument("--tight", action="store_true", help="forecast the 132000-agreement policy")
-    parser.add_argument("--tight-stream", action="store_true", help="calibration stream uses the tightened bound")
+    forecast_profile = parser.add_mutually_exclusive_group()
+    forecast_profile.add_argument("--width", action="store_true")
+    forecast_profile.add_argument("--tight", action="store_true", help="forecast the 132000-agreement policy")
+    source_profile = parser.add_mutually_exclusive_group()
+    source_profile.add_argument("--width-stream", action="store_true")
+    source_profile.add_argument("--tight-stream", action="store_true", help="calibration stream uses the tightened bound")
     args = parser.parse_args()
-    times = list(calibration(args.stream, args.actual, args.tight_stream))
+    times = list(calibration(args.stream, args.actual, args.tight_stream, args.width_stream))
     print(json.dumps(dict(calibration=times)))
     tickets, limits = TICKETS, ELEVEN_LIMITS
-    if args.tight:
-        import tight_l0
-        tickets = tuple(t / (1 << 64) for t in tight_l0.NEW)
-        limits = tight_l0.LIMITS
+    if args.tight or args.width:
+        from tight_l0 import profile
+        spec = profile(args.width)
+        tickets = tuple(t / (1 << 64) for t in spec.NEW)
+        limits = spec.LIMITS
     layers = [Layer(h, t, CHUNK) for h, t in zip(counts(args.cache, schedule=SCHEDULE), tickets, strict=True)]
     policy = json.loads(limits.read_text())
     for k in args.chunks:

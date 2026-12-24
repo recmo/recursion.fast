@@ -53,6 +53,8 @@ This reduces the amount of arithmetic normalized in a single kernel call.
 
 ## Feasibility of 130,000 agreements
 
+The estimates below refer to the earlier grid. The [updated width proof](../rs130/README.md) supersedes this estimate and includes isolated replay measurements.
+
 The width-sensitive profile in the separate `rs-guess` development is an
 experimental alternative. The staging pass here still installs 132,000.
 The smaller agreement count keeps the same domain, degree and 65-bit

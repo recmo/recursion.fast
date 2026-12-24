@@ -49,14 +49,15 @@ AFTER = """    loop {
         let len = hashes.len();"""
 
 
-def rewrite(module, tree, wire, chunks, *, eleven=False, tight=False):
+def rewrite(module, tree, wire, chunks, *, eleven=False, tight=False, width=False):
     if not 0 <= chunks <= 511:
         raise ValueError("use 0..511 chunks of 33,554,432 draws")
-    if eleven and tight:
+    if sum((eleven, tight, width)) > 1:
         raise ValueError("choose a single adaptive profile")
-    if eleven or tight:
-        if tight:
-            import tight_l0 as spec
+    if eleven or tight or width:
+        if tight or width:
+            from tight_l0 import profile
+            spec = profile(width)
         else:
             import eleven_domain as spec
         schedule, new, widths = spec.SCHEDULE, spec.NEW, spec.NONCE_WIDTHS
@@ -69,7 +70,7 @@ def rewrite(module, tree, wire, chunks, *, eleven=False, tight=False):
     for (_,_,_,q), ticket, slot in zip(schedule, new, widths.items(), strict=True):
         if f'{q},\n        {ticket},' not in module or str(slot) not in wire:
             raise ValueError(f"wrong opening configuration at slot {slot}")
-    limits = json.loads((spec.LIMITS if tight else ELEVEN_LIMITS if eleven else LIMITS).read_text())
+    limits = json.loads((spec.LIMITS if tight or width else ELEVEN_LIMITS if eleven else LIMITS).read_text())
     if (len(limits) != 2 or any(len(row) != 512 for row in limits)
             or any(type(x) is not int or not 0 <= x < 10000 for row in limits for x in row)):
         raise ValueError("malformed adaptive table")
@@ -92,10 +93,10 @@ def rewrite(module, tree, wire, chunks, *, eleven=False, tight=False):
     return module, tree
 
 
-def stage(root, chunks, *, eleven=False, tight=False):
+def stage(root, chunks, *, eleven=False, tight=False, width=False):
     root = Path(root)
     src, tree, wire = (root / f'{name}.rs' for name in ('mod','tree','compact_wire'))
-    main, choose = rewrite(src.read_text(), tree.read_text(), wire.read_text(), chunks, eleven=eleven, tight=tight)
+    main, choose = rewrite(src.read_text(), tree.read_text(), wire.read_text(), chunks, eleven=eleven, tight=tight, width=width)
     src.write_text(main)
     tree.write_text(choose)
 
@@ -106,5 +107,6 @@ if __name__ == '__main__':
     parser.add_argument('chunks',type=int)
     parser.add_argument('--eleven',action='store_true')
     parser.add_argument("--tight",action="store_true")
+    parser.add_argument("--width", action="store_true")
     args = parser.parse_args()
-    stage(args.directory, args.chunks, eleven=args.eleven, tight=args.tight)
+    stage(args.directory, args.chunks, eleven=args.eleven, tight=args.tight, width=args.width)

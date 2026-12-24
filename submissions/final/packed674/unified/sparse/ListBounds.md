@@ -41,3 +41,11 @@ The original four-step 223-chunk calibration used 7,482,638,336 trials in both m
 | 268 | 39,307.49 | 15.84 | 18.73 | 19.92 | 0.095% |
 
 At 223 chunks the next 15 chunks buy 18.64 bytes at nearly a further second of projected secure time. The following two increments buy 17.32 and 16.17 bytes and leave progressively less room for machine variability. Select 223 for native testing. Running `python3 -B simulate_search.py 223 --tight` on 100,000 independent simulated draws gave a 39,359.32-byte mean (standard error 0.67), median 39,352, p95 39,691, p99 39,871 and 445 fallbacks. No sample reached 40 KiB. This is a sample, not a maximum proof-size guarantee.
+
+## Revision after the faster width proof
+
+The [width-sensitive proof](rs130/README.md) now checks the binomial numerators directly. It removes the replay concern behind the earlier 132,000 choice. In the same cache, the 130,000 grid took 4.161 CPU seconds to replay versus 20.860 for 132,000. The five supporting modules together took 4.893 seconds versus 3.807 for the previous three. This saves about 15.6 CPU seconds on the isolated comparison. The submission build and full kernel replay must still be measured separately.
+
+The revised candidate uses `UNIFIED_WIRE=eleven130` and 223 chunks. The first-eligible proof on the same signed intermediate and outer development key was byte-identical to the 132,000 fixture, including the 1,125-query trace. Both drew the same first passing ticket on this instance. Adaptive selection benefits from additional eligible tickets even when the first success does not change.
+
+Run `simulate_search.py 223 --width` and `runtime_frontier.py STREAM CACHE --width` to repeat the distribution checks. Use `--width-stream` too when the calibration stream is from this profile. The 100,000 simulated samples had mean 39,337.06 bytes (standard error 0.66), median 39,343, p95 39,684 and p99 39,841. There were 466 fallbacks and no sample at or above 40 KiB. The PMF model gives a 39,335.47-byte mean. Using the original 17/11/9 rate calibration, p99.9 is 8.710 billion trials and projects to 15.37 s timed and 18.18 s secure.

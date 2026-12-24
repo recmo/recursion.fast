@@ -10,12 +10,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from audit_stream import audit, signed
 
 
-def check(proof, logs, first, nine=False, chunks=None, eleven=False, tight=False):
+def check(proof, logs, first, nine=False, chunks=None, eleven=False, tight=False, width=False):
     layout, counts, tickets, fixed = w.NONCES, w.QUERIES, w.TICKETS, w.FIXED
     domains = w.model.BASE
-    if eleven or tight:
+    if eleven or tight or width:
         from eleven_wire import NEW as layout
-        if tight:
+        if width:
+            from width_l0 import SCHEDULE, NEW
+        elif tight:
             from tight_l0 import SCHEDULE, NEW
         else:
             from eleven_domain import SCHEDULE, NEW
@@ -109,9 +111,10 @@ if __name__ == "__main__":
     profile.add_argument("--eleven", action="store_true", help="audit the 17/11/9 opening")
     profile.add_argument("--nine", action="store_true", help="audit the 17/12/9 opening")
     profile.add_argument("--tight", action="store_true", help="audit 17/11/9 with the 132000-agreement bound")
+    profile.add_argument("--width", action="store_true")
     args = parser.parse_args()
     d = args.stream
     n = audit(d, d.with_suffix(".log"), "terminal")["steps"]
     proof = signed.parse((d / f"proof-{n}.bin").read_bytes())
     print(json.dumps(check(proof, [(d / f"{m}-{n}.log").read_text()
-                                  for m in ("timed", "secure")], args.first, args.nine, args.chunks, args.eleven, args.tight)))
+                                  for m in ("timed", "secure")], args.first, args.nine, args.chunks, args.eleven, args.tight, args.width)))

@@ -31,7 +31,7 @@ done
 cp -r "$native/prover" "$entry/"
 case ${UNIFIED_WIRE:-dense} in
     dense) python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring ;;
-    sparse|nine|eleven)
+    sparse|nine|eleven|eleven132|eleven130)
         if [[ $UNIFIED_WIRE != sparse && ${UNIFIED_BUNDLE:-0} != compact ]]; then
             echo "$UNIFIED_WIRE requires UNIFIED_BUNDLE=compact" >&2
             exit 2
@@ -75,9 +75,21 @@ case ${UNIFIED_WIRE:-dense} in
                     if [[ $UNIFIED_WIRE != sparse ]]; then
                         python3 -B "$u/sparse/nine.py" lean "$out/carry/lean"
                         python3 -B "$u/sparse/draw_price.py" "$out/carry"
-                        if [[ $UNIFIED_WIRE == eleven ]]; then
+                        if [[ $UNIFIED_WIRE == eleven || $UNIFIED_WIRE == eleven132 || $UNIFIED_WIRE == eleven130 ]]; then
                             python3 -B "$u/sparse/eleven_wire.py" lean "$out/carry/lean"
                             python3 -B "$u/sparse/eleven_domain.py" lean "$out/carry/lean"
+                            python3 -B "$u/sparse/page_lanes.py" "$out/carry"
+                            python3 -B "$u/sparse/fast_open.py" "$out/carry/lean"
+                            python3 -B "$u/sparse/fast_word.py" "$out/carry/lean"
+                            if [[ $UNIFIED_WIRE == eleven132 ]]; then
+                                python3 -B "$u/sparse/rs/stage.py" "$out/carry/lean"
+                                python3 -B "$u/sparse/rs/by_band.py" "$out/carry/lean"
+                                python3 -B "$u/sparse/tight_l0.py" lean "$out/carry/lean"
+                            elif [[ $UNIFIED_WIRE == eleven130 ]]; then
+                                python3 -B "$u/sparse/rs130/stage.py" "$out/carry/lean"
+                                python3 -B "$u/sparse/rs/by_band.py" "$out/carry/lean"
+                                python3 -B "$u/sparse/tight_l0.py" lean "$out/carry/lean" --width
+                            fi
                         fi
                     fi
                     python3 -B "$u/sparse/broad.py" "$out/carry" "$out/broad"

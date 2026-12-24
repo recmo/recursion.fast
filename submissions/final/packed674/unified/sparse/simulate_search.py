@@ -12,12 +12,14 @@ from nine_pmf import BATCH, FIXED, SCHEDULE, TICKETS, model
 CHUNK = 128 * BATCH
 
 
-def samples(chunks, count, seed, eleven=False, tight=False):
+def samples(chunks, count, seed, eleven=False, tight=False, width=False):
     if not 0 <= chunks <= 511 or count < 2:
         raise ValueError("invalid chunks or sample count")
     schedule, tickets, fixed, limits = SCHEDULE, TICKETS, FIXED, LIMITS
-    if eleven or tight:
-        if tight:
+    if eleven or tight or width:
+        if width:
+            from width_l0 import SCHEDULE as schedule, NEW, LIMITS as limits
+        elif tight:
             from tight_l0 import SCHEDULE as schedule, NEW, LIMITS as limits
         else:
             from eleven_domain import SCHEDULE as schedule, NEW
@@ -76,8 +78,9 @@ if __name__ == "__main__":
     profiles = parser.add_mutually_exclusive_group()
     profiles.add_argument("--eleven", action="store_true")
     profiles.add_argument("--tight", action="store_true")
+    profiles.add_argument("--width", action="store_true")
     args = parser.parse_args()
-    sizes, work = zip(*samples(args.chunks, args.count, args.seed, args.eleven, args.tight))
+    sizes, work = zip(*samples(args.chunks, args.count, args.seed, args.eleven, args.tight, args.width))
     print(json.dumps(dict(**vars(args), size=describe(sizes), work=describe(work),
                           overflow=sum(x >= 40960 for x in sizes),
                           fallback=sum(x > args.chunks*CHUNK for x in work))))
