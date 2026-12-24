@@ -10,9 +10,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from audit_stream import audit, signed
 
 
-def check(proof, logs, first, nine=False):
+def check(proof, logs, first, nine=False, chunks=None, eleven=False):
     layout, counts, tickets, fixed = w.NONCES, w.QUERIES, w.TICKETS, w.FIXED
-    if nine:
+    domains = w.model.BASE
+    if eleven:
+        from eleven_wire import NEW as layout
+        from eleven_domain import SCHEDULE, NEW
+        domains = tuple(row[0] for row in SCHEDULE)
+        counts = tuple(row[-1] for row in SCHEDULE)
+        tickets = NEW
+        fixed -= w.model.WIDTH[1] + w.model.WIDTH[2]
+    elif nine:
         from nine import nonce_layout, SCHEDULE, NEW
         _, layout = nonce_layout()
         counts = tuple(row[-1] for row in SCHEDULE)
@@ -25,8 +33,10 @@ def check(proof, logs, first, nine=False):
             nonces.append(packed % (1 << bits))
         packed >>= bits
     paths = []
+    work = []
+    left = chunks
     trace = proof.trace
-    for i, (n, count, ticket, nonce) in enumerate(zip(w.model.BASE, counts, tickets, nonces, strict=True)):
+    for i, (n, count, ticket, nonce) in enumerate(zip(domains, counts, tickets, nonces, strict=True)):
         extra = (count - 4 + 5) // 6
         candidates = [k for k, (q, h) in enumerate(trace)
                       if len(q) == 40 and q[32:] == nonce.to_bytes(8, "little")
@@ -54,27 +64,50 @@ def check(proof, logs, first, nine=False):
         size = fast(draws)
         if heap(draws) != size:
             raise ValueError("path models disagree")
+        charged = set()
         for log in logs:
             matches = re.findall(rf"^L{i} search (\d+) trials, (\d+) sibling bytes$", log, re.M)
             if len(matches) != 1 or int(matches[0][1]) != size:
                 raise ValueError(f"L{i} path charge differs")
             trials = int(matches[0][0])
+            charged.add(trials)
             if trials <= nonce or (first and trials != (nonce // w.BATCH + 1)*w.BATCH):
                 raise ValueError(f"L{i} trial count differs")
+        if len(charged) != 1:
+            raise ValueError(f"L{i} timed and secure work differ")
+        trials, = charged
+        if chunks is not None:
+            chunk = 128*w.BATCH
+            if trials > left*chunk:
+                if nonce < left*chunk or trials != (nonce//w.BATCH+1)*w.BATCH:
+                    raise ValueError(f"L{i} fallback batch mismatch")
+                left = 0
+            else:
+                if trials % chunk:
+                    raise ValueError(f"L{i} partial chunk")
+                left -= trials//chunk
+        work.append(trials)
         paths.append(size)
+    if left:
+        raise ValueError("unspent adaptive budget")
     if len(paths) != 3 or fixed + sum(paths) != len(proof.pi):
         raise ValueError("sparse wire size differs")
-    return dict(nonces=nonces, paths=paths, fixed=fixed, total=len(proof.pi))
+    return dict(nonces=nonces, trials=work, paths=paths, fixed=fixed, total=len(proof.pi))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stream", type=Path)
-    parser.add_argument("--first", action="store_true", help="check the stopping batch at each layer")
-    parser.add_argument("--nine", action="store_true", help="audit the 17/12/9 opening")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--chunks", type=int, choices=range(512), metavar="N",
+                        help="check the shared adaptive budget and fallback")
+    policy.add_argument("--first", action="store_true", help="check the stopping batch at each layer")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--eleven", action="store_true", help="audit the 17/11/9 opening")
+    profile.add_argument("--nine", action="store_true", help="audit the 17/12/9 opening")
     args = parser.parse_args()
     d = args.stream
     n = audit(d, d.with_suffix(".log"), "terminal")["steps"]
     proof = signed.parse((d / f"proof-{n}.bin").read_bytes())
     print(json.dumps(check(proof, [(d / f"{m}-{n}.log").read_text()
-                                  for m in ("timed", "secure")], args.first, args.nine)))
+                                  for m in ("timed", "secure")], args.first, args.nine, args.chunks, args.eleven)))

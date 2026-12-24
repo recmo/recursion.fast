@@ -12,6 +12,15 @@ test -f "$native/prover/unified-portable.s"
 test -f "$native/prover/unified-accelerated.s"
 for tier in portable accelerated; do
     marker=$(tail -n1 "$native/prover/unified-$tier.s")
+    adaptive=$(tail -n3 "$native/prover/unified-$tier.s" | grep '^# adaptive-chunks=' || true)
+    expected=
+    if [[ ${UNIFIED_SEARCH:-window} == adaptive ]]; then
+        expected="# adaptive-chunks=${UNIFIED_CHUNKS:?shared search budget required}"
+    fi
+    if [[ $adaptive != "$expected" ]]; then
+        echo "native $tier adaptive budget differs from requested search" >&2
+        exit 2
+    fi
     # Legacy dense tiers predate the wire marker.
     if [[ $marker != "# unified-wire=${UNIFIED_WIRE:-dense}" ]] &&
        [[ ${UNIFIED_WIRE:-dense} != dense || $marker == "# unified-wire="* ]]; then
@@ -22,9 +31,9 @@ done
 cp -r "$native/prover" "$entry/"
 case ${UNIFIED_WIRE:-dense} in
     dense) python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring ;;
-    sparse|nine)
-        if [[ $UNIFIED_WIRE == nine && ${UNIFIED_BUNDLE:-0} != compact ]]; then
-            echo "nine requires UNIFIED_BUNDLE=compact" >&2
+    sparse|nine|eleven)
+        if [[ $UNIFIED_WIRE != sparse && ${UNIFIED_BUNDLE:-0} != compact ]]; then
+            echo "$UNIFIED_WIRE requires UNIFIED_BUNDLE=compact" >&2
             exit 2
         fi
         case ${UNIFIED_BUNDLE:-0} in
@@ -63,9 +72,13 @@ case ${UNIFIED_WIRE:-dense} in
                     python3 -B "$u/sparse/rank_bank.py" "$out/carry"
                     python3 -B "$u/sparse/shared_windows.py" "$out/carry"
                     python3 -B "$u/sparse/endpoint_tables.py" "$out/carry"
-                    if [[ $UNIFIED_WIRE == nine ]]; then
+                    if [[ $UNIFIED_WIRE != sparse ]]; then
                         python3 -B "$u/sparse/nine.py" lean "$out/carry/lean"
                         python3 -B "$u/sparse/draw_price.py" "$out/carry"
+                        if [[ $UNIFIED_WIRE == eleven ]]; then
+                            python3 -B "$u/sparse/eleven_wire.py" lean "$out/carry/lean"
+                            python3 -B "$u/sparse/eleven_domain.py" lean "$out/carry/lean"
+                        fi
                     fi
                     python3 -B "$u/sparse/broad.py" "$out/carry" "$out/broad"
                     stage="$out/broad"
