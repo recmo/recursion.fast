@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 
 path = Path(sys.argv[1])
+workers = 8 if sys.argv[2:] in (["fast17"], ["fast18"]) else 4
 src = path.read_text()
 start = src.index("fn main() {")
 end = src.index("    let a = hex(")
@@ -24,7 +25,7 @@ pub extern "C" fn unified_step() {
     }
     let setup = PathBuf::from(std::env::var_os("RF_SETUP").unwrap());
     let vk = hex(&std::fs::read_to_string("vk.hex").unwrap());
-    parallel::set_num_threads(4);
+    parallel::set_num_threads(''' + str(workers) + ''');
     parallel::init();
 ''' + src[end:].rstrip().removesuffix("}") + '''    std::process::exit(0);
 }

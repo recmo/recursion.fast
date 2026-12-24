@@ -16,13 +16,22 @@ else
     bash "$u/build.sh" "$build/checkpoint" "$step"
     handoff="$build/checkpoint/handoff.s"
 fi
+tiers=(portable accelerated)
+options=()
+if [[ ${UNIFIED_WIRE:-} == fast* ]]; then
+    tiers=(accelerated)
+    options=(--single-terminal)
+fi
 if [[ ${LINK_PREBUILT:-0} != 1 ]]; then
-    for tier in portable accelerated; do
+    for tier in "${tiers[@]}"; do
         FINAL_ASM="$tier" bash "$t/build-final.sh" "$build/asm-$tier" "$matrix"
     done
 fi
 python3 -B "$t/assemble_final.py" "$stage/submissions/final/prover" \
-    "$handoff" "$build" "$entry/prover" --step "$step"
+    "$handoff" "$build" "$entry/prover" --step "$step" "${options[@]}"
+if [[ ${UNIFIED_WIRE:-} == fast* ]]; then
+    python3 -B "$t/cpu_floor.py" "$entry/prover" "${UNIFIED_CPU:-v4}"
+fi
 ps -eo pid,etime,rss,comm --sort=-rss | head
 static=()
 if [[ -n ${GLIBC_STATIC_LIB:-} ]]; then static=(-L"$GLIBC_STATIC_LIB"); fi

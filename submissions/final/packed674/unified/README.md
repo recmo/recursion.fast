@@ -4,7 +4,7 @@ The [joint package](../joint/) is the two-argument baseline.
 The unified implementation carries a signed checkpoint into a single
 WHIR argument and replays it once in the terminal circuit.
 See [release staging](#release-staging-and-badge-checks) for the
-first-eligible 17/12/9 build.
+first-eligible 18/12/9 build.
 
 ## Handoff
 
@@ -163,8 +163,13 @@ with the stream directory as its argument and the same Lean search path as
 Follow [native packaging](terminal/package.md) for the Nix shell,
 staged release sources, matrix and static library paths. Set `run` to
 the certified joint run and use fresh build and entry directories.
-The current [17/11/9 profile](sparse/ListBounds.md) uses the
-[130,000-agreement proof](sparse/rs130/README.md) and 223 shared chunks.
+The 18/12/9 repair uses the [130,000-agreement proof](sparse/rs130/README.md)
+and first-eligible nonces. The release terminal requires the v4 features
+checked by [cpu_floor.py](terminal/cpu_floor.py). For a shortened local
+AVX2 test, use `UNIFIED_CPU=v3` and checkpoint step 3. The release
+packager requires the v4 marker. Both variants use eight workers.
+[fast_cost.py](sparse/fast_cost.py) estimates secure search time separately
+from fixed work using the [official #1043 calibration](Release1043.md).
 Keep the same environment settings for the native and Lean stages.
 For the earlier candidate 30 use `UNIFIED_WIRE=nine UNIFIED_SEARCH=first`
 and audit its paths with `--nine --first`.
@@ -172,15 +177,16 @@ Omit the last two native arguments to rebuild the step-15 witness sender
 when the previous assembly is unavailable.
 
 The [Yukon entry](https://github.com/Layr-Labs/recursion.fast/pull/1043)
-uses `UNIFIED_UPLOAD=1` to fit the 25 MiB compressed upload limit.
+used `UNIFIED_WIRE=eleven130 UNIFIED_SEARCH=adaptive UNIFIED_CHUNKS=223
+UNIFIED_UPLOAD=1` to fit the 25 MiB compressed upload limit.
 This keeps the v2 and v4 recursive engines, omits the optional v4p engine
 and uses the accelerated terminal on both paths. The v2 path now requires
 PCLMULQDQ. Unset the flag for the full nine-file assembly bundle.
 See the [submission note](YUKON.md) and [dependencies](yukon-dependencies.json).
 
 ```bash
-export UNIFIED_WIRE=eleven130 UNIFIED_SEARCH=adaptive UNIFIED_CHUNKS=223 UNIFIED_BUNDLE=compact
-export UNIFIED_UPLOAD=1
+export UNIFIED_WIRE=fast18 UNIFIED_SEARCH=first UNIFIED_BUNDLE=compact
+export UNIFIED_CPU=v4 UNIFIED_UPLOAD=0
 ps -eo pid,etime,rss,comm --sort=-rss | head
 bash "$u/terminal/package-native.sh" "$out/width-native" "$out/term-matrix.packed" \
   "$out/width-entry" "$out/entry-native/prover/handoff.s" 15
@@ -200,9 +206,9 @@ python3 -B "$u/audit_package.py" "$out/candidate" "$cert" --replay-binary "$cert
 ps -eo pid,etime,rss,comm --sort=-rss | head
 python3 -B "$p/integrated/replay.py" "$cert/bin/prover" "$oracle" "$stream" \
   --steps 16 --timeout 7200 --request-lock /tmp/rf674-native.lock \
-  --require-packed --seed unified-width-adaptive > "$stream.log" 2>&1
+  --require-packed --seed unified-fast18 > "$stream.log" 2>&1
 python3 -B "$u/audit_stream.py" "$stream" "$stream.log"
-python3 -B "$u/sparse/audit_paths.py" "$stream" --width --chunks 223
+python3 -B "$u/sparse/audit_paths.py" "$stream" --fast 18
 python3 -B "$u/checkpoint.py" "$cert" "$oracle" "$stream" \
   --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
 python3 -B "$u/check_final.py" "$cert" "$oracle" "$stream" \

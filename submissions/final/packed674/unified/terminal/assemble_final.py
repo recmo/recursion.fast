@@ -70,6 +70,7 @@ def main():
     parser.add_argument("build", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--step", type=int, default=15)
+    parser.add_argument("--single-terminal", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     if any(args.output.iterdir()):
@@ -77,11 +78,19 @@ def main():
     stage(args.base, args.output, args.step)
     for tier in TIERS:
         file = args.output / f"prover-{tier}.s"
-        file.write_text(inject(file.read_text(), tier))
+        if args.single_terminal and tier == "v4p":
+            file.unlink()  # freshly staged optional weak symbol
+            continue
+        text = inject(file.read_text(), tier)
+        if args.single_terminal and tier == "v2":
+            assert text.endswith(V2_DISPATCH) and text.count("callq\t.Lunified_v2_step") == 1
+            text = text.removesuffix(V2_DISPATCH).replace("callq\t.Lunified_v2_step",
+                                                        "callq\tunified_step_lvm_unifiedaccelerated")
+        file.write_text(text)
     for name in ("dispatch.s", "qblob.s", "qblob_leaf.s"):
         shutil.copyfile(args.base / name, args.output / name)
     shutil.copyfile(args.handoff, args.output / "handoff.s")
-    for engine in ("portable", "accelerated"):
+    for engine in (("accelerated",) if args.single_terminal else ("portable", "accelerated")):
         shutil.copyfile(args.build / f"asm-{engine}/final.s", args.output / f"unified-{engine}.s")
     sizes = [f.stat().st_size for f in args.output.iterdir()]
     limits = tomllib.loads(Path("harness/season.toml").read_text())["entry"]

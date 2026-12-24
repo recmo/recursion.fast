@@ -8,9 +8,15 @@ out=$(realpath -m "${3:?fresh output directory}")
 mkdir "$out"
 entry="$out/submissions/final"
 mkdir -p "$entry"
-test -f "$native/prover/unified-portable.s"
+tiers=(portable accelerated)
+if [[ ${UNIFIED_WIRE:-} == fast* ]]; then
+    tiers=(accelerated)
+    [[ ${UNIFIED_UPLOAD:-0} == 0 ]]
+    tail -n4 "$native/prover/unified-accelerated.s" | grep -Fx '# terminal-cpu=v4'
+    grep -Fq '.Lunsupported_terminal:' "$native/prover/dispatch.s"
+fi
 test -f "$native/prover/unified-accelerated.s"
-for tier in portable accelerated; do
+for tier in "${tiers[@]}"; do
     marker=$(tail -n1 "$native/prover/unified-$tier.s")
     adaptive=$(tail -n3 "$native/prover/unified-$tier.s" | grep '^# adaptive-chunks=' || true)
     expected=
@@ -35,7 +41,7 @@ case ${UNIFIED_UPLOAD:-0} in
 esac
 case ${UNIFIED_WIRE:-dense} in
     dense) python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring ;;
-    sparse|nine|eleven|eleven132|eleven130)
+    sparse|nine|eleven|eleven132|eleven130|fast17|fast18)
         if [[ $UNIFIED_WIRE != sparse && ${UNIFIED_BUNDLE:-0} != compact ]]; then
             echo "$UNIFIED_WIRE requires UNIFIED_BUNDLE=compact" >&2
             exit 2
@@ -79,7 +85,18 @@ case ${UNIFIED_WIRE:-dense} in
                     if [[ $UNIFIED_WIRE != sparse ]]; then
                         python3 -B "$u/sparse/nine.py" lean "$out/carry/lean"
                         python3 -B "$u/sparse/draw_price.py" "$out/carry"
-                        if [[ $UNIFIED_WIRE == eleven || $UNIFIED_WIRE == eleven132 || $UNIFIED_WIRE == eleven130 ]]; then
+                        if [[ $UNIFIED_WIRE == fast17 || $UNIFIED_WIRE == fast18 ]]; then
+                            [[ ${UNIFIED_SEARCH:-} == first ]] || exit 2
+                            python3 -B "$u/sparse/fast_schedule.py" lean "$out/carry/lean"
+                            if [[ $UNIFIED_WIRE == fast18 ]]; then
+                                python3 -B "$u/sparse/fast_schedule18.py" lean "$out/carry/lean"
+                            fi
+                            python3 -B "$u/sparse/page_lanes.py" "$out/carry"
+                            python3 -B "$u/sparse/fast_open.py" "$out/carry/lean"
+                            python3 -B "$u/sparse/fast_word.py" "$out/carry/lean"
+                            python3 -B "$u/sparse/rs130/stage.py" "$out/carry/lean"
+                            python3 -B "$u/sparse/rs/by_band.py" "$out/carry/lean"
+                        elif [[ $UNIFIED_WIRE == eleven || $UNIFIED_WIRE == eleven132 || $UNIFIED_WIRE == eleven130 ]]; then
                             python3 -B "$u/sparse/eleven_wire.py" lean "$out/carry/lean"
                             python3 -B "$u/sparse/eleven_domain.py" lean "$out/carry/lean"
                             python3 -B "$u/sparse/page_lanes.py" "$out/carry"

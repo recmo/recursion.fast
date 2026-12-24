@@ -10,10 +10,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from audit_stream import audit, signed
 
 
-def check(proof, logs, first, nine=False, chunks=None, eleven=False, tight=False, width=False):
+def check(proof, logs, first, nine=False, chunks=None, eleven=False, tight=False, width=False, fast=None):
     layout, counts, tickets, fixed = w.NONCES, w.QUERIES, w.TICKETS, w.FIXED
     domains = w.model.BASE
-    if eleven or tight or width:
+    if fast:
+        from fast_schedule import SCHEDULE, NEW
+        from fast_schedule18 import MOVED, OLD, prices
+        domains = tuple(row[0] for row in SCHEDULE)
+        counts = fast, 12, 9
+        layout = MOVED if fast == 18 else OLD
+        tickets = prices(False) if fast == 18 else NEW
+        fixed = (21240 if fast == 18 else 20984) - 1208
+    elif eleven or tight or width:
         from eleven_wire import NEW as layout
         if width:
             from width_l0 import SCHEDULE, NEW
@@ -71,6 +79,17 @@ def check(proof, logs, first, nine=False, chunks=None, eleven=False, tight=False
             raise ValueError("path models disagree")
         charged = set()
         for log in logs:
+            if fast:
+                matches = re.findall(rf"^L{i} first nonce (\d+), (\d+) queries, (\d+) sibling bytes$", log, re.M)
+                if len(matches) != 1:
+                    raise ValueError(f"L{i} missing first-hit statistics")
+                selected, asked, siblings = map(int, matches[0])
+                if selected != nonce or asked <= nonce or siblings != size:
+                    raise ValueError(f"L{i} first-hit audit mismatch")
+                # SIMD workers and service windows may ask different numbers
+                # of queries beyond the same deterministic minimum.
+                charged.add(nonce + 1)
+                continue
             matches = re.findall(rf"^L{i} search (\d+) trials, (\d+) sibling bytes$", log, re.M)
             if len(matches) != 1 or int(matches[0][1]) != size:
                 raise ValueError(f"L{i} path charge differs")
@@ -112,9 +131,12 @@ if __name__ == "__main__":
     profile.add_argument("--nine", action="store_true", help="audit the 17/12/9 opening")
     profile.add_argument("--tight", action="store_true", help="audit 17/11/9 with the 132000-agreement bound")
     profile.add_argument("--width", action="store_true")
+    profile.add_argument("--fast", type=int, choices=(17, 18))
     args = parser.parse_args()
+    if args.fast and args.chunks is not None:
+        parser.error("fast profiles use the first eligible nonce")
     d = args.stream
     n = audit(d, d.with_suffix(".log"), "terminal")["steps"]
     proof = signed.parse((d / f"proof-{n}.bin").read_bytes())
     print(json.dumps(check(proof, [(d / f"{m}-{n}.log").read_text()
-                                  for m in ("timed", "secure")], args.first, args.nine, args.chunks, args.eleven, args.tight, args.width)))
+                                  for m in ("timed", "secure")], args.first, args.nine, args.chunks, args.eleven, args.tight, args.width, args.fast)))
