@@ -40,6 +40,10 @@ def check(run, oracle, stream, loader, steps, baseline):
     with badge.open("rb") as f:
         if hashlib.file_digest(f, "sha256").hexdigest() != record["badge_sha256"]["verify"]:
             raise ValueError("badge digest mismatch")
+    check_badge(badge, oracle, stream, loader, steps, baseline, record["claim"]["qV"])
+
+
+def check_badge(badge, oracle, stream, loader, steps, baseline, qv):
     command = ([loader] if loader else []) + [badge, "--serve"]
     vk = (stream / "vk.hex").read_text().strip()
     inputs = [stream / f"leaf-{i}.bin" for i in range(1, steps+1)]
@@ -50,7 +54,7 @@ def check(run, oracle, stream, loader, steps, baseline):
     proof = signed.parse(data)
     assert proof and proof.idx == 2*steps-2+int(baseline)
     assert proof.pi[0:1] == b"S" and proof.pi[7:8] == b"\x03"
-    assert len(proof.trace) <= record["claim"]["qV"] and len(proof.pi) <= 1<<20
+    assert len(proof.trace) <= qv and len(proof.pi) <= 1<<20
     print(f"proof={len(proof.pi)} file={len(data)} queries={len(proof.trace)}")
     times = []
     os.sched_setaffinity(0, {checks.pinned_core()})
