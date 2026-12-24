@@ -68,7 +68,7 @@ not differences against the 40,337-byte official sample. No new prover
 or verifier was submitted.
 
 Removing one opening at the same domain sizes and agreement bounds
-would save 739–789 mean bytes. Even the cheapest removal, L0, needs
+would save 698–789 mean bytes. Even the cheapest removal, L0, needs
 about 232 seconds of expected search alone at the current ticket price.
 Prefer reducing fixed work or encoding overhead before adding search.
 

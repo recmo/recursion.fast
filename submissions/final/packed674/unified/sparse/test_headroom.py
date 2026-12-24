@@ -25,3 +25,9 @@ class Headroom(TestCase):
                 self.assertEqual(h.last_window({3:1,9:1},budget,budget),(ok,0))
                 self.assertLessEqual(h.last_window({3:1,9:1},budget,1)[1],gain)
             self.assertGreater(gain,0)
+
+    def test_sparse_row_budget(self):
+        bounds = (130000,12000,1000)
+        self.assertAlmostEqual(h.screen(bounds,(17,11,9))[0],40134.21,places=2)
+        self.assertAlmostEqual(h.screen(bounds,(16,11,9))[0],39435.91,places=2)
+        self.assertAlmostEqual(h.screen(bounds,(15,11,9))[0],38734.81,places=2)
