@@ -1,5 +1,14 @@
 # Unary BEEP compression
 
+## Iteration and final packaging
+
+**Reserve clean builds and `rf-cert final` for final submission packaging.** Do not queue them automatically after a development check passes.
+
+- During development, reuse the Lean build cache. Check changed modules first, then incrementally rebuild their dependents through `Solution` before selecting a release.
+- For terminal changes, reuse a signed intermediate fixture under its original verification key and use a separate development oracle for the outer proof. Regenerate the fixture when the intermediate format or relation changes. Use shortened streams for integration checks.
+- Rank schedules with the exact PMF and first-eligible nonces. Measure optional grinding on promising configurations. Keep development timings separate from certified results.
+- Once the configuration is selected, package the exact Lean sources and native assembly. Run clean certification on that archive, then validate the linked prover and certified badge with the full release checks below. If packaging fails, return to incremental checks before packaging the corrected submission.
+
 ## Progress
 
 Work is on `codex/unified-whir-unary`. The [implementation notes](packed674/unified/README.md)
@@ -90,6 +99,12 @@ The official proof was 40,337 bytes with a 61.965 ms verifier median.
 - [x] Generate [exact integer sibling-byte histograms](packed674/unified/sparse/merkle_pmf.py) for all three production trees. Exhaustive small trees, independent first moments and the offline opening costs passed. The [stopping model](packed674/unified/sparse/windows.md#distribution-with-deterministic-batch-stopping) predicts 40,959 p95 bytes with the deployed cutoff. A 40,800 cutoff gives 40,892 p95 bytes at 11% more mean trials. These are estimates under independent oracle draws.
 - [x] Compute [first-eligible expected bytes](packed674/unified/sparse/first_eligible.py) using the raw PMFs. The three sibling means are 9,367.435868, 6,505.969461 and 5,268.292152 bytes. Adding 20,016 yields **41,157.697481 expected proof bytes**. All eight PMF tests passed, including exact agreement with a logarithmic-time first moment on 1,008 small cases and three production trees.
 - [x] Measure candidate 29 on the signed 40,711-byte proof in three fresh processes. On CPU 0, used for the previous baselines, the checks took 44.049, 41.771 and 41.754 ms (59.733 ms projected median). On CPU 19 the median was 64.569 ms (92.334 ms projected). Both sets accepted F and rejected both canaries and a changed opening. The certified badge accepted C, D and the 613,952-byte step-15 checkpoint, then rejected a wrong statement and a changed child.
+- [x] Evaluate drawing one random Reed–Solomon evaluation domain per terminal BEEP proof. Use nested prefixes for L0, L1 and L2 and reuse point-dependent CRT product trees where possible. Keep Fiat–Shamir challenges and opening positions separate. At the 41-opening baseline sizes, this would reduce domain generation from 14,942,208 to 8,388,608 point slots (43.9% fewer oracle requests at four points per digest).
+  - [x] Check where the Lean proofs rely on independent domains. [Two required lemmas fail for shared prefixes](packed674/unified/sparse/SharedDomains.md), so the release keeps independent tags. The remaining work is conditional on revisiting this design. Prove the knowledge error and extraction bounds for correlated levels before adopting shared prefixes. Keep the native encoder, verifier and extractor consistent on domain queries.
+  - Deferred after the failed proof obligations. Compare domain queries, preprocessing time, peak memory, timed proving and secure replay against independent domains. Verify byte-identical timed and secure outputs and measure final proof size and verifier time.
+- [x] Implement an exact probability mass function (PMF) for Merkle multiproof sibling bytes using the revealed-node recurrence in [Merkle Multi-Proofs](https://xn--2-umb.com/25/merkle-multi-proof/) (16 October 2025).
+  - [x] Model the 17/12/10 opening schedule with replacement, duplicate positions, 29–31-byte siblings, the uneven L2 tree and the actual 40-bit position mapping. Validate against exhaustive small trees, native proof traces and the [existing simulations](packed674/unified/sparse/windows.md).
+  - [x] Use the PMF to compute expected sibling bytes at the first eligible nonce for each layer. Defer comparisons of optional Merkle grinding windows and stopping rules until the Phase 5 code parameter search is complete.
 
 ### Phase 5 — Release
 
@@ -171,7 +186,15 @@ The official proof was 40,337 bytes with a 61.965 ms verifier median.
 - [x] Revive [17/11/9](packed674/unified/sparse/revive_l1/README.md) with 12,000 and 1,000 agreement bounds. The two grids, marked-family bridge and incremental `Solution` passed. A first-eligible unsigned fixture measured 40,211 bytes against a modeled mean of 40,134. The estimated p99 search alone is 18.95 s at #1043 service throughput. The smaller-domain 17/12/9 fallback models 40,881 bytes and similar search time.
 - [x] [Record the official #1048 result and signed 17/11/9 test](packed674/unified/Release1048.md). Certification passed. Yukon finished timed step 16 in 15.189 s but timed out on secure step 16 before reporting L1 completion. The local 17/11/9 test measured 39,962 bytes, a 38.043 ms signed median and seven matched signatures, with 30.041 s for the secure final request. The smaller-domain 17/12/9 fallback passed incremental `Solution`.
 - [x] Submit the [pipelined 17/11/9 revision](https://github.com/Layr-Labs/recursion.fast/pull/1053) as `e7be2f02-0edb-40c8-8dd1-b48920232de7`. All 491 PR files matched. [Shortened replay](packed674/unified/Release1048.md#pipelined-17119) matched four outputs and seven signatures. The proof measured 40,554 bytes with a 37.519 ms signed median. Secure work excluding opening search fell from 24.855 to 18.178 seconds locally. The [official release audit](packed674/unified/Release1053.md) matched the archive to the certified tree and confirmed ACCEPT.
-- [x] Verify all 16 timed and secure outputs, signature counts, three fresh badge runs, canaries and altered-proof rejection.
+- [x] **Minimize expected final proof size** across fresh oracle draws in two stages using the development workflow above.
+  - [x] **First, optimize code parameters without optional Merkle grinding.** Accept the first nonce meeting each layer’s soundness threshold in deterministic order. Retain the required proof of work and account for its runtime. Use the Phase 4 PMF to rank configurations by expected total bytes, including fixed fields, opened rows and sibling hashes.
+  - [x] Seek fewer opening queries by sweeping Reed–Solomon domain sizes and rates, BEEP folding schedules, degree bounds, terminal polynomial sizes and per-layer query counts. Derive and check the required ticket thresholds for each configuration. Also evaluate tree layouts, digest widths, sparse layouts and nonce packing.
+  - [x] **Then reintroduce optional Merkle grinding** on the strongest feasible configurations. Preserve their first-eligible results as baselines. Compare nonce windows and deterministic stopping rules by incremental expected bytes saved, extra trials, timed prover cost and secure replay cost.
+  - [x] Stop each stage when successive rounds show diminishing returns. Compare improvements in expected bytes with uncertainty and further search and validation costs. Report mean, median, p95 and p99 proof bytes, runtime tails and the proof-size versus prover-time Pareto frontier.
+  - [x] Screen for the declared soundness, extraction and resource bounds, local verification below 44.755 ms, projected verification below 64 ms and all build, startup, timed and secure replay limits. Use [the agreed ratios](packed674/ratios.csv) for projections and check runtime headroom under grinding variance.
+  - [x] Benchmark finalists on fresh inputs and keys, compare measured distributions with predictions, and select the configuration for final packaging.
+- [x] Package the selected submission and run clean `rf-cert final` with native assembly. Verify the archive, comparator, kernel replay, gate, badge build and prover link.
+- [x] Run the packaged executable through all 16 timed and secure steps. Verify byte-identical outputs, matching signature counts, three fresh badge runs, both statement canaries and altered-proof rejection.
 - [x] Report limits and projected margins, then archive the reproducible package.
 
 ## Original plan
@@ -621,7 +644,7 @@ Previous packed proof baseline:
 
 Primary targets:
 
-    Final proof               < 40960 bytes
+    Final proof               Minimize expected bytes until diminishing returns
     Local verification        < 44.755 ms
     Projected verification    < 64 ms
     Full clean certification

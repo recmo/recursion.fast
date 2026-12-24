@@ -7,6 +7,7 @@
 #include <time.h>
 
 typedef lean_object *Obj;
+#include "eliminate-cache.h"
 extern Obj initialize_RFBadgeVerify(uint8_t);
 extern Obj l_Lvm6_V_fe2At(Obj, Obj);
 extern Obj l_Packed674_Unified_Terminal_Grid_localCache;
@@ -48,7 +49,7 @@ static Obj fe(const uint8_t *digest) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) return 2;
+    if (argc < 2 || argc > 7) return 2;
     uint8_t point[42][32];
     FILE *file = fopen(argv[1], "rb");
     if (!file || !read_point(file, point)) {
@@ -60,10 +61,16 @@ int main(int argc, char **argv) {
     lean_io_mark_end_initialization();
     if (!lean_io_result_is_ok(init) || !l_Packed674_Unified_Terminal_liveOk) return 3;
     lean_dec(init);
-    Obj cache = l_Packed674_Unified_Terminal_Grid_localCache;
-    Obj bank = l_Packed674_Unified_Terminal_Grid_productBank;
-    uint64_t ref[2] = {0, 0};
+    Obj caches[6] = {l_Packed674_Unified_Terminal_Grid_localCache};
+    Obj banks[6] = {l_Packed674_Unified_Terminal_Grid_productBank};
+    int count = argc-1;
+    for (int j=1; j<count; j++) build_offline(argv[j+1], &caches[j], &banks[j]);
+    if (count > 1) for (int j=0; j<count; j++) report_patterns(j, caches[j]);
+    uint64_t ref[6][2] = {0};
     for (int i = -1; i < 31; i++) {
+      for (int pass=0; pass<count; pass++) {
+        int which = (pass + i + 1) % count;
+        Obj cache = caches[which], bank = banks[which];
         // Fresh FE2 values and list ownership, outside the timed interval.
         Obj gamma = fe(point[20]), xs = lean_box(0);
         for (int j = 41; j >= 0; j--) {
@@ -81,13 +88,15 @@ int main(int argc, char **argv) {
         uint64_t ns = now(CLOCK_MONOTONIC) - start;
         uint64_t x = lean_ctor_get_uint64(value, 0), y = lean_ctor_get_uint64(value, 8);
         lean_dec(value);
+        if (count > 1) printf("variant%d ", which);
         if (i < 0) {
-            ref[0] = x; ref[1] = y;
+            ref[which][0] = x; ref[which][1] = y;
             printf("reference %016" PRIx64 " %016" PRIx64 "\n", x, y);
         } else {
-            if (ref[0] != x || ref[1] != y) return 4;
+            if (ref[which][0] != x || ref[which][1] != y) return 4;
             printf("direct_ns %d %" PRIu64 " %" PRIu64 "\n", i, ns, cpu);
         }
+      }
     }
     return 0;
 }
