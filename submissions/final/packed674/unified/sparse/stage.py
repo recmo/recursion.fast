@@ -68,14 +68,33 @@ def stage_terminal(crates, dest):
         f.write("pub fn restore_wire(pi:&[u8])->Option<Vec<u8>>{compact_wire::decode(pi)}\n")
 
 
-def build(crates, out):
+def build(crates, out, staged=None):
     src = out / "src"
-    stage_terminal(crates, src / "terminal")
+    if staged is None:
+        stage_terminal(crates, src / "terminal")
+    else:
+        # Use the same terminal Rust sources as the native build, with a
+        # separate local oracle for the outer proof and the original signed J.
+        shutil.copytree(staged, src / "terminal", ignore=shutil.ignore_patterns("matrix.bin"))
     for name in ("format.rs", "keccak.rs"):
         shutil.copyfile(crates / "r3core/examples/packed674" / name, src / name)
+    sys.path.insert(0, str(here.parent))
+    from layout import UNIFIED
+    (src / "lengths.txt").write_text("".join(f"{n}\n" for n in UNIFIED.wire()[1]))
     shutil.copyfile(here.parent / "rows.rs", src / "rows.rs")
     shutil.copyfile(terminal / "open_check.rs", src / "main.rs")
     edit(src / "main.rs", [
+        ("&[7; 32]", """&{
+            let mut key = [7u8; 32];
+            if let Some(label) = args.get(4) {
+                let hex = label.to_str().unwrap();
+                assert_eq!(hex.len(), 64);
+                for (i,b) in key.iter_mut().enumerate() {
+                    *b = u8::from_str_radix(&hex[2*i..2*i+2],16).unwrap();
+                }
+            }
+            key
+        }"""),
         ("write(out.join(\"terminal.bin\"), pi).unwrap();", """
     let logical = terminal::restore_wire(&pi).unwrap();
     write(out.join("terminal.bin"), logical).unwrap();

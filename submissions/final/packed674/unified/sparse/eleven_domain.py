@@ -6,6 +6,7 @@ lengths, then reprice all trial fees using exact integer arithmetic.
 """
 from pathlib import Path
 import argparse
+import os
 import re
 
 from schedule_screen import DEN, K, POWER, bands, ceildiv, model, static_bounds, ticket, trial_logs
@@ -86,6 +87,14 @@ def lean(name, text):
         return once(text, 'if t = 0 then 23 else 22', 'if t < 2 then 23 else 22')
     if name == 'PackedDomainLog':
         return once(text, 'if l = 0 then 2^21 else 2^20', 'if l < 2 then 2^21 else 2^20')
+    if name == 'UnifiedFinish':
+        # Rechecked by terminal_size using decide +kernel over the new XIR.
+        return once(text, 'def terminalWords : Nat := 455671', 'def terminalWords : Nat := 457363')
+    if name == 'PackedBundle0318':
+        # reader_budget uses both depth branches in code but pays only the
+        # deeper cost plus a branch per position. Keep the aggregate exact.
+        steps = sum(n*(8661 + (n-1).bit_length()*7675 + 1) for n, *_ in SCHEDULE)
+        return once(text, '2800000000000 := by', f'{steps} := by')
     if name == 'PackedBundle0320':
         text = once(text, 'if l = 1 then 4194304 else 2359296', 'if l = 1 then 8388608 else 3145728')
         text = once(text, 'if l = 1 then 11748 else 1089', 'if l = 1 then 16903 else 1238')
@@ -101,7 +110,17 @@ def lean(name, text):
 def native(text):
     text = once(text, '[1 << 23, 1 << 22, 9 << 18]', '[1 << 23, 1 << 23, 12 << 18]')
     text = once(text, '        1,\n        11,\n        22,', '        1,\n        11,\n        23,')
-    return thresholds(text)
+    # The library domain module closes over the original level heights.
+    # Compile its unchanged point and batch algorithms in this module so
+    # their bounds use the same local LEVELS as the commitment tree.
+    text = once(text, "self as b, Block, Level, domain,", "self as b, Block, Level,")
+    release = Path(os.environ.get("PACKED674_STAGE", ".lake/674work/native-agent/release"))
+    source = (release/"src/crates/r3core/src/open6.rs").read_text()
+    _, body = source.split("pub mod domain {")
+    body = body.split("\n}\n", 1)[0]
+    if "use super::{F64, LEVELS};" not in body or "pub fn fill(" not in body:
+        raise ValueError("review packed domain module")
+    return thresholds(text) + "\nmod domain {" + body + "\n}\n"
 
 
 def stage(directory, kind='lean'):
@@ -111,8 +130,8 @@ def stage(directory, kind='lean'):
         path = directory/'mod.rs'
         path.write_text(native(path.read_text()))
         return
-    names = ('PackedBundle0301', 'PackedBundle0303Part1', 'PackedDomainLog',
-             'PackedBundle0320', 'PackedBundle0343', 'PackedBandLayer1', 'PackedBandLayer2')
+    names = ('UnifiedFinish', 'PackedBundle0301', 'PackedBundle0303Part1', 'PackedDomainLog',
+             'PackedBundle0318', 'PackedBundle0320', 'PackedBundle0343', 'PackedBandLayer1', 'PackedBandLayer2')
     files = [directory/f'{name}.lean' for name in names]
     changes = {path: lean(path.stem, path.read_text()) for path in files}
     for path, text in changes.items():

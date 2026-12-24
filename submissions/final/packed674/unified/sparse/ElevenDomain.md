@@ -30,3 +30,35 @@ First eligible averages 40,134.21 bytes with 1.207 billion mean batched trials a
 Increasing the last domain reduces fallback probability but lengthens the authenticated paths. In a separate screen using the largest admissible retained lists with the compact bands, the 17/11/9 means were approximately 39,438, 39,455 and 39,576 bytes for last domains 3,145,728, 4,194,304 and 8,388,608. The largest option also requires extending the last domain log. The selected power-of-two retained counts change the first of those means by less than one byte.
 
 The focused Lean checks passed on the candidate 30 dependency overlay for both revised mixture modules, their coverage, the domain log, the tree and graded-height modules, and the complete marked-family and draw-price sections. The two staging passes composed on copied Lean and Rust files. These checks and the forecasts do not establish full certification or timed and secure replay.
+
+## Integrated checks
+
+The larger domain needs a matching bound in both native access paths.
+The library sampler used the packed layer heights even when the terminal
+tree used its own larger middle domain. The staging pass now compiles
+the original domain module against the terminal's local layer table.
+The boundary test compares aligned batches and individual point queries
+at the beginning and end of each level, then checks out-of-range rejection.
+
+The row-reader proof charges one branch plus 8,661 + 7,675 × height per
+position, totaling 3,665,326,768,128. The kernel recomputes 457,363
+terminal statements plus 560,735 for the rest of the machine. The
+cached build through Solution passed. These checks cover development
+sources and do not certify an archive.
+
+For rapid iteration, use a fresh output directory with a shared Cargo
+cache, the terminal sources from the chosen staging pass, a signed J,
+and a separate local oracle key for BEEP. Use a 64-digit hex string for
+the last argument. The fixture's original verification key comes from J.
+
+```bash
+export CARGO_TARGET_DIR="$work/fixture-target"
+export TERMINAL_SRC="$work/eleven4-native/asm-accelerated/src/terminal"
+outer=$(printf %s fixture-adaptive | sha256sum | cut -c1-64)
+bash "$sp/run.sh" "$work/trial" "$work/term-matrix.packed" "$work/signed5/proof-5.bin" "$outer"
+```
+
+The generated `inplace.bin` and `terminal.trace` are unsigned outer
+development artifacts. Replay them with the current development gate
+object using `check-replay.sh`. Only the full package run obtains the
+final signed file for release measurements.
