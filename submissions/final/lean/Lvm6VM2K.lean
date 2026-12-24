@@ -1,9 +1,9 @@
 -- New for lvm6 (MUL2): the `E2` products of V's Keccak reductions (the GKR layers, the input ends, the sponge link)
 -- and of the tree, sponge and commitment phases' point claims on MUL's `m2B`. Each twin is its original with the hot
 -- products as `m2B`; each `_eq` is unconditional.
-import Lvm6VS1Ks
+import Lvm6FormatInner4Ary
 import Lvm6VMulB
-import LvmE2VRingA
+import PackedBundle0169
 
 /-!
 # MUL2: the Keccak reductions on `m2B`
@@ -55,51 +55,264 @@ theorem sumRangeFE2_eq (n : ℕ) (f : ℕ → FE2) : sumRangeFE2 n f = ∑ i ∈
 
 /-! ## Kernels -/
 
-/-- The two halves of the equality kernel share the product of each weight with the new coordinate. -/
-def eqKernelStepB (out : Array FE2) (r : FE2) : Array FE2 :=
-  let right := out.map fun v => m2B v r
-  Array.zipWith (· + ·) out right ++ right
+/-- `eqKernelAF` on `m2B` with pre-reversed `r`, `USize` loop, and preallocated output arrays. -/
+@[inline] private def mulKPre (v : FE2) (rr ri rrr rri rmx rrmx : UInt64) : FE2 :=
+  let vr := v.re.val; let vi := v.im.val
+  let rvr := rev64 vr; let rvi := rev64 vi
+  let l0 := bmul64 vr rr
+  let l1 := bmul64 vi ri
+  let lm := bmul64 (vr ^^^ vi) rmx
+  let h0 := bmul64 rvr rrr
+  let h1 := bmul64 rvi rri
+  let hm := bmul64 (rvr ^^^ rvi) rrmx
+  let rl := l0 ^^^ l1
+  let rh := rev64 (h0 ^^^ h1) >>> 1
+  let p1h := rev64 h1 >>> 1
+  let mh := rev64 (hm ^^^ h0 ^^^ h1) >>> 1
+  ⟨⟨FK.reduce rl rh⟩,
+    ⟨FK.reduce (lm ^^^ rl ^^^ (l1 <<< 1)) (mh ^^^ ((p1h <<< 1) ||| (l1 >>> 63)))⟩⟩
 
-private theorem eqKernelStepB_eq (out : Array FE2) (r : FE2) :
-    eqKernelStepB out r = out.map (· * (1 + r)) ++ out.map (· * r) := by
+private theorem mulKPre_eq (v r : FE2) :
+    mulKPre v r.re.val r.im.val (rev64 r.re.val) (rev64 r.im.val)
+      (r.re.val ^^^ r.im.val) (rev64 r.re.val ^^^ rev64 r.im.val) = m2B v r := rfl
+
+private theorem m2k_usize_toNat_ofNat_lt (n : ℕ) (h : n < 4294967296) : (USize.ofNat n).toNat = n := by
+  have hs : (4294967296 : ℕ) ≤ USize.size := USize.le_size
+  exact @USize.toNat_ofNat_of_lt n (Nat.lt_of_lt_of_le h hs)
+
+private theorem m2k_usize_toNat_one : (1 : USize).toNat = 1 :=
+  m2k_usize_toNat_ofNat_lt 1 (by decide)
+
+private def eqKerStepUGo (out : @& Array FE2) (rr ri rrr rri rmx rrmx : UInt64)
+    (i rem : USize) (hi : i.toNat + rem.toNat ≤ out.size) (hO32 : out.size < 1073741824)
+    (lo hiArr : Array FE2) : Array FE2 :=
+  if h0 : rem == 0 then lo ++ hiArr
+  else
+    have hrem1 : 1 ≤ rem.toNat := by
+      by_contra hn; exact h0 (beq_iff_eq.mpr (USize.toNat_inj.mp (by rw [USize.toNat_zero]; omega)))
+    have hsz : (4294967296 : ℕ) ≤ USize.size := USize.le_size
+    have hi1 : (i + 1).toNat = i.toNat + 1 := by
+      rw [USize.toNat_add, m2k_usize_toNat_one, Nat.mod_eq_of_lt (by change i.toNat + 1 < USize.size; omega)]
+    have hrm1 : (rem - 1).toNat = rem.toNat - 1 := by
+      have hlt : rem.toNat < 2 ^ System.Platform.numBits := USize.toNat_lt_size rem
+      rw [USize.toNat_sub, m2k_usize_toNat_one,
+        show 2 ^ System.Platform.numBits - 1 + rem.toNat = (rem.toNat - 1) + 2 ^ System.Platform.numBits by omega,
+        Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+    let v := out.uget i (by omega)
+    let t := mulKPre v rr ri rrr rri rmx rrmx
+    eqKerStepUGo out rr ri rrr rri rmx rrmx (i + 1) (rem - 1) (by omega) hO32
+      (lo.push (v + t)) (hiArr.push t)
+termination_by rem.toNat
+
+private theorem eqKerStepUGo_eq (out : Array FE2) (r : FE2) (hO32 : out.size < 1073741824) :
+    ∀ (d : ℕ) (i rem : USize) (hi : i.toNat + rem.toNat = out.size) (lo hiArr : Array FE2),
+      rem.toNat = d →
+      (eqKerStepUGo out r.re.val r.im.val (rev64 r.re.val) (rev64 r.im.val)
+        (r.re.val ^^^ r.im.val) (rev64 r.re.val ^^^ rev64 r.im.val) i rem (le_of_eq hi) hO32 lo hiArr).toList =
+        (lo.toList ++ ((out.toList.drop i.toNat).map (fun v => v * (1 + r)))) ++
+          (hiArr.toList ++ ((out.toList.drop i.toNat).map (fun v => v * r)))
+  | 0, i, rem, hi, lo, hiArr, hd => by
+    have hrz : rem.toNat = 0 := hd
+    have h0 : (rem == 0) = true := beq_iff_eq.mpr (USize.toNat_inj.mp (by rw [hrz, USize.toNat_zero]))
+    rw [eqKerStepUGo, dite_eq_left h0, Array.toList_append]
+    have hi_end : i.toNat = out.size := by omega
+    rw [hi_end, List.drop_eq_nil_of_le (by simp)]; simp
+  | d + 1, i, rem, hi, lo, hiArr, hd => by
+    have hrem1 : 1 ≤ rem.toNat := by omega
+    have h0 : (rem == 0) = false := beq_false_of_ne (fun h => by
+      have := congrArg USize.toNat h; rw [USize.toNat_zero] at this; omega)
+    have hsz : (4294967296 : ℕ) ≤ USize.size := USize.le_size
+    have hi1 : (i + 1).toNat = i.toNat + 1 := by
+      rw [USize.toNat_add, m2k_usize_toNat_one, Nat.mod_eq_of_lt (by change i.toNat + 1 < USize.size; omega)]
+    have hrm1 : (rem - 1).toNat = rem.toNat - 1 := by
+      have hlt : rem.toNat < 2 ^ System.Platform.numBits := USize.toNat_lt_size rem
+      rw [USize.toNat_sub, m2k_usize_toNat_one,
+        show 2 ^ System.Platform.numBits - 1 + rem.toNat = (rem.toNat - 1) + 2 ^ System.Platform.numBits by omega,
+        Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+    rw [eqKerStepUGo, dite_eq_right (by simp [h0])]
+    dsimp only [Array.uget]
+    rw [eqKerStepUGo_eq out r hO32 d (i + 1) (rem - 1) (by omega) _ _ (by omega)]
+    have hil : i.toNat < out.size := by omega
+    have hdrop : out.toList.drop i.toNat = out[i.toNat] :: out.toList.drop (i.toNat + 1) := by
+      rw [← Array.getElem_toList (xs := out) (i := i.toNat) hil]
+      exact List.drop_eq_getElem_cons (by simpa using hil)
+    have hvr : out[i.toNat] + mulKPre out[i.toNat] r.re.val r.im.val (rev64 r.re.val) (rev64 r.im.val)
+        (r.re.val ^^^ r.im.val) (rev64 r.re.val ^^^ rev64 r.im.val) = out[i.toNat] * (1 + r) := by
+      rw [mulKPre_eq, m2B_mul, mul_add, mul_one]
+    have hvr2 : mulKPre out[i.toNat] r.re.val r.im.val (rev64 r.re.val) (rev64 r.im.val)
+        (r.re.val ^^^ r.im.val) (rev64 r.re.val ^^^ rev64 r.im.val) = out[i.toNat] * r := by
+      rw [mulKPre_eq, m2B_mul]
+    rw [hdrop, List.map_cons, List.map_cons, hvr, hvr2, hi1]
+    simp [Array.toList_push, List.append_assoc]
+
+private def eqKerStepB (out : Array FE2) (r : FE2) : Array FE2 :=
+  if h32 : out.size < 1073741824 then
+    let rr := r.re.val; let ri := r.im.val
+    let rrr := rev64 rr; let rri := rev64 ri
+    have hrem : (0 : USize).toNat + (USize.ofNat out.size).toNat ≤ out.size := by
+      rw [USize.toNat_zero, m2k_usize_toNat_ofNat_lt out.size (by omega), Nat.zero_add]
+    eqKerStepUGo out rr ri rrr rri (rr ^^^ ri) (rrr ^^^ rri) 0 (USize.ofNat out.size) hrem h32
+      (Array.mkEmpty (2 * out.size)) (Array.mkEmpty out.size)
+  else
+    out.map (fun v => m2B v (1 + r)) ++ out.map (fun v => m2B v r)
+
+private theorem eqKerStepB_eq (out : Array FE2) (r : FE2) :
+    eqKerStepB out r = out.map (fun v => v * (1 + r)) ++ out.map (fun v => v * r) := by
   apply Array.ext'
-  simp only [eqKernelStepB, Array.toList_append, Array.toList_zipWith, Array.toList_map, m2B_mul]
-  congr 1
-  induction out.toList with
-  | nil => rfl
-  | cons v vs ih => simp only [List.map_cons, List.zipWith_cons_cons, ih, mul_add, mul_one]
+  unfold eqKerStepB
+  split
+  · rename_i h32
+    have heq : (0 : USize).toNat + (USize.ofNat out.size).toNat = out.size := by
+      rw [USize.toNat_zero, m2k_usize_toNat_ofNat_lt out.size (by omega), Nat.zero_add]
+    rw [eqKerStepUGo_eq out r h32 (USize.ofNat out.size).toNat 0 (USize.ofNat out.size) heq _ _ rfl]
+    simp [Array.mkEmpty_eq, USize.toNat_zero]
+  · simp [m2B_mul]
 
-def eqKernelAFB (point : List FE2) : Array FE2 := point.foldl eqKernelStepB #[1]
+/-- `eqKernelAF` on `m2B`. -/
+def eqKernelAFB (point : List FE2) : Array FE2 :=
+  point.foldl eqKerStepB #[1]
 
 theorem eqKernelAFB_eq (point : List FE2) : eqKernelAFB point = eqKernelAF point := by
-  have h := funext fun a => funext (eqKernelStepB_eq a)
-  simp only [eqKernelAFB, eqKernelAF, h]
+  have h : eqKerStepB = fun out r => out.map (fun v => v * (1 + r)) ++ out.map (fun v => v * r) :=
+    funext fun out => funext fun r => eqKerStepB_eq out r
+  unfold eqKernelAFB eqKernelAF
+  rw [h]
 
-/-- `eqAtF` on `m2B`. -/
+private def eqAtFBGo : List FE2 → ℕ → FE2 → FE2
+  | [], _, acc => acc
+  | r :: rs, w, acc => eqAtFBGo rs (w >>> 1) (m2B acc (if w &&& 1 == 1 then r else 1 + r))
+
+private theorem eqAtFBGo_eq : ∀ (ρ : List FE2) (w : ℕ) (acc : FE2),
+    eqAtFBGo ρ w acc = acc * eqAtF ρ w
+  | [], _, acc => by simp [eqAtFBGo, Lvm.E2V.eqAtF]
+  | r :: rs, w, acc => by
+    rw [eqAtFBGo, eqAtFBGo_eq rs, Lvm.E2V.eqAtF, m2B_mul]
+    have hbit : ((w &&& 1 == 1) = true) ↔ (w % 2 = 1) := by
+      rw [beq_iff_eq, Nat.and_one_is_mod]
+    have hdiv : w >>> 1 = w / 2 := Nat.shiftRight_eq_div_pow w 1
+    rw [hdiv]
+    by_cases hw : w % 2 = 1
+    · have ht : (w &&& 1 == 1) = true := hbit.mpr hw
+      simp only [ht, ↓reduceIte, hw, mul_assoc, mul_comm (if w % 2 = 1 then r else 1 + r)]
+    · have hf : (w &&& 1 == 1) = false := Bool.eq_false_iff.mpr (fun h => hw (hbit.mp h))
+      simp only [hf, Bool.false_eq_true, ↓reduceIte, hw, mul_assoc]
+
+/-- `eqAtF` on `m2B`, tail-recursive without `Nat.div`/`Nat.mod`. -/
 def eqAtFB : List FE2 → ℕ → FE2
   | [], _ => 1
-  | r :: rs, w => m2B (if w % 2 = 1 then r else 1 + r) (eqAtFB rs (w / 2))
+  | r :: rs, w => eqAtFBGo rs (w >>> 1) (if w &&& 1 == 1 then r else 1 + r)
 
 theorem eqAtFB_eq : ∀ (ρ : List FE2) (w : ℕ), eqAtFB ρ w = eqAtF ρ w
   | [], _ => rfl
   | r :: rs, w => by
-    rw [eqAtFB, Lvm.E2V.eqAtF, eqAtFB_eq rs, m2B_mul]
+    rw [eqAtFB, eqAtFBGo_eq rs, Lvm.E2V.eqAtF]
+    have hbit : ((w &&& 1 == 1) = true) ↔ (w % 2 = 1) := by
+      rw [beq_iff_eq, Nat.and_one_is_mod]
+    have hdiv : w >>> 1 = w / 2 := Nat.shiftRight_eq_div_pow w 1
+    rw [hdiv]
+    by_cases hw : w % 2 = 1
+    · have ht : (w &&& 1 == 1) = true := hbit.mpr hw
+      simp [ht, hw]
+    · have hf : (w &&& 1 == 1) = false := Bool.eq_false_iff.mpr (fun h => hw (hbit.mp h))
+      simp [hf, hw]
 
-/-- `corrAF` on `m2B`. -/
-def corrAFB (t : Array (FE2 × FE2 × FE2)) (r : Nat) : FE2 := Id.run do
-  let mut v0 : FE2 := 1
-  let mut v1 : FE2 := 0
-  for k in [:6] do
-    let (m01, m10, d) := t.getD k (0, 0, 0)
-    if (r >>> k) % 2 == 0 then
-      (v0, v1) := (m2B v0 d + m2B v1 m01, m2B v1 m10)
-    else
-      (v0, v1) := (m2B v0 m01, m2B v0 m10 + m2B v1 d)
-  return v0 + v1
+@[inline] private def corrStep (m01 m10 d : FE2) (bit0 : Bool) (v0 v1 : FE2) : FE2 × FE2 :=
+  if bit0 then (m2B v0 d + m2B v1 m01, m2B v1 m10)
+  else (m2B v0 m01, m2B v0 m10 + m2B v1 d)
+
+/-- `corrAF` on `m2B`, unrolled over `0..5` without `Range.forIn'` or `Option` `getD`. -/
+def corrAFB (t : Array (FE2 × FE2 × FE2)) (r : Nat) : FE2 :=
+  if h6 : 6 ≤ t.size then
+    let m := USize.ofNat (r &&& 63)
+    let (m01_0, m10_0, d_0) := t[0]
+    let (v0, v1) := corrStep m01_0 m10_0 d_0 ((m &&& 1) == 0) 1 0
+    let (m01_1, m10_1, d_1) := t[1]
+    let (v0, v1) := corrStep m01_1 m10_1 d_1 (((m >>> 1) &&& 1) == 0) v0 v1
+    let (m01_2, m10_2, d_2) := t[2]
+    let (v0, v1) := corrStep m01_2 m10_2 d_2 (((m >>> 2) &&& 1) == 0) v0 v1
+    let (m01_3, m10_3, d_3) := t[3]
+    let (v0, v1) := corrStep m01_3 m10_3 d_3 (((m >>> 3) &&& 1) == 0) v0 v1
+    let (m01_4, m10_4, d_4) := t[4]
+    let (v0, v1) := corrStep m01_4 m10_4 d_4 (((m >>> 4) &&& 1) == 0) v0 v1
+    let (m01_5, m10_5, d_5) := t[5]
+    let (v0, v1) := corrStep m01_5 m10_5 d_5 (((m >>> 5) &&& 1) == 0) v0 v1
+    v0 + v1
+  else Id.run do
+    let mut v0 : FE2 := 1
+    let mut v1 : FE2 := 0
+    for k in [:6] do
+      let (m01, m10, d) := t.getD k (0, 0, 0)
+      if (r >>> k) % 2 == 0 then
+        (v0, v1) := (m2B v0 d + m2B v1 m01, m2B v1 m10)
+      else
+        (v0, v1) := (m2B v0 m01, m2B v0 m10 + m2B v1 d)
+    return v0 + v1
+
+private def corrStepSpec (t : Array (FE2 × FE2 × FE2)) (r k : ℕ) (st : FE2 × FE2) : FE2 × FE2 :=
+  let (m01, m10, d) := t.getD k (0, 0, 0)
+  if (r >>> k) % 2 == 0 then (st.1 * d + st.2 * m01, st.2 * m10)
+  else (st.1 * m01, st.1 * m10 + st.2 * d)
+
+private theorem corrStep_bit (t : Array (FE2 × FE2 × FE2)) (r k : ℕ) (kU : USize)
+    (hkU : kU.toNat = k) (hk : k < 6) (h6 : 6 ≤ t.size)
+    (v0 v1 : FE2) :
+    corrStep t[k].1 t[k].2.1 t[k].2.2 (((USize.ofNat (r &&& 63) >>> kU) &&& 1) == 0) v0 v1 =
+      corrStepSpec t r k (v0, v1) := by
+  have hget : t.getD k (0, 0, 0) = t[k] := by
+    simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (by omega : k < t.size)]
+  have hbit : (((USize.ofNat (r &&& 63) >>> kU) &&& 1) == 0) = ((r >>> k) % 2 == 0) := by
+    have hlt64 : r &&& 63 < 64 := by
+      rw [show (63 : ℕ) = 2 ^ 6 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+      exact Nat.mod_lt r (by decide)
+    have hnb : 32 ≤ System.Platform.numBits := by
+      have hs : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := by simpa [USize.size] using USize.le_size
+      exact (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp hs
+    have hLHS : ((USize.ofNat (r &&& 63) >>> kU) &&& 1).toNat = ((r &&& 63) >>> k) &&& 1 := by
+      rw [USize.toNat_and, USize.toNat_shiftRight, m2k_usize_toNat_ofNat_lt (r &&& 63) (by omega),
+        hkU, m2k_usize_toNat_one, Nat.mod_eq_of_lt (by omega)]
+    have hmod : ((r &&& 63) >>> k) &&& 1 = (r >>> k) % 2 := by
+      rw [Nat.and_one_is_mod, show (63 : ℕ) = 2 ^ 6 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod,
+        Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
+      have h2k : 2 * 2 ^ (5 - k) = 64 / 2 ^ k := by
+        rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+      rw [show (r % 64) / 2 ^ k = (r / 2 ^ k) % (64 / 2 ^ k) by
+        rcases (show k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 by omega) with rfl | rfl | rfl | rfl | rfl | rfl <;> omega]
+      rw [← h2k, Nat.mod_mul_right_mod]
+    have h0 : (((USize.ofNat (r &&& 63) >>> kU) &&& 1) == 0) =
+        (((USize.ofNat (r &&& 63) >>> kU) &&& 1).toNat == 0) := by
+      by_cases hb : ((USize.ofNat (r &&& 63) >>> kU) &&& 1) = 0
+      · rw [hb, USize.toNat_zero]; rfl
+      · have hne : ((USize.ofNat (r &&& 63) >>> kU) &&& 1).toNat ≠ 0 :=
+          fun h => hb (USize.toNat_inj.mp (by rw [h, USize.toNat_zero]))
+        rw [beq_eq_false_iff_ne.mpr hb, beq_eq_false_iff_ne.mpr hne]
+    rw [h0, hLHS, hmod]
+  rw [corrStep, corrStepSpec, hget, hbit]
+  simp only [m2B_mul]
 
 theorem corrAFB_eq : corrAFB = corrAF := by
   funext t r
-  simp only [corrAFB, corrAF, m2B_mul]
+  unfold corrAFB corrAF
+  split
+  · rename_i h6
+    dsimp only
+    have hm0 : ((USize.ofNat (r &&& 63) &&& 1) == 0) =
+        (((USize.ofNat (r &&& 63) >>> (0 : USize)) &&& 1) == 0) := by
+      rw [USize.shiftRight_zero]
+    rw [hm0]
+    rw [corrStep_bit t r 0 0 USize.toNat_zero (by decide) h6,
+      corrStep_bit t r 1 1 m2k_usize_toNat_one (by decide) h6,
+      corrStep_bit t r 2 2 (m2k_usize_toNat_ofNat_lt 2 (by decide)) (by decide) h6,
+      corrStep_bit t r 3 3 (m2k_usize_toNat_ofNat_lt 3 (by decide)) (by decide) h6,
+      corrStep_bit t r 4 4 (m2k_usize_toNat_ofNat_lt 4 (by decide)) (by decide) h6,
+      corrStep_bit t r 5 5 (m2k_usize_toNat_ofNat_lt 5 (by decide)) (by decide) h6]
+    simp only [Id.run_bind, Id.run_pure]
+    rw [Std.Legacy.Range.forIn_eq_forIn_range']
+    rw [show List.range' 0 [:6].size = [0, 1, 2, 3, 4, 5] by decide]
+    simp only [List.forIn_cons, List.forIn_nil, ← apply_ite (ForInStep.yield (α := FE2 × FE2)),
+      ← apply_ite (pure (f := Id)), bind_pure_comp, map_pure, pure_bind, Prod.mk.eta,
+      corrStepSpec, Array.getD]
+    rfl
+  · simp only [m2B_mul]
 
 /-- `weightedCF` on `m2B`. -/
 def weightedCFB (corr : Nat → FE2) (eqL laneW : Array FE2) : FE2 := Id.run do
@@ -235,29 +448,6 @@ theorem fLayerB_eq : fLayerB = fLayer := by
   funext κ step c
   simp only [fLayerB, fLayer, fLayerTailB_eq, polyEvalFB_eq, fSumcheckB_eq, m2B_mul]
 
-/-- K1b: `fSumcheckVac` over `fSumcheckB`. -/
-def fSumcheckVacB (g : ℕ) (claim : FE2) (count k m : ℕ) : VF (List FE2 × FE2) :=
-  VF.bind (fSumcheckB g claim count (List.replicate k none)) fun r =>
-  VF.bind (fVacRounds g r.2 count m) fun v => VF.pure (r.1 ++ v.1, v.2)
-
-theorem fSumcheckVacB_eq : fSumcheckVacB = fSumcheckVac := by
-  funext g claim count k m
-  simp only [fSumcheckVacB, fSumcheckVac, fSumcheckB_eq]
-
-/-- K1b: `fLayerK` over `fLayerTailB` (zero-midstate `16:1` RMFE `D = 24, S = 1`, `Shape.tape`). -/
-def fLayerKB (κ step : ℕ) (c : LClaim) : VF LClaim :=
-  VF.bind (fE2Reads LeanVM.Protocol.Verifier.productBits) fun product =>
-  VF.guard (decide (projectedF (⟨0, c.mu, [], []⟩ : KClaim FE2) product +
-      m2B (iotaG Shape.tape κ step c.point c.W.rc) (sumF c.mu) = c.value)) <|
-  VF.bind (fE2Sample gC46) fun s =>
-  VF.bind (fPackRoundsN gC3 c.point (polyEvalFB product s)) fun vp =>
-  VF.bind (fSumcheckVacB gC3 vp.1 4 8 3) fun lv =>
-  fLayerTailB c s vp.2 lv
-
-theorem fLayerKB_eq : fLayerKB = fLayerK := by
-  funext κ step c
-  simp only [fLayerKB, fLayerK, fLayerTailB_eq, polyEvalFB_eq, fSumcheckVacB_eq, m2B_mul]
-
 /-- `fLayers` over `fLayerB`. -/
 def fLayersB (κ : ℕ) : List ℕ → LClaim → VF LClaim
   | [], c => VF.pure c
@@ -288,13 +478,12 @@ theorem fFirstB_eq (inst lanesPt output : List FE2) :
 /-- `fKHead6` over `fLayersB`, `fFirstB` (zero-midstate `16:1` RMFE `D = 24, S = 1`). -/
 def fKHead6B (κ : ℕ) (inst output : List FE2) : VF TreeHeadOutF :=
   VF.bind (fGPoint Lvm6.K.gSeg 4) fun lanes =>
-  VF.bind (fLayerKB κ 0 (fFirstB inst (Lvm6.K.digestPt lanes) output)) fun c0 =>
-  VF.bind (fLayersB κ (List.range' 1 23) c0) fun claim =>
+  VF.bind (fLayersB κ (List.range 24) (fFirstB inst lanes output)) fun claim =>
   VF.pure ⟨lanes, claim⟩
 
 theorem fKHead6B_eq : fKHead6B = fKHead6 := by
   funext κ inst output
-  simp only [fKHead6B, fKHead6, fLayersB_eq, fLayerKB_eq, fFirstB_eq]
+  simp only [fKHead6B, fKHead6, fLayersB_eq, fFirstB_eq]
 
 /-- `WRep.arr` on `outerUGFB`. -/
 def WRep.arrB : WRep → Array FE2

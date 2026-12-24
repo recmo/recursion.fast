@@ -1,5 +1,5 @@
 import LvmMPXNtt4
-import Subfield32Machine
+import Lvm6FDCost
 set_option autoImplicit false
 set_option maxRecDepth 6000
 namespace Lvm6.Subfield32.NTT
@@ -819,24 +819,24 @@ def fblockNBody (N k : ℕ) : XIR :=
     (.seq (.loopK rC4 rN4 (toWord (2 ^ k)) fpairStepBody)
       (.blk [.const uT1 (toWord (2 ^ k)), .op .add rQ rQ uT1]))))
 
-/-- An inverse level with `2^k`-pair shared-`α` blocking (`k ≤ l < ℓ`). -/
-def levelBlockNIR (N ℓ k : ℕ) : XIR :=
+/-- An inverse level with `2^k`-pair shared-`α` blocking (`k ≤ l < ℓ`, tight `ℓ`-bit `α` scan). -/
+def levelBlockNIR (_N ℓ k : ℕ) : XIR :=
   .seq (.blk [.const rQ 0, .op .shl rP2 cOne rLv, .const rN1 (toWord (2 ^ (ℓ - 1 - k)))])
-    (.loopK rC1 rN1 (toWord (2 ^ (ℓ - 1 - k))) (blockNBody N k))
+    (.loopK rC1 rN1 (toWord (2 ^ (ℓ - 1 - k))) (blockNBody ℓ k))
 
-/-- A forward level with `2^k`-pair shared-`α` blocking (`k ≤ l < ℓ`). -/
-def flevelBlockNIR (N ℓ k : ℕ) : XIR :=
+/-- A forward level with `2^k`-pair shared-`α` blocking (`k ≤ l < ℓ`, tight `ℓ`-bit `α` scan). -/
+def flevelBlockNIR (_N ℓ k : ℕ) : XIR :=
   .seq (.blk [.const rQ 0, .op .shl rP2 cOne rLv, .const rN1 (toWord (2 ^ (ℓ - 1 - k)))])
-    (.loopK rC1 rN1 (toWord (2 ^ (ℓ - 1 - k))) (fblockNBody N k))
+    (.loopK rC1 rN1 (toWord (2 ^ (ℓ - 1 - k))) (fblockNBody ℓ k))
 
-/-- One inverse level step (`k = 0`: unblocked `lvlNStep`; `k > 0`: `2^k`-blocked). -/
+/-- One inverse level step (`k = 0`: tight unblocked `levelNIR ℓ ℓ`; `k > 0`: `2^k`-blocked, table stride `N`). -/
 def lvlStepK (N ℓ k : ℕ) : XIR :=
-  if k = 0 then lvlNStep N ℓ
+  if k = 0 then .seq (levelNIR ℓ ℓ) (.blk [.op .add rLv rLv cOne, .const uT1 (toWord N), .op .add rTr rTr uT1])
   else .seq (levelBlockNIR N ℓ k) (.blk [.op .add rLv rLv cOne, .const uT1 (toWord N), .op .add rTr rTr uT1])
 
-/-- One forward level step (`k = 0`: unblocked `fStepN`; `k > 0`: `2^k`-blocked). -/
+/-- One forward level step (`k = 0`: tight unblocked `flevelNIR ℓ ℓ`; `k > 0`: `2^k`-blocked, table stride `N`). -/
 def fStepK (N ℓ k : ℕ) : XIR :=
-  if k = 0 then fStepN N ℓ
+  if k = 0 then .seq (.blk (fPreN N)) (.seq (flevelNIR ℓ ℓ) (.blk [.op .sub rKf rKf cOne]))
   else .seq (.blk (fPreN N)) (.seq (flevelBlockNIR N ℓ k) (.blk [.op .sub rKf rKf cOne]))
 
 /-- Run `cnt` inverse levels with block log-size `k`. -/
@@ -849,21 +849,29 @@ def fwdRange (N ℓ k cnt : ℕ) : XIR :=
   if cnt = 0 then .blk []
   else .seq (.blk [.const rN3 (toWord cnt)]) (.loopK rC3 rN3 (toWord cnt) (fStepK N ℓ k))
 
-/-- **2-Tier `(4, 32)` inverse NTT**: `l = 0..1` unblocked, `l = 2..4` block-4, `l ≥ 5` block-32. -/
+/-- **5-Tier `(1, 2, 4, 16, 256)` inverse NTT**: `l = 0` unblocked, `l = 1` block-2, `l = 2..3` block-4,
+`l = 4..7` block-16, `l ≥ 8` block-256. -/
 def bfly2NIR (N ℓ tb : ℕ) : XIR :=
-  let c0 := min 2 ℓ
-  let c1 := min 5 ℓ - c0
-  let c2 := ℓ - (c0 + c1)
+  let c0 := min 1 ℓ
+  let c1 := min 2 ℓ - c0
+  let c2 := min 4 ℓ - (c0 + c1)
+  let c3 := min 8 ℓ - (c0 + c1 + c2)
+  let c4 := ℓ - (c0 + c1 + c2 + c3)
   .seq (.blk [.const rLv 0, .const rTr (toWord tb)])
-    (.seq (bflyRange N ℓ 0 c0) (.seq (bflyRange N ℓ 2 c1) (bflyRange N ℓ 5 c2)))
+    (.seq (bflyRange N ℓ 0 c0) (.seq (bflyRange N ℓ 1 c1) (.seq (bflyRange N ℓ 2 c2)
+      (.seq (bflyRange N ℓ 4 c3) (bflyRange N ℓ 8 c4)))))
 
-/-- **2-Tier `(4, 32)` forward NTT**: `l ≥ 5` block-32, `l = 4..2` block-4, `l = 1..0` unblocked. -/
+/-- **5-Tier `(1, 2, 4, 16, 256)` forward NTT**: `l ≥ 8` block-256, `l = 7..4` block-16, `l = 3..2` block-4,
+`l = 1` block-2, `l = 0` unblocked. -/
 def fwd2NIR (N ℓ tb : ℕ) : XIR :=
-  let c0 := min 2 ℓ
-  let c1 := min 5 ℓ - c0
-  let c2 := ℓ - (c0 + c1)
+  let c0 := min 1 ℓ
+  let c1 := min 2 ℓ - c0
+  let c2 := min 4 ℓ - (c0 + c1)
+  let c3 := min 8 ℓ - (c0 + c1 + c2)
+  let c4 := ℓ - (c0 + c1 + c2 + c3)
   .seq (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)])
-    (.seq (fwdRange N ℓ 5 c2) (.seq (fwdRange N ℓ 2 c1) (fwdRange N ℓ 0 c0)))
+    (.seq (fwdRange N ℓ 8 c4) (.seq (fwdRange N ℓ 4 c3) (.seq (fwdRange N ℓ 2 c2)
+      (.seq (fwdRange N ℓ 1 c1) (fwdRange N ℓ 0 c0)))))
 
 /-- **1-Tier `Block-16` inverse NTT**: `l = 0..3` unblocked, `l ≥ 4` block-16. -/
 def bfly16NIR (N ℓ tb : ℕ) : XIR :=
@@ -878,6 +886,14 @@ def fwd16NIR (N ℓ tb : ℕ) : XIR :=
   let c1 := ℓ - c0
   .seq (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)])
     (.seq (fwdRange N ℓ 4 c1) (fwdRange N ℓ 0 c0))
+
+/-- **Tight unblocked inverse NTT** (`alphaNIR ℓ` with table stride `N`). -/
+def bflyTightNIR (N ℓ tb : ℕ) : XIR :=
+  .seq (.blk [.const rLv 0, .const rTr (toWord tb)]) (bflyRange N ℓ 0 ℓ)
+
+/-- **Tight unblocked forward NTT** (`alphaNIR ℓ` with table stride `N`). -/
+def fwdTightNIR (N ℓ tb : ℕ) : XIR :=
+  .seq (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) (fwdRange N ℓ 0 ℓ)
 
 /-! ### Well-formedness and non-writing lemmas -/
 
@@ -953,16 +969,16 @@ theorem fblockNBody_nw (N k : ℕ) {r : ℕ}
 
 theorem wf_levelBlockNIR (N ℓ k : ℕ) : WF (levelBlockNIR N ℓ k) :=
   ⟨by simp +decide [WF, Prim.dst, rQ, rP2, rN1], ⟨by decide, by decide, by decide⟩, by decide,
-    blockNBody_nw N k (by simp), wf_blockNBody N k⟩
+    blockNBody_nw ℓ k (by simp), wf_blockNBody ℓ k⟩
 
 theorem wf_flevelBlockNIR (N ℓ k : ℕ) : WF (flevelBlockNIR N ℓ k) :=
   ⟨by simp +decide [WF, Prim.dst, rQ, rP2, rN1], ⟨by decide, by decide, by decide⟩, by decide,
-    fblockNBody_nw N k (by simp), wf_fblockNBody N k⟩
+    fblockNBody_nw ℓ k (by simp), wf_fblockNBody ℓ k⟩
 
 theorem levelBlockNIR_nw (N ℓ k : ℕ) {r : ℕ}
     (hr : r = rA0 ∨ r = rTr ∨ r = rLv ∨ r = rC3 ∨ r = rN3 ∨ r = rKf ∨ r = rTbf ∨ 187 ≤ r) :
     ¬ Writes (levelBlockNIR N ℓ k) r := by
-  have hb : ¬ Writes (blockNBody N k) r := blockNBody_nw N k (by
+  have hb : ¬ Writes (blockNBody ℓ k) r := blockNBody_nw ℓ k (by
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | hr <;> simp [*])
   simp only [levelBlockNIR, Writes, Prim.dst, hb, List.mem_cons, exists_eq_or_imp, exists_eq_left,
     List.mem_nil_iff, or_false]
@@ -973,7 +989,7 @@ theorem levelBlockNIR_nw (N ℓ k : ℕ) {r : ℕ}
 theorem flevelBlockNIR_nw (N ℓ k : ℕ) {r : ℕ}
     (hr : r = rA0 ∨ r = rTr ∨ r = rLv ∨ r = rC3 ∨ r = rN3 ∨ r = rKf ∨ r = rTbf ∨ 187 ≤ r) :
     ¬ Writes (flevelBlockNIR N ℓ k) r := by
-  have hb : ¬ Writes (fblockNBody N k) r := fblockNBody_nw N k (by
+  have hb : ¬ Writes (fblockNBody ℓ k) r := fblockNBody_nw ℓ k (by
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | hr <;> simp [*])
   simp only [flevelBlockNIR, Writes, Prim.dst, hb, List.mem_cons, exists_eq_or_imp, exists_eq_left,
     List.mem_nil_iff, or_false]
@@ -983,12 +999,13 @@ theorem flevelBlockNIR_nw (N ℓ k : ℕ) {r : ℕ}
 
 theorem wf_lvlStepK (N ℓ k : ℕ) : WF (lvlStepK N ℓ k) := by
   unfold lvlStepK; split
-  · exact (wf_bflyNIR N ℓ 0).2.2.2.2
+  · exact ⟨(wf_bflyNIR ℓ ℓ 0).2.2.2.2.1, by simp +decide [WF, Prim.dst, rLv, uT1, rTr]⟩
   · exact ⟨wf_levelBlockNIR N ℓ k, by simp +decide [WF, Prim.dst, rLv, uT1, rTr]⟩
 
 theorem wf_fStepK (N ℓ k : ℕ) : WF (fStepK N ℓ k) := by
   unfold fStepK; split
-  · exact (wf_fwdNIR N ℓ 0).2.2.2.2
+  · exact ⟨by simp +decide [fPreN, WF, Prim.dst, rLv, uT1, rTr], (wf_fwdNIR ℓ ℓ 0).2.2.2.2.2.1,
+      by simp +decide [WF, Prim.dst, rKf]⟩
   · exact ⟨by simp +decide [fPreN, WF, Prim.dst, rLv, uT1, rTr], wf_flevelBlockNIR N ℓ k,
       by simp +decide [WF, Prim.dst, rKf]⟩
 
@@ -1011,17 +1028,20 @@ theorem lvlStepK_nw (N ℓ k : ℕ) {r : ℕ} (hr : r = rA0 ∨ r = rC3 ∨ 187 
   unfold lvlStepK; split
   · rcases hr with rfl | rfl | hr
     · exact fun h ↦ by
-        simp only [lvlNStep, Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left,
+        simp only [Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left,
           List.mem_nil_iff, or_false] at h
         rcases h with h | h
         · exact levelNIR_nw (.inl rfl) ℓ h
         · simp [rA0, rLv, uT1, rTr] at h
-    · exact (wf_bflyNIR N ℓ 0).2.2.2.1
+    · have hlC3 : ¬ Writes (levelNIR ℓ ℓ) rC3 := fun h ↦ (wf_bflyNIR ℓ ℓ 0).2.2.2.1 (.inl h)
+      simp only [Writes, Prim.dst, hlC3, List.mem_cons, exists_eq_or_imp, exists_eq_left,
+        List.mem_nil_iff, false_or, or_false]
+      simp only [rC3, rLv, uT1, rTr]; decide
     · exact fun h ↦ by
-        simp only [lvlNStep, Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left,
+        simp only [Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left,
           List.mem_nil_iff, or_false] at h
         rcases h with h | h
-        · exact levelNIR_nw_hi N ℓ hr h
+        · exact levelNIR_nw_hi ℓ ℓ hr h
         · simp only [rLv, uT1, rTr] at h; omega
   · have hl := levelBlockNIR_nw N ℓ k (by tauto)
     simp only [Writes, Prim.dst, hl, List.mem_cons, exists_eq_or_imp, exists_eq_left, List.mem_nil_iff, false_or, or_false]
@@ -1034,19 +1054,22 @@ theorem fStepK_nw (N ℓ k : ℕ) {r : ℕ} (hr : r = rA0 ∨ r = rC3 ∨ 187 �
   unfold fStepK; split
   · rcases hr with rfl | rfl | hr
     · exact fun h ↦ by
-        simp only [fStepN, fPreN, Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left,
+        simp only [fPreN, Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left,
           List.mem_nil_iff, or_false] at h
         rcases h with h | h | h
         · simp [rA0, rLv, uT1, rTr] at h
         · exact flevelNIR_nw (.inl rfl) ℓ h
         · simp [rA0, rKf] at h
-    · exact (wf_fwdNIR N ℓ 0).2.2.2.1
+    · have hlC3 : ¬ Writes (flevelNIR ℓ ℓ) rC3 := fun h ↦ (wf_fwdNIR ℓ ℓ 0).2.2.2.1 (.inr (.inl h))
+      simp only [fPreN, Writes, Prim.dst, hlC3, List.mem_cons, exists_eq_or_imp, exists_eq_left,
+        List.mem_nil_iff, false_or, or_false]
+      simp only [rC3, rLv, uT1, rTr, rKf]; decide
     · exact fun h ↦ by
-        simp only [fStepN, fPreN, Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left,
+        simp only [fPreN, Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left,
           List.mem_nil_iff, or_false] at h
         rcases h with h | h | h
         · simp only [rLv, uT1, rTr] at h; omega
-        · exact flevelNIR_nw_hi N ℓ hr h
+        · exact flevelNIR_nw_hi ℓ ℓ hr h
         · simp only [rKf] at h; omega
   · have hl := flevelBlockNIR_nw N ℓ k (by tauto)
     simp only [fPreN, Writes, Prim.dst, hl, List.mem_cons, exists_eq_or_imp, exists_eq_left, List.mem_nil_iff, false_or, or_false]
@@ -1087,16 +1110,24 @@ theorem fwdRange_nw (N ℓ k cnt : ℕ) {r : ℕ} (hr : r = rA0 ∨ 187 ≤ r) :
     · simp only [rN3, rC3, cTmp]; omega
 
 theorem wf_bfly2NIR (N ℓ tb : ℕ) : WF (bfly2NIR N ℓ tb) :=
-  ⟨by simp +decide [WF, Prim.dst, rLv, rTr], wf_bflyRange .., wf_bflyRange .., wf_bflyRange ..⟩
+  ⟨by simp +decide [WF, Prim.dst, rLv, rTr], wf_bflyRange .., wf_bflyRange .., wf_bflyRange ..,
+    wf_bflyRange .., wf_bflyRange ..⟩
 
 theorem wf_fwd2NIR (N ℓ tb : ℕ) : WF (fwd2NIR N ℓ tb) :=
-  ⟨by simp +decide [WF, Prim.dst, rKf, rTbf], wf_fwdRange .., wf_fwdRange .., wf_fwdRange ..⟩
+  ⟨by simp +decide [WF, Prim.dst, rKf, rTbf], wf_fwdRange .., wf_fwdRange .., wf_fwdRange ..,
+    wf_fwdRange .., wf_fwdRange ..⟩
 
 theorem wf_bfly16NIR (N ℓ tb : ℕ) : WF (bfly16NIR N ℓ tb) :=
   ⟨by simp +decide [WF, Prim.dst, rLv, rTr], wf_bflyRange .., wf_bflyRange ..⟩
 
 theorem wf_fwd16NIR (N ℓ tb : ℕ) : WF (fwd16NIR N ℓ tb) :=
   ⟨by simp +decide [WF, Prim.dst, rKf, rTbf], wf_fwdRange .., wf_fwdRange ..⟩
+
+theorem wf_bflyTightNIR (N ℓ tb : ℕ) : WF (bflyTightNIR N ℓ tb) :=
+  ⟨by simp +decide [WF, Prim.dst, rLv, rTr], wf_bflyRange ..⟩
+
+theorem wf_fwdTightNIR (N ℓ tb : ℕ) : WF (fwdTightNIR N ℓ tb) :=
+  ⟨by simp +decide [WF, Prim.dst, rKf, rTbf], wf_fwdRange ..⟩
 
 theorem bfly2NIR_nw (N ℓ tb : ℕ) {r : ℕ} (hr : r = rA0 ∨ 187 ≤ r) : ¬ Writes (bfly2NIR N ℓ tb) r := by
   simp only [bfly2NIR, Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left, List.mem_nil_iff,
@@ -1125,6 +1156,61 @@ theorem fwd16NIR_nw (N ℓ tb : ℕ) {r : ℕ} (hr : r = rA0 ∨ 187 ≤ r) : ¬
   rcases hr with rfl | hr
   · simp only [rA0, rKf, rTbf]; decide
   · simp only [rKf, rTbf]; omega
+
+theorem bflyTightNIR_nw (N ℓ tb : ℕ) {r : ℕ} (hr : r = rA0 ∨ 187 ≤ r) : ¬ Writes (bflyTightNIR N ℓ tb) r := by
+  simp only [bflyTightNIR, Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left, List.mem_nil_iff,
+    or_false, bflyRange_nw _ _ _ _ hr]
+  rcases hr with rfl | hr
+  · simp only [rA0, rLv, rTr]; decide
+  · simp only [rLv, rTr]; omega
+
+theorem fwdTightNIR_nw (N ℓ tb : ℕ) {r : ℕ} (hr : r = rA0 ∨ 187 ≤ r) : ¬ Writes (fwdTightNIR N ℓ tb) r := by
+  simp only [fwdTightNIR, Writes, Prim.dst, List.mem_cons, exists_eq_or_imp, exists_eq_left, List.mem_nil_iff,
+    or_false, fwdRange_nw _ _ _ _ hr]
+  rcases hr with rfl | hr
+  · simp only [rA0, rKf, rTbf]; decide
+  · simp only [rKf, rTbf]; omega
+
+/-! ### Tight `α`-bit truncation lemmas (`ℓ ≤ N`) -/
+
+private theorem sum_range_testBit_eq {ℓ N x : ℕ} {T : ℕ → BF64} (hℓ : ℓ ≤ N) (hx : x < 2 ^ ℓ) :
+    (∑ i ∈ range ℓ, if x.testBit i then T i else 0) =
+      ∑ i ∈ range N, if x.testBit i then T i else 0 := by
+  refine Finset.sum_subset (Finset.range_mono hℓ) fun i _ hi => ?_
+  have hle : ℓ ≤ i := by simp only [Finset.mem_range, not_lt] at hi; exact hi
+  have htb : x.testBit i = false := Nat.testBit_eq_false_of_lt (lt_of_lt_of_le hx (Nat.pow_le_pow_right (by norm_num) hle))
+  simp [htb]
+
+private theorem wRow_getD_eq {ℓ N : ℕ} (hℓ : ℓ ≤ N) :
+    ∀ {v : ℕ}, v < ℓ → ∀ {i : ℕ}, i < ℓ → (wRow point ℓ v).getD i 0 = (wRow point N v).getD i 0
+  | 0, _, i, hi => by rw [wRow_zero_getDN hi, wRow_zero_getDN (lt_of_lt_of_le hi hℓ)]
+  | v + 1, hv, i, hi => by
+    rw [wRow_succ_getDN v hi, wRow_succ_getDN v (lt_of_lt_of_le hi hℓ),
+      wRow_getD_eq hℓ (by omega) hi, wRow_getD_eq hℓ (by omega) hv]
+
+private theorem wAt_eq {ℓ N l x : ℕ} (hℓ : ℓ ≤ N) (hl : l < ℓ) (hx : x < 2 ^ ℓ) :
+    wAt point ℓ l x = wAt point N l x := by
+  unfold wAt
+  have hc : (∑ i ∈ range ℓ, if x.testBit i then (wRow point ℓ l).getD i 0 else 0) =
+      ∑ i ∈ range ℓ, if x.testBit i then (wRow point N l).getD i 0 else 0 :=
+    Finset.sum_congr rfl fun i hi => by rw [wRow_getD_eq hℓ hl (Finset.mem_range.mp hi)]
+  exact hc.trans (sum_range_testBit_eq hℓ hx)
+
+private theorem bflyLevel_eq {ℓ N l i : ℕ} (hℓ : ℓ ≤ N) (hl : l < ℓ) (hi : i < 2 ^ ℓ) (Y : ℕ → BF64) :
+    bflyLevel point ℓ 0 l Y i = bflyLevel point N 0 l Y i := by
+  unfold bflyLevel
+  dsimp only
+  have hbase : 0 + i / 2 ^ (l + 1) * 2 ^ (l + 1) < 2 ^ ℓ := by
+    have := Nat.div_add_mod' i (2 ^ (l + 1)); omega
+  rw [wAt_eq hℓ hl hbase]
+
+private theorem fwdLevel_eq {ℓ N l i : ℕ} (hℓ : ℓ ≤ N) (hl : l < ℓ) (hi : i < 2 ^ ℓ) (Y : ℕ → BF64) :
+    fwdLevel point ℓ l Y i = fwdLevel point N l Y i := by
+  unfold fwdLevel
+  dsimp only
+  have hbase : i / 2 ^ (l + 1) * 2 ^ (l + 1) < 2 ^ ℓ := by
+    have := Nat.div_add_mod' i (2 ^ (l + 1)); omega
+  rw [wAt_eq hℓ hl hbase]
 
 /-! ### Block index arithmetic (`k ≤ l`) -/
 
@@ -1342,7 +1428,7 @@ theorem levelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N
   generalize semXIR I (.blk [.const rQ 0, .op .shl rP2 cOne rLv, .const rN1 (toWord (2 ^ (ℓ - 1 - k)))]) s = s0
     at hM0 z0 hH0 r0
   obtain ⟨q0, p0, n0, a0, t0⟩ := r0
-  rw [loopK_eq I (blockNBody N k) s0 hM0 (by decide) (by decide) (by decide) n0, toNat_toWord hM64]
+  rw [loopK_eq I (blockNBody ℓ k) s0 hM0 (by decide) (by decide) (by decide) n0, toNat_toWord hM64]
   have hE : ∀ i, i ≠ rC1 → i ≠ cTmp → rd (entryK rC1 rN1 (toWord (2 ^ (ℓ - 1 - k))) s0.M) i = rd s0.M i :=
     fun i h1 h2 ↦ entryK_frame _ (Ne.symm h1) (Ne.symm h2)
   have hME := inv_entryK (c := rC1) (n := rN1) (K := toWord (2 ^ (ℓ - 1 - k))) hM0 (by decide)
@@ -1352,11 +1438,11 @@ theorem levelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N
     (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd s'.M x = rd s.M x) ∧
     ∀ i < 2 ^ ℓ, rdK s'.M (A + i) = if pairOf l i < m * 2 ^ k then bflyLevel point N 0 l Y i else Y i
   have nwB : ∀ r, (r = rA0 ∨ r = rP2 ∨ r = rTr) → ∀ s', Lvm.X.Inv s'.M →
-      rd (decS rC1 (semXIR I (blockNBody N k) s')).M r = rd s'.M r := fun r hr s' hs' ↦ by
+      rd (decS rC1 (semXIR I (blockNBody ℓ k) s')).M r = rd s'.M r := fun r hr s' hs' ↦ by
     rw [rd_decS (by rcases hr with rfl | rfl | rfl <;> decide)]
-    exact frame I _ s' (wf_blockNBody N k) hs' _ (by rcases hr with rfl | rfl | rfl <;> decide)
-      (blockNBody_nw N k (by rcases hr with rfl | rfl | rfl <;> simp))
-  have step : ∀ m s', m < 2 ^ (ℓ - 1 - k) → P m s' → P (m + 1) (decS rC1 (semXIR I (blockNBody N k) s')) := by
+    exact frame I _ s' (wf_blockNBody ℓ k) hs' _ (by rcases hr with rfl | rfl | rfl <;> decide)
+      (blockNBody_nw ℓ k (by rcases hr with rfl | rfl | rfl <;> simp))
+  have step : ∀ m s', m < 2 ^ (ℓ - 1 - k) → P m s' → P (m + 1) (decS rC1 (semXIR I (blockNBody ℓ k) s')) := by
     rintro m s' hm ⟨i1, i2, i3, i4, i5, i6, i7, i8⟩
     have hmq : (m + 1) * 2 ^ k ≤ 2 ^ (ℓ - 1) := by rw [← hMblk]; exact Nat.mul_le_mul_right _ hm
     have hq0lt : m * 2 ^ k < 2 ^ (ℓ - 1) := by
@@ -1364,6 +1450,9 @@ theorem levelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N
       rw [Nat.add_mul, one_mul] at hmq; omega
     have hhi0 := hiP_lt hl hq0lt
     have hlh0 := loP_lt_hiP l (m * 2 ^ k)
+    have hbase_lt : baseP l (m * 2 ^ k) < 2 ^ ℓ := by
+      have : baseP l (m * 2 ^ k) ≤ loP l (m * 2 ^ k) := by simp [loP]
+      omega
     have hbase0 : baseP l (m * 2 ^ k) < 2 ^ 64 := by
       have : baseP l (m * 2 ^ k) ≤ loP l (m * 2 ^ k) := by simp [loP]
       omega
@@ -1380,23 +1469,25 @@ theorem levelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N
     have hT1 : ∀ i < N, rdK (semXIR I (.blk pairPs) s').M (ta + i) = (wRow point N l).getD i 0 := fun i hi ↦ by
       rw [rdK_eq (hHs1 _ (by simp only [regs]; omega)), ← hT i hi]
       exact rdK_eq (i7 _ (by simp only [regs]; omega) (by omega))
-    -- Step 2: alphaNIR
-    have s1_eq : semXIR I (blockNBody N k) s' =
+    -- Step 2: alphaNIR ℓ
+    have s1_eq : semXIR I (blockNBody ℓ k) s' =
         semXIR I (.blk [.const uT1 (toWord (2 ^ k)), .op .add rQ rQ uT1])
           (semXIR I (.loopK rC4 rN4 (toWord (2 ^ k)) pairStepBody)
             (semXIR I (.blk [.const rN4 (toWord (2 ^ k))])
-              (semXIR I (alphaNIR N) (semXIR I (.blk pairPs) s')))) := by
+              (semXIR I (alphaNIR ℓ) (semXIR I (.blk pairPs) s')))) := by
       simp [blockNBody, semXIR_seq]
     generalize semXIR I (.blk pairPs) s' = s1 at pa1 pa2 pa3 hMs1 zs1 hHs1 q1 t1 hT1 s1_eq
-    have a2 := alphaNIR_sem I s1 hMs1 hN hbase0 (by simp only [regs]; omega) hta2 pa1 t1 hT1
-    have hMs2 := inv_sem I (wf_alphaNIR N) hMs1
-    have zs2 := size_sem I (alphaNIR N) s1
-    have hHs2 := hframeK I (alphaNIR N) s1 (loK_alphaNIR (N := N))
-    have nwA : ∀ r, (r = rAL ∨ r = rAH ∨ r = rQ) → rd (semXIR I (alphaNIR N) s1).M r = rd s1.M r := fun r hr ↦
-      frame I _ s1 (wf_alphaNIR N) hMs1 _ (by rcases hr with rfl | rfl | rfl <;> decide) (by
+    have a2 := alphaNIR_sem I s1 hMs1 (by omega : ℓ ≤ 64) hbase0 (by simp only [regs]; omega) (by omega : ta + ℓ < 2 ^ 64) pa1 t1
+      (fun i hi ↦ hT1 i (by omega))
+    rw [sum_range_testBit_eq (T := fun i ↦ (wRow point N l).getD i 0) hℓ hbase_lt] at a2
+    have hMs2 := inv_sem I (wf_alphaNIR ℓ) hMs1
+    have zs2 := size_sem I (alphaNIR ℓ) s1
+    have hHs2 := hframeK I (alphaNIR ℓ) s1 (loK_alphaNIR (N := ℓ))
+    have nwA : ∀ r, (r = rAL ∨ r = rAH ∨ r = rQ) → rd (semXIR I (alphaNIR ℓ) s1).M r = rd s1.M r := fun r hr ↦
+      frame I _ s1 (wf_alphaNIR ℓ) hMs1 _ (by rcases hr with rfl | rfl | rfl <;> decide) (by
         rcases hr with rfl | rfl | rfl <;>
         simp +decide [alphaNIR, alphaScanBit, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rN2, rC2, cTmp, rAL, rAH, rQ, or_false])
-    generalize semXIR I (alphaNIR N) s1 = s2 at a2 hMs2 zs2 hHs2 nwA s1_eq
+    generalize semXIR I (alphaNIR ℓ) s1 = s2 at a2 hMs2 zs2 hHs2 nwA s1_eq
     -- Step 3: const rN4 (2^k)
     have wn4 : WF (.blk [.const rN4 (toWord (2 ^ k))]) := by simp +decide [WF, Prim.dst, rN4]
     have hMs3 := inv_sem I wn4 hMs2
@@ -1499,9 +1590,9 @@ theorem levelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N
       simp only [semXIR, runPrims, List.foldl, Prim.run]
       simp (disch := first | decide | (simp only [size_set, uT1, rQ]; omega)) only [rd_set_self, rd_set_ne]
       rw [f5, add_toWord, Nat.add_mul, one_mul]
-    have hd : ∀ x, x ≠ rC1 → rd (decS rC1 (semXIR I (blockNBody N k) s')).M x = rd (semXIR I (blockNBody N k) s').M x :=
+    have hd : ∀ x, x ≠ rC1 → rd (decS rC1 (semXIR I (blockNBody ℓ k) s')).M x = rd (semXIR I (blockNBody ℓ k) s').M x :=
       fun x hx ↦ rd_decS (Ne.symm hx) _
-    refine ⟨inv_decS (inv_sem I (wf_blockNBody N k) i1) (by decide), by rw [size_decS, size_sem, i2], ?_,
+    refine ⟨inv_decS (inv_sem I (wf_blockNBody ℓ k) i1) (by decide), by rw [size_decS, size_sem, i2], ?_,
       (nwB _ (.inr (.inl rfl)) s' i1).trans i4, (nwB _ (.inl rfl) s' i1).trans i5,
       (nwB _ (.inr (.inr rfl)) s' i1).trans i6, fun x hx hx2 ↦ ?_, fun i hi ↦ ?_⟩
     · rw [hd _ (by decide), s1_eq, hQ5]
@@ -1520,7 +1611,7 @@ theorem levelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N
       rw [hE _ (by simp only [rC1]; omega) (by simp only [cTmp]; omega), hH0 x (by simp only [regs]; omega)]
     · rw [Nat.zero_mul, if_neg (Nat.not_lt_zero _), ← hY i hi]
       exact rdK_eq ((hE _ (by simp only [rC1]; omega) (by simp only [cTmp]; omega)).trans (hH0 _ (by simp only [regs]; omega)))
-  have hfin := iterL_ind (f := semXIR I (blockNBody N k)) (c := rC1) (m := 2 ^ (ℓ - 1 - k)) P step (2 ^ (ℓ - 1 - k)) 0
+  have hfin := iterL_ind (f := semXIR I (blockNBody ℓ k)) (c := rC1) (m := 2 ^ (ℓ - 1 - k)) P step (2 ^ (ℓ - 1 - k)) 0
     _ (by omega) hP0
   rw [Nat.zero_add] at hfin
   obtain ⟨-, z, -, -, -, -, f7, f8⟩ := hfin
@@ -1573,7 +1664,7 @@ theorem flevelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : 
   generalize semXIR I (.blk [.const rQ 0, .op .shl rP2 cOne rLv, .const rN1 (toWord (2 ^ (ℓ - 1 - k)))]) s = s0
     at hM0 z0 hH0 r0
   obtain ⟨q0, p0, n0, a0, t0⟩ := r0
-  rw [loopK_eq I (fblockNBody N k) s0 hM0 (by decide) (by decide) (by decide) n0, toNat_toWord hM64]
+  rw [loopK_eq I (fblockNBody ℓ k) s0 hM0 (by decide) (by decide) (by decide) n0, toNat_toWord hM64]
   have hE : ∀ i, i ≠ rC1 → i ≠ cTmp → rd (entryK rC1 rN1 (toWord (2 ^ (ℓ - 1 - k))) s0.M) i = rd s0.M i :=
     fun i h1 h2 ↦ entryK_frame _ (Ne.symm h1) (Ne.symm h2)
   have hME := inv_entryK (c := rC1) (n := rN1) (K := toWord (2 ^ (ℓ - 1 - k))) hM0 (by decide)
@@ -1583,11 +1674,11 @@ theorem flevelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : 
     (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd s'.M x = rd s.M x) ∧
     ∀ i < 2 ^ ℓ, rdK s'.M (A + i) = if pairOf l i < m * 2 ^ k then fwdLevel point N l Y i else Y i
   have nwB : ∀ r, (r = rA0 ∨ r = rP2 ∨ r = rTr) → ∀ s', Lvm.X.Inv s'.M →
-      rd (decS rC1 (semXIR I (fblockNBody N k) s')).M r = rd s'.M r := fun r hr s' hs' ↦ by
+      rd (decS rC1 (semXIR I (fblockNBody ℓ k) s')).M r = rd s'.M r := fun r hr s' hs' ↦ by
     rw [rd_decS (by rcases hr with rfl | rfl | rfl <;> decide)]
-    exact frame I _ s' (wf_fblockNBody N k) hs' _ (by rcases hr with rfl | rfl | rfl <;> decide)
-      (fblockNBody_nw N k (by rcases hr with rfl | rfl | rfl <;> simp))
-  have step : ∀ m s', m < 2 ^ (ℓ - 1 - k) → P m s' → P (m + 1) (decS rC1 (semXIR I (fblockNBody N k) s')) := by
+    exact frame I _ s' (wf_fblockNBody ℓ k) hs' _ (by rcases hr with rfl | rfl | rfl <;> decide)
+      (fblockNBody_nw ℓ k (by rcases hr with rfl | rfl | rfl <;> simp))
+  have step : ∀ m s', m < 2 ^ (ℓ - 1 - k) → P m s' → P (m + 1) (decS rC1 (semXIR I (fblockNBody ℓ k) s')) := by
     rintro m s' hm ⟨i1, i2, i3, i4, i5, i6, i7, i8⟩
     have hmq : (m + 1) * 2 ^ k ≤ 2 ^ (ℓ - 1) := by rw [← hMblk]; exact Nat.mul_le_mul_right _ hm
     have hq0lt : m * 2 ^ k < 2 ^ (ℓ - 1) := by
@@ -1595,6 +1686,9 @@ theorem flevelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : 
       rw [Nat.add_mul, one_mul] at hmq; omega
     have hhi0 := hiP_lt hl hq0lt
     have hlh0 := loP_lt_hiP l (m * 2 ^ k)
+    have hbase_lt : baseP l (m * 2 ^ k) < 2 ^ ℓ := by
+      have : baseP l (m * 2 ^ k) ≤ loP l (m * 2 ^ k) := by simp [loP]
+      omega
     have hbase0 : baseP l (m * 2 ^ k) < 2 ^ 64 := by
       have : baseP l (m * 2 ^ k) ≤ loP l (m * 2 ^ k) := by simp [loP]
       omega
@@ -1610,22 +1704,24 @@ theorem flevelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : 
     have hT1 : ∀ i < N, rdK (semXIR I (.blk pairPs) s').M (ta + i) = (wRow point N l).getD i 0 := fun i hi ↦ by
       rw [rdK_eq (hHs1 _ (by simp only [regs]; omega)), ← hT i hi]
       exact rdK_eq (i7 _ (by simp only [regs]; omega) (by omega))
-    have s1_eq : semXIR I (fblockNBody N k) s' =
+    have s1_eq : semXIR I (fblockNBody ℓ k) s' =
         semXIR I (.blk [.const uT1 (toWord (2 ^ k)), .op .add rQ rQ uT1])
           (semXIR I (.loopK rC4 rN4 (toWord (2 ^ k)) fpairStepBody)
             (semXIR I (.blk [.const rN4 (toWord (2 ^ k))])
-              (semXIR I (alphaNIR N) (semXIR I (.blk pairPs) s')))) := by
+              (semXIR I (alphaNIR ℓ) (semXIR I (.blk pairPs) s')))) := by
       simp [fblockNBody, semXIR_seq]
     generalize semXIR I (.blk pairPs) s' = s1 at pa1 pa2 pa3 hMs1 zs1 hHs1 q1 t1 hT1 s1_eq
-    have a2 := alphaNIR_sem I s1 hMs1 hN hbase0 (by simp only [regs]; omega) hta2 pa1 t1 hT1
-    have hMs2 := inv_sem I (wf_alphaNIR N) hMs1
-    have zs2 := size_sem I (alphaNIR N) s1
-    have hHs2 := hframeK I (alphaNIR N) s1 (loK_alphaNIR (N := N))
-    have nwA : ∀ r, (r = rAL ∨ r = rAH ∨ r = rQ) → rd (semXIR I (alphaNIR N) s1).M r = rd s1.M r := fun r hr ↦
-      frame I _ s1 (wf_alphaNIR N) hMs1 _ (by rcases hr with rfl | rfl | rfl <;> decide) (by
+    have a2 := alphaNIR_sem I s1 hMs1 (by omega : ℓ ≤ 64) hbase0 (by simp only [regs]; omega) (by omega : ta + ℓ < 2 ^ 64) pa1 t1
+      (fun i hi ↦ hT1 i (by omega))
+    rw [sum_range_testBit_eq (T := fun i ↦ (wRow point N l).getD i 0) hℓ hbase_lt] at a2
+    have hMs2 := inv_sem I (wf_alphaNIR ℓ) hMs1
+    have zs2 := size_sem I (alphaNIR ℓ) s1
+    have hHs2 := hframeK I (alphaNIR ℓ) s1 (loK_alphaNIR (N := ℓ))
+    have nwA : ∀ r, (r = rAL ∨ r = rAH ∨ r = rQ) → rd (semXIR I (alphaNIR ℓ) s1).M r = rd s1.M r := fun r hr ↦
+      frame I _ s1 (wf_alphaNIR ℓ) hMs1 _ (by rcases hr with rfl | rfl | rfl <;> decide) (by
         rcases hr with rfl | rfl | rfl <;>
         simp +decide [alphaNIR, alphaScanBit, Writes, Prim.dst, rBit, uT1, rTa, fG, fAl, uI, rN2, rC2, cTmp, rAL, rAH, rQ, or_false])
-    generalize semXIR I (alphaNIR N) s1 = s2 at a2 hMs2 zs2 hHs2 nwA s1_eq
+    generalize semXIR I (alphaNIR ℓ) s1 = s2 at a2 hMs2 zs2 hHs2 nwA s1_eq
     have wn4 : WF (.blk [.const rN4 (toWord (2 ^ k))]) := by simp +decide [WF, Prim.dst, rN4]
     have hMs3 := inv_sem I wn4 hMs2
     have zs3 := size_sem I (.blk [.const rN4 (toWord (2 ^ k))]) s2
@@ -1725,9 +1821,9 @@ theorem flevelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : 
       simp only [semXIR, runPrims, List.foldl, Prim.run]
       simp (disch := first | decide | (simp only [size_set, uT1, rQ]; omega)) only [rd_set_self, rd_set_ne]
       rw [f5, add_toWord, Nat.add_mul, one_mul]
-    have hd : ∀ x, x ≠ rC1 → rd (decS rC1 (semXIR I (fblockNBody N k) s')).M x = rd (semXIR I (fblockNBody N k) s').M x :=
+    have hd : ∀ x, x ≠ rC1 → rd (decS rC1 (semXIR I (fblockNBody ℓ k) s')).M x = rd (semXIR I (fblockNBody ℓ k) s').M x :=
       fun x hx ↦ rd_decS (Ne.symm hx) _
-    refine ⟨inv_decS (inv_sem I (wf_fblockNBody N k) i1) (by decide), by rw [size_decS, size_sem, i2], ?_,
+    refine ⟨inv_decS (inv_sem I (wf_fblockNBody ℓ k) i1) (by decide), by rw [size_decS, size_sem, i2], ?_,
       (nwB _ (.inr (.inl rfl)) s' i1).trans i4, (nwB _ (.inl rfl) s' i1).trans i5,
       (nwB _ (.inr (.inr rfl)) s' i1).trans i6, fun x hx hx2 ↦ ?_, fun i hi ↦ ?_⟩
     · rw [hd _ (by decide), s1_eq, hQ5]
@@ -1746,7 +1842,7 @@ theorem flevelBlockNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : 
       rw [hE _ (by simp only [rC1]; omega) (by simp only [cTmp]; omega), hH0 x (by simp only [regs]; omega)]
     · rw [Nat.zero_mul, if_neg (Nat.not_lt_zero _), ← hY i hi]
       exact rdK_eq ((hE _ (by simp only [rC1]; omega) (by simp only [cTmp]; omega)).trans (hH0 _ (by simp only [regs]; omega)))
-  have hfin := iterL_ind (f := semXIR I (fblockNBody N k)) (c := rC1) (m := 2 ^ (ℓ - 1 - k)) P step (2 ^ (ℓ - 1 - k)) 0
+  have hfin := iterL_ind (f := semXIR I (fblockNBody ℓ k)) (c := rC1) (m := 2 ^ (ℓ - 1 - k)) P step (2 ^ (ℓ - 1 - k)) 0
     _ (by omega) hP0
   rw [Nat.zero_add] at hfin
   obtain ⟨-, z, -, -, -, -, f7, f8⟩ := hfin
@@ -1819,10 +1915,12 @@ theorem bflyRange_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤
           (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd (semXIR I lev s').M x = rd s'.M x) ∧
           (semXIR I lev s').M.size = s'.M.size := by
         by_cases hk0 : k = 0
-        · refine ⟨levelNIR N ℓ, by simp [lvlStepK, lvlNStep, hk0], (wf_bflyNIR N ℓ tb).2.2.2.2.1,
+        · refine ⟨levelNIR ℓ ℓ, by simp [lvlStepK, hk0], (wf_bflyNIR ℓ ℓ tb).2.2.2.2.1,
             fun r hr ↦ levelNIR_nw (by rcases hr with rfl | rfl | rfl <;> simp) ℓ, ?_⟩
-          exact levelNIR_sem I s' i1 hN (Y := bflyRun point N 0 (start + j) Y) hℓ (by omega)
-            (by simp only [regs]; omega) hA2 (by omega) (by simp only [regs]; omega) (by omega) (by omega) i3 i5 i4 hT i7
+          obtain ⟨r1, r2, r3⟩ := levelNIR_sem (N := ℓ) I s' i1 (by omega) (Y := bflyRun point N 0 (start + j) Y) le_rfl (by omega)
+            (by simp only [regs]; omega) hA2 (by omega) (by simp only [regs]; omega) (by omega) (by omega) i3 i5 i4
+            (fun i hi ↦ (hT i (by omega)).trans (wRow_getD_eq hℓ (by omega) hi).symm) i7
+          exact ⟨fun i hi ↦ (r1 i hi).trans (bflyLevel_eq hℓ (by omega) hi _), r2, r3⟩
         · refine ⟨levelBlockNIR N ℓ k, by simp [lvlStepK, hk0], wf_levelBlockNIR N ℓ k,
             fun r hr ↦ levelBlockNIR_nw N ℓ k (by rcases hr with rfl | rfl | rfl <;> simp), ?_⟩
           exact levelBlockNIR_sem I s' i1 hN (Y := bflyRun point N 0 (start + j) Y) hℓ (by omega) (by omega)
@@ -1942,10 +2040,12 @@ theorem fwdRange_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 
           rw [← i7 i hi]; exact rdK_eq (hH1 _ (by simp only [regs]; omega))
         have a1 : rd s1.M rA0 = toWord A := (p3 _ (by decide) (by decide) (by decide)).trans i5
         by_cases hk0 : k = 0
-        · refine ⟨flevelNIR N ℓ, by simp [fStepK, fStepN, hk0], (wf_fwdNIR N ℓ tb).2.2.2.2.2.1,
+        · refine ⟨flevelNIR ℓ ℓ, by simp [fStepK, hk0], (wf_fwdNIR ℓ ℓ tb).2.2.2.2.2.1,
             fun r hr ↦ flevelNIR_nw (by rcases hr with rfl | rfl | rfl <;> simp) ℓ, ?_⟩
-          exact flevelNIR_sem (hN := hN) I s1 hM1 (Y := fwdTopN N ℓ (j0 + j) Y) (l := ℓ - 1 - (j0 + j)) hℓ (by omega)
-            (by simp only [regs]; omega) hA2 (by omega) (by simp only [regs]; omega) (by omega) (by omega) p1 a1 p2 hT hY1
+          obtain ⟨r1, r2, r3⟩ := flevelNIR_sem (N := ℓ) I s1 hM1 (by omega) (Y := fwdTopN N ℓ (j0 + j) Y) (l := ℓ - 1 - (j0 + j)) le_rfl (by omega)
+            (by simp only [regs]; omega) hA2 (by omega) (by simp only [regs]; omega) (by omega) (by omega) p1 a1 p2
+            (fun i hi ↦ (hT i (by omega)).trans (wRow_getD_eq hℓ (by omega) hi).symm) hY1
+          exact ⟨fun i hi ↦ (r1 i hi).trans (fwdLevel_eq hℓ (by omega) hi _), r2, r3⟩
         · refine ⟨flevelBlockNIR N ℓ k, by simp [fStepK, hk0], wf_flevelBlockNIR N ℓ k,
             fun r hr ↦ flevelBlockNIR_nw N ℓ k (by rcases hr with rfl | rfl | rfl <;> simp), ?_⟩
           exact flevelBlockNIR_sem (hN := hN) I s1 hM1 (Y := fwdTopN N ℓ (j0 + j) Y) (l := ℓ - 1 - (j0 + j)) hℓ
@@ -1991,7 +2091,7 @@ theorem fwdRange_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 
     rw [Nat.zero_add] at hfin
     exact ⟨hfin.2.2.2.2.2.2, hfin.2.2.2.2.2.1, hfin.2.2.1, hfin.2.2.2.1, hfin.2.2.2.2.1, hfin.1, hfin.2.1⟩
 
-/-- **2-Tier `(4, 32)` inverse NTT** matches `bflyRun point N 0 ℓ Y` identically. -/
+/-- **5-Tier `(1, 2, 4, 16, 256)` inverse NTT** matches `bflyRun point N 0 ℓ Y` identically. -/
 theorem bfly2NIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 64) {A tb ℓ : ℕ} {Y : ℕ → BF64}
     (hℓ : ℓ ≤ N) (hA : regs ≤ A) (hA2 : A + 2 ^ ℓ < 2 ^ 64) (hsz : A + 2 ^ ℓ ≤ s.M.size)
     (htb : regs ≤ tb) (htb2 : tb + N * N < 2 ^ 64) (hdisj : tb + N * N ≤ A ∨ A + 2 ^ ℓ ≤ tb)
@@ -2002,7 +2102,11 @@ theorem bfly2NIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 
     (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd (semXIR I (bfly2NIR N ℓ tb) s).M x = rd s.M x) ∧
     Lvm.X.Inv (semXIR I (bfly2NIR N ℓ tb) s).M := by
   have hs := hM.1; simp only [regs] at hs hA htb
-  set c0 := min 2 ℓ; set c1 := min 5 ℓ - c0; set c2 := ℓ - (c0 + c1)
+  set c0 := min 1 ℓ
+  set c1 := min 2 ℓ - c0
+  set c2 := min 4 ℓ - (c0 + c1)
+  set c3 := min 8 ℓ - (c0 + c1 + c2)
+  set c4 := ℓ - (c0 + c1 + c2 + c3)
   have w0 : WF (.blk [.const rLv 0, .const rTr (toWord tb)]) := by simp +decide [WF, Prim.dst, rLv, rTr]
   have hM0 := inv_sem I w0 hM
   have z0 := size_sem I (.blk [.const rLv 0, .const rTr (toWord tb)]) s
@@ -2016,7 +2120,7 @@ theorem bfly2NIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 
     · rfl
     · simp
     · exact hA0
-  rw [bfly2NIR, semXIR_seq, semXIR_seq, semXIR_seq]
+  rw [bfly2NIR, semXIR_seq, semXIR_seq, semXIR_seq, semXIR_seq, semXIR_seq]
   generalize semXIR I (.blk [.const rLv 0, .const rTr (toWord tb)]) s = s0 at hM0 z0 hH0 r0
   obtain ⟨y1, f1, l1, t1, a1, m1, z1⟩ := bflyRange_sem I s0 hM0 hN (Y := Y) (start := 0) (cnt := c0) (k := 0)
     hℓ (by omega) (.inr (Nat.zero_le _)) (by simp only [regs]; omega) hA2 (by omega)
@@ -2030,22 +2134,40 @@ theorem bfly2NIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 
         have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega
       rw [rdK_eq (f1 _ (by simp only [regs]; omega) (by omega)), rdK_eq (hH0 _ (by simp only [regs]; omega)), hW v hv i hi]
   generalize semXIR I (bflyRange N ℓ 0 c0) s0 = s1 at y1 f1 l1 t1 a1 m1 z1 hW1
-  obtain ⟨y2, f2, l2, t2, a2, m2, z2⟩ := bflyRange_sem I s1 m1 hN (Y := Y) (start := c0) (cnt := c1) (k := 2)
+  obtain ⟨y2, f2, l2, t2, a2, m2, z2⟩ := bflyRange_sem I s1 m1 hN (Y := Y) (start := c0) (cnt := c1) (k := 1)
     hℓ (by omega) (by by_cases h : c1 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
     (by omega) (by simp only [regs]; omega) htb2 hdisj l1 t1 a1 hW1 y1
-  have hW2 : ∀ v < N, ∀ i < N, rdK (semXIR I (bflyRange N ℓ 2 c1) s1).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
+  have hW2 : ∀ v < N, ∀ i < N, rdK (semXIR I (bflyRange N ℓ 1 c1) s1).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
     fun v hv i hi ↦ by
       have hvn : N * v + i < N * N := by
         have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega
       rw [rdK_eq (f2 _ (by simp only [regs]; omega) (by omega)), hW1 v hv i hi]
-  generalize semXIR I (bflyRange N ℓ 2 c1) s1 = s2 at y2 f2 l2 t2 a2 m2 z2 hW2
-  obtain ⟨y3, f3, -, -, -, m3, -⟩ := bflyRange_sem I s2 m2 hN (Y := Y) (start := c0 + c1) (cnt := c2) (k := 5)
+  generalize semXIR I (bflyRange N ℓ 1 c1) s1 = s2 at y2 f2 l2 t2 a2 m2 z2 hW2
+  obtain ⟨y3, f3, l3, t3, a3, m3, z3⟩ := bflyRange_sem I s2 m2 hN (Y := Y) (start := c0 + c1) (cnt := c2) (k := 2)
     hℓ (by omega) (by by_cases h : c2 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
     (by omega) (by simp only [regs]; omega) htb2 hdisj l2 t2 a2 hW2 y2
-  rw [show c0 + c1 + c2 = ℓ by omega] at y3
-  exact ⟨y3, fun x hx hx2 ↦ (f3 x hx hx2).trans ((f2 x hx hx2).trans ((f1 x hx hx2).trans (hH0 x hx))), m3⟩
+  have hW3 : ∀ v < N, ∀ i < N, rdK (semXIR I (bflyRange N ℓ 2 c2) s2).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
+    fun v hv i hi ↦ by
+      have hvn : N * v + i < N * N := by
+        have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega
+      rw [rdK_eq (f3 _ (by simp only [regs]; omega) (by omega)), hW2 v hv i hi]
+  generalize semXIR I (bflyRange N ℓ 2 c2) s2 = s3 at y3 f3 l3 t3 a3 m3 z3 hW3
+  obtain ⟨y4, f4, l4, t4, a4, m4, z4⟩ := bflyRange_sem I s3 m3 hN (Y := Y) (start := c0 + c1 + c2) (cnt := c3) (k := 4)
+    hℓ (by omega) (by by_cases h : c3 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
+    (by omega) (by simp only [regs]; omega) htb2 hdisj l3 t3 a3 hW3 y3
+  have hW4 : ∀ v < N, ∀ i < N, rdK (semXIR I (bflyRange N ℓ 4 c3) s3).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
+    fun v hv i hi ↦ by
+      have hvn : N * v + i < N * N := by
+        have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega
+      rw [rdK_eq (f4 _ (by simp only [regs]; omega) (by omega)), hW3 v hv i hi]
+  generalize semXIR I (bflyRange N ℓ 4 c3) s3 = s4 at y4 f4 l4 t4 a4 m4 z4 hW4
+  obtain ⟨y5, f5, -, -, -, m5, -⟩ := bflyRange_sem I s4 m4 hN (Y := Y) (start := c0 + c1 + c2 + c3) (cnt := c4) (k := 8)
+    hℓ (by omega) (by by_cases h : c4 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
+    (by omega) (by simp only [regs]; omega) htb2 hdisj l4 t4 a4 hW4 y4
+  rw [show c0 + c1 + c2 + c3 + c4 = ℓ by omega] at y5
+  exact ⟨y5, fun x hx hx2 ↦ (f5 x hx hx2).trans ((f4 x hx hx2).trans ((f3 x hx hx2).trans ((f2 x hx hx2).trans ((f1 x hx hx2).trans (hH0 x hx))))), m5⟩
 
-/-- **2-Tier `(4, 32)` forward NTT** matches `fwdRun point N ℓ Y` identically. -/
+/-- **5-Tier `(1, 2, 4, 16, 256)` forward NTT** matches `fwdRun point N ℓ Y` identically. -/
 theorem fwd2NIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 64) {A tb ℓ : ℕ} {Y : ℕ → BF64}
     (hℓ : ℓ ≤ N) (hA : regs ≤ A) (hA2 : A + 2 ^ ℓ < 2 ^ 64) (hsz : A + 2 ^ ℓ ≤ s.M.size)
     (htb : regs ≤ tb) (htb2 : tb + N * N < 2 ^ 64) (hdisj : tb + N * N ≤ A ∨ A + 2 ^ ℓ ≤ tb)
@@ -2056,7 +2178,11 @@ theorem fwd2NIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 6
     (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd (semXIR I (fwd2NIR N ℓ tb) s).M x = rd s.M x) ∧
     Lvm.X.Inv (semXIR I (fwd2NIR N ℓ tb) s).M := by
   have hs := hM.1; simp only [regs] at hs hA htb
-  set c0 := min 2 ℓ; set c1 := min 5 ℓ - c0; set c2 := ℓ - (c0 + c1)
+  set c0 := min 1 ℓ
+  set c1 := min 2 ℓ - c0
+  set c2 := min 4 ℓ - (c0 + c1)
+  set c3 := min 8 ℓ - (c0 + c1 + c2)
+  set c4 := ℓ - (c0 + c1 + c2 + c3)
   have w0 : WF (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) := by simp +decide [WF, Prim.dst, rKf, rTbf]
   have hM0 := inv_sem I w0 hM
   have z0 := size_sem I (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) s
@@ -2069,35 +2195,53 @@ theorem fwd2NIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 6
     simp (disch := first | decide | (simp only [size_set, rKf, rTbf]; omega)) only [rd_set_self, rd_set_ne]
     · simp
     · exact hA0
-  rw [fwd2NIR, semXIR_seq, semXIR_seq, semXIR_seq]
+  rw [fwd2NIR, semXIR_seq, semXIR_seq, semXIR_seq, semXIR_seq, semXIR_seq]
   generalize semXIR I (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) s = s0 at hM0 z0 hH0 r0
-  obtain ⟨y1, f1, k1, t1, a1, m1, z1⟩ := fwdRange_sem I s0 hM0 hN (Y := Y) (j0 := 0) (cnt := c2) (k := 5)
-    hℓ (by omega) (by by_cases h : c2 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
+  obtain ⟨y1, f1, k1, t1, a1, m1, z1⟩ := fwdRange_sem I s0 hM0 hN (Y := Y) (j0 := 0) (cnt := c4) (k := 8)
+    hℓ (by omega) (by by_cases h : c4 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
     (by omega) (by simp only [regs]; omega) htb2 hdisj r0.1 r0.2.1 r0.2.2
     (fun v hv i hi ↦ by rw [rdK_eq (hH0 _ (by simp only [regs]; omega)), hW v hv i hi])
     (fun i hi ↦ by rw [rdK_eq (hH0 _ (by simp only [regs]; omega)), hY i hi]; rfl)
   rw [Nat.zero_add] at y1 k1
-  have hW1 : ∀ v < N, ∀ i < N, rdK (semXIR I (fwdRange N ℓ 5 c2) s0).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
+  have hW1 : ∀ v < N, ∀ i < N, rdK (semXIR I (fwdRange N ℓ 8 c4) s0).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
     fun v hv i hi ↦ by
       have hvn : N * v + i < N * N := by
         have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega
       rw [rdK_eq (f1 _ (by simp only [regs]; omega) (by omega)), rdK_eq (hH0 _ (by simp only [regs]; omega)), hW v hv i hi]
-  generalize semXIR I (fwdRange N ℓ 5 c2) s0 = s1 at y1 f1 k1 t1 a1 m1 z1 hW1
-  obtain ⟨y2, f2, k2, t2, a2, m2, z2⟩ := fwdRange_sem I s1 m1 hN (Y := Y) (j0 := c2) (cnt := c1) (k := 2)
-    hℓ (by omega) (by by_cases h : c1 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
+  generalize semXIR I (fwdRange N ℓ 8 c4) s0 = s1 at y1 f1 k1 t1 a1 m1 z1 hW1
+  obtain ⟨y2, f2, k2, t2, a2, m2, z2⟩ := fwdRange_sem I s1 m1 hN (Y := Y) (j0 := c4) (cnt := c3) (k := 4)
+    hℓ (by omega) (by by_cases h : c3 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
     (by omega) (by simp only [regs]; omega) htb2 hdisj k1 t1 a1 hW1 y1
-  have hW2 : ∀ v < N, ∀ i < N, rdK (semXIR I (fwdRange N ℓ 2 c1) s1).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
+  have hW2 : ∀ v < N, ∀ i < N, rdK (semXIR I (fwdRange N ℓ 4 c3) s1).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
     fun v hv i hi ↦ by
       have hvn : N * v + i < N * N := by
         have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega
       rw [rdK_eq (f2 _ (by simp only [regs]; omega) (by omega)), hW1 v hv i hi]
-  generalize semXIR I (fwdRange N ℓ 2 c1) s1 = s2 at y2 f2 k2 t2 a2 m2 z2 hW2
-  obtain ⟨y3, f3, -, -, -, m3, -⟩ := fwdRange_sem I s2 m2 hN (Y := Y) (j0 := c2 + c1) (cnt := c0) (k := 0)
-    hℓ (by omega) (.inr (Nat.zero_le _)) (by simp only [regs]; omega) hA2
+  generalize semXIR I (fwdRange N ℓ 4 c3) s1 = s2 at y2 f2 k2 t2 a2 m2 z2 hW2
+  obtain ⟨y3, f3, k3, t3, a3, m3, z3⟩ := fwdRange_sem I s2 m2 hN (Y := Y) (j0 := c4 + c3) (cnt := c2) (k := 2)
+    hℓ (by omega) (by by_cases h : c2 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
     (by omega) (by simp only [regs]; omega) htb2 hdisj k2 t2 a2 hW2 y2
-  rw [show c2 + c1 + c0 = ℓ by omega] at y3
-  refine ⟨fun i hi ↦ ?_, fun x hx hx2 ↦ (f3 x hx hx2).trans ((f2 x hx hx2).trans ((f1 x hx hx2).trans (hH0 x hx))), m3⟩
-  rw [y3 i hi, fwdRun_topN N ℓ Y ℓ le_rfl, Nat.sub_self]; rfl
+  have hW3 : ∀ v < N, ∀ i < N, rdK (semXIR I (fwdRange N ℓ 2 c2) s2).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
+    fun v hv i hi ↦ by
+      have hvn : N * v + i < N * N := by
+        have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega
+      rw [rdK_eq (f3 _ (by simp only [regs]; omega) (by omega)), hW2 v hv i hi]
+  generalize semXIR I (fwdRange N ℓ 2 c2) s2 = s3 at y3 f3 k3 t3 a3 m3 z3 hW3
+  obtain ⟨y4, f4, k4, t4, a4, m4, z4⟩ := fwdRange_sem I s3 m3 hN (Y := Y) (j0 := c4 + c3 + c2) (cnt := c1) (k := 1)
+    hℓ (by omega) (by by_cases h : c1 = 0; exact .inl h; exact .inr (by omega)) (by simp only [regs]; omega) hA2
+    (by omega) (by simp only [regs]; omega) htb2 hdisj k3 t3 a3 hW3 y3
+  have hW4 : ∀ v < N, ∀ i < N, rdK (semXIR I (fwdRange N ℓ 1 c1) s3).M (tb + N * v + i) = (wRow point N v).getD i 0 :=
+    fun v hv i hi ↦ by
+      have hvn : N * v + i < N * N := by
+        have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega
+      rw [rdK_eq (f4 _ (by simp only [regs]; omega) (by omega)), hW3 v hv i hi]
+  generalize semXIR I (fwdRange N ℓ 1 c1) s3 = s4 at y4 f4 k4 t4 a4 m4 z4 hW4
+  obtain ⟨y5, f5, -, -, -, m5, -⟩ := fwdRange_sem I s4 m4 hN (Y := Y) (j0 := c4 + c3 + c2 + c1) (cnt := c0) (k := 0)
+    hℓ (by omega) (.inr (Nat.zero_le _)) (by simp only [regs]; omega) hA2
+    (by omega) (by simp only [regs]; omega) htb2 hdisj k4 t4 a4 hW4 y4
+  rw [show c4 + c3 + c2 + c1 + c0 = ℓ by omega] at y5
+  refine ⟨fun i hi ↦ ?_, fun x hx hx2 ↦ (f5 x hx hx2).trans ((f4 x hx hx2).trans ((f3 x hx hx2).trans ((f2 x hx hx2).trans ((f1 x hx hx2).trans (hH0 x hx))))), m5⟩
+  rw [y5 i hi, fwdRun_topN N ℓ Y ℓ le_rfl, Nat.sub_self]; rfl
 
 /-- **1-Tier `Block-16` inverse NTT** matches `bflyRun point N 0 ℓ Y` identically. -/
 theorem bfly16NIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 64) {A tb ℓ : ℕ} {Y : ℕ → BF64}
@@ -2188,5 +2332,73 @@ theorem fwd16NIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 
   rw [show c1 + c0 = ℓ by omega] at y2
   refine ⟨fun i hi ↦ ?_, fun x hx hx2 ↦ (f2 x hx hx2).trans ((f1 x hx hx2).trans (hH0 x hx)), m2⟩
   rw [y2 i hi, fwdRun_topN N ℓ Y ℓ le_rfl, Nat.sub_self]; rfl
+
+/-- **Tight unblocked inverse NTT** matches `bflyRun point N 0 ℓ Y` identically. -/
+theorem bflyTightNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 64) {A tb ℓ : ℕ} {Y : ℕ → BF64}
+    (hℓ : ℓ ≤ N) (hA : regs ≤ A) (hA2 : A + 2 ^ ℓ < 2 ^ 64) (hsz : A + 2 ^ ℓ ≤ s.M.size)
+    (htb : regs ≤ tb) (htb2 : tb + N * N < 2 ^ 64) (hdisj : tb + N * N ≤ A ∨ A + 2 ^ ℓ ≤ tb)
+    (hA0 : rd s.M rA0 = toWord A)
+    (hW : ∀ v < N, ∀ i < N, rdK s.M (tb + N * v + i) = (wRow point N v).getD i 0)
+    (hY : ∀ i < 2 ^ ℓ, rdK s.M (A + i) = Y i) :
+    (∀ i < 2 ^ ℓ, rdK (semXIR I (bflyTightNIR N ℓ tb) s).M (A + i) = bflyRun point N 0 ℓ Y i) ∧
+    (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd (semXIR I (bflyTightNIR N ℓ tb) s).M x = rd s.M x) ∧
+    Lvm.X.Inv (semXIR I (bflyTightNIR N ℓ tb) s).M := by
+  have hs := hM.1; simp only [regs] at hs hA htb
+  have w0 : WF (.blk [.const rLv 0, .const rTr (toWord tb)]) := by simp +decide [WF, Prim.dst, rLv, rTr]
+  have hM0 := inv_sem I w0 hM
+  have z0 := size_sem I (.blk [.const rLv 0, .const rTr (toWord tb)]) s
+  have hH0 := hframe I (.blk [.const rLv 0, .const rTr (toWord tb)]) s (by simp +decide [Lo, Prim.dst, regs, rLv, rTr])
+  have r0 : rd (semXIR I (.blk [.const rLv 0, .const rTr (toWord tb)]) s).M rLv = toWord 0 ∧
+      rd (semXIR I (.blk [.const rLv 0, .const rTr (toWord tb)]) s).M rTr = toWord (tb + N * 0) ∧
+      rd (semXIR I (.blk [.const rLv 0, .const rTr (toWord tb)]) s).M rA0 = toWord A := by
+    simp only [semXIR, runPrims, List.foldl, Prim.run]
+    refine ⟨?_, ?_, ?_⟩ <;>
+    simp (disch := first | decide | (simp only [size_set, rLv, rTr]; omega)) only [rd_set_self, rd_set_ne]
+    · rfl
+    · simp
+    · exact hA0
+  rw [bflyTightNIR, semXIR_seq]
+  generalize semXIR I (.blk [.const rLv 0, .const rTr (toWord tb)]) s = s0 at hM0 z0 hH0 r0
+  obtain ⟨y1, f1, -, -, -, m1, -⟩ := bflyRange_sem I s0 hM0 hN (Y := Y) (start := 0) (cnt := ℓ) (k := 0)
+    hℓ (by omega) (.inr (Nat.zero_le _)) (by simp only [regs]; omega) hA2 (by omega)
+    (by simp only [regs]; omega) htb2 hdisj r0.1 r0.2.1 r0.2.2
+    (fun v hv i hi ↦ by rw [rdK_eq (hH0 _ (by simp only [regs]; omega)), hW v hv i hi])
+    (fun i hi ↦ by rw [rdK_eq (hH0 _ (by simp only [regs]; omega)), hY i hi]; rfl)
+  rw [Nat.zero_add] at y1
+  exact ⟨y1, fun x hx hx2 ↦ (f1 x hx hx2).trans (hH0 x hx), m1⟩
+
+/-- **Tight unblocked forward NTT** matches `fwdRun point N ℓ Y` identically. -/
+theorem fwdTightNIR_sem (I : Array Word) (s : St) (hM : Lvm.X.Inv s.M) (hN : N ≤ 64) {A tb ℓ : ℕ} {Y : ℕ → BF64}
+    (hℓ : ℓ ≤ N) (hA : regs ≤ A) (hA2 : A + 2 ^ ℓ < 2 ^ 64) (hsz : A + 2 ^ ℓ ≤ s.M.size)
+    (htb : regs ≤ tb) (htb2 : tb + N * N < 2 ^ 64) (hdisj : tb + N * N ≤ A ∨ A + 2 ^ ℓ ≤ tb)
+    (hA0 : rd s.M rA0 = toWord A)
+    (hW : ∀ v < N, ∀ i < N, rdK s.M (tb + N * v + i) = (wRow point N v).getD i 0)
+    (hY : ∀ i < 2 ^ ℓ, rdK s.M (A + i) = Y i) :
+    (∀ i < 2 ^ ℓ, rdK (semXIR I (fwdTightNIR N ℓ tb) s).M (A + i) = fwdRun point N ℓ Y i) ∧
+    (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd (semXIR I (fwdTightNIR N ℓ tb) s).M x = rd s.M x) ∧
+    Lvm.X.Inv (semXIR I (fwdTightNIR N ℓ tb) s).M := by
+  have hs := hM.1; simp only [regs] at hs hA htb
+  have w0 : WF (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) := by simp +decide [WF, Prim.dst, rKf, rTbf]
+  have hM0 := inv_sem I w0 hM
+  have z0 := size_sem I (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) s
+  have hH0 := hframe I (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) s (by simp +decide [Lo, Prim.dst, regs, rKf, rTbf])
+  have r0 : rd (semXIR I (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) s).M rKf = toWord (ℓ - 0) ∧
+      rd (semXIR I (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) s).M rTbf = toWord tb ∧
+      rd (semXIR I (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) s).M rA0 = toWord A := by
+    simp only [semXIR, runPrims, List.foldl, Prim.run]
+    refine ⟨?_, ?_, ?_⟩ <;>
+    simp (disch := first | decide | (simp only [size_set, rKf, rTbf]; omega)) only [rd_set_self, rd_set_ne]
+    · simp
+    · exact hA0
+  rw [fwdTightNIR, semXIR_seq]
+  generalize semXIR I (.blk [.const rKf (toWord ℓ), .const rTbf (toWord tb)]) s = s0 at hM0 z0 hH0 r0
+  obtain ⟨y1, f1, -, -, -, m1, -⟩ := fwdRange_sem I s0 hM0 hN (Y := Y) (j0 := 0) (cnt := ℓ) (k := 0)
+    hℓ (by omega) (.inr (Nat.zero_le _)) (by simp only [regs]; omega) hA2 (by omega)
+    (by simp only [regs]; omega) htb2 hdisj r0.1 r0.2.1 r0.2.2
+    (fun v hv i hi ↦ by rw [rdK_eq (hH0 _ (by simp only [regs]; omega)), hW v hv i hi])
+    (fun i hi ↦ by rw [rdK_eq (hH0 _ (by simp only [regs]; omega)), hY i hi]; rfl)
+  rw [Nat.zero_add] at y1
+  refine ⟨fun i hi ↦ ?_, fun x hx hx2 ↦ (f1 x hx hx2).trans (hH0 x hx), m1⟩
+  rw [y1 i hi, fwdRun_topN N ℓ Y ℓ le_rfl, Nat.sub_self]; rfl
 
 end Lvm6.Subfield32.NTT

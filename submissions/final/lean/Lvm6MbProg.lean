@@ -2,8 +2,8 @@
 -- statement `MiniSpecL6` (docs/lvm6/design/MB-decision.md §6, docs/lvm6/stages/Y1-typed.md §2). Definitions only;
 -- the proofs are in `Lvm6MbSample`, `Lvm6MbBus`, `Lvm6MbGkr`, `Lvm6MbFid`, `Lvm6MbLin`, `Lvm6MbMid`.
 import LvmM3Mid
-import LvmE2VSample
-import LvmE2VWireAlg
+import PackedBundle0149
+
 
 /-!
 # The mini-bus at `E2` (definitions and the frozen statement)

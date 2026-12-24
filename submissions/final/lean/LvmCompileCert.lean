@@ -28,11 +28,10 @@ Abandoned branches (several children of one node) are nodes too; the forest is t
 
 * `Opens`: openings only (the steps of an empty message).
 * **`isNode_unique`**: without bad events a node has one state.
-* **`isNode_append`**: without bad events or cap hits in `L ++ L₂` (caps at the offsets of a
-  `CapsOK` table), the nodes of `L` and their states are those of `L ++ L₂` below `|L|` (the
-  first-preimage words are stable, `wordOf_append`).
-* **`isNode_new`**: under the same conditions, the nodes at a fresh entry are seeds or children of
-  nodes of the old log, read with the old log's words.
+* **`isNode_append`**: without bad events in `L ++ L₂`, the nodes of `L` and their states are
+  those of `L ++ L₂` below `|L|` (the first-preimage words are stable, `wordOf_append`).
+* **`isNode_new`**: the nodes at a fresh entry are seeds or children of nodes of the old log, read
+  with the old log's words.
 * **`openAll_rows`** (Merkle): an opening the compiled verifier accepts on the log reads the rows
   of the log's word (no collision suffices).
 -/
@@ -54,6 +53,54 @@ namespace Scheme
 
 variable (S : Scheme)
 
+/-- Structured head-relative offsets (`0..480` step 32) mapping `k -> 32 + k ∈ refOffsets`. -/
+def msgHeadOffsets : List ℕ :=
+  [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480]
+
+/-- Bytes consumed by `.read` / `.commit` events since the last `.sample` in `h`. -/
+def msgOffsetSinceSample (rw : ℕ → ℕ) (cb : ℕ → ℕ → ℕ) : List Ev → ℕ → ℕ → ℕ
+  | [], _, acc => acc
+  | .sample _ :: rest, nr, _ => msgOffsetSinceSample rw cb rest nr 0
+  | .read _ :: rest, nr, acc => msgOffsetSinceSample rw cb rest (nr + 1) (acc + rw nr)
+  | .commit ht w _ :: rest, nr, acc => msgOffsetSinceSample rw cb rest nr (acc + cb ht w)
+  | .query _ :: rest, nr, acc => msgOffsetSinceSample rw cb rest nr acc
+  | .grind _ :: rest, nr, acc => msgOffsetSinceSample rw cb rest nr acc
+
+theorem msgOffsetSinceSample_append (rw : ℕ → ℕ) (cb : ℕ → ℕ → ℕ) :
+    ∀ (h₁ h₂ : List Ev) (nr acc : ℕ),
+      msgOffsetSinceSample rw cb (h₁ ++ h₂) nr acc =
+        msgOffsetSinceSample rw cb h₂ (nr + nReads h₁) (msgOffsetSinceSample rw cb h₁ nr acc)
+  | [], h₂, nr, acc => by simp [msgOffsetSinceSample, nReads]
+  | .sample _ :: rest, h₂, nr, acc => by
+    simp only [List.cons_append, msgOffsetSinceSample, nReads, List.countP_cons, Bool.false_eq_true, ↓reduceIte]
+    exact msgOffsetSinceSample_append rw cb rest h₂ nr 0
+  | .read _ :: rest, h₂, nr, acc => by
+    simp only [List.cons_append, msgOffsetSinceSample, nReads, List.countP_cons, ↓reduceIte]
+    rw [msgOffsetSinceSample_append rw cb rest h₂ (nr + 1) (acc + rw nr)]
+    congr 1; simp [nReads]; omega
+  | .commit _ _ _ :: rest, h₂, nr, acc => by
+    simp only [List.cons_append, msgOffsetSinceSample, nReads, List.countP_cons, Bool.false_eq_true, ↓reduceIte]
+    exact msgOffsetSinceSample_append rw cb rest h₂ nr _
+  | .query _ :: rest, h₂, nr, acc => by
+    simp only [List.cons_append, msgOffsetSinceSample, nReads, List.countP_cons, Bool.false_eq_true, ↓reduceIte]
+    exact msgOffsetSinceSample_append rw cb rest h₂ nr acc
+  | .grind _ :: rest, h₂, nr, acc => by
+    simp only [List.cons_append, msgOffsetSinceSample, nReads, List.countP_cons, Bool.false_eq_true, ↓reduceIte]
+    exact msgOffsetSinceSample_append rw cb rest h₂ nr acc
+
+/-- Structured cap-before-sample step: either a 1-digest (`lv = 0`) cap at a 32-byte-aligned head
+offset `≤ 480` immediately before `.sample`/`.fail`, or a `lv = 0` cap followed by one 8-byte
+`.read` and `.sample` (`commitPartB`). -/
+def CapStepOK (ht w : ℕ) (k : VerifierProgram Bool) (h : List Ev) : Prop :=
+  (S.capOf ht w = 0 ∧ (k = .fail ∨ ∃ k', k = .sample k') ∧
+    msgOffsetSinceSample S.rw S.capBytes h 0 0 ∈ msgHeadOffsets) ∨
+  (S.capOf ht w = 0 ∧ ∃ k₁, k = .read k₁ ∧ S.rw (nReads h) = 8 ∧ ∀ y, ∃ k', k₁ y = .sample k')
+
+/-- Every reachable `.commit` of `S.P x` satisfies `(S.atS x).CapStepOK`. -/
+def CapCommitOK : Prop :=
+  ∀ x h ht w k, (S.P x).Reachable h → (S.P x).after h = some (.commit ht w k) →
+    (S.atS x).CapStepOK ht w k h
+
 /-- **One step of reading a message** (words of commitments by `W`). -/
 inductive Step (W : CapI → Word) : PS × Bytes → PS × Bytes → Prop
   | read {k : E → VerifierProgram Bool} {h hb : List Ev} {caps : List CapI} {msg : Bytes} :
@@ -63,6 +110,7 @@ inductive Step (W : CapI → Word) : PS × Bytes → PS × Bytes → Prop
           h ++ [.read (S.decE (msg.take (S.rw (nReads h))))], caps⟩, msg.drop (S.rw (nReads h)))
   | commit {ht w : ℕ} {k : VerifierProgram Bool} {h hb : List Ev} {caps : List CapI} {msg : Bytes} :
       S.capBytes ht w ≤ msg.length →
+      S.CapStepOK ht w k h →
       Step W (⟨.commit ht w k, h, hb, caps⟩, msg)
         (⟨k, h ++ [.commit ht w (W (S.capI ht w msg))], h ++ [.commit ht w (W (S.capI ht w msg))],
           caps ++ [S.capI ht w msg]⟩, msg.drop (S.capBytes ht w))
@@ -160,14 +208,26 @@ theorem nodup_logical_of_not_bad {L : Log} (hb : ¬ Bad L) : (L.map logicalAnswe
 theorem nodup_snd_of_not_bad {L : Log} (hb : ¬ Bad L) : (L.map Prod.snd).Nodup := by
   by_contra h; exact hb (Or.inl (Or.inr (Or.inl h)))
 
-/-- A target hit between an earlier-or-equal entry and a later one is bad. -/
-theorem not_tgt_of_not_bad {L : Log} (hb : ¬ Bad L) {i j : ℕ} (hij : i ≤ j)
+/-- A window hit between an earlier-or-equal entry and a later one is bad. -/
+theorem not_inWins_of_not_bad {L : Log} (hb : ¬ Bad L) {i j : ℕ} (hij : i ≤ j)
     {e e' : ByteArray × Digest} (hi : L[i]? = some e) (hj : L[j]? = some e') :
-    ¬ InTgt e'.2 e.1 := by
+    ¬ InWins e'.2 e.1 := by
   intro hw
   obtain ⟨hj', rfl⟩ := List.getElem?_eq_some_iff.mp hj
   obtain ⟨hi', rfl⟩ := List.getElem?_eq_some_iff.mp hi
   exact hb (Or.inl (Or.inr (Or.inr ⟨i, j, hij, hj', hw⟩)))
+
+/-- No answer of a later block is a window of a query of the earlier block. -/
+theorem noWin_append {L L₂ : Log} (hb : ¬ Bad (L ++ L₂)) :
+    ∀ e' ∈ L₂, ∀ e ∈ L, ¬ InWins e'.2 e.1 := by
+  intro e' he' e he
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp he
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp he'
+  have hiL : i < L.length := (List.getElem?_eq_some_iff.mp hi).1
+  have hjL : j < L₂.length := (List.getElem?_eq_some_iff.mp hj).1
+  refine not_inWins_of_not_bad hb (i := i) (j := L.length + j) (by (clear * - hiL; omega)) ?_ ?_
+  · rw [List.getElem?_append_left hiL]; exact hi
+  · rw [List.getElem?_append_right (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - L j; omega)))]; simpa using hj
 
 /-- The first entry answering `v` is not changed by entries that do not answer `v`. -/
 theorem findA_append {L L₂ : Log} {v : Digest} (h : ∀ e' ∈ L₂, e'.2 ≠ v) :
@@ -308,12 +368,9 @@ theorem projected_leaf_append {L L₂ : Log}
     · exact hL e' he' e he (eq.symm ▸ child_referenced h64 b)
     · exact hL e' he' prior hprior (eq.symm ▸ hit)
 
-/-- **The first-preimage words are stable** under a cap below its height: when no later entry's projected
-label is a child an earlier query references, and no later 64-byte query answers a cap node, the word is the
-same in both logs (a descent of at least one level follows 64-byte entries only). -/
 theorem wordOf_append' {L L₂ : Log}
-    (hL : ∀ e' ∈ L₂, ∀ e ∈ L, logicalAnswer e' ∉ referenced e.1) (ci : CapI) (hlt : ci.lv < ci.ht)
-    (hci : ∀ v ∈ ci.cap, ∀ e' ∈ L₂, e'.2 = v → e'.1.size ≠ 64) : S.wordOf (L ++ L₂) ci = S.wordOf L ci := by
+    (hL : ∀ e' ∈ L₂, ∀ e ∈ L, logicalAnswer e' ∉ referenced e.1) (ci : CapI)
+    (hci : ∀ v ∈ ci.cap, ∀ e' ∈ L₂, e'.2 ≠ v) : S.wordOf (L ++ L₂) ci = S.wordOf L ci := by
   funext p
   unfold wordOf leafBytes
   congr 1
@@ -321,22 +378,14 @@ theorem wordOf_append' {L L₂ : Log}
   | none => rfl
   | some v =>
     simp only [Option.bind_some]
-    have hv64 := hci v (List.mem_of_getElem? hv)
-    have hfa : findA (L ++ L₂) v = (findA L v).or (findA L₂ v) := by unfold findA; rw [List.find?_append]
+    have noCap : ∀ e' ∈ L₂, e'.2 ≠ v := hci v (List.mem_of_getElem? hv)
     cases depth : ci.ht - ci.lv with
-    | zero => exact absurd depth (by omega)
+    | zero => simp [descend, findA_append noCap]
     | succ n =>
-      simp only [descend, Nat.succ_ne_zero, ite_false, hfa]
+      simp only [descend, Nat.succ_ne_zero, ite_false, findA_append noCap]
       cases hf : findA L v with
-      | none =>
-        simp only [Option.none_or]
-        cases hf₂ : findA L₂ v with
-        | none => rfl
-        | some e' =>
-          have h64 := hv64 e' (findA_mem hf₂).1 (findA_mem hf₂).2
-          simp [h64]
+      | none => rfl
       | some e =>
-        simp only [Option.some_or]
         by_cases h64 : e.1.size = 64
         · simp only [Option.bind_some, ite_eq_left h64, ← Option.map_bind]
           let b := p % 2 ^ ci.ht / 2 ^ n % 2
@@ -346,13 +395,29 @@ theorem wordOf_append' {L L₂ : Log}
           simpa only [Option.map_bind, Function.comp_def, b, q] using mapped
         · simp [h64]
 
-/-- **The first-preimage words are stable**: without bad events in `L ++ L₂`, under a cap below its height
-whose nodes no later 64-byte query answers. -/
-theorem wordOf_append {L L₂ : Log} (hb : ¬ Bad (L ++ L₂)) (ci : CapI) (hlt : ci.lv < ci.ht)
-    (hci : ∀ v ∈ ci.cap, ∀ e' ∈ L₂, e'.2 = v → e'.1.size ≠ 64) : S.wordOf (L ++ L₂) ci = S.wordOf L ci :=
-  S.wordOf_append' (noChild_append hb) ci hlt hci
+/-- **The first-preimage words are stable**: without bad events in `L ++ L₂`, the word under caps
+whose nodes are windows of queries of `L` is the same in both logs. -/
+theorem wordOf_append {L L₂ : Log} (hb : ¬ Bad (L ++ L₂)) (ci : CapI)
+    (hci : ∀ v ∈ ci.cap, ∃ e ∈ L, InWins v e.1) : S.wordOf (L ++ L₂) ci = S.wordOf L ci :=
+  S.wordOf_append' (noChild_append hb) ci fun v hv e' he' heq => by
+    obtain ⟨e, he, hw⟩ := hci v hv
+    exact noWin_append hb e' he' e he (heq ▸ hw)
 
 /-! ## Reading messages -/
+
+/-- `v` is one of the structured 32-byte cap windows of message `m` (at `m.length - 40` for `L0`
+`cap || nonce`, or at head-relative `k ∈ msgHeadOffsets` for `L1`/`L2` `E(fold) || cap`). -/
+def InMsg (v : Digest) (m : Bytes) : Prop :=
+  (40 ≤ m.length ∧ v = dg (m.drop (m.length - 40))) ∨
+  (∃ k ∈ msgHeadOffsets, k + 32 ≤ m.length ∧ v = dg (m.drop k))
+
+/-- `InMsg` shifted by `d` already-consumed prefix bytes of the enclosing message. -/
+def InMsgAt (d : ℕ) (v : Digest) (m : Bytes) : Prop :=
+  (40 ≤ m.length ∧ v = dg (m.drop (m.length - 40))) ∨
+  (∃ k ∈ msgHeadOffsets, d ≤ k ∧ (k - d) + 32 ≤ m.length ∧ v = dg (m.drop (k - d)))
+
+theorem inMsgAt_zero (v : Digest) (m : Bytes) : InMsgAt 0 v m ↔ InMsg v m := by
+  simp [InMsgAt, InMsg]
 
 theorem dg_take_drop (b : Bytes) (n i : ℕ) (h : 32 * i + 32 ≤ n) :
     dg ((b.take n).drop (32 * i)) = dg (b.drop (32 * i)) := by
@@ -363,40 +428,136 @@ theorem dg_take_drop (b : Bytes) (n i : ℕ) (h : 32 * i + 32 ≤ n) :
   rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_drop,
     List.getElem?_drop, List.getElem?_take, ite_eq_left (show 32 * i + j.val < n by (clear * - i j n h hj; omega))]
 
-/-- Reading only appends commitments. -/
-theorem steps_caps {W : CapI → Word} {x y : PS × Bytes} (h : S.Steps W x y) :
-    ∃ new, y.1.caps = x.1.caps ++ new := by
-  induction h with
-  | refl => exact ⟨[], by simp⟩
-  | tail _ hst ih =>
-    obtain ⟨new, hn⟩ := ih
-    cases hst with
-    | read hl => exact ⟨new, hn⟩
-    | commit hl => exact ⟨new ++ [_], by simp only at hn ⊢; rw [hn, List.append_assoc]⟩
-    | «open» hr => exact ⟨new, hn⟩
+/-- The cap node of a `lv = 0` commitment sitting at offset `d` in the enclosing message (`m.length = 32`
+with `d ∈ msgHeadOffsets`, or `m.length = 40` before an 8-byte nonce) satisfies `InMsgAt d`. -/
+theorem capI_inMsgAt_tail {d ht w : ℕ} {m : Bytes}
+    (htail : (S.capOf ht w = 0 ∧ m.length = S.capBytes ht w ∧ d ∈ msgHeadOffsets) ∨
+      (S.capOf ht w = 0 ∧ m.length = 40)) :
+    ∀ v ∈ (S.capI ht w m).cap, InMsgAt d v m := by
+  intro v hv
+  simp only [capI, digestsOf, List.mem_map, List.mem_range] at hv
+  obtain ⟨i, hi, rfl⟩ := hv
+  have h1 : 32 * i + 32 ≤ S.capBytes ht w := by
+    unfold capBytes; have := Nat.succ_le_of_lt hi; omega
+  rcases htail with ⟨hlv, hlen, hd⟩ | ⟨hlv, hlen⟩
+  · rw [hlv] at hi
+    have hi0 : i = 0 := by omega
+    subst hi0
+    right
+    refine ⟨d, hd, le_rfl, ?_, ?_⟩
+    · rw [Nat.sub_self, zero_add, hlen]; unfold capBytes; rw [hlv]; decide
+    · rw [Nat.sub_self]; simpa using dg_take_drop m (S.capBytes ht w) 0 h1
+  · rw [hlv] at hi
+    have hi0 : i = 0 := by omega
+    subst hi0
+    left
+    refine ⟨by omega, ?_⟩
+    rw [show m.length - 40 = 0 by omega]
+    simpa using dg_take_drop m (S.capBytes ht w) 0 h1
 
-/-- **Words agreeing on the commitments a reading appends read it the same way.** -/
-theorem steps_congrW {W W' : CapI → Word} {x y : PS × Bytes} (h : S.Steps W x y)
-    (hW : ∀ ci ∈ y.1.caps.drop x.1.caps.length, W ci = W' ci) : S.Steps W' x y := by
+theorem inMsgAt_drop {d₁ d₂ : ℕ} {v : Digest} {m : Bytes} (hd : d₂ ≤ m.length)
+    (h : InMsgAt (d₁ + d₂) v (m.drop d₂)) : InMsgAt d₁ v m := by
+  rcases h with ⟨hl, rfl⟩ | ⟨k, hk, hdk, hl, rfl⟩
+  · simp only [List.length_drop] at hl
+    left
+    refine ⟨by omega, ?_⟩
+    rw [List.drop_drop, List.length_drop, show d₂ + (m.length - d₂ - 40) = m.length - 40 by omega]
+  · simp only [List.length_drop] at hl
+    right
+    refine ⟨k, hk, by omega, by omega, ?_⟩
+    rw [List.drop_drop, show d₂ + (k - (d₁ + d₂)) = k - d₁ by omega]
+
+/-- Reading consumes a prefix: every message on the way is a suffix. -/
+theorem steps_suffix {W : CapI → Word} {m₀ : Bytes} {x y : PS × Bytes} (h : S.Steps W x y)
+    (hx : ∃ d, x.2 = m₀.drop d) : ∃ d, y.2 = m₀.drop d := by
   induction h with
-  | refl => exact Relation.ReflTransGen.refl
-  | tail hxy hyz ih =>
-    obtain ⟨new, hn⟩ := S.steps_caps hxy
-    obtain ⟨t, ht⟩ := S.steps_caps (Relation.ReflTransGen.single hyz)
-    refine Relation.ReflTransGen.tail (ih fun ci hci => hW ci ?_) ?_
-    · rw [ht, List.drop_append_of_le_length (by rw [hn]; simp)]
-      exact List.mem_append_left _ hci
-    · cases hyz with
-      | read hl => exact Step.read hl
-      | commit hl =>
-        rename_i ht' w k h hb caps msg
-        have heq : W (S.capI ht' w msg) = W' (S.capI ht' w msg) := by
-          apply hW
-          simp only at hn ⊢
-          rw [hn, List.append_assoc, List.drop_left]
-          simp
-        rw [heq]; exact Step.commit hl
-      | «open» hr => exact Step.open hr
+  | refl => exact hx
+  | tail _ hst ih =>
+    obtain ⟨d, hd⟩ := ih
+    cases hst with
+    | read hl => exact ⟨d + _, by simp only at hd ⊢; rw [hd, List.drop_drop]⟩
+    | commit hl _ => exact ⟨d + S.capBytes _ _, by simp only at hd ⊢; rw [hd, List.drop_drop]⟩
+    | «open» hr => exact ⟨d, hd⟩
+
+private theorem not_step_sample_aux {W : CapI → Word} {k : E → VerifierProgram Bool} {h hb : List Ev}
+    {caps : List CapI} {m : Bytes} {y : PS × Bytes} :
+    ¬ S.Step W (⟨.sample k, h, hb, caps⟩, m) y := by
+  intro hs; cases hs
+
+/-- **Words agreeing on the structured caps a message holds read it to a `.sample` the same way.** -/
+theorem steps_congrW' {W W' : CapI → Word} {m₀ : Bytes}
+    (hW : ∀ ci, (∀ v ∈ ci.cap, InMsg v m₀) → W ci = W' ci) {s : PS}
+    (hOff0 : msgOffsetSinceSample S.rw S.capBytes s.h 0 0 = 0)
+    {k_end : E → VerifierProgram Bool} {hs' hb' : List Ev} {caps' : List CapI}
+    (h : S.Steps W (s, m₀) (⟨.sample k_end, hs', hb', caps'⟩, [])) :
+    S.Steps W' (s, m₀) (⟨.sample k_end, hs', hb', caps'⟩, []) := by
+  have hgen : ∀ (x y : PS × Bytes), S.Steps W x y →
+      (∃ k_e, y.1.p = .sample k_e) → y.2 = [] →
+      ∀ d, msgOffsetSinceSample S.rw S.capBytes x.1.h 0 0 = d →
+      (∀ ci, (∀ v ∈ ci.cap, InMsgAt d v x.2) → W ci = W' ci) →
+      S.Steps W' x y := by
+    intro x y hst
+    induction hst using Relation.ReflTransGen.head_induction_on with
+    | refl => intro _ _ _ _ _; exact Relation.ReflTransGen.refl
+    | head hst1 hrest ih =>
+      intro hyS hyNil d hd hWx
+      cases hst1 with
+      | @read k h_ev hb caps m₁ hl =>
+        have hd' : msgOffsetSinceSample S.rw S.capBytes (h_ev ++ [.read (S.decE (m₁.take (S.rw (nReads h_ev))))]) 0 0 =
+            d + S.rw (nReads h_ev) := by
+          rw [msgOffsetSinceSample_append, hd, Nat.zero_add]; rfl
+        refine Relation.ReflTransGen.head (Step.read hl) ?_
+        exact ih hyS hyNil _ hd' (fun ci hci => hWx ci fun v hv => inMsgAt_drop hl (hci v hv))
+      | @commit ht w k h_ev hb caps m₁ hl hcapOk =>
+        have htail : (S.capOf ht w = 0 ∧ m₁.length = S.capBytes ht w ∧ d ∈ msgHeadOffsets) ∨
+            (S.capOf ht w = 0 ∧ m₁.length = 40) := by
+          rcases hcapOk with ⟨hlv, rfl | ⟨k', rfl⟩, hdMem⟩ | ⟨hlv, k₁, rfl, hrw8, hnext⟩
+          · cases hrest using Relation.ReflTransGen.head_induction_on with
+            | refl => obtain ⟨k_e, hk_e⟩ := hyS; simp at hk_e
+            | head hst2 _ => cases hst2
+          · cases hrest using Relation.ReflTransGen.head_induction_on with
+            | refl =>
+              simp only at hyNil
+              have hle : m₁.length ≤ S.capBytes ht w := List.drop_eq_nil_iff.mp hyNil
+              exact Or.inl ⟨hlv, by omega, hd ▸ hdMem⟩
+            | head hst2 _ => exact absurd hst2 S.not_step_sample_aux
+          · cases hrest using Relation.ReflTransGen.head_induction_on with
+            | refl =>
+              obtain ⟨k_e, hk_e⟩ := hyS; simp at hk_e
+            | head hst2 hrest2 =>
+              cases hst2 with
+              | read hl2 =>
+                have hnr : nReads (h_ev ++ [Ev.commit ht w (W (S.capI ht w m₁))]) = nReads h_ev :=
+                  nReads_commit h_ev ht w _
+                rw [hnr, hrw8] at hl2
+                obtain ⟨k₂, hk₂⟩ := hnext (S.decE ((m₁.drop (S.capBytes ht w)).take (S.rw (nReads (h_ev ++ [Ev.commit ht w (W (S.capI ht w m₁))])))))
+                rw [hk₂] at hrest2
+                cases hrest2 using Relation.ReflTransGen.head_induction_on with
+                | refl =>
+                  simp only at hyNil
+                  rw [hnr, hrw8, List.drop_drop] at hyNil
+                  have hcb : S.capBytes ht w = 32 := by unfold capBytes; rw [hlv]; rfl
+                  rw [hcb] at hyNil hl hl2
+                  have hle : m₁.length ≤ 32 + 8 := List.drop_eq_nil_iff.mp hyNil
+                  simp only [List.length_drop] at hl2
+                  exact Or.inr ⟨hlv, by omega⟩
+                | head hst3 _ => exact absurd hst3 S.not_step_sample_aux
+        have heq : W (S.capI ht w m₁) = W' (S.capI ht w m₁) :=
+          hWx (S.capI ht w m₁) (S.capI_inMsgAt_tail htail)
+        have hd' : msgOffsetSinceSample S.rw S.capBytes (h_ev ++ [.commit ht w (W (S.capI ht w m₁))]) 0 0 =
+            d + S.capBytes ht w := by
+          rw [msgOffsetSinceSample_append, hd]; rfl
+        have hst' : S.Step W' (⟨.commit ht w k, h_ev, hb, caps⟩, m₁)
+            (⟨k, h_ev ++ [.commit ht w (W (S.capI ht w m₁))], h_ev ++ [.commit ht w (W (S.capI ht w m₁))],
+              caps ++ [S.capI ht w m₁]⟩, m₁.drop (S.capBytes ht w)) := by
+          rw [heq]; exact Step.commit hl hcapOk
+        exact Relation.ReflTransGen.head hst'
+          (ih hyS hyNil _ hd' (fun ci hci => hWx ci fun v hv => inMsgAt_drop hl (hci v hv)))
+      | @«open» i ps k h_ev hb caps m₁ rows hr =>
+        have hd' : msgOffsetSinceSample S.rw S.capBytes (h_ev ++ [.query rows]) 0 0 = d := by
+          rw [msgOffsetSinceSample_append, hd]; rfl
+        exact Relation.ReflTransGen.head (Step.open hr) (ih hyS hyNil d hd' hWx)
+  exact hgen _ _ h ⟨k_end, rfl⟩ rfl 0 hOff0 (fun ci hci => hW ci fun v hv => (inMsgAt_zero v m₀).mp (hci v hv))
 
 /-- An empty message reads openings only. -/
 theorem steps_nil_iff (W : CapI → Word) (s t : PS) :
@@ -414,7 +575,7 @@ theorem steps_nil_iff (W : CapI → Word) (s t : PS) :
         | read hl =>
           simp only at hm; subst hm; simp only [List.length_nil] at hl
           exact absurd hl (Nat.not_le.2 (S.rw_pos _))
-        | commit hl =>
+        | commit hl _ =>
           simp only at hm; subst hm
           simp only [List.length_nil] at hl; unfold capBytes at hl; simp at hl
         | «open» hr => exact ⟨hm, ho.tail (OpenStep.mk hr), hhb, hc⟩
@@ -541,180 +702,111 @@ theorem isNode_unique {L : Log} (hb : ¬ Bad L) {j : ℕ} {I I' : S.NI} :
       obtain ⟨rfl, rfl, rfl, rfl, -⟩ := (S.atS _).steps_sample_unique hs hs'
       rw [hq'.2]
 
-/-! ## Stability of the forest -/
+/-- Every node's history is empty or ends with `.sample`, so `msgOffsetSinceSample = 0`. -/
+theorem isNode_msgOffset_zero {L : Log} {j : ℕ} {I : S.NI} (h : S.IsNode L j I) :
+    msgOffsetSinceSample (S.atS I.x).rw (S.atS I.x).capBytes I.st.h 0 0 = 0 := by
+  cases h with
+  | seed _ _ _ _ _ => rfl
+  | child _ _ _ _ _ _ =>
+    change msgOffsetSinceSample _ _ (_ ++ [.sample _]) 0 0 = 0
+    rw [msgOffsetSinceSample_append]; rfl
 
-theorem after_append {α : Type} (p : VerifierProgram α) (h l : List Ev) :
-    p.after (h ++ l) = (p.after h).bind fun p' => p'.after l := by
-  induction h generalizing p with
-  | nil => simp [VerifierProgram.after]
-  | cons e h ih =>
-    cases p <;> cases e <;> simp only [List.cons_append, VerifierProgram.after, ih,
-      Option.bind_none] <;> split_ifs <;> simp
+/-- The structured caps a node's message holds are reference windows of the node's query (`refOffsets`). -/
+theorem inWins_of_inMsg {a : Digest} {m : Bytes} (hcap : 32 + m.length ≤ queryCap) {v : Digest}
+    (h : InMsg v m) : InWins v (toQ (a.toList ++ m)) := by
+  have hs : (toQ (a.toList ++ m)).size = 32 + m.length := by
+    rw [size_toQ, List.length_append, Vector.length_toList]
+  rcases h with ⟨h40, rfl⟩ | ⟨k, hk, hkm, rfl⟩
+  · refine ⟨by rw [hs]; exact hcap, (toQ (a.toList ++ m)).size - 40, by simp [refOffsets], by rw [hs]; omega, ?_⟩
+    unfold win
+    rw [hs, qb_toQ, List.drop_append,
+      List.drop_eq_nil_of_le (show a.toList.length ≤ 32 + m.length - 40 by rw [Vector.length_toList]; omega),
+      List.nil_append, Vector.length_toList, show 32 + m.length - 40 - 32 = m.length - 40 by omega]
+  · have hmem : 32 + k ∈ refOffsets (toQ (a.toList ++ m)).size := by
+      simp only [msgHeadOffsets, List.mem_cons, List.not_mem_nil, or_false] at hk
+      rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp [refOffsets]
+    refine ⟨by rw [hs]; exact hcap, 32 + k, hmem, by rw [hs]; omega, ?_⟩
+    unfold win
+    rw [qb_toQ, List.drop_append,
+      List.drop_eq_nil_of_le (show a.toList.length ≤ 32 + k by rw [Vector.length_toList]; omega),
+      List.nil_append, Vector.length_toList, Nat.add_sub_cancel_left]
 
-theorem after_nil {α : Type} (p : VerifierProgram α) : p.after [] = some p := by
-  cases p <;> rfl
-
-theorem after_snoc {P p : VerifierProgram Bool} {h : List Ev} (hp : P.after h = some p) (e : Ev) :
-    P.after (h ++ [e]) = p.after [e] := by
-  rw [after_append, hp, Option.bind_some]
-
-/-- Reading keeps the state's program the history's. -/
-theorem steps_after {P : VerifierProgram Bool} {W : CapI → Word} {s : PS} {m : Bytes}
-    (ha : P.after s.h = some s.p) : ∀ y : PS × Bytes, S.Steps W (s, m) y → P.after y.1.h = some y.1.p := by
-  intro y hy
-  induction hy with
-  | refl => exact ha
-  | tail hxy hst ih =>
-    cases hst with
-    | read hl =>
-      rename_i k h hb caps msg
-      have ha' := after_snoc ih (Ev.read (S.decE (msg.take (S.rw (nReads h)))))
-      simp only [VerifierProgram.after] at ha'
-      exact ha'
-    | commit hl =>
-      rename_i ht w k h hb caps msg
-      have ha' := after_snoc ih (Ev.commit ht w (W (S.capI ht w msg)))
-      simp only [VerifierProgram.after] at ha'
-      exact ha'
-    | «open» hr =>
-      rename_i i ps k h hb caps msg rows
-      have ha' := after_snoc ih (Ev.query rows)
-      simp only [VerifierProgram.after] at ha'
-      exact ha'
-
-/-- A node's history: empty (a seed) or ending at its challenge. -/
-def NodeHist (h : List Ev) : Prop := h = [] ∨ ∃ h' c, h = h' ++ [Ev.sample c]
-
-/-- **A node's state** is its program's after its history, which is a node history. -/
-theorem node_after {L : Log} {j : ℕ} {I : S.NI} (h : S.IsNode L j I) :
-    (S.P I.x).after I.st.h = some I.st.p ∧ NodeHist I.st.h := by
+theorem isNode_append_aux {L L₂ : Log} {j : ℕ} {I : S.NI}
+    (hW : ∀ (a : Digest) (m : Bytes) (e : ByteArray × Digest), e ∈ L →
+      e.1 = toQ (a.toList ++ m) → 32 + m.length ≤ queryCap →
+      ∀ ci, (∀ v ∈ ci.cap, InMsg v m) → S.wordOf L ci = S.wordOf (L ++ L₂) ci) :
+    S.IsNode (L ++ L₂) j I → j < L.length → S.IsNode L j I := by
+  intro h
   induction h with
-  | seed x hr h0 hq hcap => exact ⟨after_nil _, Or.inl rfl⟩
+  | seed x hr h0 hq hcap =>
+    intro hj
+    rw [List.getElem?_append_left (by (clear * - hr hj; omega))] at h0
+    rw [List.getElem?_append_left hj] at hq
+    exact IsNode.seed x hr h0 hq hcap
   | child hI hij hi hq hcap hs ih =>
-    rename_i i j I qi ai a msg k hs' hb caps
-    have ha := (S.atS I.x).steps_after (P := S.P I.x) ih.1 _ hs
-    have ha' := after_snoc ha (Ev.sample (S.chal a))
-    simp only [VerifierProgram.after] at ha'
-    exact ⟨ha', Or.inr ⟨_, _, rfl⟩⟩
+    intro hj
+    have hi' := hi
+    rw [List.getElem?_append_left (by (clear * - hij hj; omega))] at hi'
+    rw [List.getElem?_append_left hj] at hq
+    refine IsNode.child (ih (by (clear * - hij hj; omega))) hij hi' hq hcap ?_
+    exact (S.atS _).steps_congrW' (fun ci hci =>
+      (hW _ _ _ (List.mem_of_getElem? hq) rfl hcap ci hci).symm) (S.isNode_msgOffset_zero hI) hs
 
-/-- **The commitments a node's message appends** (`Fmt.capsOK`): below their height, with nodes at the
-offsets `offs` of the message's length. -/
-def CapsOK (offs : ℕ → List ℕ) : Prop :=
-  ∀ {x : S.Stmt} {st : PS} {W : CapI → Word} {m : Bytes} {k : E → VerifierProgram Bool}
-    {hs hb : List Ev} {caps : List CapI}, (S.P x).after st.h = some st.p → NodeHist st.h →
-    (S.atS x).Steps W (st, m) (⟨.sample k, hs, hb, caps⟩, []) →
-    ∀ ci ∈ caps.drop st.caps.length, ci.lv < ci.ht ∧ ∀ v ∈ ci.cap, ∃ o ∈ offs m.length, v = dg (m.drop o)
-
-/-- A message's window at `o` is its query's at `32 + o`. -/
-theorem win_toQ (a : Digest) (m : Bytes) (o : ℕ) : win (toQ (a.toList ++ m)) (32 + o) = dg (m.drop o) := by
-  unfold win
-  rw [qb_toQ, List.drop_append,
-    List.drop_eq_nil_of_le (show a.toList.length ≤ 32 + o by rw [Vector.length_toList]; (clear * -; omega)),
-    List.nil_append, Vector.length_toList, show 32 + o - 32 = o by (clear * -; omega)]
-
-/-- **A node's message reads the same in both logs** when no later 64-byte query answers a cap node it
-appends. -/
-theorem steps_stable {offs : ℕ → List ℕ} (hC : S.CapsOK offs) {L L₂ : Log} (hbad : ¬ Bad (L ++ L₂))
-    {x : S.Stmt} {st : PS} {m : Bytes} {k : E → VerifierProgram Bool} {hs hb : List Ev} {caps : List CapI}
-    (ha : (S.P x).after st.h = some st.p) (hn : NodeHist st.h)
-    (hf : ∀ o ∈ offs m.length, ∀ e' ∈ L₂, e'.2 = dg (m.drop o) → e'.1.size ≠ 64) :
-    (S.atS x).Steps (S.wordOf (L ++ L₂)) (st, m) (⟨.sample k, hs, hb, caps⟩, []) ↔
-      (S.atS x).Steps (S.wordOf L) (st, m) (⟨.sample k, hs, hb, caps⟩, []) := by
-  have key : ∀ ci, (ci.lv < ci.ht ∧ ∀ v ∈ ci.cap, ∃ o ∈ offs m.length, v = dg (m.drop o)) →
-      S.wordOf (L ++ L₂) ci = S.wordOf L ci := by
-    rintro ci ⟨hlt, hv⟩
-    refine S.wordOf_append hbad ci hlt fun v hv' e' he' heq => ?_
-    obtain ⟨o, ho, rfl⟩ := hv v hv'
-    exact hf o ho e' he' heq
-  constructor
-  · intro h
-    exact (S.atS x).steps_congrW h fun ci hci => key ci (hC ha hn h ci hci)
-  · intro h
-    exact (S.atS x).steps_congrW h fun ci hci => (key ci (hC ha hn h ci hci)).symm
-
-/-- An old node's cap nodes are answered by no 64-byte query of a later block without cap hits. -/
-theorem capFree_append {offs : ℕ → List ℕ} {L L₂ : Log} (hc : ¬ CapHit offs (L ++ L₂)) {j : ℕ}
-    {a ai : Digest} {m : Bytes} (hq : L[j]? = some (toQ (ai.toList ++ m), a)) :
-    ∀ o ∈ offs m.length, ∀ e' ∈ L₂, e'.2 = dg (m.drop o) → e'.1.size ≠ 64 := by
-  intro o ho e' he' heq h64
-  obtain ⟨j', hj'⟩ := List.mem_iff_getElem?.mp he'
-  have hjL : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
-  have hj'L : j' < L₂.length := (List.getElem?_eq_some_iff.mp hj').1
-  have e1 : (L ++ L₂)[L.length + j']'(by simp; (clear * - hj'L; omega)) = e' := by
-    rw [List.getElem_append_right (by (clear * -; omega))]
-    simpa using (List.getElem?_eq_some_iff.mp hj').2
-  have e2 : (L ++ L₂)[j]'(by simp; (clear * - hjL; omega)) = (toQ (ai.toList ++ m), a) := by
-    rw [List.getElem_append_left hjL]
-    exact (List.getElem?_eq_some_iff.mp hq).2
-  apply hc
-  refine ⟨j, L.length + j', by (clear * - hjL; omega), by simp; (clear * - hj'L; omega), ?_, o, ?_, ?_⟩
-  · rw [e1]; exact h64
-  · rw [e2]; simpa using ho
-  · rw [e1, e2, win_toQ]; exact heq
-
-/-- A fresh child query's cap nodes are not its own answer without cap hits. -/
-theorem capFree_new {offs : ℕ → List ℕ} {L : Log} {q : ByteArray} {a ai : Digest} {m : Bytes}
-    (hc : ¬ CapHit offs (L ++ [(q, a)])) (hq : q = toQ (ai.toList ++ m)) :
-    ∀ o ∈ offs m.length, ∀ e' ∈ [(q, a)], e'.2 = dg (m.drop o) → e'.1.size ≠ 64 := by
-  intro o ho e' he' heq h64
-  simp only [List.mem_singleton] at he'
-  subst he'
-  have e1 : (L ++ [(q, a)])[L.length]'(by simp) = (q, a) := List.getElem_concat_length rfl _
-  apply hc
-  refine ⟨L.length, L.length, le_rfl, by simp, ?_, o, ?_, ?_⟩
-  · rw [e1]; exact h64
-  · rw [e1]; subst hq; simpa using ho
-  · rw [e1]; subst hq; rw [win_toQ]; exact heq
+theorem isNode_append_aux' {L L₂ : Log} {j : ℕ} {I : S.NI}
+    (hW : ∀ (a : Digest) (m : Bytes) (e : ByteArray × Digest), e ∈ L →
+      e.1 = toQ (a.toList ++ m) → 32 + m.length ≤ queryCap →
+      ∀ ci, (∀ v ∈ ci.cap, InMsg v m) → S.wordOf L ci = S.wordOf (L ++ L₂) ci) :
+    S.IsNode L j I → S.IsNode (L ++ L₂) j I := by
+  intro h
+  induction h with
+  | @seed r j a₀ st x hr h0 hq hcap =>
+    have hj : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
+    have h0' : (L ++ L₂)[r]? = some (toQ S.q0, a₀) := by
+      rw [List.getElem?_append_left (by (clear * - hr hj; omega))]; exact h0
+    have hq' : (L ++ L₂)[j]? = some (S.seedQ a₀ x, st) := by
+      rw [List.getElem?_append_left hj]; exact hq
+    exact IsNode.seed x hr h0' hq' hcap
+  | @child i j I qi ai a msg k hs' hb' caps hI hij hi hq hcap hs ih =>
+    have hj : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
+    have hi' : (L ++ L₂)[i]? = some (qi, ai) := by
+      rw [List.getElem?_append_left (by (clear * - hij hj; omega))]; exact hi
+    have hq' : (L ++ L₂)[j]? = some (toQ (ai.toList ++ msg), a) := by
+      rw [List.getElem?_append_left hj]; exact hq
+    exact IsNode.child ih hij hi' hq' hcap ((S.atS _).steps_congrW' (fun ci hci =>
+        hW _ _ _ (List.mem_of_getElem? hq) rfl hcap ci hci) (S.isNode_msgOffset_zero hI) hs)
 
 /-- **The nodes are stable**: below `|L|`, the nodes of `L ++ L₂` are those of `L`. -/
-theorem isNode_append {offs : ℕ → List ℕ} (hC : S.CapsOK offs) {L L₂ : Log} (hb : ¬ Bad (L ++ L₂))
-    (hc : ¬ CapHit offs (L ++ L₂)) {j : ℕ} (hj : j < L.length) (I : S.NI) :
+theorem isNode_append {L L₂ : Log} (hb : ¬ Bad (L ++ L₂)) {j : ℕ} (hj : j < L.length) (I : S.NI) :
     S.IsNode (L ++ L₂) j I ↔ S.IsNode L j I := by
-  have h1 : ∀ {j I}, S.IsNode (L ++ L₂) j I → j < L.length → S.IsNode L j I := by
-    intro j I h
-    induction h with
-    | seed x hr h0 hq hcap =>
-      intro hj
-      rw [List.getElem?_append_left (by (clear * - hr hj; omega))] at h0
-      rw [List.getElem?_append_left hj] at hq
-      exact IsNode.seed x hr h0 hq hcap
-    | child hI hij hi hq hcap hs ih =>
-      intro hj
-      have hi' := hi
-      rw [List.getElem?_append_left (by (clear * - hij hj; omega))] at hi'
-      rw [List.getElem?_append_left hj] at hq
-      have hI' := ih (by (clear * - hij hj; omega))
-      obtain ⟨ha, hn⟩ := S.node_after hI'
-      exact IsNode.child hI' hij hi' hq hcap
-        ((S.steps_stable hC hb ha hn (capFree_append hc hq)).mp hs)
-  have h2 : ∀ {j I}, S.IsNode L j I → S.IsNode (L ++ L₂) j I := by
-    intro j I h
-    induction h with
-    | @seed r j a₀ st x hr h0 hq hcap =>
-      have hj : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
-      have h0' : (L ++ L₂)[r]? = some (toQ S.q0, a₀) := by
-        rw [List.getElem?_append_left (by (clear * - hr hj; omega))]; exact h0
-      have hq' : (L ++ L₂)[j]? = some (S.seedQ a₀ x, st) := by
-        rw [List.getElem?_append_left hj]; exact hq
-      exact IsNode.seed x hr h0' hq' hcap
-    | @child i j I qi ai a msg k hs' hb' caps hI hij hi hq hcap hs ih =>
-      have hj : j < L.length := (List.getElem?_eq_some_iff.mp hq).1
-      have hi' : (L ++ L₂)[i]? = some (qi, ai) := by
-        rw [List.getElem?_append_left (by (clear * - hij hj; omega))]; exact hi
-      have hq' : (L ++ L₂)[j]? = some (toQ (ai.toList ++ msg), a) := by
-        rw [List.getElem?_append_left hj]; exact hq
-      obtain ⟨ha, hn⟩ := S.node_after hI
-      exact IsNode.child ih hij hi' hq' hcap
-        ((S.steps_stable hC hb ha hn (capFree_append hc hq)).mpr hs)
-  exact ⟨fun h => h1 h hj, h2⟩
+  have hW : ∀ (a : Digest) (m : Bytes) (e : ByteArray × Digest), e ∈ L →
+      e.1 = toQ (a.toList ++ m) → 32 + m.length ≤ queryCap →
+      ∀ ci, (∀ v ∈ ci.cap, InMsg v m) → S.wordOf L ci = S.wordOf (L ++ L₂) ci := by
+    intro a m e he heq hcap ci hci
+    refine (S.wordOf_append hb ci fun v hv => ⟨e, he, ?_⟩).symm
+    rw [heq]; exact inWins_of_inMsg hcap (hci v hv)
+  exact ⟨fun h => S.isNode_append_aux hW h hj, S.isNode_append_aux' hW⟩
 
 /-- **The nodes at a fresh entry**: a seed or a child of an old node, with old words. -/
-theorem isNode_new {offs : ℕ → List ℕ} (hC : S.CapsOK offs) {L : Log} {q : ByteArray} {a : Digest}
-    (hb : ¬ Bad (L ++ [(q, a)])) (hc : ¬ CapHit offs (L ++ [(q, a)])) (I : S.NI) :
+theorem isNode_new {L : Log} {q : ByteArray} {a : Digest} (hb : ¬ Bad (L ++ [(q, a)])) (I : S.NI) :
     S.IsNode (L ++ [(q, a)]) L.length I ↔
       (∃ x, S.SeedQ L q x ∧ I = S.seedNI x) ∨
       (∃ i I₀ msg k hs hb' caps, S.ChildQ L q i I₀ msg k hs hb' caps ∧
         I = S.childNI I₀.x k hs hb' caps a) := by
+  have hself : ¬ InWins a q := by
+    have := not_inWins_of_not_bad hb (i := L.length) (j := L.length) le_rfl
+      List.getElem?_concat_length List.getElem?_concat_length
+    simpa using this
+  have hW : ∀ (m : Bytes), (∃ ai : Digest, q = toQ (ai.toList ++ m)) → 32 + m.length ≤ queryCap →
+      ∀ ci, (∀ v ∈ ci.cap, InMsg v m) → S.wordOf L ci = S.wordOf (L ++ [(q, a)]) ci := by
+    rintro m ⟨ai, rfl⟩ hcap ci hci
+    refine (S.wordOf_append' (noChild_append hb) ci fun v hv e' he' heq => ?_).symm
+    simp only [List.mem_singleton] at he'
+    subst he'
+    simp only at heq
+    apply hself
+    rw [heq]
+    exact inWins_of_inMsg hcap (hci v hv)
   constructor
   · intro h
     cases h with
@@ -731,20 +823,17 @@ theorem isNode_new {offs : ℕ → List ℕ} (hC : S.CapsOK offs) {L : Log} {q :
       obtain ⟨hq1, rfl⟩ := hq
       have hi' := hi
       rw [List.getElem?_append_left hij] at hi'
-      have hIL := (S.isNode_append hC hb hc hij _).mp hI
-      obtain ⟨ha, hn⟩ := S.node_after hIL
-      refine ⟨_, _, _, _, _, _, _, ⟨hIL, ⟨_, _, hi', hq1⟩, hcap,
-        (S.steps_stable hC hb ha hn (capFree_new hc hq1)).mp hs⟩, rfl⟩
+      refine ⟨_, _, _, _, _, _, _, ⟨(S.isNode_append hb hij _).mp hI, ⟨_, _, hi', hq1⟩, hcap,
+        (S.atS _).steps_congrW' (fun ci hci => (hW _ ⟨_, hq1⟩ hcap ci hci).symm) (S.isNode_msgOffset_zero hI) hs⟩, rfl⟩
   · rintro (⟨x, ⟨r, a₀, h0, rfl, hcap⟩, rfl⟩ | ⟨i, I₀, msg, k, hs, hb', caps,
       ⟨hI, ⟨qi, ai, hi, rfl⟩, hcap, hst⟩, rfl⟩)
     · have hr : r < L.length := (List.getElem?_eq_some_iff.mp h0).1
       exact IsNode.seed x hr (by rw [List.getElem?_append_left hr]; exact h0)
         List.getElem?_concat_length hcap
     · have hi' : i < L.length := (List.getElem?_eq_some_iff.mp hi).1
-      obtain ⟨ha, hn⟩ := S.node_after hI
-      exact IsNode.child ((S.isNode_append hC hb hc hi' _).mpr hI) hi'
+      exact IsNode.child ((S.isNode_append hb hi' _).mpr hI) hi'
         (by rw [List.getElem?_append_left hi']; exact hi) List.getElem?_concat_length hcap
-        ((S.steps_stable hC hb ha hn (capFree_new hc rfl)).mpr hst)
+        ((S.atS _).steps_congrW' (fun ci hci => hW _ ⟨_, rfl⟩ hcap ci hci) (S.isNode_msgOffset_zero hI) hst)
 
 /-! ## Merkle openings read the log's word -/
 

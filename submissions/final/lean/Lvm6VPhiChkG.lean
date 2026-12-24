@@ -1,621 +1,103 @@
-import Lvm6VPhiChkQ
-import LvmWiringXF
-import LvmQTypedSWire
+import Lvm6VPhiCons
+import PackedBundle0240
+import PackedBundle0194
 
-section
--- Lvm6VPhiRowsG
-section
--- Lvm6VPhiChkF
-section
--- Lvm6VPhiRowsF
-section
--- Lvm6FLA
-section
--- Lvm6FLB
--- New for lvm6 (WP LAY4): binary-search twins of the wiring cache's chunk searches (`FL.slotR`, `BLay.slotWord`)
--- and of the entry functions the blob exporter calls (`FLF.rowEntsX`, `FLF.auxEnts`), equal to them when the chunk
--- tables are sorted (`SC.okB`, checked once).
+section BroadPackedBundle0245
+section ScopeLvm6VPhiConsA
+-- Array accumulation used by the direct row check.
+
+
+set_option autoImplicit false
+
+namespace Lvm6.V
+
+open LeanVM.Parameters Lvm Lvm.E2V Lvm.Typed Lvm.Loop
+
+/-! ## The array twin -/
+
+/-- Push `f` of every element of `l`. -/
+@[inline] def pushL {α β : Type} (f : α → β) (a : Array β) (l : List α) : Array β := l.foldl (fun a x => a.push (f x)) a
+
+theorem pushL_toList {α β : Type} (f : α → β) : ∀ (l : List α) (a : Array β), (pushL f a l).toList = a.toList ++ l.map f
+  | [], a => by simp [pushL]
+  | x :: l, a => by
+    have ih := pushL_toList f l (a.push (f x))
+    simp only [pushL, List.foldl_cons] at ih ⊢
+    rw [ih, Array.toList_push, List.map_cons, List.append_assoc, List.singleton_append]
+
+/-- **A fold appending `F x` per element builds `l.flatMap F`.** -/
+theorem foldl_app {α β : Type} (G : Array β → α → Array β) (F : α → List β)
+    (hG : ∀ a x, (G a x).toList = a.toList ++ F x) :
+    ∀ (l : List α) (a : Array β), (l.foldl G a).toList = a.toList ++ l.flatMap F
+  | [], a => by simp
+  | x :: l, a => by
+    rw [List.foldl_cons, foldl_app G F hG l, hG, List.flatMap_cons, List.append_assoc]
+
+end Lvm6.V
+
+end ScopeLvm6VPhiConsA
+
+section ScopeLvm6VPhiChkQ
+-- New for lvm6 (ST-4, STARTUP2 route (b)): `rowsK`, `phiChk`, `phiChk_ok` — the class table checked against `Q`'s rows.
+
+
+
 
 /-!
-# Chunk searches by bisection
+# `phiChk`: an untrusted class table checked against the rows
 
-`FL.slotR b r jf` (the slot of constraint rank `r` of block `b`) and `BLay.slotWord τ s jf m` (the word of result
-`s`) scan the block's chunk lists with `find?`, once per entry. LAY4's first-fit layout splits a glue block into
-hundreds of chunks (CC's block 105: 413), so the exporter's entry pass grew from 136 s to more than 400 s.
-
-* **`trs lo len L k`**: the intervals `[lo c, lo c + len c)` of a list, tagged with their positions from `k`;
-  **`trs_find`**: a `find?` on them, mapped back through the position, is the list's own `find?`.
-* **`SC`**, **`SC.of F`**: per block the interval tables of the constraint chunks and of the `K`/`E` word chunks;
-  **`SC.okB`**: every table sorted and disjoint (`fl_bsLoop_spec`'s hypothesis), checked once.
-* **`slotRB`**, **`slotWordB`**: the searches by `FL.bsRec` (the owner search); **`slotRB_eq`**,
-  **`slotWordB_eq`**: equal to `FL.slotR`, `BLay.slotWord` under `SC.okB`.
-* **`rowEntsXB`**, **`auxEntsB`**: `FLF.rowEntsX`, `FLF.auxEnts` with the bisections (the same text otherwise);
-  **`rowEntsXB_eq`**, **`auxEntsB_eq`**: equal under `SC.okB`. Nothing here is a statement of the entry: the
-  exporter uses them, the blob's entries are the same.
+* `rowsK Q lay`: `Q`'s entries as (coefficient, index), one push per entry over the row instances through the layout's
+  caches (`FLF`); **`rowsK_toList`**: on a checked layout, `((rowIs Q lay).flatMap (rowE Q lay)).map keyE`.
+* **`phiChk Q lay P`**: `P.okB`, `P`'s entries on `Φ_Q`'s cube, and `cancelChk` of `P`'s entries against `rowsK`.
+* **`phiChk_ok`**: `lay.Ok Q → phiChk Q lay P = true → PhiOk P.eval Q lay`, for every `P` (`P` untrusted, e.g. embedded).
 -/
 
 set_option autoImplicit false
 
-namespace Lvm.Typed.K
+namespace Lvm6.V
 
-open Lvm.Loop
+open LeanVM.Parameters Lvm Lvm.E2V Lvm.Typed Lvm.Loop
 
-/-! ## Interval tables -/
+/-- **`Q`'s entries as (coefficient, index)**, pushed row by row through the caches. -/
+def rowsK (Q : Program) (lay : Lay) : Array (FE2 × ℕ) :=
+  let G := K.FLF.ofLay Q lay
+  (rowIs Q lay).foldl (fun a r => pushL keyE a (((rawXF G r.1 r.2).flatMap splitEnt).filter fun e => decide (e.o < 4)))
+    (Array.mkEmpty 1700000)
 
-/-- The intervals `[lo c, lo c + len c)` of `L`, tagged with their positions from `k`. -/
-def trs {α : Type} (lo len : α → ℕ) : List α → ℕ → List (ℕ × ℕ × ℕ)
-  | [], _ => []
-  | c :: L, k => (lo c, lo c + len c, k) :: trs lo len L (k + 1)
+theorem rowsK_toList (Q : Program) (lay : Lay) (hlay : lay.Ok Q) :
+    (rowsK Q lay).toList = ((rowIs Q lay).flatMap (rowE Q lay)).map keyE := by
+  unfold rowsK
+  rw [foldl_app _ (fun r => (rowE Q lay r).map keyE) (fun a r => by rw [pushL_toList, rowE, rawXF_eq Q lay hlay])]
+  simp [List.map_flatMap]
 
-theorem trs_ge {α : Type} (lo len : α → ℕ) : ∀ (L : List α) (k : ℕ), ∀ x ∈ trs lo len L k, k ≤ x.2.2
-  | [], _, x, hx => by simp [trs] at hx
-  | c :: L, k, x, hx => by
-    simp only [trs, List.mem_cons] at hx
-    rcases hx with hx | hx
-    · rw [hx]
-    · have := trs_ge lo len L (k + 1) x hx
-      omega
+/-- **The start-up check of a class table** `P` against `(Q, lay)`. -/
+def phiChk (Q : Program) (lay : Lay) (P : PT) : Bool :=
+  let ka := rowsK Q lay
+  let pe := P.ents
+  P.okB && pe.all (fun q => decide (q.2.1 < 4) && decide (q.2.2.1 < 2 ^ 20)) && cancelChk ka (mkIx ka) (pe.map toIdx)
 
-theorem trs_wf {α : Type} (lo len : α → ℕ) : ∀ (L : List α) (k : ℕ), ∀ x ∈ trs lo len L k, x.1 ≤ x.2.1
-  | [], _, x, hx => by simp [trs] at hx
-  | c :: L, k, x, hx => by
-    simp only [trs, List.mem_cons] at hx
-    rcases hx with hx | hx
-    · rw [hx]; exact Nat.le_add_right _ _
-    · exact trs_wf lo len L (k + 1) x hx
-
-/-- **A search on the tagged intervals is the list's search.** -/
-theorem trs_find {α : Type} [Inhabited α] (lo len : α → ℕ) (r : ℕ) : ∀ (L : List α) (k : ℕ),
-    ((trs lo len L k).find? fun x ↦ decide (x.1 ≤ r ∧ r < x.2.1)).map (fun x ↦ L.getD (x.2.2 - k) default) =
-      L.find? fun c ↦ decide (lo c ≤ r ∧ r < lo c + len c)
-  | [], _ => rfl
-  | c :: L, k => by
-    by_cases h : lo c ≤ r ∧ r < lo c + len c
-    · rw [trs, List.find?_cons_of_pos (by simpa using h), List.find?_cons_of_pos (by simpa using h)]
-      simp
-    · rw [trs, List.find?_cons_of_neg (by simpa using h), List.find?_cons_of_neg (by simpa using h),
-        ← trs_find lo len r L (k + 1)]
-      cases hf : (trs lo len L (k + 1)).find? (fun x ↦ decide (x.1 ≤ r ∧ r < x.2.1)) with
-      | none => rfl
-      | some x =>
-        have hx := trs_ge lo len L (k + 1) x (List.mem_of_find?_eq_some hf)
-        obtain ⟨d, hd⟩ : ∃ d, x.2.2 = k + 1 + d := ⟨x.2.2 - (k + 1), by omega⟩
-        simp only [Option.map_some, hd, show k + 1 + d - k = d + 1 by omega,
-          show k + 1 + d - (k + 1) = d by omega, List.getD_cons_succ]
-
-/-! ## The tables of a cache -/
-
-/-- The interval table of a block's constraint chunks. -/
-def tblX (a : Array XChunk) : Array (ℕ × ℕ × ℕ) := (trs XChunk.r0 XChunk.n a.toList 0).toArray
-
-/-- The interval table of a block's word chunks. -/
-def tblR (l : List RChunk) : Array (ℕ × ℕ × ℕ) := (trs RChunk.s0 RChunk.n l 0).toArray
-
-/-- **The search tables**: per block (and auxiliary block) its constraint chunks, per block its `K` and `E`
-word chunks. -/
-structure SC where
-  /-- Constraint chunks (`FL.xch`). -/
-  xt : Array (Array (ℕ × ℕ × ℕ))
-  /-- `K` word chunks (`BLay.chK`). -/
-  kt : Array (Array (ℕ × ℕ × ℕ))
-  /-- `E` word chunks (`BLay.chE`). -/
-  et : Array (Array (ℕ × ℕ × ℕ))
-
-/-- The tables of `F`. -/
-def SC.of (F : FL) : SC :=
-  ⟨F.xch.map tblX, F.bl.map fun B ↦ tblR B.chK, F.bl.map fun B ↦ tblR B.chE⟩
-
-/-- A table is sorted and disjoint. -/
-def sortedB (a : Array (ℕ × ℕ × ℕ)) : Bool := decide (a.toList.Pairwise fun x y ↦ x.2.1 ≤ y.1)
-
-/-- **Every table sorted** (the bisection's hypothesis; checked once). -/
-def SC.okB (C : SC) : Bool := C.xt.all sortedB && C.kt.all sortedB && C.et.all sortedB
-
-theorem sortedB_getD (A : Array (Array (ℕ × ℕ × ℕ))) (h : A.all sortedB = true) (b : ℕ) :
-    sortedB (A.getD b #[]) = true := by
-  by_cases hb : b < A.size
-  · rw [Array.all_eq_true] at h
-    simpa [Array.getD, hb] using h b hb
-  · simp [Array.getD, hb, sortedB]
-
-theorem getD_map_tbl {β : Type} [Inhabited β] (A : Array β) (g : β → Array (ℕ × ℕ × ℕ)) (hg : g default = #[])
-    (b : ℕ) : (A.map g).getD b #[] = g (A.getD b default) := by
-  by_cases hb : b < A.size
-  · simp [Array.getD, hb]
-  · simp [Array.getD, hb, hg]
-
-/-- The bisection of a table (`FL.bsRec`, the owner search). -/
-def bsI (a : Array (ℕ × ℕ × ℕ)) (n : ℕ) : Option ℕ := FL.bsRec a n 0 a.size (a.size + 1)
-
-/-- **`bsI` on a sorted table of a list is the list's search**, mapped back through the position. -/
-theorem bsI_trs {α : Type} [Inhabited α] (lo len : α → ℕ) (L : List α) (r : ℕ)
-    (hs : sortedB (trs lo len L 0).toArray = true) :
-    (bsI (trs lo len L 0).toArray r).map (fun i ↦ L.getD i default) =
-      L.find? fun c ↦ decide (lo c ≤ r ∧ r < lo c + len c) := by
-  unfold bsI
-  rw [bsRec_eq, fl_bsLoop_spec _ _ (by simpa [sortedB] using hs)
-    (by simpa using trs_wf lo len L 0), ← trs_find lo len r L 0]
-  simp only [Option.map_map]
+/-- **A checked class table computes `Φ_Q`.** -/
+theorem phiChk_ok {Q : Program} {lay : Lay} {P : PT} (hlay : lay.Ok Q) (h : phiChk Q lay P = true) :
+    PhiOk P.eval Q lay := by
+  intro pt
+  simp only [phiChk, Bool.and_eq_true] at h
+  obtain ⟨⟨hok, hb⟩, hc⟩ := h
+  rw [eval_ents P hok hb pt]
+  have hs := cancelChk_sound hc (eqAtF pt)
+  unfold sumL at hs
+  rw [hs, rowsK_toList Q lay hlay, sum_entsE_rows, List.map_map, sum_map_flatMap]
   rfl
 
-/-! ## The searches -/
+end Lvm6.V
 
-/-- **`FL.slotR` by bisection.** -/
-def slotRB (C : SC) (F : FL) (b r jf : ℕ) : ℕ :=
-  match bsI (C.xt.getD b #[]) r with
-  | some i =>
-    let c := (F.xch.getD b #[]).toList.getD i default
-    c.base + (r - c.r0) * 2 ^ c.l + jf
-  | none => 0
+end ScopeLvm6VPhiChkQ
 
-theorem slotRB_eq (F : FL) (h : (SC.of F).okB = true) (b r jf : ℕ) :
-    slotRB (SC.of F) F b r jf = F.slotR b r jf := by
-  simp only [SC.okB, Bool.and_eq_true] at h
-  have hs := sortedB_getD _ h.1.1 b
-  have hx : (SC.of F).xt.getD b #[] = tblX (F.xch.getD b #[]) := getD_map_tbl _ _ rfl b
-  rw [hx] at hs
-  have key := bsI_trs XChunk.r0 XChunk.n (F.xch.getD b #[]).toList r hs
-  unfold slotRB FL.slotR
-  rw [hx, ← Array.find?_toList, ← key]
-  unfold tblX
-  cases bsI (trs XChunk.r0 XChunk.n (F.xch.getD b #[]).toList 0).toArray r <;> rfl
-
-/-- **`BLay.slotWord` by bisection** (block `b`'s copy). -/
-def slotWordB (C : SC) (F : FL) (b : ℕ) (τ : Ty) (s jf m : ℕ) : ℕ :=
-  let B := F.bl.getD b default
-  match bsI ((match τ with | .K => C.kt | .E => C.et).getD b #[]) s with
-  | some i =>
-    let c := (B.ch τ).getD i default
-    c.bases.getD m 0 + (s - c.s0) * 2 ^ B.l + jf
-  | none => 0
-
-theorem slotWordB_eq (F : FL) (h : (SC.of F).okB = true) (b : ℕ) (τ : Ty) (s jf m : ℕ) :
-    slotWordB (SC.of F) F b τ s jf m = (F.bl.getD b default).slotWord τ s jf m := by
-  simp only [SC.okB, Bool.and_eq_true] at h
-  have hT : ((match τ with | .K => (SC.of F).kt | .E => (SC.of F).et).getD b #[]) =
-      tblR ((F.bl.getD b default).ch τ) := by
-    cases τ
-    · exact getD_map_tbl _ (fun B : BLay ↦ tblR B.chK) rfl b
-    · exact getD_map_tbl _ (fun B : BLay ↦ tblR B.chE) rfl b
-  have hs : sortedB (tblR ((F.bl.getD b default).ch τ)) = true := by
-    rw [← hT]
-    cases τ
-    · exact sortedB_getD _ h.1.2 b
-    · exact sortedB_getD _ h.2 b
-  have key := bsI_trs RChunk.s0 RChunk.n ((F.bl.getD b default).ch τ) s hs
-  unfold slotWordB BLay.slotWord
-  rw [hT, ← key]
-  unfold tblR
-  cases bsI (trs RChunk.s0 RChunk.n ((F.bl.getD b default).ch τ) 0).toArray s <;> rfl
-
-/-! ## The twins of the cell words and the entries -/
-
-/-- `FL.wordC` on `slotWordB` (block `b`). -/
-def wordCB (C : SC) (F : FL) (b : ℕ) (τ : Ty) (n s jf m : ℕ) : ℕ :=
-  match F.dreg τ n with
-  | some d => d.word n m
-  | none => slotWordB C F b τ s jf m
-
-theorem wordCB_eq (F : FL) (h : (SC.of F).okB = true) (b : ℕ) (τ : Ty) (n s jf m : ℕ) :
-    wordCB (SC.of F) F b τ n s jf m = F.wordC (F.bl.getD b default) τ n s jf m := by
-  unfold wordCB FL.wordC
-  simp only [slotWordB_eq F h]
-  rfl
-
-/-- `FL.wordKF` on `wordCB`. -/
-def wordKFB (C : SC) (F : FL) (n : ℕ) : ℕ :=
-  match F.ownerF .K n with
-  | some b =>
-    let B := F.bl.getD b default
-    let off := n - B.stK
-    match (F.srcKA.getD b #[]).getD (off % B.twK) default with
-    | .slot s => wordCB C F b .K n s (off / B.twK) 0
-    | .alias tgt => F.wordD .K (tgt.getD (off / B.twK) 0) 0
-    | .load _ => 0
-  | none => F.wordD .K n 0
-
-theorem wordKFB_eq (F : FL) (h : (SC.of F).okB = true) (n : ℕ) : wordKFB (SC.of F) F n = F.wordKF n := by
-  unfold wordKFB FL.wordKF
-  simp only [wordCB_eq F h]
-  rfl
-
-/-- `FL.wordE3` on `wordCB`, `wordKFB`. -/
-def wordE3B (C : SC) (F : FL) (n : ℕ) : ℕ × ℕ × ℕ :=
-  match F.ownerF .E n with
-  | some b =>
-    let B := F.bl.getD b default
-    let off := n - B.stE
-    match (F.srcEA.getD b #[]).getD (off % B.twE) default with
-    | .slot s => (wordCB C F b .E n s (off / B.twE) 0, wordCB C F b .E n s (off / B.twE) 1,
-        wordCB C F b .E n s (off / B.twE) 2)
-    | .load args =>
-      let j := unflat B.dims (off / B.twE)
-      (wordKFB C F ((args.getD 0 default).at j), wordKFB C F ((args.getD 1 default).at j),
-        wordKFB C F ((args.getD 2 default).at j))
-    | .alias _ => (0, 0, 0)
-  | none => (F.wordD .E n 0, F.wordD .E n 1, F.wordD .E n 2)
-
-theorem wordE3B_eq (F : FL) (h : (SC.of F).okB = true) (n : ℕ) : wordE3B (SC.of F) F n = F.wordE3 n := by
-  unfold wordE3B FL.wordE3
-  simp only [wordCB_eq F h, wordKFB_eq F h]
-  rfl
-
-/-- `FL.cellEntsF` on `wordKFB`, `wordE3B`. -/
-def cellEntsFB (C : SC) (F : FL) (τ : Ty) (n : ℕ) (w : FE) : List (ℕ × FE) :=
-  match τ with
-  | .K => match F.cst n with
-    | some v => [(F.lay.one, w * FE.ofK v)]
-    | none => [(wordKFB C F n, w)]
-  | .E =>
-    let ws := wordE3B C F n
-    let wy := w * FE.y
-    [(ws.1, w), (ws.2.1, wy), (ws.2.2, wy * FE.y)]
-
-theorem cellEntsFB_eq (F : FL) (h : (SC.of F).okB = true) (τ : Ty) (n : ℕ) (w : FE) :
-    cellEntsFB (SC.of F) F τ n w = F.cellEntsF τ n w := by
-  unfold cellEntsFB FL.cellEntsF
-  simp only [wordKFB_eq F h, wordE3B_eq F h]
-  rfl
-
-/-- `FLF.rowEnts` on the bisections. -/
-def rowEntsB (C : SC) (G : FLF) (b t jf : ℕ) : List Ent :=
-  let F := G.F
-  let Bq := F.qb.getD b default
-  let row := (F.tpls.getD b #[]).getD t default
-  let j := unflat Bq.dims jf
-  let x := match (F.crA.getD b #[]).getD t none with
-    | some r => slotRB C F b r jf
-    | none => 0
-  let arg (k : ℕ) (w : FE) : List (ℕ × FE) :=
-    let a := row.args.getD k default
-    cellEntsFB C F a.ty (a.at j) w
-  let ck := F.stK.getD b 0 + G.twK.getD b 0 * jf + (F.rkK.getD b #[]).getD t 0
-  let ce := F.stE.getD b 0 + G.twE.getD b 0 * jf + (F.rkE.getD b #[]).getD t 0
-  let res : List (ℕ × FE) := cellEntsFB C F row.ty (match row.ty with | .K => ck | .E => ce) 1
-  match row.op with
-  | .muladd => tagE 0 x (arg 0 1) ++ tagE 1 x (arg 1 1) ++ tagE 2 x (arg 2 1) ++ tagE 3 x res
-  | .lin k k' => tagE 2 x (arg 0 1 ++ arg 1 (FE.ofK k) ++ [(F.lay.one, FE.ofK k')]) ++ tagE 3 x res
-  | .assert0 => tagE 0 x (arg 1 1) ++ tagE 1 x (arg 0 1)
-  | .fixmul => tagE 2 x (arg 0 (FE.ofK (F.Q.fixMat j)) ++ arg 1 1) ++ tagE 3 x res
-  | _ => []
-
-theorem rowEntsB_eq (G : FLF) (h : (SC.of G.F).okB = true) (b t jf : ℕ) :
-    rowEntsB (SC.of G.F) G b t jf = G.rowEnts b t jf := by
-  unfold rowEntsB FLF.rowEnts
-  simp only [slotRB_eq G.F h, cellEntsFB_eq G.F h]
-  rfl
-
-/-- **`FLF.rowEntsX` on the bisections.** -/
-def rowEntsXB (C : SC) (G : FLF) (b t jf : ℕ) : List Ent :=
-  let F := G.F
-  let Bq := F.qb.getD b default
-  let row := (F.tpls.getD b #[]).getD t default
-  let j := unflat Bq.dims jf
-  let x := match (F.crA.getD b #[]).getD t none with
-    | some r => slotRB C F b r jf
-    | none => 0
-  let arg (k : ℕ) (w : FE) : List (ℕ × FE) :=
-    let a := row.args.getD k default
-    cellEntsFB C F a.ty (a.at j) w
-  let ck := F.stK.getD b 0 + G.twK.getD b 0 * jf + (F.rkK.getD b #[]).getD t 0
-  let ce := F.stE.getD b 0 + G.twE.getD b 0 * jf + (F.rkE.getD b #[]).getD t 0
-  let res : List (ℕ × FE) := cellEntsFB C F row.ty (match row.ty with | .K => ck | .E => ce) 1
-  let res1 : List (ℕ × FE) := cellEntsFB C F .K (ck + 1) 1
-  match row.op with
-  | .e2 .mul false =>
-      tagE 0 x (arg 0 1) ++ tagE 4 x (arg 1 1) ++ tagE 1 x (arg 2 1) ++ tagE 5 x (arg 3 1) ++
-      tagE 2 x (arg 4 1) ++ tagE 6 x (arg 5 1) ++ tagE 3 x res ++ tagE 7 x res1
-  | .e2 (.lin k k₀ k₁) false =>
-      tagE 2 x (arg 0 1 ++ arg 2 (FE.ofK k) ++ [(F.lay.one, FE.ofK k₀)]) ++
-      tagE 6 x (arg 1 1 ++ arg 3 (FE.ofK k) ++ [(F.lay.one, FE.ofK k₁)]) ++
-      tagE 3 x res ++ tagE 7 x res1
-  | .e2 _ true => []
-  | _ => rowEntsB C G b t jf
-
-theorem rowEntsXB_eq (G : FLF) (h : (SC.of G.F).okB = true) (b t jf : ℕ) :
-    rowEntsXB (SC.of G.F) G b t jf = G.rowEntsX b t jf := by
-  unfold rowEntsXB FLF.rowEntsX
-  simp only [slotRB_eq G.F h, cellEntsFB_eq G.F h, rowEntsB_eq G h]
-  rfl
-
-/-- `FLF.auxEnts` on the bisections. -/
-def auxEntsB (C : SC) (G : FLF) (k r j : ℕ) : List Ent :=
-  let F := G.F
-  let x := slotRB C F (F.bl.size + k) r j
-  ((F.lay.aux.getD k default).rows.getD r default).ops.flatMap fun e ↦
-    tagE e.1 x (match e.2.1 with
-      | .word base stride => [(base + stride * j, e.2.2)]
-      | .cell a => cellEntsFB C F a.ty (a.at [j]) e.2.2
-      | .one => [(F.lay.one, e.2.2)])
-
-theorem auxEntsB_eq (G : FLF) (h : (SC.of G.F).okB = true) (k r j : ℕ) :
-    auxEntsB (SC.of G.F) G k r j = G.auxEnts k r j := by
-  unfold auxEntsB FLF.auxEnts
-  simp only [slotRB_eq G.F h, cellEntsFB_eq G.F h]
-  rfl
-
-end Lvm.Typed.K
-
-end
-
--- New for lvm6 (ST-6, start-up speed): array twins of LAY4's bisection entry functions (`Lvm6FLB`). `slotWordB`
--- reads a block's result chunks with `List.getD` and `auxEntsB` an auxiliary block's rows with `List.getD` on the
--- auxiliary-block list, once per cell or row instance (59% of `rowsK`'s pass in a stack sample); here both are
--- arrays built once (`AC.of`). The text is `Lvm6FLB`'s otherwise.
-
-/-!
-# The entry functions on arrays
-
-* **`AC`**, `AC.of F`: the blocks' `K`/`E` result chunks and the auxiliary blocks' rows as arrays.
-* `chainB`, `sortedL`, **`SC.okBL`**, **`SC.okBL_okB`**: `SC.okB` in one pass per table (adjacent pairs; the order is
-  transitive on well-formed intervals).
-* `slotRA` (**`slotRA_eq`**), `slotWordA`, `wordCA`, `wordKFA`, `wordE3A`, `cellEntsFA`, `rowEntsA`, **`rowEntsXA`**, **`auxEntsA`**: `Lvm6FLB`'s
-  twins with those reads from `AC`; **`rowEntsXA_eq`**, **`auxEntsA_eq`**: equal to `rowEntsXB`, `auxEntsB` (no
-  hypothesis).
--/
-
-set_option autoImplicit false
-
-namespace Lvm.Typed.K
-
-open Lvm.Loop
-
-/-- The array caches of the entry functions. -/
-structure AC where
-  /-- Per block, `BLay.chK` as an array. -/
-  chK : Array (Array RChunk)
-  /-- Per block, `BLay.chE` as an array. -/
-  chE : Array (Array RChunk)
-  /-- Per auxiliary block, its rows as an array. -/
-  aux : Array (Array ARow)
-
-/-- **The caches of `F`.** -/
-def AC.of (F : FL) : AC :=
-  ⟨F.bl.map fun B ↦ B.chK.toArray, F.bl.map fun B ↦ B.chE.toArray, F.lay.aux.toArray.map fun A ↦ A.rows.toArray⟩
-
-theorem getD_toArray {α : Type} [Inhabited α] (l : List α) (i : ℕ) : l.toArray.getD i default = l.getD i default := by
-  simp [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD]
-
-theorem getD_map_toArray {β γ : Type} [Inhabited β] [Inhabited γ] (A : Array β) (g : β → List γ) (hg : g default = [])
-    (b : ℕ) : (A.map fun x ↦ (g x).toArray).getD b #[] = (g (A.getD b default)).toArray := by
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map]
-  cases A[b]? <;> simp [hg]
-
-theorem chA_getD (F : FL) (τ : Ty) (b i : ℕ) :
-    ((match τ with | .K => (AC.of F).chK | .E => (AC.of F).chE).getD b #[]).getD i default =
-      ((F.bl.getD b default).ch τ).getD i default := by
-  cases τ
-  · show ((F.bl.map fun B ↦ B.chK.toArray).getD b #[]).getD i default = _
-    rw [getD_map_toArray F.bl BLay.chK rfl, getD_toArray]; rfl
-  · show ((F.bl.map fun B ↦ B.chE.toArray).getD b #[]).getD i default = _
-    rw [getD_map_toArray F.bl BLay.chE rfl, getD_toArray]; rfl
-
-theorem auxA_getD (F : FL) (k r : ℕ) :
-    ((AC.of F).aux.getD k #[]).getD r default = ((F.lay.aux.getD k default).rows.getD r default) := by
-  show ((F.lay.aux.toArray.map fun A ↦ A.rows.toArray).getD k #[]).getD r default = _
-  rw [getD_map_toArray F.lay.aux.toArray ABlk.rows rfl, getD_toArray, getD_toArray]
-
-/-! ## The table check in one pass -/
-
-/-- Adjacent intervals in order, each well formed (one pass; `sortedB` compares every pair). -/
-def chainB : List (ℕ × ℕ × ℕ) → Bool
-  | x :: y :: l => decide (x.1 ≤ x.2.1) && decide (x.2.1 ≤ y.1) && chainB (y :: l)
-  | [x] => decide (x.1 ≤ x.2.1)
-  | [] => true
-
-theorem chainB_wf {x : ℕ × ℕ × ℕ} {l : List (ℕ × ℕ × ℕ)} (h : chainB (x :: l) = true) : x.1 ≤ x.2.1 := by
-  cases l with
-  | nil => simpa [chainB] using h
-  | cons y l => simp only [chainB, Bool.and_eq_true, decide_eq_true_eq] at h; exact h.1.1
-
-theorem chainB_tail {x : ℕ × ℕ × ℕ} {l : List (ℕ × ℕ × ℕ)} (h : chainB (x :: l) = true) : chainB l = true := by
-  cases l with
-  | nil => rfl
-  | cons y l => simp only [chainB, Bool.and_eq_true] at h; exact h.2
-
-theorem chainB_head : ∀ (x : ℕ × ℕ × ℕ) (l : List (ℕ × ℕ × ℕ)), chainB (x :: l) = true → ∀ z ∈ l, x.2.1 ≤ z.1
-  | _, [], _, _, hz => by simp at hz
-  | x, y :: l, h, z, hz => by
-    have h' := h
-    simp only [chainB, Bool.and_eq_true, decide_eq_true_eq] at h'
-    rcases List.mem_cons.1 hz with rfl | hz
-    · exact h'.1.2
-    · exact h'.1.2.trans ((chainB_wf h'.2).trans (chainB_head y l h'.2 z hz))
-
-theorem chainB_pairwise : ∀ l : List (ℕ × ℕ × ℕ), chainB l = true → l.Pairwise fun x y ↦ x.2.1 ≤ y.1
-  | [], _ => List.Pairwise.nil
-  | x :: l, h => List.Pairwise.cons (chainB_head x l h) (chainB_pairwise l (chainB_tail h))
-
-/-- `sortedB` in one pass. -/
-def sortedL (a : Array (ℕ × ℕ × ℕ)) : Bool := chainB a.toList
-
-theorem sortedL_sortedB (a : Array (ℕ × ℕ × ℕ)) (h : sortedL a = true) : sortedB a = true := by
-  unfold sortedB
-  exact decide_eq_true (chainB_pairwise _ h)
-
-/-- **`SC.okB` in one pass per table.** -/
-def SC.okBL (C : SC) : Bool := C.xt.all sortedL && C.kt.all sortedL && C.et.all sortedL
-
-theorem all_sortedL {A : Array (Array (ℕ × ℕ × ℕ))} (h : A.all sortedL = true) : A.all sortedB = true := by
-  rw [Array.all_eq_true] at h ⊢
-  exact fun i hi ↦ sortedL_sortedB _ (h i hi)
-
-theorem SC.okBL_okB {C : SC} (h : C.okBL = true) : C.okB = true := by
-  simp only [SC.okBL, SC.okB, Bool.and_eq_true] at h ⊢
-  exact ⟨⟨all_sortedL h.1.1, all_sortedL h.1.2⟩, all_sortedL h.2⟩
-
-/-! ## The searches and entries on arrays -/
-
-/-- `slotRB` reading the chunk array directly (`slotRB` converts it to a list per call). -/
-def slotRA (C : SC) (F : FL) (b r jf : ℕ) : ℕ :=
-  match bsI (C.xt.getD b #[]) r with
-  | some i =>
-    let c := (F.xch.getD b #[]).getD i default
-    c.base + (r - c.r0) * 2 ^ c.l + jf
-  | none => 0
-
-theorem slotRA_eq (C : SC) (F : FL) (b r jf : ℕ) : slotRA C F b r jf = slotRB C F b r jf := by
-  unfold slotRA slotRB
-  simp only [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, Array.getElem?_toList]
-
-/-- `slotWordB` with the chunks from `AC`. -/
-def slotWordA (A : AC) (C : SC) (F : FL) (b : ℕ) (τ : Ty) (s jf m : ℕ) : ℕ :=
-  let B := F.bl.getD b default
-  match bsI ((match τ with | .K => C.kt | .E => C.et).getD b #[]) s with
-  | some i =>
-    let c := ((match τ with | .K => A.chK | .E => A.chE).getD b #[]).getD i default
-    c.bases.getD m 0 + (s - c.s0) * 2 ^ B.l + jf
-  | none => 0
-
-theorem slotWordA_eq (C : SC) (F : FL) (b : ℕ) (τ : Ty) (s jf m : ℕ) :
-    slotWordA (AC.of F) C F b τ s jf m = slotWordB C F b τ s jf m := by
-  unfold slotWordA slotWordB
-  simp only [chA_getD]
-
-/-- `wordCB` on `slotWordA`. -/
-def wordCA (A : AC) (C : SC) (F : FL) (b : ℕ) (τ : Ty) (n s jf m : ℕ) : ℕ :=
-  match F.dreg τ n with
-  | some d => d.word n m
-  | none => slotWordA A C F b τ s jf m
-
-theorem wordCA_eq (C : SC) (F : FL) (b : ℕ) (τ : Ty) (n s jf m : ℕ) :
-    wordCA (AC.of F) C F b τ n s jf m = wordCB C F b τ n s jf m := by
-  unfold wordCA wordCB
-  simp only [slotWordA_eq]
-
-/-- `wordKFB` on `wordCA`. -/
-def wordKFA (A : AC) (C : SC) (F : FL) (n : ℕ) : ℕ :=
-  match F.ownerF .K n with
-  | some b =>
-    let B := F.bl.getD b default
-    let off := n - B.stK
-    match (F.srcKA.getD b #[]).getD (off % B.twK) default with
-    | .slot s => wordCA A C F b .K n s (off / B.twK) 0
-    | .alias tgt => F.wordD .K (tgt.getD (off / B.twK) 0) 0
-    | .load _ => 0
-  | none => F.wordD .K n 0
-
-theorem wordKFA_eq (C : SC) (F : FL) (n : ℕ) : wordKFA (AC.of F) C F n = wordKFB C F n := by
-  unfold wordKFA wordKFB
-  simp only [wordCA_eq]
-
-/-- `wordE3B` on `wordCA`, `wordKFA`. -/
-def wordE3A (A : AC) (C : SC) (F : FL) (n : ℕ) : ℕ × ℕ × ℕ :=
-  match F.ownerF .E n with
-  | some b =>
-    let B := F.bl.getD b default
-    let off := n - B.stE
-    match (F.srcEA.getD b #[]).getD (off % B.twE) default with
-    | .slot s => (wordCA A C F b .E n s (off / B.twE) 0, wordCA A C F b .E n s (off / B.twE) 1,
-        wordCA A C F b .E n s (off / B.twE) 2)
-    | .load args =>
-      let j := unflat B.dims (off / B.twE)
-      (wordKFA A C F ((args.getD 0 default).at j), wordKFA A C F ((args.getD 1 default).at j),
-        wordKFA A C F ((args.getD 2 default).at j))
-    | .alias _ => (0, 0, 0)
-  | none => (F.wordD .E n 0, F.wordD .E n 1, F.wordD .E n 2)
-
-theorem wordE3A_eq (C : SC) (F : FL) (n : ℕ) : wordE3A (AC.of F) C F n = wordE3B C F n := by
-  unfold wordE3A wordE3B
-  simp only [wordCA_eq, wordKFA_eq]
-
-/-- `cellEntsFB` on `wordKFA`, `wordE3A`. -/
-def cellEntsFA (A : AC) (C : SC) (F : FL) (τ : Ty) (n : ℕ) (w : FE) : List (ℕ × FE) :=
-  match τ with
-  | .K => match F.cst n with
-    | some v => [(F.lay.one, w * FE.ofK v)]
-    | none => [(wordKFA A C F n, w)]
-  | .E =>
-    let ws := wordE3A A C F n
-    let wy := w * FE.y
-    [(ws.1, w), (ws.2.1, wy), (ws.2.2, wy * FE.y)]
-
-theorem cellEntsFA_eq (C : SC) (F : FL) (τ : Ty) (n : ℕ) (w : FE) :
-    cellEntsFA (AC.of F) C F τ n w = cellEntsFB C F τ n w := by
-  unfold cellEntsFA cellEntsFB
-  simp only [wordKFA_eq, wordE3A_eq]
-
-/-- `rowEntsB` on `cellEntsFA`. -/
-def rowEntsA (A : AC) (C : SC) (G : FLF) (b t jf : ℕ) : List Ent :=
-  let F := G.F
-  let Bq := F.qb.getD b default
-  let row := (F.tpls.getD b #[]).getD t default
-  let j := unflat Bq.dims jf
-  let x := match (F.crA.getD b #[]).getD t none with
-    | some r => slotRA C F b r jf
-    | none => 0
-  let arg (k : ℕ) (w : FE) : List (ℕ × FE) :=
-    let a := row.args.getD k default
-    cellEntsFA A C F a.ty (a.at j) w
-  let ck := F.stK.getD b 0 + G.twK.getD b 0 * jf + (F.rkK.getD b #[]).getD t 0
-  let ce := F.stE.getD b 0 + G.twE.getD b 0 * jf + (F.rkE.getD b #[]).getD t 0
-  let res : List (ℕ × FE) := cellEntsFA A C F row.ty (match row.ty with | .K => ck | .E => ce) 1
-  match row.op with
-  | .muladd => tagE 0 x (arg 0 1) ++ tagE 1 x (arg 1 1) ++ tagE 2 x (arg 2 1) ++ tagE 3 x res
-  | .lin k k' => tagE 2 x (arg 0 1 ++ arg 1 (FE.ofK k) ++ [(F.lay.one, FE.ofK k')]) ++ tagE 3 x res
-  | .assert0 => tagE 0 x (arg 1 1) ++ tagE 1 x (arg 0 1)
-  | .fixmul => tagE 2 x (arg 0 (FE.ofK (F.Q.fixMat j)) ++ arg 1 1) ++ tagE 3 x res
-  | _ => []
-
-theorem rowEntsA_eq (C : SC) (G : FLF) (b t jf : ℕ) :
-    rowEntsA (AC.of G.F) C G b t jf = rowEntsB C G b t jf := by
-  unfold rowEntsA rowEntsB
-  simp only [cellEntsFA_eq, slotRA_eq]
-
-/-- **`rowEntsXB` on `cellEntsFA`.** -/
-def rowEntsXA (A : AC) (C : SC) (G : FLF) (b t jf : ℕ) : List Ent :=
-  let F := G.F
-  let Bq := F.qb.getD b default
-  let row := (F.tpls.getD b #[]).getD t default
-  let j := unflat Bq.dims jf
-  let x := match (F.crA.getD b #[]).getD t none with
-    | some r => slotRA C F b r jf
-    | none => 0
-  let arg (k : ℕ) (w : FE) : List (ℕ × FE) :=
-    let a := row.args.getD k default
-    cellEntsFA A C F a.ty (a.at j) w
-  let ck := F.stK.getD b 0 + G.twK.getD b 0 * jf + (F.rkK.getD b #[]).getD t 0
-  let ce := F.stE.getD b 0 + G.twE.getD b 0 * jf + (F.rkE.getD b #[]).getD t 0
-  let res : List (ℕ × FE) := cellEntsFA A C F row.ty (match row.ty with | .K => ck | .E => ce) 1
-  let res1 : List (ℕ × FE) := cellEntsFA A C F .K (ck + 1) 1
-  match row.op with
-  | .e2 .mul false =>
-      tagE 0 x (arg 0 1) ++ tagE 4 x (arg 1 1) ++ tagE 1 x (arg 2 1) ++ tagE 5 x (arg 3 1) ++
-      tagE 2 x (arg 4 1) ++ tagE 6 x (arg 5 1) ++ tagE 3 x res ++ tagE 7 x res1
-  | .e2 (.lin k k₀ k₁) false =>
-      tagE 2 x (arg 0 1 ++ arg 2 (FE.ofK k) ++ [(F.lay.one, FE.ofK k₀)]) ++
-      tagE 6 x (arg 1 1 ++ arg 3 (FE.ofK k) ++ [(F.lay.one, FE.ofK k₁)]) ++
-      tagE 3 x res ++ tagE 7 x res1
-  | .e2 _ true => []
-  | _ => rowEntsA A C G b t jf
-
-theorem rowEntsXA_eq (C : SC) (G : FLF) (b t jf : ℕ) :
-    rowEntsXA (AC.of G.F) C G b t jf = rowEntsXB C G b t jf := by
-  unfold rowEntsXA rowEntsXB
-  simp only [cellEntsFA_eq, rowEntsA_eq, slotRA_eq]
-
-/-- **`auxEntsB` with the rows from `AC`.** -/
-def auxEntsA (A : AC) (C : SC) (G : FLF) (k r j : ℕ) : List Ent :=
-  let F := G.F
-  let x := slotRA C F (F.bl.size + k) r j
-  ((A.aux.getD k #[]).getD r default).ops.flatMap fun e ↦
-    tagE e.1 x (match e.2.1 with
-      | .word base stride => [(base + stride * j, e.2.2)]
-      | .cell a => cellEntsFA A C F a.ty (a.at [j]) e.2.2
-      | .one => [(F.lay.one, e.2.2)])
-
-theorem auxEntsA_eq (C : SC) (G : FLF) (k r j : ℕ) :
-    auxEntsA (AC.of G.F) C G k r j = auxEntsB C G k r j := by
-  unfold auxEntsA auxEntsB
-  simp only [cellEntsFA_eq, auxA_getD, slotRA_eq]
-
-end Lvm.Typed.K
-
-end
-
+section ScopeLvm6VPhiRowsF
 -- New for lvm6 (ST-6, start-up speed): `rowsK`'s fast twin. The row instances over arrays (`rowIs` reads the blocks
 -- and the auxiliary blocks with `List.getD`, once per row source) and the entries by LAY4's bisections
 -- (`Lvm6FLB`: `rowEntsXB`, `auxEntsB`, equal to `FLF`'s searches when the chunk tables are sorted, checked once).
+
+
 
 /-!
 # `rowsK`, fast
@@ -696,11 +178,15 @@ theorem rowsKF_eq (Q : Program) (lay : Lay) : rowsKF Q lay = rowsK Q lay := by
 
 end Lvm6.V
 
-end
+end ScopeLvm6VPhiRowsF
+end BroadPackedBundle0245
 
+section BroadPackedBundle0248Part1
+section ScopeLvm6VPhiChkF
 -- New for lvm6 (ST-6, start-up speed): `phiChk`'s fast twin. `findK` builds the slot's candidate list per lookup
 -- and `zpass` folds over `List.range`; here both are loops over the index arrays. With `rowsKF` (`Lvm6VPhiRowsF`),
 -- `phiChkF` is `phiChk` (`phiChkF_eq`), so the guard calls `phiChkF` and its facts are `phiChk`'s.
+
 
 /-!
 # `phiChk`, fast
@@ -807,11 +293,13 @@ theorem phiChkF_eq (Q : Program) (lay : Lay) (P : PT) : phiChkF Q lay P = phiChk
 
 end Lvm6.V
 
-end
+end ScopeLvm6VPhiChkF
 
+section ScopeLvm6VPhiRowsG
 -- New for lvm6 (PHF, start-up speed): `rowsK` without intermediate lists. `rowsKF` builds every row's entry list,
 -- splits it (`splitEnt`), filters `o < 4` and pushes the keys; the row instances come from a list too. Here the keys
 -- are pushed straight from the cells' (word, coefficient) pairs, in loops over the row instances.
+
 
 /-!
 # `rowsK`, fused
@@ -1034,6 +522,7 @@ theorem auxPushA_eq (A : K.AC) (C : K.SC) (G : K.FLF) (k r j : ℕ) (a : Array (
   dsimp only
   rw [List.foldl_flatMap]
   simp only [foldl_tagE]
+  rfl
 
 /-- `rawXA` folded by `pushEnt`. -/
 def rawPushA (A : K.AC) (C : K.SC) (G : K.FLF) (a : Array (FE2 × ℕ)) : TSrc → ℕ → Array (FE2 × ℕ)
@@ -1345,12 +834,15 @@ theorem rowsKG_eq (Q : Program) (lay : Lay) : rowsKG Q lay = rowsK Q lay := by
 
 end Lvm6.V
 
-end
+end ScopeLvm6VPhiRowsG
+end BroadPackedBundle0248Part1
 
+section BroadLvm6VPhiChkG
 -- New for lvm6 (PHF, start-up speed): `phiChk` without the table's entry list. `phiChkF` builds `P.ents` (2.9 M
 -- entries as list cells and tuples), maps it to keys and folds the cancellation over it; here the cancellation and
 -- the entry bounds are folded straight over the table's kinds (`PT.foldG`), the keys of `rowsKG` read from an array
 -- of keys alone.
+
 
 /-!
 # `phiChk`, fused
@@ -1400,26 +892,63 @@ theorem CTpl.foldG_eq {σ : Type} (g : σ → Q4 → σ) (k : CTpl) (s : σ) : k
 
 /-- `k.ents.foldl g` without the list. -/
 @[specialize] def AK.foldG {σ : Type} (g : σ → Q4 → σ) (k : AK) (s : σ) : σ :=
-  foldRange (fun s j => k.rows.foldl (fun s r => r.2.foldl (fun s t =>
-    g s (t.c, t.o, r.1 + j * 2 ^ k.a, k.wd t j)) s) s) 0 k.n s
+  let stride := 2 ^ k.a
+  foldRange (fun s j =>
+    let offset := j * stride
+    k.rows.foldl (fun s r => r.2.foldl (fun s t =>
+      g s (t.c, t.o, r.1 + offset, k.wd t j)) s) s) 0 k.n s
 
 theorem AK.foldG_eq {σ : Type} (g : σ → Q4 → σ) (k : AK) (s : σ) : k.foldG g s = k.ents.foldl g s := by
   unfold AK.foldG AK.ents AK.rowEnts
   simp only [List.foldl_flatMap, List.foldl_map, foldRange_eq, List.range_eq_range', ← Array.foldl_toList]
+
+/-- Stream checked gather entries in precisely the same order as GK.ents. -/
+def GK.foldG {σ : Type} (f : σ → Q4 → σ) (g : GK) (s : σ) : σ :=
+  g.rows.foldl (fun s r =>
+    foldRange (fun s h =>
+      let y := 2048 * g.gh.getD h 0
+      let a := g.go.getD h 0
+      foldRange (fun s c =>
+        let w := g.cw.getD c 0 + y
+        let b := g.co.getD c 0
+        foldRange (fun s t => f s (g.coef t,r.2.1,r.1 + g.lj.getD t 0,w))
+          b (g.co.getD (c+1) 0 - b) s)
+        a (g.go.getD (h+1) 0 - a) s)
+      r.2.2.1 (r.2.2.2-r.2.2.1) s) s
+
+theorem GK.foldG_eq {σ : Type} (f : σ → Q4 → σ) (g : GK) (s : σ) :
+    g.foldG f s = g.ents.foldl f s := by
+  simp only [GK.foldG, GK.ents, rg, foldRange_eq, List.foldl_flatMap, List.foldl_map, ← Array.foldl_toList]
+  rfl
+
+def RK.foldG {σ : Type} (f : σ → Q4 → σ) (k : RK) (s : σ) : σ :=
+  k.runs.foldl (fun s r =>
+    r.2.2.foldl (fun s l =>
+      if l.p then f (f s (l.c,r.2.1,r.1,2*l.y)) (l.c*xF,r.2.1,r.1,2*l.y+1)
+      else f s (l.c,r.2.1,r.1,l.y)) s) s
+
+theorem RK.foldG_eq {σ : Type} (f : σ → Q4 → σ) (k : RK) (s : σ) :
+    k.foldG f s = k.ents.foldl f s := by
+  have line (o x : ℕ) (l : RL) (a : σ) :
+      (l.ents o x).foldl f a =
+        if l.p then f (f a (l.c,o,x,2*l.y)) (l.c*xF,o,x,2*l.y+1)
+        else f a (l.c,o,x,l.y) := by
+    cases l with | mk c y b => cases b <;> rfl
+  simp only [RK.foldG,RK.ents,List.foldl_flatMap,← Array.foldl_toList,line]
 
 /-- **`P.ents.foldl g` without the list.** -/
 @[specialize] def PT.foldG {σ : Type} (g : σ → Q4 → σ) (P : PT) (s : σ) : σ :=
   let s := P.cls.foldl (fun s k => k.foldG g s) s
   let s := P.ak.foldl (fun s k => k.foldG g s) s
   let s := P.str.foldl (fun s k => k.ents.foldl g s) s
-  let s := P.gk.foldl (fun s k => k.ents.foldl g s) s
+  let s := P.gk.foldl (fun s k => k.foldG g s) s
   let s := P.bk.foldl (fun s k => k.toCTpl.foldG g s) s
   let s := P.rest.ents.foldl g s
-  P.rk.ents.foldl g s
+  P.rk.foldG g s
 
 theorem PT.foldG_eq {σ : Type} (g : σ → Q4 → σ) (P : PT) (s : σ) : P.foldG g s = P.ents.foldl g s := by
   unfold PT.foldG PT.ents PT.kents
-  simp only [CTpl.foldG_eq, AK.foldG_eq, List.foldl_append, List.foldl_flatMap, ← Array.foldl_toList, BKB.ents]
+  simp only [CTpl.foldG_eq, AK.foldG_eq, GK.foldG_eq, RK.foldG_eq, List.foldl_append, List.foldl_flatMap, ← Array.foldl_toList, BKB.ents]
 
 /-! ## The table check with the powers hoisted -/
 
@@ -1495,7 +1024,7 @@ theorem zpassK_eq (ka : Array (FE2 × ℕ)) (ix : SlotIx) (D : Array FE2) :
   have hz : zstepK (ka.map (·.2)) ix = zstepF ka ix := by
     funext D i
     unfold zstepK zstepF
-    simp only [getD_map_snd, findKs_eq]
+    simp only [getD_map_snd, findKs_eq] <;> rfl
   unfold zpassK zpassF
   rw [hz, Array.size_map]
 
@@ -1527,17 +1056,6 @@ theorem foldl_stepK (ka : Array (FE2 × ℕ)) (ix : SlotIx) : ∀ (pe : List Q4)
     rw [List.foldl_cons, List.map_cons, List.foldl_cons, List.all_cons, stepK_eq, foldl_stepK ka ix pe,
       Bool.and_assoc]
 
-/-- The empty side table needs no million-slot index. -/
-private def checkSide (sa : Array (FE2 × ℕ)) : Bool :=
-  sa.isEmpty || (zpassF sa (mkIx sa) (sa.map (·.1))).all (· == 0)
-
-private theorem checkSide_eq (sa : Array (FE2 × ℕ)) :
-    checkSide sa = (zpassF sa (mkIx sa) (sa.map (·.1))).all (· == 0) := by
-  by_cases h : sa.isEmpty
-  · rw [Array.isEmpty_iff.mp h]
-    simp [checkSide, zpassF, foldRange]
-  · simp [checkSide, h]
-
 /-- **`phiChk`, fused.** -/
 def phiChkG (Q : Program) (lay : Lay) (P : PT) : Bool :=
   let ka := rowsKG Q lay
@@ -1545,7 +1063,7 @@ def phiChkG (Q : Program) (lay : Lay) (P : PT) : Bool :=
   let ix := mkIx ka
   let st := P.foldG (stepK ks ix) ⟨true, ka.map (·.1), []⟩
   let sa := st.side.toArray
-  P.okBG && st.ok && (zpassK ks ix st.D).all (· == 0) && checkSide sa
+  P.okBG && st.ok && (zpassK ks ix st.D).all (· == 0) && (zpassF sa (mkIx sa) (sa.map (·.1))).all (· == 0)
 
 /-- **`phiChkG` is `phiChk`.** -/
 theorem phiChkG_eq (Q : Program) (lay : Lay) (P : PT) : phiChkG Q lay P = phiChk Q lay P := by
@@ -1553,7 +1071,8 @@ theorem phiChkG_eq (Q : Program) (lay : Lay) (P : PT) : phiChkG Q lay P = phiChk
   unfold phiChkG phiChkF cancelChkF
   rw [rowsKG_eq, ← rowsKF_eq, PT.okBG_eq]
   dsimp only
-  rw [PT.foldG_eq, foldl_stepK, zpassK_eq, checkSide_eq]
+  rw [PT.foldG_eq, foldl_stepK, zpassK_eq]
   simp only [Bool.true_and, Bool.and_assoc]
 
 end Lvm6.V
+end BroadLvm6VPhiChkG

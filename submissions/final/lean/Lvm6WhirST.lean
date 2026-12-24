@@ -3,7 +3,7 @@
 -- answers `y, y'` read, the glue `λ¹, λ²` for the OOD claims and `λ^(k+3)` for the queries (`glued2`, `gluedC2`),
 -- the OOD and query groups at thresholds. `Lvm6WhirLevel.tailP`/`tailSpecJ` and `Lvm6WhirGW.tailSpecU` with the pair
 -- group's escape `eOod2T` and the query group's `eQry2T` (`Lvm6WhirNumT`).
-import Lvm6WhirSR
+import PackedBundle0181Part1
 
 /-!
 # A level's interface with two OOD points (B_OOD2)
@@ -209,6 +209,190 @@ theorem qry2b_escape_le (T : ℕ) (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 �
       rw [ENNReal.mul_div_mul_left _ _ hP0 hPt, mul_comm (q ^ (L.kq + 1) * q) Y,
         ENNReal.mul_div_cancel_right (mul_ne_zero hP0 hq) (ENNReal.mul_ne_top hPt hq')]
 
+open Classical in
+/-- **Position-only bad-draw escape (doom)** (`open-before-lam`): at threshold `T`, the probability that
+some next-level list member `U` satisfying `B` has `coefQ2 = 0` is at most `ePosT L T A`. -/
+theorem posBadJ_escape_le (T : ℕ) (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F)
+    (hWH : ∀ hi, W (L.hp hi) = 0) (σ y y' : F) (A A' : ℕ) (B : Tup F 0 → Prop) (hi : List F)
+    (z z' : Fin (L.ko + 1) → F) (hv : TViol L.dom f W σ A L.d B) (hood : OodOK2 L z z' g A') :
+    grpTE F T L.kq (fun v : Fin (L.kq + 1) → F ↦
+        ¬ (∀ U ∈ tupleList L.dom' g A' L.d', nextB L A f B hi U →
+            coefQ2 L W σ y y' z z' (L.pos v) (qVals L f hi (L.pos v)) U ≠ 0)) ≤
+      ePosT L T A := by
+  rw [grpTE_eq, ePosT]
+  refine mul_le_mul' le_rfl ?_
+  set Ls := tupleList L.dom' g A' L.d'
+  have hq : (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) ≠ 0 := pow_ne_zero _ (card_pos_ne F)
+  have hqt : (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)
+  have hcard : ((univ.filter fun v : Fin (L.kq + 1) → F ↦
+      ¬ (∀ U ∈ Ls, nextB L A f B hi U →
+          coefQ2 L W σ y y' z z' (L.pos v) (qVals L f hi (L.pos v)) U ≠ 0)).card : ℝ≥0∞) ≤
+      (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t := by
+    by_cases h0 : ∃ U₀ ∈ Ls, nextB L A f B hi U₀ ∧ W (L.φ U₀) = σ ∧ L.ood z U₀ = y ∧ L.ood z' U₀ = y'
+    · obtain ⟨U₀, hU₀, hB₀, hW₀, hy₀, hy₀'⟩ := h0
+      set S := agree L.dom (L.cand hi U₀) f
+      have hS : S.card ≤ A - 1 := by
+        have hU₀' := (mem_tupleList _ _ _ _ U₀).mp hU₀
+        by_contra hlt
+        have hAg : A ≤ S.card := by omega
+        exact hv _ (L.cand_deg U₀ hi hU₀'.1) hAg (hB₀ hAg) (by simp only [map_add, hWH, add_zero, hW₀])
+      have hsub : (univ.filter fun v : Fin (L.kq + 1) → F ↦
+          ¬ (∀ U ∈ Ls, nextB L A f B hi U →
+              coefQ2 L W σ y y' z z' (L.pos v) (qVals L f hi (L.pos v)) U ≠ 0)) ⊆
+          univ.filter fun v ↦ ∀ k, L.pos v k ∈ S := by
+        intro v hv'
+        have hne := (Finset.mem_filter.mp hv').2
+        simp only [not_forall, not_not, exists_prop] at hne
+        obtain ⟨U, hU, -, hc⟩ := hne
+        have hkey : L.key U = L.key U₀ := by
+          by_contra hk
+          have h1 := congrFun hc (Fin.succ 0)
+          have h2 := congrFun hc (Fin.succ (Fin.succ 0))
+          simp only [coefQ2, Fin.cons_succ, Fin.cons_zero, Pi.zero_apply, sub_eq_zero] at h1 h2
+          rcases hood U hU U₀ hU₀ hk with h | h
+          · exact h (h1.trans hy₀.symm)
+          · exact h (h2.trans hy₀'.symm)
+        have hφ := L.φ_key U U₀ hkey
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+        intro k
+        have ek := congrFun hc k.succ.succ.succ
+        simp only [coefQ2, Fin.cons_succ, Pi.zero_apply, sub_eq_zero, qVals, evx,
+          LinearMap.coe_mk, AddHom.coe_mk] at ek
+        rw [mem_agree0]
+        simp only [TailIface.cand, Pi.add_apply, Polynomial.eval_add, ← hφ, ek]
+        ring
+      calc _ ≤ ((univ.filter fun v ↦ ∀ k, L.pos v k ∈ S).card : ℝ≥0∞) := by
+              exact_mod_cast Finset.card_le_card hsub
+        _ ≤ (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) * ((S.card : ℝ≥0∞) / n) ^ L.t := L.card_pos S
+        _ ≤ _ := by gcongr
+    · have hempty : (univ.filter fun v : Fin (L.kq + 1) → F ↦
+          ¬ (∀ U ∈ Ls, nextB L A f B hi U →
+              coefQ2 L W σ y y' z z' (L.pos v) (qVals L f hi (L.pos v)) U ≠ 0)) = ∅ := by
+        refine Finset.filter_eq_empty_iff.mpr fun v _ hne ↦ ?_
+        simp only [not_forall, not_not, exists_prop] at hne
+        obtain ⟨U, hU, hB, hc⟩ := hne
+        refine h0 ⟨U, hU, hB, ?_, ?_, ?_⟩
+        · simpa [coefQ2, sub_eq_zero] using congrFun hc 0
+        · simpa [coefQ2, sub_eq_zero] using congrFun hc (Fin.succ 0)
+        · simpa only [coefQ2, Fin.cons_succ, Fin.cons_zero, Pi.zero_apply, sub_eq_zero] using
+            congrFun hc (Fin.succ (Fin.succ 0))
+      rw [hempty]; simp
+  calc _ ≤ ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t) /
+        (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) := by gcongr
+    _ = _ := by rw [mul_comm]; exact ENNReal.mul_div_cancel_right hq hqt
+
+open Classical in
+/-- **Position-only bad-draw escape (unconditional)** (`open-before-lam`): at threshold `T`, the probability
+that some `U ∈ Ls` with `coefQ2 = 0` has agreement `< A` is at most `ePosT L T A`. -/
+theorem posBadU_escape_le (T : ℕ) (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F)
+    (σ y y' : F) (A A' : ℕ) (hi : List F) (z z' : Fin (L.ko + 1) → F) (hood : OodOK2 L z z' g A') :
+    grpTE F T L.kq (fun v : Fin (L.kq + 1) → F ↦
+        ¬ (∀ U ∈ tupleList L.dom' g A' L.d',
+            coefQ2 L W σ y y' z z' (L.pos v) (qVals L f hi (L.pos v)) U = 0 →
+            A ≤ (agree L.dom (L.cand hi U) f).card)) ≤
+      ePosT L T A := by
+  rw [grpTE_eq, ePosT]
+  refine mul_le_mul' le_rfl ?_
+  set Ls := tupleList L.dom' g A' L.d'
+  have hq : (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) ≠ 0 := pow_ne_zero _ (card_pos_ne F)
+  have hqt : (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)
+  have hcard : ((univ.filter fun v : Fin (L.kq + 1) → F ↦
+      ¬ (∀ U ∈ Ls, coefQ2 L W σ y y' z z' (L.pos v) (qVals L f hi (L.pos v)) U = 0 →
+          A ≤ (agree L.dom (L.cand hi U) f).card)).card : ℝ≥0∞) ≤
+      (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t := by
+    by_cases h0 : ∃ U₀ ∈ Ls, L.ood z U₀ = y ∧ L.ood z' U₀ = y' ∧ (agree L.dom (L.cand hi U₀) f).card < A
+    · obtain ⟨U₀, hU₀, hy₀, hy₀', hlt₀⟩ := h0
+      set S := agree L.dom (L.cand hi U₀) f
+      have hS : S.card ≤ A - 1 := by omega
+      have hsub : (univ.filter fun v : Fin (L.kq + 1) → F ↦
+          ¬ (∀ U ∈ Ls, coefQ2 L W σ y y' z z' (L.pos v) (qVals L f hi (L.pos v)) U = 0 →
+              A ≤ (agree L.dom (L.cand hi U) f).card)) ⊆
+          univ.filter fun v ↦ ∀ k, L.pos v k ∈ S := by
+        intro v hv'
+        have hne := (Finset.mem_filter.mp hv').2
+        simp only [not_forall, exists_prop] at hne
+        obtain ⟨U, hU, hc, -⟩ := hne
+        have hkey : L.key U = L.key U₀ := by
+          by_contra hk
+          have h1 := congrFun hc (Fin.succ 0)
+          have h2 := congrFun hc (Fin.succ (Fin.succ 0))
+          simp only [coefQ2, Fin.cons_succ, Fin.cons_zero, Pi.zero_apply, sub_eq_zero] at h1 h2
+          rcases hood U hU U₀ hU₀ hk with h | h
+          · exact h (h1.trans hy₀.symm)
+          · exact h (h2.trans hy₀'.symm)
+        have hφ := L.φ_key U U₀ hkey
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+        intro k
+        have ek := congrFun hc k.succ.succ.succ
+        simp only [coefQ2, Fin.cons_succ, Pi.zero_apply, sub_eq_zero, qVals, evx,
+          LinearMap.coe_mk, AddHom.coe_mk] at ek
+        rw [mem_agree0]
+        simp only [TailIface.cand, Pi.add_apply, Polynomial.eval_add, ← hφ, ek]
+        ring
+      calc _ ≤ ((univ.filter fun v ↦ ∀ k, L.pos v k ∈ S).card : ℝ≥0∞) := by
+              exact_mod_cast Finset.card_le_card hsub
+        _ ≤ (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) * ((S.card : ℝ≥0∞) / n) ^ L.t := L.card_pos S
+        _ ≤ _ := by gcongr
+    · have hempty : (univ.filter fun v : Fin (L.kq + 1) → F ↦
+          ¬ (∀ U ∈ Ls, coefQ2 L W σ y y' z z' (L.pos v) (qVals L f hi (L.pos v)) U = 0 →
+              A ≤ (agree L.dom (L.cand hi U) f).card)) = ∅ := by
+        refine Finset.filter_eq_empty_iff.mpr fun v _ hne ↦ ?_
+        simp only [not_forall, exists_prop] at hne
+        obtain ⟨U, hU, hc, hlt⟩ := hne
+        refine h0 ⟨U, hU, ?_, ?_, by omega⟩
+        · simpa [coefQ2, sub_eq_zero] using congrFun hc (Fin.succ 0)
+        · simpa only [coefQ2, Fin.cons_succ, Fin.cons_zero, Pi.zero_apply, sub_eq_zero] using
+            congrFun hc (Fin.succ (Fin.succ 0))
+      rw [hempty]; simp
+  calc _ ≤ ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t) /
+        (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) := by gcongr
+    _ = _ := by rw [mul_comm]; exact ENNReal.mul_div_cancel_right hq hqt
+
+open Classical in
+/-- **Post-opening `λ` batching escape** (`open-before-lam`): for ANY fixed positions `ps` and query values `qs`,
+the probability that `λ` cancels a nonzero discrepancy polynomial `coefQ2` for some `U ∈ Ls` is at most
+`eLamT L T (jl n' A' L.d')`. -/
+theorem lamBad_escape_le (T : ℕ) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F) (σ y y' : F) (A' : ℕ)
+    (z z' : Fin (L.ko + 1) → F) (ps : Fin L.t → Fin n) (qs : Fin L.t → F)
+    (hgap : n' * L.d' < A' * A') :
+    grpTE F T 0 (fun u : Fin 1 → F ↦
+        ¬ (∀ U ∈ tupleList L.dom' g A' L.d',
+            coefQ2 L W σ y y' z z' ps qs U ≠ 0 →
+            glued2 L W z z' (u 0) ps U ≠ gluedC2 σ y y' (u 0) qs)) ≤
+      eLamT L T (jl n' A' L.d') := by
+  rw [grpTE, eLamT]
+  refine mul_le_mul' le_rfl ?_
+  rw [pow_one]
+  refine ENNReal.div_le_div_right ?_ _
+  set Ls := tupleList L.dom' g A' L.d'
+  let R : Tup F m' → Finset F := fun U ↦
+    univ.filter fun lam ↦ ∑ j : Fin (L.t + 3), coefQ2 L W σ y y' z z' ps qs U j * lam ^ (j : ℕ) = 0
+  have hR : ∀ U ∈ Ls.filter fun U ↦ coefQ2 L W σ y y' z z' ps qs U ≠ 0, (R U).card ≤ L.t + 2 := by
+    intro U hU
+    exact LeanVM.Protocol.Whir.card_powerBatch_eq_zero_le _ (Function.ne_iff.mp (Finset.mem_filter.mp hU).2)
+  have hcard_u : (univ.filter fun u : Fin 1 → F ↦
+      ¬ (∀ U ∈ Ls, coefQ2 L W σ y y' z z' ps qs U ≠ 0 →
+          glued2 L W z z' (u 0) ps U ≠ gluedC2 σ y y' (u 0) qs)).card ≤
+      ((Ls.filter fun U ↦ coefQ2 L W σ y y' z z' ps qs U ≠ 0).biUnion R).card := by
+    refine Finset.card_le_card_of_injOn (fun u : Fin 1 → F ↦ u 0) (fun u hu ↦ ?_) (fun u1 _ u2 _ heq ↦ ?_)
+    · have hne := (Finset.mem_filter.mp (Finset.mem_coe.mp hu)).2
+      simp only [not_forall, not_not, exists_prop] at hne
+      obtain ⟨U, hU, hco, hgl⟩ := hne
+      refine Finset.mem_coe.mpr (Finset.mem_biUnion.mpr ⟨U, Finset.mem_filter.mpr ⟨hU, hco⟩, ?_⟩)
+      simp only [R, Finset.mem_filter, Finset.mem_univ, true_and]
+      rw [← glued2_sub, hgl, sub_self]
+    · ext j; fin_cases j; exact heq
+  have h1 : ((Ls.filter fun U ↦ coefQ2 L W σ y y' z z' ps qs U ≠ 0).biUnion R).card ≤
+      (L.t + 2) * jl n' A' L.d' :=
+    calc _ ≤ ∑ U ∈ Ls.filter fun U ↦ coefQ2 L W σ y y' z z' ps qs U ≠ 0, (R U).card := Finset.card_biUnion_le
+      _ ≤ ∑ _U ∈ Ls.filter fun U ↦ coefQ2 L W σ y y' z z' ps qs U ≠ 0, (L.t + 2) := Finset.sum_le_sum hR
+      _ = (Ls.filter fun U ↦ coefQ2 L W σ y y' z z' ps qs U ≠ 0).card * (L.t + 2) := by
+          rw [Finset.sum_const, smul_eq_mul]
+      _ ≤ jl n' A' L.d' * (L.t + 2) := Nat.mul_le_mul_right _
+          ((Finset.card_filter_le _ _).trans (card_tupleList_le_jl L.dom' g A' L.d' hgap))
+      _ = _ := by ring
+  exact_mod_cast hcard_u.trans h1
+
 /-- `TailBack2` at the positions `ps`, `λ`, and committed query combination `cSum`. -/
 def TailBackP2 (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F) (σ y y' : F) (A A' : ℕ) (hi : List F)
     (z z' : Fin (L.ko + 1) → F) (ps : Fin L.t → Fin n) (lam cSum : F) : Prop :=
@@ -227,20 +411,26 @@ section Prog
 
 variable {n n' m' : ℕ} (L : TailIface F n n' m') (I : ChalIfaceT F)
 
-/-- **A level's interface with two OOD points** (the prover's `opening_level_b` under B_OOD2 + MCHG `cSum` binding):
+/-- **A level's interface with two OOD points (`open-before-lam`)**:
 the high part, the next commitment `(ht, wd)`, a bind, the pair group at threshold `TO` (`2(ko + 1)` values: `z`, then
-`z'`), both values, the query message at threshold `TQ` (positions, then `λ`), the openings of commitment `i`, then
-the committed scalar combination `cSum` (`readF` + `require`) binding the next level's claim into Fiat-Shamir. -/
-def tailP2 (ht wd i TO TQ : ℕ) (vals : List F → (Fin L.t → Fin n) → List (List K) → Fin L.t → F) :
+`z'`), both values, the position group at threshold `TQ`, the openings of commitment `i`, the raw-leaf Fiat-Shamir
+binding (`nBind` reads + `require` + `sep`), and finally the batching challenge `λ` at threshold `TLam`. -/
+def tailP2 (ht wd i TO TQ TLam nBind : ℕ)
+    (rowBind : List (List K) → List F)
+    (vals : List F → (Fin L.t → Fin n) → List (List K) → Fin L.t → F) :
     VerifierProgram (TailOut2 F L.ko L.t n) :=
   readFs I.toChalIface L.nh >>= fun hi ↦ VerifierProgram.readCommitment ht wd >>= fun _ ↦ I.sep >>= fun _ ↦
   I.grpT TO ((L.ko + 1) + L.ko) >>= fun zv ↦ readF I.toChalIface >>= fun y ↦ readF I.toChalIface >>= fun y' ↦
-  (I.grpT TQ (L.kq + 1) >>= fun qv ↦
+  (I.grpT TQ L.kq >>= fun qv ↦
     queryOpenings i (List.ofFn fun k ↦ (qPos L qv k : ℕ)) >>= fun rows ↦
     pure (qv, rows)) >>= fun qr ↦
-  readF I.toChalIface >>= fun cSum ↦
-  VerifierProgram.require (cSum = ∑ k : Fin L.t, (qLam L qr.1) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k) >>= fun _ ↦
-  pure ⟨hi, (ood2Split L (gv zv)).1, (ood2Split L (gv zv)).2, y, y', qPos L qr.1, qLam L qr.1, cSum⟩
+  readFs I.toChalIface nBind >>= fun rb ↦
+  VerifierProgram.require (rb = rowBind qr.2 ∧ qr.2.length = L.t ∧ qr.2.all (fun r ↦ r.length == 32)) >>= fun _ ↦
+  I.sep >>= fun _ ↦
+  I.grpT TLam 0 >>= fun lv ↦
+  let lam := lv.getD 0 0
+  let cSum := ∑ k : Fin L.t, lam ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k
+  pure ⟨hi, (ood2Split L (gv zv)).1, (ood2Split L (gv zv)).2, y, y', qPos L qr.1, lam, cSum⟩
 
 /-- The doom at the end of the interface: the next level's, with the two-point glue. -/
 def tailPost2 (cur : List (ℕ × ℕ × Word) → Wd F n 0) (nxt : List (ℕ × ℕ × Word) → Wd F n' m')
@@ -251,11 +441,12 @@ def tailPost2 (cur : List (ℕ × ℕ × Word) → Wd F n 0) (nxt : List (ℕ ×
 
 variable {εmax : ℝ≥0∞}
 
-/-- **A WHIR level's interface with two OOD points, keeping its frame** (`tailSpecJ` with the pair group): from the
+/-- **A WHIR level's interface with two OOD points (`open-before-lam`), keeping its frame**: from the
 descent invariant for the folded word `cur` at `(A, d)`, the program returns with the descent invariant for the
-next word `nxt` at `(A', d')`, `glued2`/`gluedC2` and `nextB`; the pair group escapes within `eOod2T L TO L'`, the
-query message within `eQry2T L TQ L' A`, `L' = jl n' A' d'`. Lead `0`. -/
-noncomputable def tailSpecJ2 (ht wd i TO TQ : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64)
+next word `nxt` at `(A', d')`, `glued2`/`gluedC2` and `nextB`; the pair group escapes within `eOod2T L TO L'`,
+the position group within `ePosT L TQ A`, and the post-opening `λ` group within `eLamT L TLam L'`. Lead `0`. -/
+noncomputable def tailSpecJ2 (ht wd i TO TQ TLam nBind : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64)
+    (hTLam : TLam ≤ 2 ^ 64) (rowBind : List (List K) → List F)
     (vals : List F → (Fin L.t → Fin n) → List (List K) → Fin L.t → F)
     (Rd : List (ℕ × ℕ × Word) → Prop) (cur : List (ℕ × ℕ × Word) → Wd F n 0)
     (nxt : List (ℕ × ℕ × Word) → Wd F n' m') (W : Tup F 0 →ₗ[F] F)
@@ -268,8 +459,9 @@ noncomputable def tailSpecJ2 (ht wd i TO TQ : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : 
         vals hi ps rows = fun k ↦ cur (commits h) lane0 (ps k) - (L.hp hi lane0).eval (L.dom (ps k)))
     (hgap : n' * L.d' < A' * A')
     (heO : eOod2T L TO (jl n' A' L.d') < 1) (heOT : eOod2T L TO (jl n' A' L.d') ≤ εmax)
-    (heQ : eQry2T L TQ (jl n' A' L.d') A < 1) (heQT : eQry2T L TQ (jl n' A' L.d') A ≤ εmax) :
-    Spec (tailP2 L I ht wd i TO TQ vals) (fun h ↦ tailPre L i Rd cur W σ A B (commits h))
+    (heP : ePosT L TQ A < 1) (hePT : ePosT L TQ A ≤ εmax)
+    (heL : eLamT L TLam (jl n' A' L.d') < 1) (heLT : eLamT L TLam (jl n' A' L.d') ≤ εmax) :
+    Spec (tailP2 L I ht wd i TO TQ TLam nBind rowBind vals) (fun h ↦ tailPre L i Rd cur W σ A B (commits h))
       (fun o h ↦ ((commits h).length = i + 2 ∧ Rd (commits h)) ∧
         tailPost2 L cur nxt W σ A A' B o (commits h)) εmax 0 0 := by
   classical
@@ -301,65 +493,73 @@ noncomputable def tailSpecJ2 (ht wd i TO TQ : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : 
     (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun y ↦ ?_
   refine ((readFSpec I.toChalIface (Inv := fun cs ↦ D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A') h0).mono
     (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun y' ↦ ?_
-  -- the query message and openings
-  let PostQR : List F × List (List K) → List Ev → Prop := fun qr h ↦
-    ((commits h).length = i + 2 ∧ Rd (commits h)) ∧
-      TViol L.dom' (nxt (commits h)) (glued2 L W zz.1 zz.2 (qLam L qr.1) (qPos L qr.1))
-        (gluedC2 σ y y' (qLam L qr.1) (vals hi (qPos L qr.1) qr.2)) A' L.d'
-        (nextB L A (cur (commits h)) (B (commits h)) hi)
-  let Sqr : Spec (I.grpT TQ (L.kq + 1) >>= fun qv ↦
+  -- the position group and openings
+  let InvQR : List F × List (List K) → List (ℕ × ℕ × Word) → Prop := fun qr cs ↦
+    (cs.length = i + 2 ∧ Rd cs) ∧
+      ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d', nextB L A (cur cs) (B cs) hi U →
+        coefQ2 L W σ y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U ≠ 0
+  let Sqr : Spec (I.grpT TQ L.kq >>= fun qv ↦
       queryOpenings i (List.ofFn fun k ↦ (qPos L qv k : ℕ)) >>= fun rows ↦ pure (qv, rows))
-      (fun h ↦ D1 (commits h) ∧ OodOK2 L zz.1 zz.2 (nxt (commits h)) A') PostQR εmax 0 0 := by
-    refine ((I.grpSpecT TQ (L.kq + 1) hTQ (fun cs ↦ D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A')
-      (fun u cs ↦ D1 cs ∧ ¬ QBad2 L (cur cs) (nxt cs) W σ y y' A A' (B cs) hi zz.1 zz.2 (Fin.init u)
-        (u (Fin.last (L.kq + 1)))) (eQry2T L TQ (jl n' A' L.d') A) heQ fun cs hI ↦ ?_).mono
-      (fun _ h ↦ h) (fun _ _ h ↦ h) heQT le_rfl le_rfl).bind' fun qv ↦ ?_
-    · refine le_trans (grpTE_mono F (Q := fun u ↦ QBad2 L (cur cs) (nxt cs) W σ y y' A A' (B cs) hi zz.1 zz.2
-        (Fin.init u) (u (Fin.last (L.kq + 1)))) fun u hu ↦ ?_) ?_
-      · by_contra hn
-        exact hu ⟨hI.1, hn⟩
-      · exact qry2_escape_le L TQ (cur cs) (nxt cs) W hWH σ y y' A A' (B cs) hi zz.1 zz.2 hI.1.2.2 hI.2 hgap
+      (fun h ↦ D1 (commits h) ∧ OodOK2 L zz.1 zz.2 (nxt (commits h)) A')
+      (fun qr h ↦ InvQR qr (commits h)) εmax 0 0 := by
+    refine ((I.grpSpecT TQ L.kq hTQ (fun cs ↦ D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A')
+      (fun v cs ↦ D1 cs ∧ ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d', nextB L A (cur cs) (B cs) hi U →
+        coefQ2 L W σ y y' zz.1 zz.2 (L.pos v) (qVals L (cur cs) hi (L.pos v)) U ≠ 0)
+      (ePosT L TQ A) heP fun cs hI ↦ ?_).mono
+      (fun _ h ↦ h) (fun _ _ h ↦ h) hePT le_rfl le_rfl).bind' fun qv ↦ ?_
+    · refine le_trans (grpTE_mono F (fun v hv h ↦ hv ⟨hI.1, h⟩)) ?_
+      exact posBadJ_escape_le L TQ (cur cs) (nxt cs) W hWH σ y y' A A' (B cs) hi zz.1 zz.2 hI.1.2.2 hI.2
     · refine ((Spec.ofNoMove (p := queryOpenings i (List.ofFn fun k ↦ (qPos L qv k : ℕ)))
-        (Pre := fun h ↦ D1 (commits h) ∧ ¬ QBad2 L (cur (commits h)) (nxt (commits h)) W σ y y' A A'
-          (B (commits h)) hi zz.1 zz.2 (Fin.init (gv (k := L.kq + 2) qv)) (gv (k := L.kq + 2) qv (Fin.last (L.kq + 1))))
-        (Post := fun rows h ↦ PostQR (qv, rows) h) (T := 0)
+        (Pre := fun h ↦ D1 (commits h) ∧ ∀ U ∈ tupleList L.dom' (nxt (commits h)) A' L.d',
+          nextB L A (cur (commits h)) (B (commits h)) hi U →
+            coefQ2 L W σ y y' zz.1 zz.2 (qPos L qv) (qVals L (cur (commits h)) hi (qPos L qv)) U ≠ 0)
+        (Post := fun rows h ↦ InvQR (qv, rows) (commits h)) (T := 0)
         (noMv_queryP _ _).noMove (e := 0) (by norm_num) fun h₀ hP ↦ ?_).mono (fun _ h ↦ h)
-        (fun _ _ h ↦ h) le_rfl (by simp) le_rfl).bind' fun rows ↦ Spec.ret (Post := PostQR) (qv, rows)
+        (fun _ _ h ↦ h) le_rfl (by simp) le_rfl).bind' fun rows ↦
+          Spec.ret (Post := fun qr h ↦ InvQR qr (commits h)) (qv, rows)
       unfold escRet
       rw [retExp_queryP]
       split
       · rename_i rows hans
         rw [List.append_nil] at hans
         have hv := hread h₀ hP.1.1 hP.1.2.1 (qPos L qv) rows hans hi
-        have hpost : PostQR (qv, rows) (h₀ ++ [] ++ [Ev.query rows]) := by
-          rw [List.append_nil]
-          simp only [PostQR, commits_append_query]
-          refine ⟨⟨hP.1.1, hP.1.2.1⟩, ?_⟩
-          have hq := hP.2
-          simp only [QBad2, not_not] at hq
-          rw [hv]; exact hq
+        have hpost : InvQR (qv, rows) (commits (h₀ ++ [] ++ [Ev.query rows])) := by
+          rw [List.append_nil, commits_append_query]
+          refine ⟨⟨hP.1.1, hP.1.2.1⟩, fun U hU hB ↦ ?_⟩
+          rw [hv]; exact hP.2 U hU hB
         simp only [List.append_nil] at hpost
         simp [hpost]
       · exact le_rfl
   refine Sqr.bind' fun qr ↦ ?_
-  refine ((readFSpec I.toChalIface (Inv := fun cs ↦ (cs.length = i + 2 ∧ Rd cs) ∧
-      TViol L.dom' (nxt cs) (glued2 L W zz.1 zz.2 (qLam L qr.1) (qPos L qr.1))
-        (gluedC2 σ y y' (qLam L qr.1) (vals hi (qPos L qr.1) qr.2)) A' L.d'
-        (nextB L A (cur cs) (B cs) hi)) h0).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun cSum ↦ ?_
-  refine (Spec.require (c := cSum = ∑ k : Fin L.t, (qLam L qr.1) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k)
-    (Post := fun _ h ↦ ((commits h).length = i + 2 ∧ Rd (commits h)) ∧
-      tailPost2 L cur nxt W σ A A' B ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, qLam L qr.1, cSum⟩ (commits h))
-    (fun _ hP hEq ↦ ⟨hP.1, by
-      simp only [tailPost2]
-      rw [hEq, gluedCSum_eq]
-      exact hP.2⟩)).bind' fun _ ↦ ?_
-  exact Spec.ret (Post := fun o h ↦ ((commits h).length = i + 2 ∧ Rd (commits h)) ∧
-    tailPost2 L cur nxt W σ A A' B o (commits h)) ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, qLam L qr.1, cSum⟩
+  refine ((readFsSpec I.toChalIface (Inv := InvQR qr) (T := 0) h0 h0 nBind).mono
+    (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by split_ifs <;> simp) le_rfl).bind' fun rb ↦ ?_
+  refine (Spec.require (c := rb = rowBind qr.2 ∧ qr.2.length = L.t ∧ qr.2.all (fun r ↦ r.length == 32))
+    (Post := fun _ h ↦ InvQR qr (commits h)) (fun _ hP _ ↦ hP)).bind' fun _ ↦ ?_
+  refine (I.sepSpec (InvQR qr) εmax 0).bind' fun _ ↦ ?_
+  refine ((I.grpSpecT TLam 0 hTLam (InvQR qr)
+    (fun u cs ↦ InvQR qr cs ∧ ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d',
+      coefQ2 L W σ y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U ≠ 0 →
+      glued2 L W zz.1 zz.2 (u 0) (qPos L qr.1) U ≠ gluedC2 σ y y' (u 0) (vals hi (qPos L qr.1) qr.2))
+    (eLamT L TLam (jl n' A' L.d')) heL fun cs hI ↦
+      (grpTE_mono F fun u hu h ↦ hu ⟨hI, h⟩).trans
+        (lamBad_escape_le L TLam (nxt cs) W σ y y' A' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) hgap)).mono
+    (fun _ h ↦ h) (fun _ _ h ↦ h) heLT le_rfl le_rfl).bind' fun lv ↦ ?_
+  exact (Spec.ret (Post := fun o h ↦ ((commits h).length = i + 2 ∧ Rd (commits h)) ∧
+    tailPost2 L cur nxt W σ A A' B o (commits h))
+    ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, lv.getD 0 0,
+      ∑ k : Fin L.t, (lv.getD 0 0) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k⟩).mono
+    (fun h hp ↦ ⟨hp.1.1, fun U hUdeg hUag hUB ↦ by
+      have hUmem : U ∈ tupleList L.dom' (nxt (commits h)) A' L.d' :=
+        (mem_tupleList _ _ _ _ U).mpr ⟨hUdeg, hUag⟩
+      rw [gluedCSum_eq]
+      exact hp.2 U hUmem (hp.1.2 U hUmem hUB)⟩)
+    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
 
-/-- **A two-point level's interface, unconditionally** (`tailSpecU` with the pair group): from `i + 1` commitments,
+/-- **A two-point level's interface (`open-before-lam`), unconditionally**: from `i + 1` commitments,
 the tail returns with `i + 2` and `TailFacts2` for the folded word `cur` and the next word `nxt`; escapes
-`eOod2T L TO L'`, `eQry2T L TQ L' A` (no doom). -/
-noncomputable def tailSpecU2 (ht wd i TO TQ : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64)
+`eOod2T L TO L'`, `ePosT L TQ A`, `eLamT L TLam L'` (no doom). -/
+noncomputable def tailSpecU2 (ht wd i TO TQ TLam nBind : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64)
+    (hTLam : TLam ≤ 2 ^ 64) (rowBind : List (List K) → List F)
     (vals : List F → (Fin L.t → Fin n) → List (List K) → Fin L.t → F)
     (cur : List (ℕ × ℕ × Word) → Wd F n 0) (nxt : List (ℕ × ℕ × Word) → Wd F n' m')
     (W : Tup F 0 →ₗ[F] F) (σ : F) (A A' : ℕ)
@@ -368,8 +568,9 @@ noncomputable def tailSpecU2 (ht wd i TO TQ : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : 
         vals hi ps rows = fun k ↦ cur (commits h) lane0 (ps k) - (L.hp hi lane0).eval (L.dom (ps k)))
     (hgap : n' * L.d' < A' * A')
     (heO : eOod2T L TO (jl n' A' L.d') < 1) (heOT : eOod2T L TO (jl n' A' L.d') ≤ εmax)
-    (heQ : eQry2T L TQ (jl n' A' L.d') A < 1) (heQT : eQry2T L TQ (jl n' A' L.d') A ≤ εmax) :
-    Spec (tailP2 L I ht wd i TO TQ vals) (fun h ↦ (commits h).length = i + 1)
+    (heP : ePosT L TQ A < 1) (hePT : ePosT L TQ A ≤ εmax)
+    (heL : eLamT L TLam (jl n' A' L.d') < 1) (heLT : eLamT L TLam (jl n' A' L.d') ≤ εmax) :
+    Spec (tailP2 L I ht wd i TO TQ TLam nBind rowBind vals) (fun h ↦ (commits h).length = i + 1)
       (fun o h ↦ (commits h).length = i + 2 ∧
         TailFacts2 L (cur (commits h)) (nxt (commits h)) W σ A A' o) εmax 0 0 := by
   classical
@@ -396,59 +597,73 @@ noncomputable def tailSpecU2 (ht wd i TO TQ : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : 
     (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun y ↦ ?_
   refine ((readFSpec I.toChalIface (Inv := fun cs ↦ D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A') h0).mono
     (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun y' ↦ ?_
-  let PostQR : List F × List (List K) → List Ev → Prop := fun qr h ↦
-    (commits h).length = i + 2 ∧ OodOK2 L zz.1 zz.2 (nxt (commits h)) A' ∧
-      TailBackP2 L (cur (commits h)) (nxt (commits h)) W σ y y' A A' hi zz.1 zz.2 (qPos L qr.1) (qLam L qr.1)
-        (∑ k : Fin L.t, (qLam L qr.1) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k)
-  let Sqr : Spec (I.grpT TQ (L.kq + 1) >>= fun qv ↦
+  let InvQR : List F × List (List K) → List (ℕ × ℕ × Word) → Prop := fun qr cs ↦
+    cs.length = i + 2 ∧ OodOK2 L zz.1 zz.2 (nxt cs) A' ∧
+      ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d',
+        coefQ2 L W σ y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U = 0 →
+        A ≤ (agree L.dom (L.cand hi U) (cur cs)).card
+  let Sqr : Spec (I.grpT TQ L.kq >>= fun qv ↦
       queryOpenings i (List.ofFn fun k ↦ (qPos L qv k : ℕ)) >>= fun rows ↦ pure (qv, rows))
-      (fun h ↦ D1 (commits h) ∧ OodOK2 L zz.1 zz.2 (nxt (commits h)) A') PostQR εmax 0 0 := by
-    refine ((I.grpSpecT TQ (L.kq + 1) hTQ (fun cs ↦ D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A')
-      (fun u cs ↦ (D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A') ∧ TailBack2 L (cur cs) (nxt cs) W σ y y' A A' hi
-        zz.1 zz.2 (Fin.init u) (u (Fin.last (L.kq + 1)))) (eQry2T L TQ (jl n' A' L.d') A) heQ fun cs hI ↦ ?_).mono
-      (fun _ h ↦ h) (fun _ _ h ↦ h) heQT le_rfl le_rfl).bind' fun qv ↦ ?_
-    · refine le_trans (grpTE_mono F (Q := fun u ↦ ¬ TailBack2 L (cur cs) (nxt cs) W σ y y' A A' hi zz.1 zz.2
-        (Fin.init u) (u (Fin.last (L.kq + 1)))) fun u hu h ↦ hu ⟨hI, h⟩) ?_
-      rw [grpTE_eq]
-      exact qry2b_escape_le L TQ (cur cs) (nxt cs) W σ y y' A A' hi zz.1 zz.2 hI.2 hgap
+      (fun h ↦ D1 (commits h) ∧ OodOK2 L zz.1 zz.2 (nxt (commits h)) A')
+      (fun qr h ↦ InvQR qr (commits h)) εmax 0 0 := by
+    refine ((I.grpSpecT TQ L.kq hTQ (fun cs ↦ D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A')
+      (fun v cs ↦ (D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A') ∧
+        ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d',
+          coefQ2 L W σ y y' zz.1 zz.2 (L.pos v) (qVals L (cur cs) hi (L.pos v)) U = 0 →
+          A ≤ (agree L.dom (L.cand hi U) (cur cs)).card)
+      (ePosT L TQ A) heP fun cs hI ↦ ?_).mono
+      (fun _ h ↦ h) (fun _ _ h ↦ h) hePT le_rfl le_rfl).bind' fun qv ↦ ?_
+    · refine le_trans (grpTE_mono F (fun v hv h ↦ hv ⟨hI, h⟩)) ?_
+      exact posBadU_escape_le L TQ (cur cs) (nxt cs) W σ y y' A A' hi zz.1 zz.2 hI.2
     · refine ((Spec.ofNoMove (p := queryOpenings i (List.ofFn fun k ↦ (qPos L qv k : ℕ)))
         (Pre := fun h ↦ (D1 (commits h) ∧ OodOK2 L zz.1 zz.2 (nxt (commits h)) A') ∧
-          TailBack2 L (cur (commits h)) (nxt (commits h)) W σ y y' A A' hi zz.1 zz.2
-            (Fin.init (gv (k := L.kq + 2) qv)) (gv (k := L.kq + 2) qv (Fin.last (L.kq + 1))))
-        (Post := fun rows h ↦ PostQR (qv, rows) h) (T := 0)
+          ∀ U ∈ tupleList L.dom' (nxt (commits h)) A' L.d',
+            coefQ2 L W σ y y' zz.1 zz.2 (qPos L qv) (qVals L (cur (commits h)) hi (qPos L qv)) U = 0 →
+            A ≤ (agree L.dom (L.cand hi U) (cur (commits h))).card)
+        (Post := fun rows h ↦ InvQR (qv, rows) (commits h)) (T := 0)
         (noMv_queryP _ _).noMove (e := 0) (by norm_num) fun h₀ hP ↦ ?_).mono (fun _ h ↦ h)
-        (fun _ _ h ↦ h) le_rfl (by simp) le_rfl).bind' fun rows ↦ Spec.ret (Post := PostQR) (qv, rows)
+        (fun _ _ h ↦ h) le_rfl (by simp) le_rfl).bind' fun rows ↦
+          Spec.ret (Post := fun qr h ↦ InvQR qr (commits h)) (qv, rows)
       unfold escRet
       rw [retExp_queryP]
       split
       · rename_i rows hans
         rw [List.append_nil] at hans
         have hv := hread h₀ hP.1.1 (qPos L qv) rows hans hi
-        have hpost : PostQR (qv, rows) (h₀ ++ [] ++ [Ev.query rows]) := by
-          rw [List.append_nil]
-          simp only [PostQR, commits_append_query]
-          refine ⟨hP.1.1, hP.1.2, fun U hU hgl ↦ ?_⟩
-          rw [gluedCSum_eq, hv] at hgl
-          obtain ⟨hq, hA⟩ := hP.2 U hU hgl
-          have hq0 := congrFun hq 0
-          simp only [coefQ2, Fin.cons_zero, Pi.zero_apply] at hq0
-          exact ⟨sub_eq_zero.mp hq0, hA⟩
+        have hpost : InvQR (qv, rows) (commits (h₀ ++ [] ++ [Ev.query rows])) := by
+          rw [List.append_nil, commits_append_query]
+          refine ⟨hP.1.1, hP.1.2, fun U hU hco ↦ ?_⟩
+          rw [hv] at hco; exact hP.2 U hU hco
         simp only [List.append_nil] at hpost
         simp [hpost]
       · exact le_rfl
   refine Sqr.bind' fun qr ↦ ?_
-  refine ((readFSpec I.toChalIface (Inv := fun cs ↦ cs.length = i + 2 ∧ OodOK2 L zz.1 zz.2 (nxt cs) A' ∧
-      TailBackP2 L (cur cs) (nxt cs) W σ y y' A A' hi zz.1 zz.2 (qPos L qr.1) (qLam L qr.1)
-        (∑ k : Fin L.t, (qLam L qr.1) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k)) h0).mono
-    (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun cSum ↦ ?_
-  refine (Spec.require (c := cSum = ∑ k : Fin L.t, (qLam L qr.1) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k)
-    (Post := fun _ h ↦ (commits h).length = i + 2 ∧
-      TailFacts2 L (cur (commits h)) (nxt (commits h)) W σ A A'
-        ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, qLam L qr.1, cSum⟩)
-    (fun _ hP hEq ↦ ⟨hP.1, hP.2.1, by simp only [hEq]; exact hP.2.2⟩)).bind' fun _ ↦ ?_
-  exact Spec.ret (Post := fun o h ↦ (commits h).length = i + 2 ∧
+  refine ((readFsSpec I.toChalIface (Inv := InvQR qr) (T := 0) h0 h0 nBind).mono
+    (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by split_ifs <;> simp) le_rfl).bind' fun rb ↦ ?_
+  refine (Spec.require (c := rb = rowBind qr.2 ∧ qr.2.length = L.t ∧ qr.2.all (fun r ↦ r.length == 32))
+    (Post := fun _ h ↦ InvQR qr (commits h)) (fun _ hP _ ↦ hP)).bind' fun _ ↦ ?_
+  refine (I.sepSpec (InvQR qr) εmax 0).bind' fun _ ↦ ?_
+  refine ((I.grpSpecT TLam 0 hTLam (InvQR qr)
+    (fun u cs ↦ InvQR qr cs ∧ ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d',
+      coefQ2 L W σ y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U ≠ 0 →
+      glued2 L W zz.1 zz.2 (u 0) (qPos L qr.1) U ≠ gluedC2 σ y y' (u 0) (vals hi (qPos L qr.1) qr.2))
+    (eLamT L TLam (jl n' A' L.d')) heL fun cs hI ↦
+      (grpTE_mono F fun u hu h ↦ hu ⟨hI, h⟩).trans
+        (lamBad_escape_le L TLam (nxt cs) W σ y y' A' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) hgap)).mono
+    (fun _ h ↦ h) (fun _ _ h ↦ h) heLT le_rfl le_rfl).bind' fun lv ↦ ?_
+  exact (Spec.ret (Post := fun o h ↦ (commits h).length = i + 2 ∧
     TailFacts2 L (cur (commits h)) (nxt (commits h)) W σ A A' o)
-    ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, qLam L qr.1, cSum⟩
+    ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, lv.getD 0 0,
+      ∑ k : Fin L.t, (lv.getD 0 0) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k⟩).mono
+    (fun h hp ↦ ⟨hp.1.1, hp.1.2.1, fun U hU hgl ↦ by
+      rw [gluedCSum_eq] at hgl
+      have hco0 : coefQ2 L W σ y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U = 0 := by
+        by_contra hne
+        exact hp.2 U hU hne hgl
+      have hq0 := congrFun hco0 0
+      simp only [coefQ2, Fin.cons_zero, Pi.zero_apply] at hq0
+      exact ⟨sub_eq_zero.mp hq0, hp.1.2.2 U hU hco0⟩⟩)
+    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
 
 end Prog
 
@@ -460,27 +675,25 @@ open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.V
   LeanVM.Protocol.Whir.Sound VerifierProgram Finset Lvm.E2V Lvm6 Lvm6.Params17BS
 open scoped ENNReal
 
-/-- Multi-valued row snapshot: per commitment `i` and leaf position `p`, the finite set of rows reachable
-at the sample time. -/
-abbrev Snap := ℕ → ℕ → Finset (List K)
+/-- Ambiguous-leaf snapshot (`CANON-RETRO` + `open-before-lam`): per commitment `i`, the finite set of
+ambiguous leaf positions (having an ancestor collision on the path from leaf `p` to root). -/
+abbrev Snap := ℕ → Finset ℕ
 
 /-- Validity of a snapshot `σ` relative to canonical commitments in `h` (using `deltaA i` from `Params17BS`):
-every reachable row has the committed width, at most `deltaA i` positions have any non-canonical row, and
-total reachable rows across all `2^ht` positions is at most `2^ht + deltaA i`. -/
+at most `deltaA i` leaf positions in `[0, 2^ht)` are ambiguous. -/
 def SnapOK (h : List Ev) (σ : Snap) : Prop :=
   ∀ (i ht wd : ℕ) (W : Word), (commits h)[i]? = some (ht, wd, W) →
-    (∀ p r, r ∈ σ i p → r.length = wd) ∧
-    ((Finset.range (2 ^ ht)).filter fun p => ∃ r ∈ σ i p, r ≠ W p).card ≤ deltaA i ∧
-    (∑ p ∈ Finset.range (2 ^ ht), (σ i p).card) ≤ 2 ^ ht + deltaA i
+    ((Finset.range (2 ^ ht)).filter fun p => p ∈ σ i).card ≤ deltaA i
 
-/-- Multi-valued opening consistency: opening `r < ps.length` of commitment `i` belongs to the snapshot
-captured at draw `r / mchgDrawC i` of the current challenge group (or equals `W` if no snapshot exists). -/
+/-- Clean-position opening consistency: every opening `r < ps.length` of commitment `i` at a clean
+(non-ambiguous) leaf position relative to the snapshot captured at draw `r / mchgDrawC i` equals the
+canonical committed row `W (ps[r] % 2^ht)`. -/
 def AnsOK (h : List Ev) (σs : List Snap) (i : ℕ) (ps : List ℕ) (rows : List (List K)) : Prop :=
   ∃ ht wd W, (commits h)[i]? = some (ht, wd, W) ∧
     rows.length = ps.length ∧
     ∀ (r : ℕ) (hr : r < ps.length),
       match σs[r / mchgDrawC i]? with
-      | some σ => rows.getD r [] ∈ σ i (ps[r] % 2 ^ ht)
+      | some σ => ps[r] % 2 ^ ht ∉ σ i → rows.getD r [] = W (ps[r] % 2 ^ ht)
       | none => rows.getD r [] = W (ps[r] % 2 ^ ht)
 
 /-- Adaptive multi-valued reachability of `p` from history `h₀` and open-group snapshots `σs₀`. -/
@@ -2266,60 +2479,45 @@ theorem noGrind_roundsPT_chalE2T (T : ℕ) : ∀ j, (roundsPT chalE2T T j).NoGri
 /-! ### Adaptive MCHG query-group rules (`tailQryASpec_core`, `tailASpecJ2`, `tailASpecU2`) -/
 
 open Classical in
-/-- Ambiguous positions of commitment `i` (height `h`) under snapshot `σ` relative to canonical word `W`. -/
-noncomputable def ambigPos (h : ℕ) (W : Word) (σ : Snap) (i : ℕ) : Finset (Fin (2 ^ h)) :=
-  Finset.univ.filter fun p : Fin (2 ^ h) => ∃ row ∈ σ i p.val, row ≠ W p.val
+/-- Ambiguous positions of commitment `i` (height `h`) under snapshot `σ`. -/
+noncomputable def ambigPos (h : ℕ) (σ : Snap) (i : ℕ) : Finset (Fin (2 ^ h)) :=
+  Finset.univ.filter fun p : Fin (2 ^ h) => p.val ∈ σ i
 
 open Classical in
 theorem card_ambigPos_le {h₀ : List Ev} {σ : Snap} {i h wd : ℕ} {W : Word}
     (hσ : SnapOK h₀ σ) (hc : (commits h₀)[i]? = some (h, wd, W)) :
-    (ambigPos h W σ i).card ≤ deltaA i := by
-  have h1 := (hσ i h wd W hc).2.1
+    (ambigPos h σ i).card ≤ deltaA i := by
+  have h1 := hσ i h wd W hc
   refine le_trans ?_ h1
-  refine Finset.card_le_card_of_injOn (fun p : Fin (2 ^ h) => p.val) (fun p hp => ?_) (fun p1 _ p2 _ heq => Fin.ext heq)
+  refine Finset.card_le_card_of_injOn (fun p : Fin (2 ^ h) => p.val) (fun p hp => ?_) (fun _ _ _ _ heq => Fin.ext heq)
   simp only [ambigPos, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hp
   exact Finset.mem_coe.mpr (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr p.isLt, hp⟩)
 
 open Classical in
-theorem sum_snap_card_le {h₀ : List Ev} {σ : Snap} {i h wd : ℕ} {W : Word}
-    (hσ : SnapOK h₀ σ) (hc : (commits h₀)[i]? = some (h, wd, W)) :
-    ∑ p : Fin (2 ^ h), ((σ i p.val).card : ENNReal) ≤ ((2 ^ h + deltaA i : ℕ) : ENNReal) := by
-  have h1 := (hσ i h wd W hc).2.2
-  have hsum_eq : ∑ p : Fin (2 ^ h), (σ i p.val).card = ∑ p ∈ Finset.range (2 ^ h), (σ i p).card :=
-    Fin.sum_univ_eq_sum_range (fun p => (σ i p).card) (2 ^ h)
-  rw [← Nat.cast_sum, hsum_eq]
-  exact_mod_cast h1
-
-open Classical in
-/-- **Shared adaptive supermartingale for the L0/L1 WHIR query group** (`grp6T TQ (L.kq + 1) >>= queryOpenings i >>= pure o`):
-proves BOTH doom (`tailASpecJ2`) and unconditional (`tailASpecU2`) at escape `eQry2TMchg L TQ (jl n' A' L.d') (A + deltaA i)`! -/
+/-- **Shared adaptive position supermartingale for the L0/L1 WHIR query group (`open-before-lam`)**
+(`grp6T TQ L.kq >>= queryOpenings i >>= pure (qv, rows)`): proves BOTH doom (`tailASpecJ2`) and
+unconditional (`tailASpecU2`) at the clean 1-term escape `ePosT L TQ (A + deltaA i)`! -/
 noncomputable def tailQryASpec_core {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
     (i TQ c : ℕ) (hTQ : TQ ≤ 2 ^ 64) (hc : 0 < c) (hch : c * h ≤ 128) (ht : L.t ≤ (L.kq + 1) * c)
     (hc_eq : mchgDrawC i = c)
     (hpos_eq : L.pos = posE2 h c (L.kq + 1) L.t hc ht)
     (vals : List E2 → (Fin L.t → Fin (2 ^ h)) → List (List K) → Fin L.t → E2)
-    (hi : List E2) (y y' : E2) (z z' : Fin (L.ko + 1) → E2)
-    (cur : List (ℕ × ℕ × Word) → Wd E2 (2 ^ h) 0) (nxt : List (ℕ × ℕ × Word) → Wd E2 n' m')
-    (W : Tup E2 0 →ₗ[E2] E2) (σv : E2) (A A' : ℕ) (hA : 1 ≤ A)
-    (hgap : n' * L.d' < A' * A')
-    (hpow2 : (2 ^ h + deltaA i) ^ L.t ≤ 2 * (2 ^ h) ^ L.t)
+    (hi : List E2)
+    (cur : List (ℕ × ℕ × Word) → Wd E2 (2 ^ h) 0) (A : ℕ) (hA : 1 ≤ A)
     (Pre : List Ev → Prop)
     (hcom : ∀ h₀, Pre h₀ → ∃ wd Wc, (commits h₀)[i]? = some (h, wd, Wc) ∧
       ∀ ps rows (r : Fin L.t), rows.length = L.t → rows.getD r.val [] = Wc (ps r).val →
         vals hi ps rows r = qVals L (cur (commits h₀)) hi ps r)
     (Good : List Ev → List E2 → List (List K) → Prop)
     (hGood_wit : ∀ h₀, Pre h₀ → ∃ S : Finset (Fin (2 ^ h)), S.card ≤ A - 1 ∧
-      ∀ qv rows, qv.length = L.kq + 2 → rows.length = L.t → ¬ Good h₀ qv rows →
-        ∃ U ∈ tupleList L.dom' (nxt (commits h₀)) A' L.d',
-          glued2 L W z z' (qLam L qv) (qPos L qv) U = gluedC2 σv y y' (qLam L qv) (vals hi (qPos L qv) rows) ∧
-          (coefQ2 L W σv y y' z z' (qPos L qv) (vals hi (qPos L qv) rows) U = 0 →
-            ∀ r : Fin L.t, vals hi (qPos L qv) rows r = qVals L (cur (commits h₀)) hi (qPos L qv) r →
-              qPos L qv r ∈ S))
+      ∀ qv rows, qv.length = L.kq + 1 → rows.length = L.t → ¬ Good h₀ qv rows →
+        ∀ r : Fin L.t, vals hi (qPos L qv) rows r = qVals L (cur (commits h₀)) hi (qPos L qv) r →
+          qPos L qv r ∈ S)
     (Post : List E2 × List (List K) → List Ev → Prop)
     (hPost : ∀ h₀ qv rows l, Pre h₀ → Good h₀ qv rows → commits l = [] →
       Post (qv, rows) (h₀ ++ l))
-    (εmax : ENNReal) (heQ : eQry2TMchg L TQ (jl n' A' L.d') (A + deltaA i) ≤ εmax) :
-    ASpec (grp6T TQ (L.kq + 1) >>= fun qv =>
+    (εmax : ENNReal) (heP : ePosT L TQ (A + deltaA i) ≤ εmax) :
+    ASpec (grp6T TQ L.kq >>= fun qv =>
         queryOpenings i (List.ofFn fun k => (qPos L qv k : ℕ)) >>= fun rows =>
         pure (qv, rows))
       Pre Post εmax := by
@@ -2327,382 +2525,193 @@ noncomputable def tailQryASpec_core {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n'
   let done : ℕ → ℕ := fun m => min L.t (m * c)
   let rem : ℕ → ℕ := fun m => L.t - done m
   let dm : ℕ → ℕ := fun m => done (m + 1) - done m
-  let getW : List Ev → Word := fun h₀ =>
-    match (commits h₀)[i]? with | some (_, _, Wc) => Wc | none => fun _ => []
   let getS : List Ev → Finset (Fin (2 ^ h)) := fun h₀ =>
     if hp : Pre h₀ then (hGood_wit h₀ hp).choose else ∅
   let okPref : List Ev → List E2 → List Snap → Prop := fun h₀ xs σs =>
     ∀ r : Fin (done xs.length),
       drawDig h (xs.getD (r.val / c) 0) (r.val % c) ∈
-        getS h₀ ∪ ambigPos h (getW h₀) (σs.getD (r.val / c) (fun _ _ => ∅)) i
-  let prodCard : List Ev → List E2 → List Snap → ENNReal := fun h₀ xs σs =>
-    ∏ r : Fin (done xs.length),
-      (((σs.getD (r.val / c) (fun _ _ => ∅)) i (drawDig h (xs.getD (r.val / c) 0) (r.val % c)).val).card : ENNReal)
-  let lamCoef : ENNReal := (((L.t + 2) * jl n' A' L.d' : ℕ) : ENNReal) / (Fintype.card E2 : ENNReal)
+        getS h₀ ∪ ambigPos h (σs.getD (r.val / c) (fun _ => ∅)) i
   let pEff : ENNReal := (((aEff - 1 : ℕ) : ENNReal) / ((2 ^ h : ℕ) : ENNReal))
-  let pRow : ENNReal := (((2 ^ h + deltaA i : ℕ) : ENNReal) / ((2 ^ h : ℕ) : ENNReal))
   let Φ : List Ev → List E2 → List Snap → ENNReal := fun h₀ xs σs =>
-    if xs.length ≤ L.kq + 1 then
-      (if okPref h₀ xs σs then pEff ^ rem xs.length else 0) +
-      prodCard h₀ xs σs * pRow ^ rem xs.length * lamCoef
-    else
-      if ∃ rows, AnsOK h₀ σs i (List.ofFn fun k => (qPos L xs k : ℕ)) rows ∧ ¬ Good h₀ xs rows then 1 else 0
+    if okPref h₀ xs σs then pEff ^ rem xs.length else 0
   have hqPos_eq : ∀ (xs : List E2) (r : Fin L.t),
       qPos L xs r = drawDig h (xs.getD (r.val / c) 0) (r.val % c) := fun xs r => by
     unfold qPos; rw [hpos_eq]; rfl
   have hdone_full : done (L.kq + 1) = L.t := Nat.min_eq_left ht
   have hrem_full : rem (L.kq + 1) = 0 := by simp [rem, hdone_full]
-  have hΦ0 : ∀ h₀, Pre h₀ → thrP TQ * Φ h₀ [] [] ≤ eQry2TMchg L TQ (jl n' A' L.d') aEff := by
-    intro h₀ hp
+  have hΦ0 : ∀ h₀, Pre h₀ → thrP TQ * Φ h₀ [] [] ≤ ePosT L TQ aEff := by
+    intro h₀ _
     have hdone0 : done 0 = 0 := by simp [done]
     have hrem0 : rem 0 = L.t := by simp [rem, hdone0]
-    have hok0 : okPref h₀ [] [] := fun r => absurd r.isLt (by simp [hdone0])
-    have hprod0 : prodCard h₀ [] [] = 1 := by
-      unfold prodCard
-      rw [Finset.prod_eq_one]
-      intro r; exact absurd r.isLt (by simp [hdone0])
-    simp only [Φ, List.length_nil, Nat.zero_le, ↓reduceIte, hok0, hrem0, hprod0, one_mul]
-    rw [eQry2TMchg]
+    rw [ePosT]
     refine mul_le_mul' le_rfl ?_
-    have hrow_le2 : pRow ^ L.t ≤ 2 := by
-      unfold pRow
-      rw [div_eq_mul_inv, mul_pow, ← ENNReal.inv_pow, ← div_eq_mul_inv]
-      have hden0 : (((2 ^ h : ℕ) : ENNReal) ^ L.t) ≠ 0 := pow_ne_zero _ (by simp)
-      have hdent : (((2 ^ h : ℕ) : ENNReal) ^ L.t) ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)
-      rw [ENNReal.div_le_iff hden0 hdent]
-      have hcast : (((2 ^ h + deltaA i : ℕ) : ENNReal) ^ L.t) ≤ 2 * (((2 ^ h : ℕ) : ENNReal) ^ L.t) := by
-        exact_mod_cast hpow2
-      exact hcast
-    rw [add_comm (pEff ^ L.t)]
-    refine add_le_add ?_ le_rfl
-    calc pRow ^ L.t * lamCoef
-        ≤ 2 * lamCoef := mul_le_mul' hrow_le2 le_rfl
-      _ = (((2 * (L.t + 2) * jl n' A' L.d' : ℕ) : ENNReal) / (Fintype.card E2 : ENNReal)) := by
-          unfold lamCoef; rw [div_eq_mul_inv, div_eq_mul_inv, ← mul_assoc]; congr 1; push_cast; ring
-  have hΦstep : ∀ h₀ xs σs σ, Pre h₀ → xs.length ≤ L.kq + 1 → σs.length = xs.length → SnapOK h₀ σ →
+    simp only [Φ, List.length_nil, hrem0]
+    split_ifs
+    · exact le_rfl
+    · exact bot_le
+  have hΦstep : ∀ h₀ xs σs σ, Pre h₀ → xs.length ≤ L.kq → σs.length = xs.length → SnapOK h₀ σ →
       (Fintype.card E2 : ENNReal)⁻¹ * ∑ y : E2, Φ h₀ (xs ++ [y]) (σs ++ [σ]) ≤ Φ h₀ xs σs := by
-    intro h₀ xs σs σ hp hle hlen hσ
-    obtain ⟨wd, Wc, hcom_i, hvals_c⟩ := hcom h₀ hp
-    have hgetW : getW h₀ = Wc := by simp [getW, hcom_i]
+    intro h₀ xs σs σ hp _ hlen hσ
+    obtain ⟨wd, Wc, hcom_i, -⟩ := hcom h₀ hp
     have hScard : (getS h₀).card ≤ A - 1 := by simp only [getS, hp, ↓reduceDIte]; exact (hGood_wit h₀ hp).choose_spec.1
-    by_cases hlt : xs.length < L.kq + 1
-    · -- Position draw `m = xs.length ≤ L.kq`
-      set m := xs.length
-      have hlen_y : ∀ y : E2, (xs ++ [y]).length = m + 1 := fun _ => by simp [m]
-      have hle1 : ∀ y : E2, (xs ++ [y]).length ≤ L.kq + 1 := fun y => by rw [hlen_y y]; omega
-      have hdm_le : dm m ≤ c := by
-        unfold dm done
-        have : (m + 1) * c = m * c + c := by ring
+    set m := xs.length
+    have hlen_y : ∀ y : E2, (xs ++ [y]).length = m + 1 := fun _ => by simp [m]
+    have hdm_le : dm m ≤ c := by
+      unfold dm done
+      have : (m + 1) * c = m * c + c := by ring
+      omega
+    have hdone_add : done (m + 1) = done m + dm m := by
+      unfold dm done
+      have : (m + 1) * c = m * c + c := by ring
+      omega
+    have hrem_add : rem m = dm m + rem (m + 1) := by
+      unfold rem
+      have h1 : done (m + 1) ≤ L.t := Nat.min_le_left _ _
+      omega
+    have hdone_eq_mc : ∀ r : ℕ, done m ≤ r → r < done (m + 1) → r / c = m ∧ r % c = r - done m := by
+      intro r hr1 hr2
+      have hmul1 : (m + 1) * c = m * c + c := by ring
+      have hlt_mc : m * c < L.t := by
+        by_contra hge
+        have h1 : done m = L.t := Nat.min_eq_left (by omega)
+        have h2 : done (m + 1) = L.t := Nat.min_eq_left (by omega)
         omega
-      have hdone_add : done (m + 1) = done m + dm m := by
-        unfold dm done
-        have : (m + 1) * c = m * c + c := by ring
-        omega
-      have hrem_add : rem m = dm m + rem (m + 1) := by
-        unfold rem
-        have h1 : done (m + 1) ≤ L.t := Nat.min_le_left _ _
-        omega
-      have hdone_eq_mc : ∀ r : ℕ, done m ≤ r → r < done (m + 1) → r / c = m ∧ r % c = r - done m := by
-        intro r hr1 hr2
-        have hmul1 : (m + 1) * c = m * c + c := by ring
-        have hlt_mc : m * c < L.t := by
-          by_contra hge
-          have h1 : done m = L.t := Nat.min_eq_left (by omega)
-          have h2 : done (m + 1) = L.t := Nat.min_eq_left (by omega)
-          omega
-        have hdm_eq : done m = m * c := Nat.min_eq_right (by omega)
-        have hdm1_le : done (m + 1) ≤ (m + 1) * c := Nat.min_le_right _ _
-        have hr_lo : m * c ≤ r := by omega
-        have hr_hi : r < m * c + c := by omega
-        have hdiv : r / c = m := by
-          have hr_eq : r = c * m + (r - m * c) := by rw [Nat.mul_comm c m]; omega
-          rw [hr_eq, Nat.mul_add_div hc, Nat.div_eq_of_lt (by omega), add_zero]
-        have hmod : r % c = r - m * c := by
-          have hda := Nat.div_add_mod r c
-          rw [hdiv, Nat.mul_comm c m] at hda; omega
-        exact ⟨hdiv, by omega⟩
-      have hget_old : ∀ (y : E2) (r : ℕ), r < done m →
-          (xs ++ [y]).getD (r / c) 0 = xs.getD (r / c) 0 ∧
-          (σs ++ [σ]).getD (r / c) (fun _ _ => ∅) = σs.getD (r / c) (fun _ _ => ∅) := by
-        intro y r hr
-        have hr_mc : r < m * c := lt_of_lt_of_le hr (Nat.min_le_right _ _)
-        have hrc : r / c < m := (Nat.div_lt_iff_lt_mul hc).mpr hr_mc
-        have h1 : r / c < xs.length := hrc
-        have h2 : r / c < σs.length := by omega
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left h1, List.getElem?_append_left h2, and_self]
-      have hget_new : ∀ (y : E2),
-          (xs ++ [y]).getD m 0 = y ∧ (σs ++ [σ]).getD m (fun _ _ => ∅) = σ := by
-        intro y
-        have h1 : (xs ++ [y]).getD m 0 = y := by
-          rw [List.getD_eq_getElem?_getD, show m = xs.length from rfl, List.getElem?_concat_length]; rfl
-        have h2 : (σs ++ [σ]).getD m (fun _ _ => ∅) = σ := by
-          rw [List.getD_eq_getElem?_getD, show m = σs.length from hlen.symm, List.getElem?_concat_length]; rfl
-        exact ⟨h1, h2⟩
-      have hok_split : ∀ y : E2, okPref h₀ (xs ++ [y]) (σs ++ [σ]) ↔
-          okPref h₀ xs σs ∧ ∀ u : Fin (dm m), drawDig h y u.val ∈ getS h₀ ∪ ambigPos h Wc σ i := by
-        intro y
-        have hdone_y : done (xs ++ [y]).length = done (m + 1) := by rw [hlen_y y]
-        unfold okPref
-        constructor
-        · intro hall
-          refine ⟨fun r => ?_, fun u => ?_⟩
-          · have hrlt : r.val < done m := r.isLt
-            have hlt' : r.val < done (xs ++ [y]).length := by rw [hdone_y]; omega
-            have h := hall ⟨r.val, hlt'⟩
-            have ho := hget_old y r.val hrlt
-            simpa only [ho.1, ho.2] using h
-          · have hult := u.isLt
-            have hlt1 : done m + u.val < done (m + 1) := by omega
-            have hlt' : done m + u.val < done (xs ++ [y]).length := by rw [hdone_y]; exact hlt1
-            have h := hall ⟨done m + u.val, hlt'⟩
-            obtain ⟨hdiv, hmod⟩ := hdone_eq_mc (done m + u.val) (Nat.le_add_right _ _) hlt1
-            have hmod' : (done m + u.val) % c = u.val := by omega
-            have hn := hget_new y
-            simpa only [hdiv, hmod', hn.1, hn.2, hgetW] using h
-        · rintro ⟨hold, hnew⟩ r
-          have hrlt : r.val < done (m + 1) := by rw [← hdone_y]; exact r.isLt
-          by_cases hr : r.val < done m
-          · have ho := hget_old y r.val hr
-            simpa only [ho.1, ho.2] using hold ⟨r.val, hr⟩
-          · obtain ⟨hdiv, hmod⟩ := hdone_eq_mc r.val (by omega) hrlt
-            have hu : r.val - done m < dm m := by omega
-            have hn := hget_new y
-            simpa only [hdiv, hmod, hn.1, hn.2, hgetW] using hnew ⟨r.val - done m, hu⟩
-      have hprod_split : ∀ y : E2, prodCard h₀ (xs ++ [y]) (σs ++ [σ]) =
-          prodCard h₀ xs σs * ∏ u : Fin (dm m), ((σ i (drawDig h y u.val).val).card : ENNReal) := by
-        intro y
-        have hdone_y : done (xs ++ [y]).length = done m + dm m := by rw [hlen_y y, hdone_add]
-        unfold prodCard
-        have hfin_eq : (∏ r : Fin (done (xs ++ [y]).length),
-            ((((σs ++ [σ]).getD (r.val / c) (fun _ _ => ∅)) i
-              (drawDig h ((xs ++ [y]).getD (r.val / c) 0) (r.val % c)).val).card : ENNReal)) =
-            (∏ r : Fin (done m + dm m),
-              ((((σs ++ [σ]).getD (r.val / c) (fun _ _ => ∅)) i
-                (drawDig h ((xs ++ [y]).getD (r.val / c) 0) (r.val % c)).val).card : ENNReal)) := by
-          refine Finset.prod_bij (fun r _ => ⟨r.val, by rw [← hdone_y]; exact r.isLt⟩) (fun _ _ => Finset.mem_univ _)
-            (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
-            (fun r _ => ⟨⟨r.val, by rw [hdone_y]; exact r.isLt⟩, Finset.mem_univ _, Fin.ext rfl⟩) (fun _ _ => rfl)
-        rw [hfin_eq, Fin.prod_univ_add]
-        congr 1
-        · refine Finset.prod_congr rfl fun r _ => ?_
-          have ho := hget_old y r.val r.isLt
-          simp only [Fin.val_castAdd, ho.1, ho.2]
-        · refine Finset.prod_congr rfl fun u _ => ?_
-          have hult := u.isLt
-          obtain ⟨hdiv, hmod⟩ := hdone_eq_mc (done m + u.val) (Nat.le_add_right _ _) (by omega)
+      have hdm_eq : done m = m * c := Nat.min_eq_right (by omega)
+      have hdm1_le : done (m + 1) ≤ (m + 1) * c := Nat.min_le_right _ _
+      have hr_lo : m * c ≤ r := by omega
+      have hr_hi : r < m * c + c := by omega
+      have hdiv : r / c = m := by
+        have hr_eq : r = c * m + (r - m * c) := by rw [Nat.mul_comm c m]; omega
+        rw [hr_eq, Nat.mul_add_div hc, Nat.div_eq_of_lt (by omega), add_zero]
+      have hmod : r % c = r - m * c := by
+        have hda := Nat.div_add_mod r c
+        rw [hdiv, Nat.mul_comm c m] at hda; omega
+      exact ⟨hdiv, by omega⟩
+    have hget_old : ∀ (y : E2) (r : ℕ), r < done m →
+        (xs ++ [y]).getD (r / c) 0 = xs.getD (r / c) 0 ∧
+        (σs ++ [σ]).getD (r / c) (fun _ => ∅) = σs.getD (r / c) (fun _ => ∅) := by
+      intro y r hr
+      have hr_mc : r < m * c := lt_of_lt_of_le hr (Nat.min_le_right _ _)
+      have hrc : r / c < m := (Nat.div_lt_iff_lt_mul hc).mpr hr_mc
+      have h1 : r / c < xs.length := hrc
+      have h2 : r / c < σs.length := by omega
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left h1, List.getElem?_append_left h2, and_self]
+    have hget_new : ∀ (y : E2),
+        (xs ++ [y]).getD m 0 = y ∧ (σs ++ [σ]).getD m (fun _ => ∅) = σ := by
+      intro y
+      have h1 : (xs ++ [y]).getD m 0 = y := by
+        rw [List.getD_eq_getElem?_getD, show m = xs.length from rfl, List.getElem?_concat_length]; rfl
+      have h2 : (σs ++ [σ]).getD m (fun _ => ∅) = σ := by
+        rw [List.getD_eq_getElem?_getD, show m = σs.length from hlen.symm, List.getElem?_concat_length]; rfl
+      exact ⟨h1, h2⟩
+    have hok_split : ∀ y : E2, okPref h₀ (xs ++ [y]) (σs ++ [σ]) ↔
+        okPref h₀ xs σs ∧ ∀ u : Fin (dm m), drawDig h y u.val ∈ getS h₀ ∪ ambigPos h σ i := by
+      intro y
+      have hdone_y : done (xs ++ [y]).length = done (m + 1) := by rw [hlen_y y]
+      unfold okPref
+      constructor
+      · intro hall
+        refine ⟨fun r => ?_, fun u => ?_⟩
+        · have hrlt : r.val < done m := r.isLt
+          have hlt' : r.val < done (xs ++ [y]).length := by rw [hdone_y]; omega
+          have h := hall ⟨r.val, hlt'⟩
+          have ho := hget_old y r.val hrlt
+          simpa only [ho.1, ho.2] using h
+        · have hult := u.isLt
+          have hlt1 : done m + u.val < done (m + 1) := by omega
+          have hlt' : done m + u.val < done (xs ++ [y]).length := by rw [hdone_y]; exact hlt1
+          have h := hall ⟨done m + u.val, hlt'⟩
+          obtain ⟨hdiv, hmod⟩ := hdone_eq_mc (done m + u.val) (Nat.le_add_right _ _) hlt1
           have hmod' : (done m + u.val) % c = u.val := by omega
           have hn := hget_new y
-          simp only [Fin.val_natAdd, hdiv, hmod', hn.1, hn.2]
-      -- Now evaluate the expectation over `y : E2`
-      have hle_xs : xs.length ≤ L.kq + 1 := hle
-      simp only [Φ, hle_xs, ↓reduceIte, hle1]
-      rw [Finset.sum_add_distrib, mul_add]
-      refine add_le_add ?_ ?_
-      · -- Term 1: `okPref` indicator
-        by_cases hok : okPref h₀ xs σs
-        · simp only [hok, ↓reduceIte, hok_split, true_and]
-          set S_eff := getS h₀ ∪ ambigPos h Wc σ i
-          have hSeff_card : S_eff.card ≤ aEff - 1 := by
-            have ha := card_ambigPos_le hσ hcom_i
-            have hu := Finset.card_union_le (getS h₀) (ambigPos h Wc σ i)
-            show (getS h₀ ∪ ambigPos h Wc σ i).card ≤ A + deltaA i - 1
-            omega
-          have hite_prod : ∀ y : E2, (if ∀ u : Fin (dm m), drawDig h y u.val ∈ S_eff then pEff ^ rem (m + 1) else 0) =
-              (∏ u : Fin (dm m), (if drawDig h y u.val ∈ S_eff then (1 : ENNReal) else 0)) * pEff ^ rem (m + 1) := by
-            intro y
-            by_cases hall : ∀ u : Fin (dm m), drawDig h y u.val ∈ S_eff
-            · rw [ite_eq_left hall, Finset.prod_eq_one (fun u _ => ite_eq_left (hall u)), one_mul]
-            · rw [ite_eq_right hall]
-              push Not at hall; obtain ⟨u0, hu0⟩ := hall
-              rw [Finset.prod_eq_zero (Finset.mem_univ u0) (ite_eq_right hu0), zero_mul]
-          simp_rw [hlen_y, hite_prod, ← Finset.sum_mul, ← mul_assoc]
-          rw [avg_e2_prod_drawDig hc hch hdm_le (fun p => if p ∈ S_eff then (1 : ENNReal) else 0)]
-          have hsum_ind : ∑ p : Fin (2 ^ h), (if p ∈ S_eff then (1 : ENNReal) else 0) = (S_eff.card : ENNReal) := by
-            rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, mul_one]
-            congr 2; ext p; simp
-          rw [hsum_ind, hrem_add, pow_add]
-          refine mul_le_mul' (pow_le_pow_left' ?_ _) le_rfl
-          exact ENNReal.div_le_div_right (by exact_mod_cast hSeff_card) _
-        · simp only [hok, ↓reduceIte, hok_split, false_and, Finset.sum_const_zero, mul_zero, le_rfl]
-      · -- Term 2: `prodCard`
-        simp_rw [hlen_y, hprod_split]
-        have hfact : ∀ y : E2,
-            prodCard h₀ xs σs * (∏ u : Fin (dm m), ((σ i (drawDig h y u.val).val).card : ENNReal)) *
-              pRow ^ rem (m + 1) * lamCoef =
-            (∏ u : Fin (dm m), ((σ i (drawDig h y u.val).val).card : ENNReal)) *
-              (prodCard h₀ xs σs * pRow ^ rem (m + 1) * lamCoef) := fun y => by ring
-        simp_rw [hfact, ← Finset.sum_mul, ← mul_assoc]
-        rw [avg_e2_prod_drawDig hc hch hdm_le (fun p => ((σ i p.val).card : ENNReal))]
-        have hsum_le := sum_snap_card_le hσ hcom_i
-        have hpow_le : ((∑ p : Fin (2 ^ h), ((σ i p.val).card : ENNReal)) / ((2 ^ h : ℕ) : ENNReal)) ^ dm m ≤
-            pRow ^ dm m := pow_le_pow_left' (ENNReal.div_le_div_right hsum_le _) _
-        calc ((∑ p : Fin (2 ^ h), ((σ i p.val).card : ENNReal)) / ((2 ^ h : ℕ) : ENNReal)) ^ dm m *
-              prodCard h₀ xs σs * pRow ^ rem (m + 1) * lamCoef
-            = ((∑ p : Fin (2 ^ h), ((σ i p.val).card : ENNReal)) / ((2 ^ h : ℕ) : ENNReal)) ^ dm m *
-                (prodCard h₀ xs σs * pRow ^ rem (m + 1) * lamCoef) := by ring
-          _ ≤ pRow ^ dm m * (prodCard h₀ xs σs * pRow ^ rem (m + 1) * lamCoef) := mul_le_mul' hpow_le le_rfl
-          _ = prodCard h₀ xs σs * pRow ^ rem m * lamCoef := by rw [hrem_add, pow_add]; ring
-    · -- Final draw `lam` (`xs.length = L.kq + 1`)!
-      have hlen_eq : xs.length = L.kq + 1 := by omega
-      have hnot_le : ∀ y : E2, ¬ (xs ++ [y]).length ≤ L.kq + 1 := fun _ => by simp; omega
-      simp only [Φ, hnot_le, hlen_eq, le_rfl, ↓reduceIte, hrem_full, pow_zero, mul_one]
-      by_cases hok : okPref h₀ xs σs
-      · -- `okPref` holds -> RHS ≥ 1 ≥ avg_y (if ... then 1 else 0)!
-        simp only [hok, ↓reduceIte]
-        refine le_trans ?_ le_self_add
-        calc (Fintype.card E2 : ENNReal)⁻¹ * ∑ y : E2, (if ∃ rows, _ then (1 : ENNReal) else 0)
-            ≤ (Fintype.card E2 : ENNReal)⁻¹ * ∑ _y : E2, (1 : ENNReal) := by
-              gcongr with y; split_ifs <;> simp
-          _ = 1 := by
-              rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one,
-                ENNReal.inv_mul_cancel (by exact_mod_cast Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
-      · -- `¬ okPref` -> every bad `(rows, U)` has `coefQ2 ≠ 0` -> at most `prodCard * (t + 2) * L'` bad `lam`!
-        simp only [hok, ↓reduceIte, zero_add]
-        set ps : Fin L.t → Fin (2 ^ h) := fun r => drawDig h (xs.getD (r.val / c) 0) (r.val % c)
-        have hps_eq : ∀ (y : E2) (r : Fin L.t), qPos L (xs ++ [y]) r = ps r := fun y r => by
-          rw [hqPos_eq]
-          have hrc : r.val / c < xs.length := by
-            rw [hlen_eq]; exact (Nat.div_lt_iff_lt_mul hc).mpr (lt_of_lt_of_le r.isLt ht)
-          simp only [ps, List.getD_eq_getElem?_getD, List.getElem?_append_left hrc]
-        have hlam_eq : ∀ y : E2, qLam L (xs ++ [y]) = y := fun y => by
-          unfold qLam
-          rw [List.getD_eq_getElem?_getD, ← hlen_eq, List.getElem?_concat_length]; rfl
-        let validF : Finset (Fin L.t → List K) :=
-          Fintype.piFinset fun r : Fin L.t => (σs.getD (r.val / c) (fun _ _ => ∅)) i (ps r).val
-        have hcard_validF : (validF.card : ENNReal) = prodCard h₀ xs σs := by
-          have hdeq : done xs.length = L.t := by rw [hlen_eq, hdone_full]
-          rw [Fintype.card_piFinset, Nat.cast_prod]
-          unfold prodCard
-          refine Finset.prod_bij (fun r _ => ⟨r.val, by rw [hdeq]; exact r.isLt⟩)
-            (fun _ _ => Finset.mem_univ _)
-            (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
-            (fun r _ => ⟨⟨r.val, by have hr := r.isLt; omega⟩,
-              Finset.mem_univ _, Fin.ext rfl⟩)
-            (fun _ _ => rfl)
-        set Ls := tupleList L.dom' (nxt (commits h₀)) A' L.d'
-        let badL : (Fin L.t → List K) × Tup E2 m' → Finset E2 := fun pU =>
-          Finset.univ.filter fun lam : E2 =>
-            let co := coefQ2 L W σv y y' z z' ps (vals hi ps (List.ofFn pU.1)) pU.2
-            co ≠ 0 ∧ ∑ j : Fin (L.t + 3), co j * lam ^ (j : ℕ) = 0
-        have hbad_sub : (Finset.univ.filter fun lam : E2 =>
-            ∃ rows, AnsOK h₀ (σs ++ [σ]) i (List.ofFn fun k => (qPos L (xs ++ [lam]) k : ℕ)) rows ∧
-              ¬ Good h₀ (xs ++ [lam]) rows) ⊆ (validF ×ˢ Ls).biUnion badL := by
-          intro lam hlam
-          obtain ⟨rows, hans, hng⟩ := (Finset.mem_filter.mp hlam).2
-          obtain ⟨ht', wd', Wc', hc', hrlen, hr_mem⟩ := hans
-          rw [hcom_i, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at hc'
-          obtain ⟨rfl, rfl, rfl⟩ := hc'
-          have hrlen' : rows.length = L.t := by simpa using hrlen
-          let f : Fin L.t → List K := fun r => rows[r.val]'(by omega)
-          have hf_eq : List.ofFn f = rows := List.ext_getElem (by simp [hrlen']) fun r h1 h2 => by simp [f]
-          have hf_mem : f ∈ validF := by
-            rw [Fintype.mem_piFinset]
-            intro r
-            have hr' := hr_mem r.val (by simp)
-            have hrc : r.val / c < σs.length := by
-              rw [hlen, hlen_eq]; exact (Nat.div_lt_iff_lt_mul hc).mpr (lt_of_lt_of_le r.isLt ht)
-            rw [hc_eq, List.getElem?_append_left hrc] at hr'
-            have hget : (σs.getD (r.val / c) (fun _ _ => ∅)) = σs[r.val / c]'hrc := by
-              rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hrc]; rfl
-            rw [hget]
-            rw [List.getElem?_eq_getElem hrc] at hr'
-            have hps_r : (List.ofFn fun k : Fin L.t => (qPos L (xs ++ [lam]) k : ℕ))[r.val]'(by simp) % 2 ^ h =
-                (ps r).val := by
-              rw [List.getElem_ofFn, hps_eq lam r, Nat.mod_eq_of_lt (ps r).isLt]
-            have hrow_r : rows.getD r.val [] = f r :=
-              List.getD_eq_getElem _ _ (by omega)
-            simpa only [hrow_r, hps_r] using hr'
-          obtain ⟨U, hU, hgl, hzero⟩ := (hGood_wit h₀ hp).choose_spec.2 (xs ++ [lam]) rows
-            (by simp [hlen_eq]) hrlen' hng
-          have hps_fun : qPos L (xs ++ [lam]) = ps := funext (hps_eq lam)
-          rw [hps_fun, hlam_eq lam, ← hf_eq] at hgl
-          rw [hps_fun, ← hf_eq] at hzero
-          have hco_ne : coefQ2 L W σv y y' z z' ps (vals hi ps (List.ofFn f)) U ≠ 0 := by
-            intro hco0
-            apply hok
-            intro r
-            have hdeq : done xs.length = L.t := by rw [hlen_eq, hdone_full]
-            have hr_lt : r.val < L.t := by have hr := r.isLt; omega
-            let r' : Fin L.t := ⟨r.val, hr_lt⟩
-            by_cases hcan : f r' = Wc (ps r').val
-            · have hget_f : (List.ofFn f).getD r'.val [] = Wc (ps r').val := by
-                rw [List.getD_eq_getElem _ _ (by simp), List.getElem_ofFn]; exact hcan
-              have hv := hvals_c ps (List.ofFn f) r' (by simp) hget_f
-              refine Finset.mem_union_left _ ?_
-              simp only [getS, hp, ↓reduceDIte]
-              exact hzero hco0 r' hv
-            · refine Finset.mem_union_right _ ?_
-              rw [hgetW]
-              simp only [ambigPos, Finset.mem_filter, Finset.mem_univ, true_and]
-              exact ⟨f r', Fintype.mem_piFinset.mp hf_mem r', hcan⟩
-          refine Finset.mem_biUnion.mpr ⟨(f, U), Finset.mem_product.mpr ⟨hf_mem, hU⟩, ?_⟩
-          simp only [badL, Finset.mem_filter, Finset.mem_univ, true_and]
-          exact ⟨hco_ne, by rw [← glued2_sub, hgl, sub_self]⟩
-        have hbadL_card : ∀ pU ∈ validF ×ˢ Ls, (badL pU).card ≤ L.t + 2 := by
-          intro pU _
-          set co := coefQ2 L W σv y y' z z' ps (vals hi ps (List.ofFn pU.1)) pU.2
-          by_cases hco : co = 0
-          · have : badL pU = ∅ := Finset.filter_eq_empty_iff.mpr fun _ _ h => h.1 hco
-            rw [this]; simp
-          · have hsub : badL pU ⊆ Finset.univ.filter fun lam : E2 => ∑ j : Fin (L.t + 3), co j * lam ^ (j : ℕ) = 0 := by
-              intro lam hlam
-              simp only [badL, Finset.mem_filter, Finset.mem_univ, true_and] at hlam ⊢
-              exact hlam.2
-            exact (Finset.card_le_card hsub).trans
-              (LeanVM.Protocol.Whir.card_powerBatch_eq_zero_le co (Function.ne_iff.mp hco))
-        have hcard_le : ((Finset.univ.filter fun lam : E2 =>
-            ∃ rows, AnsOK h₀ (σs ++ [σ]) i (List.ofFn fun k => (qPos L (xs ++ [lam]) k : ℕ)) rows ∧
-              ¬ Good h₀ (xs ++ [lam]) rows).card : ENNReal) ≤
-            prodCard h₀ xs σs * (((L.t + 2) * jl n' A' L.d' : ℕ) : ENNReal) := by
-          have hnat : (Finset.univ.filter fun lam : E2 =>
-              ∃ rows, AnsOK h₀ (σs ++ [σ]) i (List.ofFn fun k => (qPos L (xs ++ [lam]) k : ℕ)) rows ∧
-                ¬ Good h₀ (xs ++ [lam]) rows).card ≤
-              validF.card * ((L.t + 2) * jl n' A' L.d') := by
-            calc _ ≤ ((validF ×ˢ Ls).biUnion badL).card := Finset.card_le_card hbad_sub
-              _ ≤ ∑ pU ∈ validF ×ˢ Ls, (badL pU).card := Finset.card_biUnion_le
-              _ ≤ ∑ _pU ∈ validF ×ˢ Ls, (L.t + 2) := Finset.sum_le_sum hbadL_card
-              _ = validF.card * Ls.card * (L.t + 2) := by
-                  rw [Finset.sum_const, Finset.card_product, smul_eq_mul]
-              _ ≤ validF.card * jl n' A' L.d' * (L.t + 2) :=
-                  Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (card_tupleList_le_jl L.dom' _ A' L.d' hgap))
-              _ = validF.card * ((L.t + 2) * jl n' A' L.d') := by ring
-          calc _ ≤ ((validF.card * ((L.t + 2) * jl n' A' L.d') : ℕ) : ENNReal) := by exact_mod_cast hnat
-            _ = prodCard h₀ xs σs * (((L.t + 2) * jl n' A' L.d' : ℕ) : ENNReal) := by
-                rw [Nat.cast_mul, hcard_validF]
-        have hsum_ind : ∑ y : E2, (if ∃ rows, AnsOK h₀ (σs ++ [σ]) i
-              (List.ofFn fun k => (qPos L (xs ++ [y]) k : ℕ)) rows ∧ ¬ Good h₀ (xs ++ [y]) rows
-              then (1 : ENNReal) else 0) =
-            ((Finset.univ.filter fun lam : E2 =>
-              ∃ rows, AnsOK h₀ (σs ++ [σ]) i (List.ofFn fun k => (qPos L (xs ++ [lam]) k : ℕ)) rows ∧
-                ¬ Good h₀ (xs ++ [lam]) rows).card : ENNReal) := by
-          rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, mul_one]
-        rw [hsum_ind]
-        calc (Fintype.card E2 : ENNReal)⁻¹ * _
-            ≤ (Fintype.card E2 : ENNReal)⁻¹ * (prodCard h₀ xs σs * (((L.t + 2) * jl n' A' L.d' : ℕ) : ENNReal)) :=
-              mul_le_mul' le_rfl hcard_le
-          _ = prodCard h₀ xs σs * lamCoef := by
-              unfold lamCoef; rw [div_eq_mul_inv]; ring
-  have hΦleaf : ∀ h₀ xs σs rows, Pre h₀ → xs.length = L.kq + 1 + 1 → σs.length = L.kq + 1 + 1 →
+          simpa only [hdiv, hmod', hn.1, hn.2] using h
+      · rintro ⟨hold, hnew⟩ r
+        have hrlt : r.val < done (m + 1) := by rw [← hdone_y]; exact r.isLt
+        by_cases hr : r.val < done m
+        · have ho := hget_old y r.val hr
+          simpa only [ho.1, ho.2] using hold ⟨r.val, hr⟩
+        · obtain ⟨hdiv, hmod⟩ := hdone_eq_mc r.val (by omega) hrlt
+          have hu : r.val - done m < dm m := by omega
+          have hn := hget_new y
+          simpa only [hdiv, hmod, hn.1, hn.2] using hnew ⟨r.val - done m, hu⟩
+    by_cases hok : okPref h₀ xs σs
+    · simp only [Φ, hok, ↓reduceIte, hok_split, true_and]
+      set S_eff := getS h₀ ∪ ambigPos h σ i
+      have hSeff_card : S_eff.card ≤ aEff - 1 := by
+        have ha := card_ambigPos_le hσ hcom_i
+        have hu := Finset.card_union_le (getS h₀) (ambigPos h σ i)
+        show (getS h₀ ∪ ambigPos h σ i).card ≤ A + deltaA i - 1
+        omega
+      have hite_prod : ∀ y : E2, (if ∀ u : Fin (dm m), drawDig h y u.val ∈ S_eff then pEff ^ rem (m + 1) else 0) =
+          (∏ u : Fin (dm m), (if drawDig h y u.val ∈ S_eff then (1 : ENNReal) else 0)) * pEff ^ rem (m + 1) := by
+        intro y
+        by_cases hall : ∀ u : Fin (dm m), drawDig h y u.val ∈ S_eff
+        · rw [ite_eq_left hall, Finset.prod_eq_one (fun u _ => ite_eq_left (hall u)), one_mul]
+        · rw [ite_eq_right hall]
+          push Not at hall; obtain ⟨u0, hu0⟩ := hall
+          rw [Finset.prod_eq_zero (Finset.mem_univ u0) (ite_eq_right hu0), zero_mul]
+      simp_rw [hlen_y, hite_prod, ← Finset.sum_mul, ← mul_assoc]
+      rw [avg_e2_prod_drawDig hc hch hdm_le (fun p => if p ∈ S_eff then (1 : ENNReal) else 0)]
+      have hsum_ind : ∑ p : Fin (2 ^ h), (if p ∈ S_eff then (1 : ENNReal) else 0) = (S_eff.card : ENNReal) := by
+        rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, mul_one]
+        congr 2; ext p; simp
+      rw [hsum_ind, hrem_add, pow_add]
+      refine mul_le_mul' (pow_le_pow_left' ?_ _) le_rfl
+      exact ENNReal.div_le_div_right (by exact_mod_cast hSeff_card) _
+    · simp only [Φ, hok, ↓reduceIte, hok_split, false_and, Finset.sum_const_zero, mul_zero, le_rfl]
+  have hΦleaf : ∀ h₀ xs σs rows, Pre h₀ → xs.length = L.kq + 1 → σs.length = L.kq + 1 →
       AnsOK h₀ σs i (List.ofFn fun k => (qPos L xs k : ℕ)) rows → ¬ Good h₀ xs rows → 1 ≤ Φ h₀ xs σs := by
-    intro h₀ xs σs rows _ hxl _ hans hng
-    have hnot : ¬ xs.length ≤ L.kq + 1 := by omega
-    simp only [Φ, hnot, ↓reduceIte]
-    rw [ite_eq_left ⟨rows, hans, hng⟩]
-  exact grp6T_query_ASpec TQ (L.kq + 1) i hTQ
+    intro h₀ xs σs rows hp hxl hsl hans hng
+    obtain ⟨wd, Wc, hcom_i, hvals_c⟩ := hcom h₀ hp
+    obtain ⟨ht', wd', Wc', hc', hrlen, hr_mem⟩ := hans
+    rw [hcom_i, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq] at hc'
+    obtain ⟨rfl, rfl, rfl⟩ := hc'
+    have hrlen' : rows.length = L.t := by simpa using hrlen
+    have hok : okPref h₀ xs σs := by
+      intro r
+      have hdeq : done xs.length = L.t := by rw [hxl, hdone_full]
+      have hr_lt : r.val < L.t := by have hr := r.isLt; omega
+      let r' : Fin L.t := ⟨r.val, hr_lt⟩
+      have hdig : drawDig h (xs.getD (r.val / c) 0) (r.val % c) = qPos L xs r' := (hqPos_eq xs r').symm
+      rw [hdig]
+      by_cases hamb : (qPos L xs r').val ∈ (σs.getD (r'.val / c) (fun _ => ∅)) i
+      · refine Finset.mem_union_right _ ?_
+        simp only [ambigPos, Finset.mem_filter, Finset.mem_univ, true_and]
+        exact hamb
+      · refine Finset.mem_union_left _ ?_
+        have hr' := hr_mem r'.val (by simp)
+        have hrc : r'.val / c < σs.length := by
+          rw [hsl]; exact (Nat.div_lt_iff_lt_mul hc).mpr (lt_of_lt_of_le r'.isLt ht)
+        rw [hc_eq, List.getElem?_eq_getElem hrc] at hr'
+        have hget : (σs.getD (r'.val / c) (fun _ => ∅)) = σs[r'.val / c]'hrc := by
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hrc]; rfl
+        have hps_r : (List.ofFn fun k : Fin L.t => (qPos L xs k : ℕ))[r'.val]'(by simp) % 2 ^ h =
+            (qPos L xs r').val := by
+          rw [List.getElem_ofFn, Nat.mod_eq_of_lt (qPos L xs r').isLt]
+        rw [hps_r] at hr'
+        have hnot_mem : (qPos L xs r').val ∉ (σs[r'.val / c]'hrc) i := by rwa [← hget]
+        have hcan : rows.getD r'.val [] = Wc (qPos L xs r').val := hr' hnot_mem
+        have hv := hvals_c (qPos L xs) rows r' hrlen' hcan
+        simp only [getS, hp, ↓reduceDIte]
+        exact (hGood_wit h₀ hp).choose_spec.2 xs rows hxl hrlen' hng r' hv
+    simp only [Φ, hok, ↓reduceIte, hxl, hrem_full, pow_zero, le_rfl]
+  exact grp6T_query_ASpec TQ L.kq i hTQ
     (fun qv => List.ofFn fun k => (qPos L qv k : ℕ))
     (fun qv rows => VerifierProgram.ret (qv, rows))
-    (fun qv rows => Or.inl ⟨_, rfl⟩)
-    Pre Good Post εmax (eQry2TMchg L TQ (jl n' A' L.d') aEff) heQ Φ hΦ0 hΦstep hΦleaf
+    (fun _ _ => Or.inl ⟨_, rfl⟩)
+    Pre Good Post εmax (ePosT L TQ aEff) heP Φ hΦ0 hΦstep hΦleaf
     (fun h₀ xs rows a l hp hgd hret hcm => by
       simp only [VerifierProgram.ret.injEq] at hret; subst hret
       exact hPost h₀ xs rows l hp hgd hcm)
 
 open Classical in
-/-- **Adaptive doom spec of `tailP2`** under MCHG-Merkle (`eQry2TMchg` at `A + deltaA i`). -/
+/-- **Adaptive doom spec of `tailP2`** under MCHG-Merkle (`open-before-lam`: `ePosT` at `A + deltaA i`,
+then `eLamT` post-opening). -/
 noncomputable def tailASpecJ2 {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
-    (ht wd i TO TQ c : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64)
+    (ht wd i TO TQ TLam nBind c : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64) (hTLam : TLam ≤ 2 ^ 64)
     (hc : 0 < c) (hch : c * h ≤ 128) (ht_le : L.t ≤ (L.kq + 1) * c)
     (hc_eq : mchgDrawC i = c) (hpos_eq : L.pos = posE2 h c (L.kq + 1) L.t hc ht_le)
+    (rowBind : List (List K) → List E2)
     (vals : List E2 → (Fin L.t → Fin (2 ^ h)) → List (List K) → Fin L.t → E2)
     (Rd : List (ℕ × ℕ × Word) → Prop)
     (cur : List (ℕ × ℕ × Word) → Wd E2 (2 ^ h) 0) (nxt : List (ℕ × ℕ × Word) → Wd E2 n' m')
@@ -2714,11 +2723,11 @@ noncomputable def tailASpecJ2 {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
       ∀ hi ps rows (r : Fin L.t), rows.length = L.t → rows.getD r.val [] = Wc (ps r).val →
         vals hi ps rows r = qVals L (cur cs) hi ps r)
     (hgap : n' * L.d' < A' * A')
-    (hpow2 : (2 ^ h + deltaA i) ^ L.t ≤ 2 * (2 ^ h) ^ L.t)
     {εmax : ENNReal}
     (heO : eOod2T L TO (jl n' A' L.d') < 1) (heOT : eOod2T L TO (jl n' A' L.d') ≤ εmax)
-    (heQT : eQry2TMchg L TQ (jl n' A' L.d') (A + deltaA i) ≤ εmax) :
-    ASpec (tailP2 L chalE2T ht wd i TO TQ vals)
+    (hePT : ePosT L TQ (A + deltaA i) ≤ εmax)
+    (heL : eLamT L TLam (jl n' A' L.d') < 1) (heLT : eLamT L TLam (jl n' A' L.d') ≤ εmax) :
+    ASpec (tailP2 L chalE2T ht wd i TO TQ TLam nBind rowBind vals)
       (fun h₀ ↦ tailPre L i Rd cur W σv A B (commits h₀) ∧ ∃ wd0 Wc, (commits h₀)[i]? = some (h, wd0, Wc))
       (fun o h₀ ↦ ((commits h₀).length = i + 2 ∧ Rd (commits h₀) ∧
           ∃ wd1 Wc1, (commits h₀)[i + 1]? = some (ht, wd1, Wc1)) ∧
@@ -2757,14 +2766,18 @@ noncomputable def tailASpecJ2 {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
   refine (ASpec.ofNoQuery noQuery_readF_chalE2 (reach_noGrind_zero noGrind_readF_chalE2)
     ((readFSpec chalE2 (Inv := fun cs ↦ D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A') h0).mono
       (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)).bind' fun y' ↦ ?_
-  refine tailQryASpec_core L i TQ c hTQ hc hch ht_le hc_eq hpos_eq vals hi y y' zz.1 zz.2 cur nxt W σv A A' hA
-    hgap hpow2 (fun h₀ => D1 (commits h₀) ∧ OodOK2 L zz.1 zz.2 (nxt (commits h₀)) A')
+  let InvQR : List E2 × List (List K) → List (ℕ × ℕ × Word) → Prop := fun qr cs ↦
+    (cs.length = i + 2 ∧ Rd cs ∧ ∃ wd1 Wc1, cs[i + 1]? = some (ht, wd1, Wc1)) ∧
+      ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d', nextB L A (cur cs) (B cs) hi U →
+        coefQ2 L W σv y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U ≠ 0
+  refine tailQryASpec_core L i TQ c hTQ hc hch ht_le hc_eq hpos_eq vals hi cur A hA
+    (fun h₀ => D1 (commits h₀) ∧ OodOK2 L zz.1 zz.2 (nxt (commits h₀)) A')
     (fun h₀ hp => by
       obtain ⟨wd0, Wc, hc0⟩ := hp.1.2.2.1
       exact ⟨wd0, Wc, hc0, fun ps rows r hr heq => hcom (commits h₀) wd0 Wc hp.1.1 hp.1.2.1 hc0 hi ps rows r hr heq⟩)
-    (fun h₀ qv rows => TViol L.dom' (nxt (commits h₀)) (glued2 L W zz.1 zz.2 (qLam L qv) (qPos L qv))
-      (gluedC2 σv y y' (qLam L qv) (vals hi (qPos L qv) rows)) A' L.d'
-      (nextB L A (cur (commits h₀)) (B (commits h₀)) hi))
+    (fun h₀ qv rows => ∀ U ∈ tupleList L.dom' (nxt (commits h₀)) A' L.d',
+      nextB L A (cur (commits h₀)) (B (commits h₀)) hi U →
+      coefQ2 L W σv y y' zz.1 zz.2 (qPos L qv) (vals hi (qPos L qv) rows) U ≠ 0)
     (fun h₀ hp => by
       set Ls := tupleList L.dom' (nxt (commits h₀)) A' L.d'
       set f := cur (commits h₀)
@@ -2775,11 +2788,9 @@ noncomputable def tailASpecJ2 {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
         · have hU₀' := (mem_tupleList _ _ _ _ U₀).mp hU₀
           by_contra hlt; have hAg : A ≤ (agree L.dom (L.cand hi U₀) f).card := by omega
           exact hp.1.2.2.2.2 _ (L.cand_deg U₀ hi hU₀'.1) hAg (hB₀ hAg) (by simp only [map_add, hWH, add_zero, hW₀])
-        · intro qv rows _ _ hng
-          simp only [TViol, not_forall, not_not, exists_prop] at hng
-          obtain ⟨U, hUdeg, hUag, hUB, hgl⟩ := hng
-          have hUmem : U ∈ Ls := (mem_tupleList _ _ _ _ U).mpr ⟨hUdeg, hUag⟩
-          refine ⟨U, hUmem, hgl, fun hco0 r hvalr => ?_⟩
+        · intro qv rows _ _ hng r hvalr
+          simp only [not_forall, not_not, exists_prop] at hng
+          obtain ⟨U, hUmem, -, hco0⟩ := hng
           have hkey : L.key U = L.key U₀ := by
             by_contra hk
             have e1 := congrFun hco0 (Fin.succ 0)
@@ -2796,44 +2807,55 @@ noncomputable def tailASpecJ2 {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
           simp only [TailIface.cand, Pi.add_apply, Polynomial.eval_add, ← hφ, er]
           ring
       · refine ⟨∅, by simp, fun qv rows _ _ hng => ?_⟩
-        simp only [TViol, not_forall, not_not, exists_prop] at hng
-        obtain ⟨U, hUdeg, hUag, hUB, hgl⟩ := hng
-        have hUmem : U ∈ Ls := (mem_tupleList _ _ _ _ U).mpr ⟨hUdeg, hUag⟩
-        refine ⟨U, hUmem, hgl, fun hco0 => False.elim (h0u ⟨U, hUmem, hUB, ?_, ?_, ?_⟩)⟩
+        simp only [not_forall, not_not, exists_prop] at hng
+        obtain ⟨U, hUmem, hUB, hco0⟩ := hng
+        refine False.elim (h0u ⟨U, hUmem, hUB, ?_, ?_, ?_⟩)
         · simpa [coefQ2, sub_eq_zero] using congrFun hco0 0
         · simpa [coefQ2, sub_eq_zero] using congrFun hco0 (Fin.succ 0)
         · simpa only [coefQ2, Fin.cons_succ, Fin.cons_zero, Pi.zero_apply, sub_eq_zero] using
             congrFun hco0 (Fin.succ (Fin.succ 0)))
-    (fun qr h₀ => ((commits h₀).length = i + 2 ∧ Rd (commits h₀) ∧
-        ∃ wd1 Wc1, (commits h₀)[i + 1]? = some (ht, wd1, Wc1)) ∧
-      TViol L.dom' (nxt (commits h₀)) (glued2 L W zz.1 zz.2 (qLam L qr.1) (qPos L qr.1))
-        (gluedC2 σv y y' (qLam L qr.1) (vals hi (qPos L qr.1) qr.2)) A' L.d'
-        (nextB L A (cur (commits h₀)) (B (commits h₀)) hi))
+    (fun qr h₀ => InvQR qr (commits h₀))
     (fun h₀ qv rows l hp hgd hcm => by
       have hc_eq' : commits (h₀ ++ l) = commits h₀ := by rw [VerifierProgram.commits_app, hcm, List.append_nil]
       rw [hc_eq']
       exact ⟨⟨hp.1.1, hp.1.2.1, hp.1.2.2.2.1⟩, hgd⟩)
-    εmax heQT |>.bind' fun qr ↦
-  (ASpec.ofNoQuery noQuery_readF_chalE2 (reach_noGrind_zero noGrind_readF_chalE2)
-    ((readFSpec chalE2 (Inv := fun cs ↦ (cs.length = i + 2 ∧ Rd cs ∧ ∃ wd1 Wc1, cs[i + 1]? = some (ht, wd1, Wc1)) ∧
-      TViol L.dom' (nxt cs) (glued2 L W zz.1 zz.2 (qLam L qr.1) (qPos L qr.1))
-        (gluedC2 σv y y' (qLam L qr.1) (vals hi (qPos L qr.1) qr.2)) A' L.d'
-        (nextB L A (cur cs) (B cs) hi)) h0).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)).bind' fun cSum ↦
-  (ASpec.require (c := cSum = ∑ k : Fin L.t, (qLam L qr.1) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k)
-    (Post := fun _ h₀ ↦ ((commits h₀).length = i + 2 ∧ Rd (commits h₀) ∧
-        ∃ wd1 Wc1, (commits h₀)[i + 1]? = some (ht, wd1, Wc1)) ∧
-      tailPost2 L cur nxt W σv A A' B ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, qLam L qr.1, cSum⟩ (commits h₀))
-    fun _ hp hEq ↦ ⟨hp.1, by simp only [tailPost2]; rw [hEq, gluedCSum_eq]; exact hp.2⟩).bind' fun _ ↦
-  ASpec.ret (Post := fun o h₀ ↦ ((commits h₀).length = i + 2 ∧ Rd (commits h₀) ∧
+    εmax hePT |>.bind' fun qr ↦
+  (ASpec.ofNoQuery (noQuery_readFs_chalE2 nBind) (reach_noGrind_zero (noGrind_readFs_chalE2 nBind))
+    ((readFsSpec chalE2 (Inv := InvQR qr) (T := 0) h0 h0 nBind).mono
+      (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by split_ifs <;> simp) le_rfl)).bind' fun rb ↦
+  (ASpec.require (c := rb = rowBind qr.2 ∧ qr.2.length = L.t ∧ qr.2.all (fun r ↦ r.length == 32))
+    (Post := fun _ h₀ ↦ InvQR qr (commits h₀)) (fun _ hp _ ↦ hp)).bind' fun _ ↦
+  (ASpec.ofNoQuery noQuery_sep_chalE2T (reach_noGrind_zero noGrind_sep_chalE2T)
+    (chalE2T.sepSpec (InvQR qr) εmax 0)).bind' fun _ ↦
+  (ASpec.ofNoQuery (noQuery_grp6T TLam 0) (reach_noGrind_zero (noGrind_grp6T TLam 0))
+    ((chalE2T.grpSpecT TLam 0 hTLam (InvQR qr)
+      (fun u cs ↦ InvQR qr cs ∧ ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d',
+        coefQ2 L W σv y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U ≠ 0 →
+        glued2 L W zz.1 zz.2 (u 0) (qPos L qr.1) U ≠ gluedC2 σv y y' (u 0) (vals hi (qPos L qr.1) qr.2))
+      (eLamT L TLam (jl n' A' L.d')) heL fun cs hI ↦
+        (grpTE_mono E2 fun u hu h ↦ hu ⟨hI, h⟩).trans
+          (lamBad_escape_le L TLam (nxt cs) W σv y y' A' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) hgap)).mono
+      (fun _ h ↦ h) (fun _ _ h ↦ h) heLT le_rfl le_rfl)).bind' fun lv ↦
+  (ASpec.ret (Post := fun o h₀ ↦ ((commits h₀).length = i + 2 ∧ Rd (commits h₀) ∧
       ∃ wd1 Wc1, (commits h₀)[i + 1]? = some (ht, wd1, Wc1)) ∧
-    tailPost2 L cur nxt W σv A A' B o (commits h₀)) ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, qLam L qr.1, cSum⟩
+    tailPost2 L cur nxt W σv A A' B o (commits h₀))
+    ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, lv.getD 0 0,
+      ∑ k : Fin L.t, (lv.getD 0 0) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k⟩).mono
+    (fun h₀ hp ↦ ⟨hp.1.1, fun U hUdeg hUag hUB ↦ by
+      have hUmem : U ∈ tupleList L.dom' (nxt (commits h₀)) A' L.d' :=
+        (mem_tupleList _ _ _ _ U).mpr ⟨hUdeg, hUag⟩
+      rw [gluedCSum_eq]
+      exact hp.2 U hUmem (hp.1.2 U hUmem hUB)⟩)
+    (fun _ _ h ↦ h) le_rfl
 
 open Classical in
-/-- **Adaptive unconditional spec of `tailP2`** under MCHG-Merkle (`eQry2TMchg` at `A + deltaA i`). -/
+/-- **Adaptive unconditional spec of `tailP2`** under MCHG-Merkle (`open-before-lam`: `ePosT` at `A + deltaA i`,
+then `eLamT` post-opening). -/
 noncomputable def tailASpecU2 {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
-    (ht wd i TO TQ c : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64)
+    (ht wd i TO TQ TLam nBind c : ℕ) (hTO : TO ≤ 2 ^ 64) (hTQ : TQ ≤ 2 ^ 64) (hTLam : TLam ≤ 2 ^ 64)
     (hc : 0 < c) (hch : c * h ≤ 128) (ht_le : L.t ≤ (L.kq + 1) * c)
     (hc_eq : mchgDrawC i = c) (hpos_eq : L.pos = posE2 h c (L.kq + 1) L.t hc ht_le)
+    (rowBind : List (List K) → List E2)
     (vals : List E2 → (Fin L.t → Fin (2 ^ h)) → List (List K) → Fin L.t → E2)
     (cur : List (ℕ × ℕ × Word) → Wd E2 (2 ^ h) 0) (nxt : List (ℕ × ℕ × Word) → Wd E2 n' m')
     (W : Tup E2 0 →ₗ[E2] E2) (σv : E2) (A A' : ℕ) (hA : 1 ≤ A)
@@ -2841,11 +2863,11 @@ noncomputable def tailASpecU2 {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
       ∀ hi ps rows (r : Fin L.t), rows.length = L.t → rows.getD r.val [] = Wc (ps r).val →
         vals hi ps rows r = qVals L (cur cs) hi ps r)
     (hgap : n' * L.d' < A' * A')
-    (hpow2 : (2 ^ h + deltaA i) ^ L.t ≤ 2 * (2 ^ h) ^ L.t)
     {εmax : ENNReal}
     (heO : eOod2T L TO (jl n' A' L.d') < 1) (heOT : eOod2T L TO (jl n' A' L.d') ≤ εmax)
-    (heQT : eQry2TMchg L TQ (jl n' A' L.d') (A + deltaA i) ≤ εmax) :
-    ASpec (tailP2 L chalE2T ht wd i TO TQ vals)
+    (hePT : ePosT L TQ (A + deltaA i) ≤ εmax)
+    (heL : eLamT L TLam (jl n' A' L.d') < 1) (heLT : eLamT L TLam (jl n' A' L.d') ≤ εmax) :
+    ASpec (tailP2 L chalE2T ht wd i TO TQ TLam nBind rowBind vals)
       (fun h₀ ↦ (commits h₀).length = i + 1 ∧ ∃ wd0 Wc, (commits h₀)[i]? = some (h, wd0, Wc))
       (fun o h₀ ↦ ((commits h₀).length = i + 2 ∧ ∃ wd1 Wc1, (commits h₀)[i + 1]? = some (ht, wd1, Wc1)) ∧
         TailFacts2 L (cur (commits h₀)) (nxt (commits h₀)) W σv A A' o) εmax := by
@@ -2881,23 +2903,28 @@ noncomputable def tailASpecU2 {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
   refine (ASpec.ofNoQuery noQuery_readF_chalE2 (reach_noGrind_zero noGrind_readF_chalE2)
     ((readFSpec chalE2 (Inv := fun cs ↦ D1 cs ∧ OodOK2 L zz.1 zz.2 (nxt cs) A') h0).mono
       (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)).bind' fun y' ↦ ?_
-  refine tailQryASpec_core L i TQ c hTQ hc hch ht_le hc_eq hpos_eq vals hi y y' zz.1 zz.2 cur nxt W σv A A' hA
-    hgap hpow2 (fun h₀ => D1 (commits h₀) ∧ OodOK2 L zz.1 zz.2 (nxt (commits h₀)) A')
+  let InvQR : List E2 × List (List K) → List (ℕ × ℕ × Word) → Prop := fun qr cs ↦
+    (cs.length = i + 2 ∧ ∃ wd1 Wc1, cs[i + 1]? = some (ht, wd1, Wc1)) ∧
+      OodOK2 L zz.1 zz.2 (nxt cs) A' ∧
+      ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d',
+        coefQ2 L W σv y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U = 0 →
+        A ≤ (agree L.dom (L.cand hi U) (cur cs)).card
+  refine tailQryASpec_core L i TQ c hTQ hc hch ht_le hc_eq hpos_eq vals hi cur A hA
+    (fun h₀ => D1 (commits h₀) ∧ OodOK2 L zz.1 zz.2 (nxt (commits h₀)) A')
     (fun h₀ hp => by
       obtain ⟨wd0, Wc, hc0⟩ := hp.1.2.1
       exact ⟨wd0, Wc, hc0, fun ps rows r hr heq => hcom (commits h₀) wd0 Wc hp.1.1 hc0 hi ps rows r hr heq⟩)
-    (fun h₀ qv rows => TailBackP2 L (cur (commits h₀)) (nxt (commits h₀)) W σv y y' A A' hi zz.1 zz.2
-      (qPos L qv) (qLam L qv) (∑ k : Fin L.t, (qLam L qv) ^ ((k : ℕ) + 3) * vals hi (qPos L qv) rows k))
+    (fun h₀ qv rows => ∀ U ∈ tupleList L.dom' (nxt (commits h₀)) A' L.d',
+      coefQ2 L W σv y y' zz.1 zz.2 (qPos L qv) (vals hi (qPos L qv) rows) U = 0 →
+      A ≤ (agree L.dom (L.cand hi U) (cur (commits h₀))).card)
     (fun h₀ hp => by
       set Ls := tupleList L.dom' (nxt (commits h₀)) A' L.d'
       set f := cur (commits h₀)
-      by_cases h0u : ∃ U₀ ∈ Ls, W (L.φ U₀) = σv ∧ L.ood zz.1 U₀ = y ∧ L.ood zz.2 U₀ = y' ∧ (agree L.dom (L.cand hi U₀) f).card < A
-      · obtain ⟨U₀, hU₀, hW₀, hy₀, hy₀', hlt₀⟩ := h0u
-        refine ⟨agree L.dom (L.cand hi U₀) f, by omega, fun qv rows _ _ hng => ?_⟩
-        simp only [TailBackP2, not_forall, exists_prop] at hng
-        obtain ⟨U, hUmem, hgl, hnot⟩ := hng
-        rw [gluedCSum_eq] at hgl
-        refine ⟨U, hUmem, hgl, fun hco0 r hvalr => ?_⟩
+      by_cases h0u : ∃ U₀ ∈ Ls, L.ood zz.1 U₀ = y ∧ L.ood zz.2 U₀ = y' ∧ (agree L.dom (L.cand hi U₀) f).card < A
+      · obtain ⟨U₀, hU₀, hy₀, hy₀', hlt₀⟩ := h0u
+        refine ⟨agree L.dom (L.cand hi U₀) f, by omega, fun qv rows _ _ hng r hvalr => ?_⟩
+        simp only [not_forall, exists_prop] at hng
+        obtain ⟨U, hUmem, hco0, -⟩ := hng
         have hkey : L.key U = L.key U₀ := by
           by_contra hk
           have e1 := congrFun hco0 (Fin.succ 0)
@@ -2914,39 +2941,47 @@ noncomputable def tailASpecU2 {h n' m' : ℕ} (L : TailIface E2 (2 ^ h) n' m')
         simp only [TailIface.cand, Pi.add_apply, Polynomial.eval_add, ← hφ, er]
         ring
       · refine ⟨∅, by simp, fun qv rows _ _ hng => ?_⟩
-        simp only [TailBackP2, not_forall, exists_prop] at hng
-        obtain ⟨U, hUmem, hgl, hnot⟩ := hng
-        rw [gluedCSum_eq] at hgl
-        refine ⟨U, hUmem, hgl, fun hco0 => False.elim (h0u ⟨U, hUmem, ?_, ?_, ?_, ?_⟩)⟩
-        · simpa [coefQ2, sub_eq_zero] using congrFun hco0 0
+        simp only [not_forall, exists_prop] at hng
+        obtain ⟨U, hUmem, hco0, hnot⟩ := hng
+        refine False.elim (h0u ⟨U, hUmem, ?_, ?_, by omega⟩)
         · simpa [coefQ2, sub_eq_zero] using congrFun hco0 (Fin.succ 0)
         · simpa only [coefQ2, Fin.cons_succ, Fin.cons_zero, Pi.zero_apply, sub_eq_zero] using
-            congrFun hco0 (Fin.succ (Fin.succ 0))
-        · have hW0 : W (L.φ U) = σv := by simpa [coefQ2, sub_eq_zero] using congrFun hco0 0
-          by_contra hge; exact hnot ⟨hW0, by omega⟩)
-    (fun qr h₀ => ((commits h₀).length = i + 2 ∧ ∃ wd1 Wc1, (commits h₀)[i + 1]? = some (ht, wd1, Wc1)) ∧
-      OodOK2 L zz.1 zz.2 (nxt (commits h₀)) A' ∧
-      TailBackP2 L (cur (commits h₀)) (nxt (commits h₀)) W σv y y' A A' hi zz.1 zz.2 (qPos L qr.1) (qLam L qr.1)
-        (∑ k : Fin L.t, (qLam L qr.1) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k))
+            congrFun hco0 (Fin.succ (Fin.succ 0)))
+    (fun qr h₀ => InvQR qr (commits h₀))
     (fun h₀ qv rows l hp hgd hcm => by
       have hc_eq' : commits (h₀ ++ l) = commits h₀ := by rw [VerifierProgram.commits_app, hcm, List.append_nil]
       rw [hc_eq']
       exact ⟨⟨hp.1.1, hp.1.2.2⟩, hp.2, hgd⟩)
-    εmax heQT |>.bind' fun qr ↦
-  (ASpec.ofNoQuery noQuery_readF_chalE2 (reach_noGrind_zero noGrind_readF_chalE2)
-    ((readFSpec chalE2 (Inv := fun cs ↦ (cs.length = i + 2 ∧ ∃ wd1 Wc1, cs[i + 1]? = some (ht, wd1, Wc1)) ∧
-      OodOK2 L zz.1 zz.2 (nxt cs) A' ∧
-      TailBackP2 L (cur cs) (nxt cs) W σv y y' A A' hi zz.1 zz.2 (qPos L qr.1) (qLam L qr.1)
-        (∑ k : Fin L.t, (qLam L qr.1) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k)) h0).mono
-      (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl)).bind' fun cSum ↦
-  (ASpec.require (c := cSum = ∑ k : Fin L.t, (qLam L qr.1) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k)
-    (Post := fun _ h₀ ↦ ((commits h₀).length = i + 2 ∧ ∃ wd1 Wc1, (commits h₀)[i + 1]? = some (ht, wd1, Wc1)) ∧
-      TailFacts2 L (cur (commits h₀)) (nxt (commits h₀)) W σv A A'
-        ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, qLam L qr.1, cSum⟩)
-    fun _ hp hEq ↦ ⟨hp.1, hp.2.1, by simp only [hEq]; exact hp.2.2⟩).bind' fun _ ↦
-  ASpec.ret (Post := fun o h₀ ↦ ((commits h₀).length = i + 2 ∧ ∃ wd1 Wc1, (commits h₀)[i + 1]? = some (ht, wd1, Wc1)) ∧
+    εmax hePT |>.bind' fun qr ↦
+  (ASpec.ofNoQuery (noQuery_readFs_chalE2 nBind) (reach_noGrind_zero (noGrind_readFs_chalE2 nBind))
+    ((readFsSpec chalE2 (Inv := InvQR qr) (T := 0) h0 h0 nBind).mono
+      (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by split_ifs <;> simp) le_rfl)).bind' fun rb ↦
+  (ASpec.require (c := rb = rowBind qr.2 ∧ qr.2.length = L.t ∧ qr.2.all (fun r ↦ r.length == 32))
+    (Post := fun _ h₀ ↦ InvQR qr (commits h₀)) (fun _ hp _ ↦ hp)).bind' fun _ ↦
+  (ASpec.ofNoQuery noQuery_sep_chalE2T (reach_noGrind_zero noGrind_sep_chalE2T)
+    (chalE2T.sepSpec (InvQR qr) εmax 0)).bind' fun _ ↦
+  (ASpec.ofNoQuery (noQuery_grp6T TLam 0) (reach_noGrind_zero (noGrind_grp6T TLam 0))
+    ((chalE2T.grpSpecT TLam 0 hTLam (InvQR qr)
+      (fun u cs ↦ InvQR qr cs ∧ ∀ U ∈ tupleList L.dom' (nxt cs) A' L.d',
+        coefQ2 L W σv y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U ≠ 0 →
+        glued2 L W zz.1 zz.2 (u 0) (qPos L qr.1) U ≠ gluedC2 σv y y' (u 0) (vals hi (qPos L qr.1) qr.2))
+      (eLamT L TLam (jl n' A' L.d')) heL fun cs hI ↦
+        (grpTE_mono E2 fun u hu h ↦ hu ⟨hI, h⟩).trans
+          (lamBad_escape_le L TLam (nxt cs) W σv y y' A' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) hgap)).mono
+      (fun _ h ↦ h) (fun _ _ h ↦ h) heLT le_rfl le_rfl)).bind' fun lv ↦
+  (ASpec.ret (Post := fun o h₀ ↦ ((commits h₀).length = i + 2 ∧ ∃ wd1 Wc1, (commits h₀)[i + 1]? = some (ht, wd1, Wc1)) ∧
     TailFacts2 L (cur (commits h₀)) (nxt (commits h₀)) W σv A A' o)
-    ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, qLam L qr.1, cSum⟩
+    ⟨hi, zz.1, zz.2, y, y', qPos L qr.1, lv.getD 0 0,
+      ∑ k : Fin L.t, (lv.getD 0 0) ^ ((k : ℕ) + 3) * vals hi (qPos L qr.1) qr.2 k⟩).mono
+    (fun h₀ hp ↦ ⟨hp.1.1, hp.1.2.1, fun U hU hgl ↦ by
+      rw [gluedCSum_eq] at hgl
+      have hco0 : coefQ2 L W σv y y' zz.1 zz.2 (qPos L qr.1) (vals hi (qPos L qr.1) qr.2) U = 0 := by
+        by_contra hne
+        exact hp.2 U hU hne hgl
+      have hq0 := congrFun hco0 0
+      simp only [coefQ2, Fin.cons_zero, Pi.zero_apply] at hq0
+      exact ⟨sub_eq_zero.mp hq0, hp.1.2.2 U hU hco0⟩⟩)
+    (fun _ _ h ↦ h) le_rfl
 
 end Adaptive
 

@@ -1,32 +1,9 @@
-import Lvm6TySpecP
-import Lvm6TyNoCommit
-import Lvm6StmtPhase
-
-section
--- Lvm6TySpec
--- New for lvm6 Y1 (2026-11-22): the typed phases at `E = GF(2^128)` proved: BLUEPRINT §5 T4 (`typedSpecE`),
--- directly from `typedSpecE_direct` (Lvm6TySpecP).
-
-/-!
-# `typedSpecE`
-
-The frozen statement `TypedSpecEStmt` (Lvm6TyProg), discharged directly by `typedSpecE_direct`.
--/
-
-set_option autoImplicit false
-
-namespace Lvm6.Ty
-
-/-- **T4: the typed phases at `E2`** (zerocheck, wiring, A23 at `Φ_Q` in 43 variables). -/
-theorem typedSpecE : TypedSpecEStmt := typedSpecE_direct
-
-end Lvm6.Ty
-
-end
-
 -- New for lvm6 Y1 (2026-11-23): the typed phases at `E` as WP S's frozen phase statement `Stmt.typedSpecE`
 -- (`Lvm6StmtPhase`): CD's windows on the one stack (`C_main` = the whole stack `⟨24, 0⟩`, `C_rec` = slot 33,
 -- `⟨18, 33·2^18⟩`: P17-freeze §2.4; PORT17 L2), the claims on the stack, and `DoomSpec` from `Lvm6.Ty.typedSpecE`.
+import PackedBundle0172
+import PackedBundle0171Part2
+import Lvm6StmtPhase
 
 /-!
 # `Stmt.typedSpecE` from `typedSpecE`

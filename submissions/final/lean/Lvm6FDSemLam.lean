@@ -1,7 +1,7 @@
 -- lvm6 X1 (BLUEPRINT §3 `FD1`): `lamIR` computes the product tree. New; on season 1's `wtabNIR_sem`,
 -- `bflyNIR_sem`, `fwdNIR_sem` (`LvmMPXNtt4`).
-import Lvm6FDSemBase
-import Lvm6FDTree
+import Lvm6FDCost
+
 
 /-!
 # `lamIR` computes `Λ`

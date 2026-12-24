@@ -1,5 +1,5 @@
-import LvmCompileCodec
-import LvmCompileFinal
+import LvmLog
+import PackedBundle0124
 import RecursionFast.Library.PaperTheorem
 
 -- (GOLF2: 18 declarations that `certified` does not use moved verbatim to `LvmE2QPinOpenFOff`, outside its import closure.)
@@ -11,17 +11,15 @@ section
 /-!
 # The compiler theorem
 
-**`kstate_of_kcert`**: a knowledge certificate `K` for the scheme `S`, under its message format `F`
-(`Fmt`: the cap offsets of node messages), gives the Library's knowledge state for the compiled verifier
-`S.V` and the specification extractor `S.Ex K.ext`, at the error `max (εFS K) F.εCap`:
+**`kstate_of_kcert`**: a knowledge certificate `K` for the scheme `S` gives the Library's knowledge
+state for the compiled verifier `S.V` and the specification extractor `S.Ex K.ext`, at the error
 
-`εFS K = K.ε + K.εB + badCount / 2^256`  (`badCount / 2^256 ≤ 7·2^-133`), a query that is no 64-byte one;
-`F.εCap = capCount N / 2^256 ≤ 2^-128` (`N ≤ 205`), a 64-byte query (bad answers and cap hits, no group).
+`εFS K = K.ε + K.εB + badCount / 2^256`  (`badCount / 2^256 < 2^-139`).
 
-**`kstate_of_kcert`**: the knowledge state at `max (εFS K) F.εCap`; with the query bound `qV` of the compiled
-verifier, `KState.ks` gives the contract's knowledge soundness at that error.
+**`ks_of_kcert`**: with the query bound `qV` of the compiled verifier, the contract's knowledge
+soundness `KS R S.V (S.Ex K.ext) (εFS K) qV` (through `KState.ks`).
 
-**`εFS_le_of`**: `ε + εB + 7·2^-133 ≤ 2^-128` gives `εFS K ≤ 2^-128` (the contract's cap);
+**`εFS_le_of`**: `ε + εB + 2^-139 ≤ 2^-128` gives `εFS K ≤ 2^-128` (the contract's cap);
 **`εFS_le`**: the special case `ε ≤ 2^-129`, `εB ≤ 2^-130`.
 
 **`KState.congrE`**: an extractor that agrees with the specification extractor on accepted proofs
@@ -46,13 +44,12 @@ namespace Scheme
 
 variable {S : Scheme} {R : Digest → Wit → Prop}
 
-/-- **The Fiat–Shamir compiler theorem** (knowledge state), under the message format `F`. -/
-noncomputable def kstate_of_kcert (K : KCert S R) (F : Fmt K) :
-    KState R S.V (S.Ex K.ext) (max (εFS K) F.εCap) where
-  μ := μC K F
-  empty := muC_empty K F
-  step L q hl hμ hq := mu_step K F L q hl hμ hq
-  final L c π _ hμ hacc := final_law K L c π (muC_lt_one hμ).2 hacc
+/-- **The Fiat–Shamir compiler theorem** (knowledge state). -/
+noncomputable def kstate_of_kcert (K : KCert S R) (hCap : S.CapCommitOK) : KState R S.V (S.Ex K.ext) (εFS K) where
+  μ := μ K
+  empty := mu_empty K
+  step L q hl hμ hq := mu_step K L q hl hμ hq
+  final L c π _ hμ hacc := final_law K hCap L c π hμ hacc
 
 /-- **The ε budget** (general form): the groups and the luck fit the contract's cap `2^-128` when
 they leave room for the hash term. -/

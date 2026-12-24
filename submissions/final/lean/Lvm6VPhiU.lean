@@ -2,7 +2,7 @@
 -- seven bit reversals, of which three turn the high words back; the reduction itself is a few `xor`s. Both are
 -- `GF(2)`-linear, so a sum of products can add the six raw words of each product (`m2U`) and finish once (`U6.fin`).
 import Lvm6VMulB
-import LvmE2VRingA
+import PackedBundle0169
 
 /-!
 # Unreduced `E2` product sums
