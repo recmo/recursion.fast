@@ -4,7 +4,7 @@ The [joint package](../joint/) is the two-argument baseline.
 The unified implementation carries a signed checkpoint into a single
 WHIR argument and replays it once in the terminal circuit.
 See [release staging](#release-staging-and-badge-checks) for the
-first-eligible 18/12/9 build.
+pipelined 17/11/9 build submitted as [#1053](https://github.com/Layr-Labs/recursion.fast/pull/1053).
 
 ## Handoff
 
@@ -163,8 +163,11 @@ with the stream directory as its argument and the same Lean search path as
 Follow [native packaging](terminal/package.md) for the Nix shell,
 staged release sources, matrix and static library paths. Set `run` to
 the certified joint run and use fresh build and entry directories.
-The 18/12/9 repair uses the [130,000-agreement proof](sparse/rs130/README.md)
-and first-eligible nonces. The release terminal requires the v4 features
+The 17/11/9 build uses the [130,000-agreement proof](sparse/rs130/README.md),
+[new middle and last covers](sparse/revive_l1/README.md) and first-eligible
+nonces. See the [submission note](YUKON-fast11.md) and
+[local replay measurements](Release1048.md#pipelined-17119).
+To reproduce #1048 use `fast18` and audit with `--fast 18`. The release terminal requires the v4 features
 checked by [cpu_floor.py](terminal/cpu_floor.py). For a shortened local
 AVX2 test, use `UNIFIED_CPU=v3` and checkpoint step 3. The release
 packager requires the v4 marker. Both variants use eight workers.
@@ -185,7 +188,7 @@ PCLMULQDQ. Unset the flag for the full nine-file assembly bundle.
 See the [submission note](YUKON.md) and [dependencies](yukon-dependencies.json).
 
 ```bash
-export UNIFIED_WIRE=fast18 UNIFIED_SEARCH=first UNIFIED_BUNDLE=compact
+export UNIFIED_WIRE=fast11 UNIFIED_SEARCH=first UNIFIED_BUNDLE=compact UNIFIED_PIPELINE=1
 export UNIFIED_CPU=v4 UNIFIED_UPLOAD=0
 ps -eo pid,etime,rss,comm --sort=-rss | head
 bash "$u/terminal/package-native.sh" "$out/width-native" "$out/term-matrix.packed" \
@@ -206,9 +209,9 @@ python3 -B "$u/audit_package.py" "$out/candidate" "$cert" --replay-binary "$cert
 ps -eo pid,etime,rss,comm --sort=-rss | head
 python3 -B "$p/integrated/replay.py" "$cert/bin/prover" "$oracle" "$stream" \
   --steps 16 --timeout 7200 --request-lock /tmp/rf674-native.lock \
-  --require-packed --seed unified-fast18 > "$stream.log" 2>&1
+  --require-packed --seed unified-fast11 > "$stream.log" 2>&1
 python3 -B "$u/audit_stream.py" "$stream" "$stream.log"
-python3 -B "$u/sparse/audit_paths.py" "$stream" --fast 18
+python3 -B "$u/sparse/audit_paths.py" "$stream" --fast 11
 python3 -B "$u/checkpoint.py" "$cert" "$oracle" "$stream" \
   --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
 python3 -B "$u/check_final.py" "$cert" "$oracle" "$stream" \
@@ -223,6 +226,22 @@ Each of three pinned processes receives the harness warm-up and one final
 proof. A fourth process checks the flipped statement, first child and
 altered opening. These are local measurements. The original joint package
 uses a different signature count, selected with `--baseline`.
+
+## Matching Yukon diagnostics
+
+After the official run, use its benchmark diagnostics ZIP and the full
+commit SHA from the benchmark run. The initial validation PR commit can
+change while the Git tree for the submission stays identical.
+
+```bash
+python3 -B "$u/audit_yukon.py" "$out/candidate" "$diagnostics_zip" "$benchmark_sha"
+```
+
+This reconstructs the Git tree from archive bytes, compares both official
+solution records, checks the manifest, declaration, sizes, assembly and
+badge hashes, then reports certification and the runtime verdict separately.
+A source match and successful certification can still accompany a rejected
+run. Check the verdict and the step records before recording success.
 
 ## Shared evaluation domains
 

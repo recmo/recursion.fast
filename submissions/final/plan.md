@@ -3,7 +3,10 @@
 ## Progress
 
 Work is on `codex/unified-whir-unary`. The [implementation notes](packed674/unified/README.md)
-give the test commands and measurements. **Candidate 29 passed clean certification. Full secure replay and signed final badge measurements remain open.**
+give the test commands and measurements. [Candidate 42 on Yukon](https://github.com/Layr-Labs/recursion.fast/actions/runs/51554388540)
+uses the pipelined 17/11/9 prover. The [shortened test](packed674/unified/Release1048.md#pipelined-17119)
+matched four outputs and seven signatures. Full official certification,
+secure replay and badge timings are pending.
 
 ### Phase 1 — Witness and extraction feasibility
 
