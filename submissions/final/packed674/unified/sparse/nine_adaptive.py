@@ -76,14 +76,14 @@ class Layer:
         return out, missing
 
 
-def native_limits(paths):
+def native_limits(paths, tickets=TICKETS):
     """Output thresholds depend only on remaining chunks, not the initial cap."""
-    layers = [Layer(h,t,128*BATCH) for h,t in zip(paths,TICKETS,strict=True)]
+    layers = [Layer(h,t,128*BATCH) for h,t in zip(paths,tickets,strict=True)]
     _, cuts = optimize(layers, 511, 1000)
     return cuts[:2]
 
 
-def optimize(layers, chunks, price_per_billion=0., policy=None):
+def optimize(layers, chunks, price_per_billion=0., policy=None, *, fixed=FIXED):
     """Minimize expected bytes plus price times expected overrun, in billions."""
     price = price_per_billion/1e9
     costs = [0.]*(chunks+1)
@@ -123,7 +123,7 @@ def optimize(layers, chunks, price_per_billion=0., policy=None):
                 hi = mid
         return base+hi*batch
 
-    return dict(mean=costs[-1]-price*extra+FIXED, trials=base+extra, base=base,
+    return dict(mean=costs[-1]-price*extra+fixed, trials=base+extra, base=base,
                 missing=missing, p95=quant(.95), p99=quant(.99), p999=quant(.999)),cuts
 
 
@@ -134,19 +134,27 @@ def main():
     parser.add_argument('--batch-count',type=int,default=128)
     parser.add_argument('--millions',type=int,nargs='+',default=[7500,8000,8500,9000])
     parser.add_argument('--prices',type=float,nargs='+',default=[1000.])
+    parser.add_argument('--eleven',action='store_true')
     args = parser.parse_args()
-    paths = counts(args.cache)
+    if args.eleven:
+        import eleven_domain as spec
+        paths = counts(args.cache,schedule=spec.SCHEDULE)
+        tickets = tuple(t/(1<<64) for t in spec.NEW)
+        fixed = 19520
+    else:
+        paths, tickets, fixed = counts(args.cache), TICKETS, FIXED
     if args.emit:
-        args.emit.write_text(json.dumps(native_limits(paths))+"\n")
+        args.emit.write_text(json.dumps(native_limits(paths,tickets))+"\n")
         return
     from static_frontier import frontier
     chunk = BATCH*args.batch_count
-    baseline = frontier(paths, chunk, max(args.millions)*10**6//chunk)
-    layers = [Layer(h,t,chunk) for h,t in zip(paths,TICKETS)]
+    baseline = frontier(paths, chunk, max(args.millions)*10**6//chunk,
+                        tickets=tickets, fixed=fixed)
+    layers = [Layer(h,t,chunk) for h,t in zip(paths,tickets)]
     for m in args.millions:
         print("static",m,baseline[m*10**6//chunk],flush=True)
         for price in args.prices:
-            row,cuts = optimize(layers,m*10**6//chunk,price)
+            row,cuts = optimize(layers,m*10**6//chunk,price,fixed=fixed)
             print(m,price,row,flush=True)
             print([[c[j] for j in [1,2,4,8,16,32,64,128,len(c)-1] if j<len(c)]
                    for c in cuts[:2]],flush=True)

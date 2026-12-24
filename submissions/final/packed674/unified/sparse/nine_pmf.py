@@ -22,12 +22,12 @@ FIXED = 20984-1208
 TICKETS = tuple(t/model.DEN for t in NEW)
 
 
-def counts(destination):
+def counts(destination, *, schedule=SCHEDULE):
     if destination.exists():
         paths = tuple(map(dict, json.loads(destination.read_text())))
     else:
-        paths = tuple(path_counts(i,n,q) for i,(n,_,_,q) in enumerate(SCHEDULE))
-    for i, (h, (n,_,_,q)) in enumerate(zip(paths, SCHEDULE, strict=True)):
+        paths = tuple(path_counts(i,n,q) for i,(n,_,_,q) in enumerate(schedule))
+    for i, (h, (n,_,_,q)) in enumerate(zip(paths, schedule, strict=True)):
         if sum(h.values()) != 1 << (40*q) or any(v <= 0 for v in h.values()):
             raise ValueError(f"invalid mass for layer {i}")
         exact = first_eligible.layer(i,n,q)
@@ -70,25 +70,26 @@ def work_law(budgets, batch=BATCH, tickets=TICKETS):
     return mean, tail, percentile
 
 
-def prefix(paths, budgets):
+def prefix(paths, budgets, *, thresholds=NEW, fixed=FIXED):
     from merkle_pmf import _convolve
     # Round each binary64 mass to a multiple of 2^-80 only for the fast
     # integer convolution. The rounding changes total mass by < 10^-20.
     pair = {}
     a,b = [{x:round(p*(1 << 80)) for x,p in model.best(h,t,w)[0].items()
-            if p >= 2**-81} for h,t,w in zip(paths[:2], NEW, budgets)]
+            if p >= 2**-81} for h,t,w in zip(paths[:2], thresholds, budgets)]
     _convolve(pair, a, b, 1)
-    return {FIXED+x:p/(1 << 160) for x,p in pair.items()}
+    return {fixed+x:p/(1 << 160) for x,p in pair.items()}
 
 
-def summary(paths, budgets, cutoff=0):
+def summary(paths, budgets, cutoff=0, *, thresholds=NEW, fixed=FIXED, widths=NONCE_WIDTHS):
     """Strict final-batch stopping threshold. Zero uses full windows."""
     from stopping import Last
     if len(budgets) != 3 or any(w < 0 or w+BATCH >= 1 << bits
-            for w,bits in zip(budgets, NONCE_WIDTHS.values())):
+            for w,bits in zip(budgets, widths.values(), strict=True)):
         raise ValueError("invalid window or overflow of draw field")
-    pair = prefix(paths,budgets)
-    last = Last(paths[2], TICKETS[2], budgets[2], BATCH)
+    tickets = tuple(t/model.DEN for t in thresholds)
+    pair = prefix(paths,budgets,thresholds=thresholds,fixed=fixed)
+    last = Last(paths[2], tickets[2], budgets[2], BATCH)
     entries = [(x,p,last.index(cutoff-1-x)) for x,p in pair.items()]
 
     def cdf(x):
@@ -107,7 +108,7 @@ def summary(paths, budgets, cutoff=0):
     if abs(fsum(pair.values())-1.) > 1e-12:
         raise ArithmeticError("prefix PMF did not normalize")
     mean = fsum(p*(x+last.expected_bytes(k)) for x,p,k in entries)
-    trials, _, quant = work_law(budgets)
+    trials, _, quant = work_law(budgets,tickets=tickets)
     trials += fsum(p*(last.trials[k]-last.trials[0]) for _,p,k in entries)
     return dict(mean=mean, median=quantile(.5), p95=quantile(.95), p99=quantile(.99),
                 hit=cdf(model.TARGET-1), trials=trials, upper95=quant(.95), upper99=quant(.99))

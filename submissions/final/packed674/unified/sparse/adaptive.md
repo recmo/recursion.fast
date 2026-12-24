@@ -69,3 +69,34 @@ The tests compare against exhaustive small decisions, regenerate both
 oracle. The mock reduces batch size while preserving 128 batches per
 chunk. It checks threshold equality, ties, budget transfer, packed limits,
 and the first-hit fallback after an empty search window.
+
+## Alternative 17/11/9 profile
+
+Apply `eleven_wire.py` and `eleven_domain.py` to a fresh first-eligible
+17/12/9 directory, then run `python3 -B adaptive_stage.py DIR CHUNKS --eleven`.
+The stage checks the changed domains, ticket prices and packed nonce
+positions before installing the 35/37/34-bit limits. Existing 17/12/9
+commands and tables are unchanged. Use a separate PMF cache when
+regenerating this profile.
+
+```bash
+export ELEVEN_PMF=/tmp/eleven-pmf.json
+nice -n 19 python3 -B nine_adaptive.py "$ELEVEN_PMF" --eleven --emit /tmp/limits11.json
+cmp /tmp/limits11.json adaptive_limits_11.json
+nice -n 19 python3 -B nine_adaptive.py "$ELEVEN_PMF" --eleven
+```
+
+Set ELEVEN_TERMINAL to the alternative first-eligible terminal source
+directory before running the same test suite. Its staged mock also
+checks rejection with the wrong profile flag.
+
+| Chunks | Nominal and p99 draws (B) | p99.9 draws (B) | Overrun | Optimal static mean bytes, same grid | Adaptive mean bytes |
+|---:|---:|---:|---:|---:|---:|
+| 223 | 7.483 | 8.893 | 0.542% | 39,506.61 | 39,457.76 |
+| 238 | 7.986 | 9.184 | 0.423% | 39,488.10 | 39,438.38 |
+| 253 | 8.489 | 9.482 | 0.333% | 39,470.63 | 39,420.38 |
+| 268 | 8.993 | 9.787 | 0.265% | 39,454.12 | 39,403.60 |
+
+With zero optional chunks the first-eligible mean is 40,134.21 bytes
+and p99 work is 4.339 billion draws. The larger domain changes the
+non-search cost independently of these trial counts.

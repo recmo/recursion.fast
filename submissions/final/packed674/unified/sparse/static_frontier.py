@@ -19,12 +19,12 @@ def layer_costs(hist, probability, unit, steps):
         yield xs[-1] - fsum(delta*(-expm1(window*l)+p*empty) for delta,p,l in terms)
 
 
-def frontier(paths, unit, steps):
+def frontier(paths, unit, steps, *, fixed=m.FIXED, tickets=m.TICKETS):
     """Min-plus convolution over all three layers. Trials beyond the windows are extra."""
     if unit <= 0 or steps < 0 or unit*steps+m.BATCH >= 1 << min(m.NONCE_WIDTHS.values()):
         raise ValueError("invalid maximum window")
-    rows = [(m.FIXED, ())]
-    for hist, ticket in zip(paths, m.TICKETS, strict=True):
+    rows = [(fixed, ())]
+    for hist, ticket in zip(paths, tickets, strict=True):
         costs = list(layer_costs(hist, ticket, unit, steps))
         rows = [min((v+costs[k-j], plan+((k-j)*unit,))
                     for j, (v, plan) in enumerate(rows[:k+1])) for k in range(steps+1)]
