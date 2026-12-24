@@ -125,8 +125,8 @@ python3 -B "$u/checkpoint.py" "$run" "$oracle" "$stream" \
     --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
 ```
 
-The step-15 build stops at the handoff. The native combined prover,
-terminal circuit and full submission certificate remain under development.
+The step-15 build stops at the handoff. The release build below continues
+through the combined prover and terminal circuit.
 
 ## Local test of the signed intermediate argument
 

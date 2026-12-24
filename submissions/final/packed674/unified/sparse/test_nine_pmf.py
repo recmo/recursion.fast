@@ -9,6 +9,21 @@ import nine_pmf as m
 
 
 class Nine(unittest.TestCase):
+    def test_static_frontier(self):
+        from static_frontier import frontier
+        paths = [{2:3, 5:2}, {1:3, 7:4}, {0:2, 23:3}]
+        unit = 100_000_000
+        for n, (mean, plan) in enumerate(frontier(paths, unit, 12)):
+            self.assertEqual(sum(plan), n*unit)
+            def cost(budgets):
+                return m.FIXED + fsum(x*p for h,t,b in zip(paths,m.NEW,budgets)
+                                      for x,p in m.model.best(h,t,b)[0].items())
+            self.assertAlmostEqual(mean, cost(plan))
+            self.assertAlmostEqual(mean, min(cost((i*unit, j*unit, (n-i-j)*unit))
+                                             for i in range(n+1) for j in range(n-i+1)))
+        with self.assertRaises(ValueError):
+            frontier(paths, 2**34, 1)
+
     def test_work(self):
         for plan in ((0,0,0),(0,1,3),(2,3,7)):
             rates = (.125,.25,.5)
