@@ -119,3 +119,63 @@ does not price a redesigned 20-bit stack.
     nix develop --command python3 -B "$sp/canopy.py" --force --us 0
     nix develop --command python3 -B "$sp/canopy.py" --depth 3 --us 0
     nix develop --command python3 -B "$sp/canopy.py" --extra-s 0.3 --extra-ms 0.5 --extra-pages 4
+
+## Joint rate tuning and batching sensitivity
+
+The original sweep above held the input domains fixed. The second sweep
+changes all five rates and shares a single secure-step budget. Terminal
+domains use 2^18-position groups, 16–32 groups for L0 and L1 and 8–16 for
+L2 on a sparse grid. Intermediate log domains move by −4, −2, 0 or +2.
+The default keeps the absolute terminal agreement counts from #1053 and
+rescales inner draws inversely with log expansion. These are hypotheses,
+especially for enlarged domains. Vary the exponents to test alternatives.
+The fixed projection scales half the local secure preparation, CRT, leaf
+and upper-tree times by relative domain size and 0.73. The intermediate
+uses half the change in keyed permutations at the service calibration rate.
+The rest stays fixed. Timing overlaps and extra typed rows are unknown.
+Only secure p95 and the verifier proxy are screened here. New nonce layouts,
+timed runs, alignment, degree and list bounds all need separate validation.
+
+With independent closures, every sampled cut costs more than its matched
+Merkle tree. The best plain mean under the default assumptions is 41,124.5
+bytes at 28/18, 32/11, 14/9 (groups/draws), 20/36 and 16/32 (log domain/draws).
+Under full linear scaling the plain estimate falls to 40,957.8 bytes.
+This sensitivity alone is larger than many of the observed differences.
+
+For batching, align the cut roots with the following code in columns of
+2,048, 128 or 512 digest symbols for L0, L1 or J0 respectively. L2 and J1
+have no following tree in their argument. Charge the later draws for all
+columns, one evaluation per column, touched roots, two scalars per
+sumcheck round and one final scalar. Give the residual the entire later
+folding tail for free. Each pair uses its smallest byte or trace cut.
+The share parameter removes a fraction of the residual authentication cost
+and interpolates between separate and fused leaf hashing. It is a break-even
+calculation. No protocol achieving fractional or full sharing is known here.
+
+| Extra authentication eliminated | Plain | L0 only | L0 and J0 |
+|---|---:|---:|---:|
+| 0% | 41,124 | 46,355 | 46,355 |
+| 90% | 41,124 | 40,425 | 40,425 |
+| 100% | 41,124 | 39,766 | 39,495 |
+
+At 28/18 into 32/11 the L0 cut keeps 11 bottom levels, giving 3,584
+roots padded to two columns. The matched wire change is +5,230 bytes
+with separate paths and −1,358 with fused paths. Break-even is 79.38%.
+L1 costs at least 305 extra bytes even at full sharing on this grid.
+At full sharing the combined winner has 19.962 s projected secure p95
+and 61.48 ms projected verification, with 30/18, 32/11, 14/9, 20/36,
+22/17. The last 38 ms of replay margin is too small to rely on.
+
+The first commitment must bind its roots before the challenge producing
+the next folded oracle. Opening the same positions in two independent
+trees still requires both authentication proofs. To justify the fused
+estimate one would need a binding commitment to the early data that
+supports the challenge-dependent extension and cheap joint openings.
+Simply including the old roots in later rows does not show consistency
+with the earlier commitment. The estimates also assume compatible fields,
+joint decoding and an adequate later draw bound. None has been proved.
+
+    sp=submissions/final/packed674/unified/sparse
+    nix develop --command python3 -B "$sp/canopy_rates.py" --elasticity 1
+    nix develop --command python3 -B "$sp/canopy_batch.py" --share 0.9
+    nix develop --command python3 -B "$sp/test_canopy_rates.py"
