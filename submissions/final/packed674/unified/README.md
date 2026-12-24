@@ -1,4 +1,7 @@
-# Unified WHIR experiment
+# Unified WHIR and unary BEEP
+
+[Yukon accepted #1053](Release1053.md) with a 40,337-byte final proof,
+28.492 seconds of timed proving and a 61.965 ms verifier median.
 
 The [joint package](../joint/) is the two-argument baseline.
 The unified implementation carries a signed checkpoint into a single
