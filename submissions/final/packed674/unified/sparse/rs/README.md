@@ -42,3 +42,11 @@ down from 13,322 evaluations of each. Each band has its own kernel
 check. The final theorem checks the complete interval cover and combines
 the checks into `Guess.B65.certifiedCover`. No optimizer or floating
 point result is trusted by Lean.
+
+## Optional replay optimization
+
+Run `python3 -B sparse/rs/by_band.py DIR/lean` after staging the two
+other grids. It keeps every cell, fee, inequality and endpoint in layers
+1 and 2. The only change is the decomposition of each `rows.all`
+certificate into private per-band checks and a short conjunction proof.
+This reduces the amount of arithmetic normalized in a single kernel call.
