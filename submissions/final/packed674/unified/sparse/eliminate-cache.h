@@ -40,3 +40,21 @@ static void build_offline(const char *path, Obj *cache, Obj *bank) {
     lean_mark_persistent(*cache);
     lean_mark_persistent(*bank);
 }
+
+// Count work after Lean has interned the low patterns, before timed calls.
+static void report_patterns(int variant, Obj cache) {
+    Obj pats = lean_ctor_get(lean_ctor_get(cache, 1), 0);
+    size_t units = 0, weighted = 0, groups = 0;
+    for (size_t i = 0; i < lean_array_size(pats); i++) {
+        Obj pat = lean_array_get_core(pats, i);
+        units += lean_array_size(lean_ctor_get(pat, 0));
+        Obj coeffs = lean_ctor_get(pat, 1);
+        groups += lean_array_size(coeffs);
+        for (size_t j = 0; j < lean_array_size(coeffs); j++) {
+            Obj pair = lean_array_get_core(coeffs, j);
+            weighted += lean_array_size(lean_ctor_get(pair, 1));
+        }
+    }
+    fprintf(stderr, "variant%d patterns %zu units %zu weighted %zu groups %zu\n",
+            variant, lean_array_size(pats), units, weighted, groups);
+}

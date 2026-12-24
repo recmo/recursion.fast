@@ -112,3 +112,46 @@ medians the dense variant took 12.3–13.6% longer. The [raw elapsed
 samples](elimination-times.csv) include iteration zero, which is excluded
 from the medians above. This is local offline repeatability. It does not
 test the runner's secure service.
+
+## Preserving repeated patterns in 61 pages
+
+The compiled Lean evaluator interns patterns of coefficients and relative
+positions in 128-row by 64-column tiles. Dense renumbering shifts copies
+of a repeated pattern by different amounts. Counting the indices in the
+compiled cache after interning explains why removing 5.52% of the input
+terms can increase the work. The rebuilt original matches the live cache.
+
+| Layout | Distinct patterns | Unit indices | Weighted indices | Coefficient groups |
+|---|---:|---:|---:|---:|
+| Original | 24,667 | 323,850 | 282,119 | 35,814 |
+| Dense | 27,328 | 401,425 | 348,522 | 39,113 |
+| Repacked | 25,375 | 358,214 | 279,748 | 22,430 |
+
+[The repacker](eliminate_tiles.py) preserves offsets within each original
+64-word block containing at least 62 retained words. It packs the rest
+densely after those blocks. The 397 padding slots leave the total at
+246,196 of 249,856 available slots. It groups long bit recompositions by
+width and endpoint modulo 64, placing eight at a time in previously empty
+128-row tiles. The row map swaps each destination with its source. The
+symbolic checker verifies a permutation of the entire row domain before
+accepting the transformed equations. A duplicate destination failed at
+row 1. The witness restoration and native constraint checks passed.
+
+The reproduction script above also runs this layout. The paired tests
+use the live cache, rebuilt original, dense and repacked matrices in one
+process per point. All three rebuilt evaluations agreed with the independent
+Rust implementation at both points. These are medians in milliseconds for
+30 warmed calls per column, with [raw samples](tile-times.csv).
+
+| Point | Live | Rebuilt | Dense | Repacked |
+|---|---:|---:|---:|---:|
+| Original | 4.041 | 3.908 | 4.553 | 4.250 |
+| Repacked | 4.184 | 4.082 | 4.692 | 4.407 |
+
+Repacking recovers 56–59% of the slowdown relative to the live cache.
+The remaining 0.21–0.22 ms is a matrix-only measurement. The unsigned
+terminal proof was 39,292 bytes with 1,098 queries. Its 19,248 fixed bytes
+retain the entire 272-byte saving. The 20,044 sibling bytes were 524 fewer
+than the original on this fixture. Those vary with the transcript, so the
+mean estimate remains 39,862.21 bytes. Certification and end-to-end badge
+timing remain open.

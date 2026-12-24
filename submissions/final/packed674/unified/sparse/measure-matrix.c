@@ -65,6 +65,7 @@ int main(int argc, char **argv) {
     Obj banks[6] = {l_Packed674_Unified_Terminal_Grid_productBank};
     int count = argc-1;
     for (int j=1; j<count; j++) build_offline(argv[j+1], &caches[j], &banks[j]);
+    if (count > 1) for (int j=0; j<count; j++) report_patterns(j, caches[j]);
     uint64_t ref[6][2] = {0};
     for (int i = -1; i < 31; i++) {
       for (int pass=0; pass<count; pass++) {

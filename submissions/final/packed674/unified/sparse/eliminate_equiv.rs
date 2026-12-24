@@ -64,7 +64,20 @@ fn main() {
     let mut justified = vec![false; 1 << 20];
     let input = rows(Path::new(&args[1]));
     let output = rows(&dir.join("entries.bin"));
-    for (x, (orig, new)) in input.iter().zip(&output).enumerate() {
+    let path = dir.join("rowmap.bin");
+    let perm: Vec<usize> = if path.try_exists().unwrap() {
+        let bytes = read(path).unwrap();
+        assert_eq!(bytes.len(), 4 * input.len());
+        bytes.chunks_exact(4).map(|p| word(p) as usize).collect()
+    } else {
+        (0..input.len()).collect()
+    };
+    let mut seen = vec![false; output.len()];
+    for (x, orig) in input.iter().enumerate() {
+        let target = perm[x];
+        assert!(target < output.len() && !seen[target], "invalid row permutation at {x}");
+        seen[target] = true;
+        let new = &output[target];
         let mut reduced = Form::new();
         let mut raw = Form::new();
         for &(o, y, c) in orig {
