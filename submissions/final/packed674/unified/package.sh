@@ -41,7 +41,7 @@ case ${UNIFIED_UPLOAD:-0} in
 esac
 case ${UNIFIED_WIRE:-dense} in
     dense) python3 -B "$u/package.py" "$run" "$entry" --wiring TerminalWiring Packed674.Unified.Terminal.wiring ;;
-    sparse|nine|eleven|eleven132|eleven130|fast17|fast18)
+    sparse|nine|eleven|eleven132|eleven130|fast11|fast12|fast17|fast18)
         if [[ $UNIFIED_WIRE != sparse && ${UNIFIED_BUNDLE:-0} != compact ]]; then
             echo "$UNIFIED_WIRE requires UNIFIED_BUNDLE=compact" >&2
             exit 2
@@ -85,9 +85,11 @@ case ${UNIFIED_WIRE:-dense} in
                     if [[ $UNIFIED_WIRE != sparse ]]; then
                         python3 -B "$u/sparse/nine.py" lean "$out/carry/lean"
                         python3 -B "$u/sparse/draw_price.py" "$out/carry"
-                        if [[ $UNIFIED_WIRE == fast17 || $UNIFIED_WIRE == fast18 ]]; then
+                        if [[ $UNIFIED_WIRE == fast12 || $UNIFIED_WIRE == fast17 || $UNIFIED_WIRE == fast18 ]]; then
                             [[ ${UNIFIED_SEARCH:-} == first ]] || exit 2
-                            python3 -B "$u/sparse/fast_schedule.py" lean "$out/carry/lean"
+                            schedule=fast_schedule
+                            if [[ $UNIFIED_WIRE == fast12 ]]; then schedule=fallback12; fi
+                            python3 -B "$u/sparse/$schedule.py" lean "$out/carry/lean"
                             if [[ $UNIFIED_WIRE == fast18 ]]; then
                                 python3 -B "$u/sparse/fast_schedule18.py" lean "$out/carry/lean"
                             fi
@@ -96,7 +98,7 @@ case ${UNIFIED_WIRE:-dense} in
                             python3 -B "$u/sparse/fast_word.py" "$out/carry/lean"
                             python3 -B "$u/sparse/rs130/stage.py" "$out/carry/lean"
                             python3 -B "$u/sparse/rs/by_band.py" "$out/carry/lean"
-                        elif [[ $UNIFIED_WIRE == eleven || $UNIFIED_WIRE == eleven132 || $UNIFIED_WIRE == eleven130 ]]; then
+                        elif [[ $UNIFIED_WIRE == eleven || $UNIFIED_WIRE == eleven132 || $UNIFIED_WIRE == eleven130 || $UNIFIED_WIRE == fast11 ]]; then
                             python3 -B "$u/sparse/eleven_wire.py" lean "$out/carry/lean"
                             python3 -B "$u/sparse/eleven_domain.py" lean "$out/carry/lean"
                             python3 -B "$u/sparse/page_lanes.py" "$out/carry"
@@ -106,10 +108,15 @@ case ${UNIFIED_WIRE:-dense} in
                                 python3 -B "$u/sparse/rs/stage.py" "$out/carry/lean"
                                 python3 -B "$u/sparse/rs/by_band.py" "$out/carry/lean"
                                 python3 -B "$u/sparse/tight_l0.py" lean "$out/carry/lean"
-                            elif [[ $UNIFIED_WIRE == eleven130 ]]; then
+                            elif [[ $UNIFIED_WIRE == eleven130 || $UNIFIED_WIRE == fast11 ]]; then
                                 python3 -B "$u/sparse/rs130/stage.py" "$out/carry/lean"
                                 python3 -B "$u/sparse/rs/by_band.py" "$out/carry/lean"
                                 python3 -B "$u/sparse/tight_l0.py" lean "$out/carry/lean" --width
+                                if [[ $UNIFIED_WIRE == fast11 ]]; then
+                                    [[ ${UNIFIED_SEARCH:-} == first ]] || exit 2
+                                    python3 -B "$u/sparse/revive_l1/stage.py" "$out/carry/lean" --l2
+                                    python3 -B "$u/sparse/revive.py" lean "$out/carry/lean"
+                                fi
                             fi
                         fi
                     fi

@@ -13,8 +13,19 @@ from audit_stream import audit, signed
 def check(proof, logs, first, nine=False, chunks=None, eleven=False, tight=False, width=False, fast=None):
     layout, counts, tickets, fixed = w.NONCES, w.QUERIES, w.TICKETS, w.FIXED
     domains = w.model.BASE
-    if fast:
-        from fast_schedule import SCHEDULE, NEW
+    if fast == 11:
+        from eleven_wire import NEW as layout
+        from revive import SCHEDULE, NEW
+        domains = tuple(row[0] for row in SCHEDULE)
+        counts = tuple(row[-1] for row in SCHEDULE)
+        tickets = NEW
+        fixed = 20728 - 1208
+    elif fast:
+        if fast == 12:
+            from fallback12 import SCHEDULE, NEW
+            fast = 17
+        else:
+            from fast_schedule import SCHEDULE, NEW
         from fast_schedule18 import MOVED, OLD, prices
         domains = tuple(row[0] for row in SCHEDULE)
         counts = fast, 12, 9
@@ -73,8 +84,8 @@ def check(proof, logs, first, nine=False, chunks=None, eleven=False, tight=False
         full = 1 << (n-1).bit_length()
         if nodes != [p+full if p < 2*n-full else p+full-n for p in draws]:
             raise ValueError(f"L{i} opening positions differ")
-        fast, heap = w.model.path_functions(i, n)
-        size = fast(draws)
+        path_size, heap = w.model.path_functions(i, n)
+        size = path_size(draws)
         if heap(draws) != size:
             raise ValueError("path models disagree")
         charged = set()
@@ -131,7 +142,7 @@ if __name__ == "__main__":
     profile.add_argument("--nine", action="store_true", help="audit the 17/12/9 opening")
     profile.add_argument("--tight", action="store_true", help="audit 17/11/9 with the 132000-agreement bound")
     profile.add_argument("--width", action="store_true")
-    profile.add_argument("--fast", type=int, choices=(17, 18))
+    profile.add_argument("--fast", type=int, choices=(11, 12, 17, 18))
     args = parser.parse_args()
     if args.fast and args.chunks is not None:
         parser.error("fast profiles use the first eligible nonce")

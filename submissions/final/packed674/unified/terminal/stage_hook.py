@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 path = Path(sys.argv[1])
-workers = 8 if sys.argv[2:] in (["fast17"], ["fast18"]) else 4
+workers = 8 if sys.argv[2:] in (["fast11"], ["fast12"], ["fast17"], ["fast18"]) else 4
 src = path.read_text()
 start = src.index("fn main() {")
 end = src.index("    let a = hex(")

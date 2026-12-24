@@ -21,8 +21,10 @@ def verify():
     for i, (n, m, delta, q) in enumerate(SCHEDULE):
         static_bounds(i)
         groups = 1 << (21 if i < 2 else 20)
-        assert n == 4*groups and 5*groups <= 2**24
-        assert n % (8 << (15-4*i)) == 0
+        assert n <= 4*groups and 5*groups <= 2**24
+        deep = 2*n - (1 << (n-1).bit_length())
+        tile = 8 << (15-4*i)
+        assert deep % tile == (n-deep) % tile == 0
         assert NEW[i]*(m+delta)**q*ceildiv(2**40, n)**q <= 1895 << (40*q-75)
         assert NEW[i] << tuple(NONCE_WIDTHS.values())[i] >= 140*DEN
         quota = K[i]+8
