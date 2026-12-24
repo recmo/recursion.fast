@@ -5,7 +5,7 @@ from struct import unpack_from
 import sys
 
 
-def census(blob,linear=None):
+def census(blob,linear=None,emit=None):
     magic,n,m = unpack_from('<8sQQ',blob)
     assert (magic,n,m)==(b'UniTy002',2104722,3312)
     start = (m+1)*24
@@ -37,6 +37,8 @@ def census(blob,linear=None):
             key = (key+(delta>>8))% (1<<43)
             y = key>>22
             used[y] += 1
+            if emit is not None:
+                emit(key,coeff[delta&255])
             if linear is not None:
                 x = (key>>2)%(1<<20)
                 if linear[0][x] in (12,4):
@@ -78,12 +80,7 @@ def report(counts):
         print(states,'states, max trace at fixed dense typed cost',lo,'cut',278999-lo)
 
 
-if __name__=='__main__':
-    blob = Path(sys.argv[1]).read_bytes()
-    used,mask = census(blob)
-    report(used)
-    rows = {}
-    census(blob,(mask,rows))
+def substitutions(used,rows,cap):
     candidates = []
     for x,r in rows.items():
         if any(o<2 for y,c,o in r):
@@ -99,17 +96,27 @@ if __name__=='__main__':
             for y in active:
                 if y < 17*16384 or 48*16384<=y<53*16384:
                     candidates.append((len(active),used[y],y,sorted(active-{y})))
+    pivots = {}
+    protected = set()
+    fill = 0
+    for size,refs,y,rhs in sorted(candidates):
+        if refs>cap or y in pivots or y in protected or any(a in pivots for a in rhs):
+            continue
+        pivots[y] = rhs
+        protected.update(rhs)
+        fill += refs*(size-2)
+    assert protected.isdisjoint(pivots)
+    return pivots,fill
+
+
+if __name__=='__main__':
+    blob = Path(sys.argv[1]).read_bytes()
+    used,mask = census(blob)
+    report(used)
+    rows = {}
+    census(blob,(mask,rows))
     for cap in (2,4,8):
-        pivots = {}
-        protected = set()
-        fill = 0
-        for size,refs,y,rhs in sorted(candidates):
-            if refs>cap or y in pivots or y in protected or any(a in pivots for a in rhs):
-                continue
-            pivots[y] = rhs
-            protected.update(rhs)
-            fill += refs*(size-2)
-        assert protected.isdisjoint(pivots)
+        pivots,fill = substitutions(used,rows,cap)
         # Within linear rows, combine equal addresses on the additive side.
         # Elsewhere charge every new term, including repeats.
         for r in rows.values():
