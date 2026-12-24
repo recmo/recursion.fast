@@ -44,3 +44,37 @@ of other work. The middle-domain 17/12/9 fallback also passed incremental
 Solution. Its projected search time is slightly higher and its mean proof
 is about 747 bytes larger. Neither schedule addresses the early timeout
 by itself. The unpipelined 17/11/9 package was held back.
+
+## Pipelined 17/11/9
+
+The [submission note](YUKON-fast11.md) describes the native changes.
+The v3 development run used the existing checkpoint producer for the
+first three requests and the revised linked executable for request four.
+All four outputs and all seven signatures matched during secure replay.
+The final file held 40,554 proof bytes and 1,130 queries. Three fresh
+signed checks took 37.519, 37.690 and 37.000 ms. The median projects to
+53.652 ms. Both statement canaries and a modified opening were rejected.
+
+| Local final request | Before | Pipelined |
+| --- | ---: | ---: |
+| Timed | 21.958 s | 18.631 s |
+| Timed excluding search and opening | 20.408 s | 16.612 s |
+| Secure | 30.041 s | 25.057 s |
+| Secure excluding search and opening | 24.855 s | 18.178 s |
+
+The runs used different keys and leaves. The revised run searched about
+108 million nonces against 79 million before. At #1048's measured service
+rate, mean search would take 5.60 s. If only L0 improves from 5.93 to
+3.33 s, the model gives about a 47% chance of finishing secure step 16.
+If all three overlapped encoding phases scale by the old L0 encoding
+ratio of 3.33/6.21, the model gives about 69%. Both scenarios assume
+the other work remains constant and treat the service calibration as
+sustained search throughput. Neither is an official pass probability.
+
+The v4 archive has SHA-256
+`fc5b7065c5dc6506fc29af958697d42ed4de98a6709146ab4796ef5f41896bd2`.
+Its 483 Lean files match the earlier gated tree byte for byte. The
+assembly linked with the submission compiler. The Yukon upload measured
+24,393,565 bytes. To reconstruct this version use fast11, first-eligible
+search, compact bundling, v4 and the default pipeline. To reconstruct
+the earlier native build set `UNIFIED_PIPELINE=0`.

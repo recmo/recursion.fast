@@ -75,6 +75,17 @@ cp "$matrix" "$out/src/terminal/matrix.bin"
 }
 RUST
 } > "$out/src/main.rs"
+if [[ ${UNIFIED_WIRE:-} == fast11 && ${UNIFIED_PIPELINE:-1} == 1 ]]; then
+    for pass in intermediate_speed front_speed crt_speed; do
+        python3 -B "$u/terminal/$pass.py" "$out/src"
+    done
+    sed -i '/let j = prove::prove_signed/i\    let started = std::time::Instant::now();
+        /let j = prove::prove_signed/a\    eprintln!("Intermediate signed in {:?}", started.elapsed());' "$out/src/main.rs"
+    sed -i '/let bound = bind(\&mut tr, commit/i\    let phase = Instant::now();
+        /let bound = bind(\&mut tr, commit/a\    eprintln!("Initial commitment and seed {:?}", phase.elapsed()); let phase = Instant::now();
+        /let claims = sponge_gkr::prove/a\    eprintln!("Sponge reduction {:?}", phase.elapsed()); let phase = Instant::now();
+        /let sizes = open(tr, bound/i\    eprintln!("Typed reduction and batching {:?}", phase.elapsed());' "$out/src/terminal/mod.rs"
+fi
 ps -eo pid,etime,rss,comm --sort=-rss | head
 if [[ -n ${FINAL_ASM:-} ]]; then
     [[ $FINAL_ASM == portable || $FINAL_ASM == accelerated ]]
