@@ -49,11 +49,16 @@ AFTER = """    loop {
         let len = hashes.len();"""
 
 
-def rewrite(module, tree, wire, chunks, *, eleven=False):
+def rewrite(module, tree, wire, chunks, *, eleven=False, tight=False):
     if not 0 <= chunks <= 511:
         raise ValueError("use 0..511 chunks of 33,554,432 draws")
-    if eleven:
-        import eleven_domain as spec
+    if eleven and tight:
+        raise ValueError("choose a single adaptive profile")
+    if eleven or tight:
+        if tight:
+            import tight_l0 as spec
+        else:
+            import eleven_domain as spec
         schedule, new, widths = spec.SCHEDULE, spec.NEW, spec.NONCE_WIDTHS
         domains = '1 << 23, 1 << 23, 12 << 18'
     else:
@@ -64,7 +69,7 @@ def rewrite(module, tree, wire, chunks, *, eleven=False):
     for (_,_,_,q), ticket, slot in zip(schedule, new, widths.items(), strict=True):
         if f'{q},\n        {ticket},' not in module or str(slot) not in wire:
             raise ValueError(f"wrong opening configuration at slot {slot}")
-    limits = json.loads((ELEVEN_LIMITS if eleven else LIMITS).read_text())
+    limits = json.loads((spec.LIMITS if tight else ELEVEN_LIMITS if eleven else LIMITS).read_text())
     if (len(limits) != 2 or any(len(row) != 512 for row in limits)
             or any(type(x) is not int or not 0 <= x < 10000 for row in limits for x in row)):
         raise ValueError("malformed adaptive table")
@@ -87,10 +92,10 @@ def rewrite(module, tree, wire, chunks, *, eleven=False):
     return module, tree
 
 
-def stage(root, chunks, *, eleven=False):
+def stage(root, chunks, *, eleven=False, tight=False):
     root = Path(root)
     src, tree, wire = (root / f'{name}.rs' for name in ('mod','tree','compact_wire'))
-    main, choose = rewrite(src.read_text(), tree.read_text(), wire.read_text(), chunks, eleven=eleven)
+    main, choose = rewrite(src.read_text(), tree.read_text(), wire.read_text(), chunks, eleven=eleven, tight=tight)
     src.write_text(main)
     tree.write_text(choose)
 
@@ -100,5 +105,6 @@ if __name__ == '__main__':
     parser.add_argument('directory',type=Path)
     parser.add_argument('chunks',type=int)
     parser.add_argument('--eleven',action='store_true')
+    parser.add_argument("--tight",action="store_true")
     args = parser.parse_args()
-    stage(args.directory, args.chunks, eleven=args.eleven)
+    stage(args.directory, args.chunks, eleven=args.eleven, tight=args.tight)

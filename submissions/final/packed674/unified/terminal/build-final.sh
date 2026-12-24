@@ -11,7 +11,7 @@ sed -i 's/^name = "unified_joint"/name = "unified_final"/' "$out/Cargo.toml"
 cp "$stage/src/crates/r3core/examples/packed674/service.rs" "$out/src/"
 case ${UNIFIED_WIRE:-dense} in
     dense) python3 -B "$u/terminal/stage_open.py" "$stage/src/crates" "$out/src/terminal" ;;
-    sparse|nine|eleven)
+    sparse|nine|eleven|eleven132)
         search=${UNIFIED_SEARCH:-window}
         if [[ $search == adaptive ]]; then
             [[ $UNIFIED_WIRE != sparse ]] || { echo "adaptive search requires nine or eleven" >&2; exit 2; }
@@ -21,10 +21,14 @@ case ${UNIFIED_WIRE:-dense} in
         if [[ $UNIFIED_WIRE != sparse ]]; then
             python3 -B "$u/sparse/nine.py" native "$out/src/terminal"
             profile=()
-            if [[ $UNIFIED_WIRE == eleven ]]; then
+            if [[ $UNIFIED_WIRE == eleven || $UNIFIED_WIRE == eleven132 ]]; then
                 python3 -B "$u/sparse/eleven_wire.py" native "$out/src/terminal"
                 python3 -B "$u/sparse/eleven_domain.py" native "$out/src/terminal"
                 profile=(--eleven)
+                if [[ $UNIFIED_WIRE == eleven132 ]]; then
+                    python3 -B "$u/sparse/tight_l0.py" native "$out/src/terminal"
+                    profile=(--tight)
+                fi
             fi
             if [[ ${UNIFIED_SEARCH:-window} == adaptive ]]; then
                 python3 -B "$u/sparse/adaptive_stage.py" "$out/src/terminal" "${UNIFIED_CHUNKS:?shared search budget required}" "${profile[@]}"

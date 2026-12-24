@@ -12,13 +12,16 @@ from nine_pmf import BATCH, FIXED, SCHEDULE, TICKETS, model
 CHUNK = 128 * BATCH
 
 
-def samples(chunks, count, seed, eleven=False):
+def samples(chunks, count, seed, eleven=False, tight=False):
     if not 0 <= chunks <= 511 or count < 2:
         raise ValueError("invalid chunks or sample count")
     schedule, tickets, fixed, limits = SCHEDULE, TICKETS, FIXED, LIMITS
-    if eleven:
-        from eleven_domain import SCHEDULE as schedule, NEW
-        from adaptive_stage import ELEVEN_LIMITS as limits
+    if eleven or tight:
+        if tight:
+            from tight_l0 import SCHEDULE as schedule, NEW, LIMITS as limits
+        else:
+            from eleven_domain import SCHEDULE as schedule, NEW
+            from adaptive_stage import ELEVEN_LIMITS as limits
         tickets = tuple(t/model.DEN for t in NEW)
         fixed -= model.WIDTH[1]
     cuts = json.loads(limits.read_text())
@@ -70,9 +73,11 @@ if __name__ == "__main__":
     parser.add_argument("chunks", type=int)
     parser.add_argument("--count", type=int, default=100000)
     parser.add_argument("--seed", type=int, default=67430)
-    parser.add_argument("--eleven", action="store_true")
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--eleven", action="store_true")
+    profiles.add_argument("--tight", action="store_true")
     args = parser.parse_args()
-    sizes, work = zip(*samples(args.chunks, args.count, args.seed, args.eleven))
+    sizes, work = zip(*samples(args.chunks, args.count, args.seed, args.eleven, args.tight))
     print(json.dumps(dict(**vars(args), size=describe(sizes), work=describe(work),
                           overflow=sum(x >= 40960 for x in sizes),
                           fallback=sum(x > args.chunks*CHUNK for x in work))))

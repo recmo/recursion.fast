@@ -69,6 +69,22 @@ class Adaptive(unittest.TestCase):
         self.assertEqual(row['p99'],238*128*BATCH)
         self.assertEqual(row['p999'],9183690752)
 
+    @unittest.skipUnless(os.getenv("ELEVEN_PMF"), "set ELEVEN_PMF to the 17/11/9 cache")
+    def test_tight_table(self):
+        import tight_l0 as spec
+        from list_screen import screen
+        paths = counts(Path(os.environ["ELEVEN_PMF"]),schedule=spec.SCHEDULE)
+        limit, bits, size, _, _, tickets = screen(132000, 17)
+        self.assertEqual(limit, spec.NEW[0])
+        self.assertEqual(bits, 34)
+        self.assertAlmostEqual(size, 40134.213317, places=5)
+        self.assertEqual(screen(132000, 16)[4], 27015249920)
+        self.assertEqual(native_limits(paths,tickets),json.loads(spec.LIMITS.read_text()))
+        layers = [Layer(h,t,128*BATCH) for h,t in zip(paths,tickets)]
+        row,_ = optimize(layers,223,1000.,fixed=19520)
+        self.assertAlmostEqual(row["mean"],39359.6218,places=4)
+        self.assertEqual(row["p999"],8738045952)
+
     @unittest.skipUnless(os.getenv('NINE_TERMINAL'), 'set NINE_TERMINAL to staged first source')
     def test_staged_chooser(self):
         self.check_stage(Path(os.environ['NINE_TERMINAL']),False)
@@ -77,18 +93,28 @@ class Adaptive(unittest.TestCase):
     def test_eleven_chooser(self):
         self.check_stage(Path(os.environ['ELEVEN_TERMINAL']),True)
 
-    def check_stage(self,d,eleven):
+    @unittest.skipUnless(os.getenv('ELEVEN_TERMINAL'), 'set ELEVEN_TERMINAL to staged first source')
+    def test_tight_chooser(self):
+        import tight_l0
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            for name in ('mod.rs','tree.rs','compact_wire.rs'):
+                (d/name).write_bytes((Path(os.environ['ELEVEN_TERMINAL'])/name).read_bytes())
+            tight_l0.stage(d, 'native')
+            self.check_stage(d, False, tight=True)
+
+    def check_stage(self,d,eleven,tight=False):
         files = [(d/f'{name}.rs').read_text() for name in ('mod','tree','compact_wire')]
         for bad in (-1,512):
             with self.assertRaises(ValueError):
-                stage.rewrite(*files,bad,eleven=eleven)
+                stage.rewrite(*files,bad,eleven=eleven,tight=tight)
         for k in (0,511):
-            stage.rewrite(*files,k,eleven=eleven)
+            stage.rewrite(*files,k,eleven=eleven,tight=tight)
         with self.assertRaises(ValueError):
             stage.rewrite(*files,238,eleven=not eleven)
-        main, tree = stage.rewrite(*files,238,eleven=eleven)
+        main, tree = stage.rewrite(*files,238,eleven=eleven,tight=tight)
         with self.assertRaises(ValueError):
-            stage.rewrite(main,tree,files[2],238,eleven=eleven)
+            stage.rewrite(main,tree,files[2],238,eleven=eleven,tight=tight)
         rule = main[main.index('const CHUNKS:'):main.index('const fn layer(')]
         chooser = tree[tree.index('pub fn choose('):tree.index('impl Tree {')]
         self.assertNotIn('BUDGET',chooser)
@@ -97,7 +123,7 @@ class Adaptive(unittest.TestCase):
         rule = stage.once(rule, 'const BATCH: usize = 1 << 18;', 'const BATCH: usize = 4;')
         with tempfile.TemporaryDirectory() as work:
             src,exe = Path(work)/'check.rs',Path(work)/'check'
-            caps = '[35,37,34]' if eleven else '[36,34,36]'
+            caps = '[35,37,34]' if eleven or tight else '[36,34,36]'
             src.write_text(rule+STUBS+chooser+TESTS.replace('[36,34,36]',caps))
             subprocess.run(['rustc','--edition=2024','--test',src,'-o',exe],check=True)
             subprocess.run([exe,'--test-threads=1'],check=True)
