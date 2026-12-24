@@ -77,8 +77,8 @@ def bands(text, i):
     return rows, retained, loss
 
 
-def model(i, raw, power):
-    k = K[i]
+def model(i, raw, power, *, dimension=None):
+    k = K[i] if dimension is None else dimension
     p = power
     z = (p+1)**(p+1)
     loss = ceildiv(1000*(p**p*k + z), z*k)
@@ -124,7 +124,13 @@ def model(i, raw, power):
 def static_bounds(i):
     k = K[i]
     assert k == (1 << (15-4*i)) + (6, 4, 4)[i]
-    assert (2**(15+BITS[i]))**2 * (k+5)**4 * 2**168 <= 2**512
+    assert dimension_fits(i,k)
+
+
+def dimension_fits(i, k):
+    """Check the existing collision and seed bounds at a proposed dimension."""
+    if (2**(15+BITS[i]))**2 * (k+5)**4 * 2**168 > 2**512:
+        return False
     assert MASK[i] == 7*(2**w.model.SHORT[i]-1) + 31*(2**w.model.SHORTEST[i]-1)
     # Parameters.seedBound with the production list pruning cutoffs.
     Q = 2**128
@@ -136,7 +142,7 @@ def static_bounds(i):
         t = (c+2)*Q
         mass += Fraction(triples*2**(3*BITS[i])*(k+3-j)**(6+j)*Q**j,
                          t*(t-1)*(t-2*Q)*Q**(6+j)*g**j)
-    assert mass*Q <= g
+    return mass*Q <= g
 
 
 def ticket(i, n, m, q, price=1895):
