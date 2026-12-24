@@ -1,8 +1,8 @@
 -- New for lvm (WP-13a), after FR's `FRXOut` (`trSeg`, `pSeg` and `logWords_trSeg`, `proof_words`;
 -- rf-k/submissions/flock-recursive/lean@kk/base): lvm's trace and proof as output segments.
-import TruncatedDigest
+import PackedBundle0043
 import LvmXOut
-import LvmSchedLit
+import PackedBundle0063
 import LvmXLookup
 
 -- (GOLF2: 12 declarations that `certified` does not use moved verbatim to `LvmXOutSegOff`, outside its import closure.)
@@ -180,7 +180,8 @@ def cpIR (ap : AP) (rb o n : ℕ) : XIR :=
     (.loopK oCp oNp (toWord n) (.seq (ldw ap) (.seq (.out oX) (.blk [.op .add oU oU cOne]))))
 
 def cmpMask (projected : Bool) : List Prim :=
-  if projected then [.const oK Multiproof.TruncatedMerkle.trimBits, .op .shr oY oY oK, .op .shl oY oY oK] else []
+  if projected then [.const oK (BitVec.ofNat 64 Multiproof.TruncatedMerkle.trimShift),
+    .op .shr oY oY oK, .op .shl oY oY oK] else []
 
 /-- **One comparison**: source words `rb + oa` and `rb + ob`, their equality and-ed into `oFl`. -/
 def cmpW (ap : AP) (rb oa ob : ℕ) (projected : Bool := false) : XIR :=
@@ -902,7 +903,7 @@ theorem cmpW_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
       simp (disch := first | decide | (simp only [size_set,oK,oB2,oX,oY,oFl] at *; omega)) only
         [rd_set_self,rd_set_ne] <;>
       rw [l4,y4,y3,f4,f3]
-    rfl
+    congr 1
 
 /-- The comparisons' conjunction is `0` exactly when the left half is not the previous answer. -/
 theorem flag4 (W : ℕ → Word) (b o : ℕ) :

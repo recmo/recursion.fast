@@ -1,19 +1,18 @@
--- MCHG-Merkle height-graded byte-aligned truncation (`31/30/29 B` at logCap `2^120`, with 5-byte odd-length domain
--- headers `hdr5`, leaving the tag-0 `TruncatedDigest`/`TruncatedMerkleBad` untouched):
--- * `trimMchg` & `card_trimMchg_fiber` (`32/31/30/29 B`, clearing low `32 - bw` bytes of word 3)
--- * `hdr5Internal` / `hdr5Leaf` / `pathQueryMchg` (`69 B`) / `leafQueryMchg` (`349/365 B`) / `mchgMeta`
--- * Top-band `31 B` quadratic potential `PTop` (`≤ 1024 · 2^-139` per query) & P17 tag-0 `BadP17`
+-- MCHG-Merkle height-graded byte-aligned truncation (`28/26/25/24 B` with 5-byte odd-length domain headers
+-- `hdr5`, leaving legacy P17 228-bit `TruncatedDigest`/`TruncatedMerkleBad` untouched):
+-- * `trimMchg` & `card_trimMchg_fiber` (`32/28/26/25/24 B`, clearing low `32 - bw` bytes of word 3)
+-- * `hdr5Internal` / `hdr5Leaf` / `pathQueryMchg` (`69 B`) / `leafQueryMchg` (`349/261 B`) / `mchgMeta`
+-- * Top-band `28 B` quadratic potential `PTop` (`≤ 1025 · 2^-139`) & P17 tag-0 `BadP17`
 -- * Exact zero-drift supermartingale `g_C` (`BadMchg`, `≤ 31 · n · 2^-145`)
 -- * Base-`33/32` exponential Chernoff bound (`BadPow`, `BadLoad0`, `BadLoad1`, `BadOff ≤ n · 2^-139`)
 -- * Exact tree combinatorics: `reachEntries`, `reachDigestsAt` (`≤ mchgRMax`), `NonCanon` (`≤ deltaA`),
 --   and `|reachEntries H| ≤ 2^H + deltaA`.
-import TruncatedMerkleBad
-import Lvm6Params17BS
-import Lvm6FSGroupT
-import Lvm6WhirPos
-import LvmCompileCodec
+import LvmLog
+import PackedBundle0043
+import PackedBundle0171Part1
+
+
 import RecursionFast.Library.Prob
-import Mathlib.Analysis.Complex.ExponentialBounds
 
 set_option autoImplicit false
 set_option maxRecDepth 4000
@@ -24,29 +23,32 @@ open RecursionFast Lvm6.Params17BS Lvm6.Whir
 open Lvm.FS (Bytes qb toQ dg win FullBad fullBadCount not_fullBad_nil not_fullBad_of_append
   full_bad_step_frac chalOf chalOf_sum)
 open Multiproof.TruncatedMerkle (trimDigest trimDigest_idempotent satisfying mem_satisfying
-  card_fiber_le card_trim_fiber card_filter_mem_le trimBits projCount)
+  card_fiber_le card_trim_fiber card_filter_mem_le trimFiberCap)
 open LeanVM.Parameters (E E2 K e2OfE eSplit card_E2)
 open Lvm6 (powOKT powOK6T powOK6T_iff card_powOKT_prod)
 open scoped NNReal
 
 attribute [local irreducible] Finset.univ
 
-/-! ## 1. Byte-aligned digest truncation `trimMchg` (`32 / 31 / 30 / 29 B`) -/
+/-! ## 1. Byte-aligned digest truncation `trimMchg` (`32 / 28 / 26 / 25 / 24 / 23 B`) -/
 
-/-- Bytes preserved by `bw`-byte MCHG truncation (`24 ≤ bw ≤ 32`): bytes `0..23` and `24 + (32 - bw)..31`.
-Clearing the low `32 - bw` bytes of the fourth 64-bit word preserves lexicographic word order. -/
-def keptMchg (bw : ℕ) (i : Fin 32) : Prop := i.val < 24 ∨ 24 + (32 - bw) ≤ i.val
+/-- Bytes preserved by `bw`-byte MCHG truncation (`23 ≤ bw ≤ 32`):
+for `24 ≤ bw ≤ 32`, bytes `0..23` and `24 + (32 - bw)..31` (clearing the low `32 - bw` bytes of word 3);
+for `bw = 23`, bytes `0..22` (clearing byte 23 = high byte of word 2 and all of word 3). -/
+def keptMchg (bw : ℕ) (i : Fin 32) : Prop :=
+  if bw = 23 then i.val < 23
+  else i.val < 24 ∨ 24 + (32 - bw) ≤ i.val
 
 instance (bw : ℕ) (i : Fin 32) : Decidable (keptMchg bw i) := by
   unfold keptMchg; infer_instance
 
-/-- Clear bytes `24 .. 24 + (32 - bw) - 1` of a digest (low `8 * (32 - bw)` bits of word 3). -/
+/-- Clear the `32 - bw` dropped bytes of a digest (`23 ≤ bw ≤ 32`). -/
 def trimMchg (bw : ℕ) (d : Digest) : Digest :=
   Vector.ofFn fun i : Fin 32 => if keptMchg bw i then d[i] else 0
 
-/-- Trailing cleared bytes (`32 - bw` bytes starting at offset `24`). -/
-def trailingBytesMchg (bw : ℕ) (hbw : 24 ≤ bw) (d : Digest) : Fin (32 - bw) → Fin 256 :=
-  fun j => digestEquiv d ⟨24 + j.val, by have := j.isLt; omega⟩
+/-- Trailing cleared bytes (`32 - bw` contiguous bytes starting at offset `23` for `bw = 23`, `24` otherwise). -/
+def trailingBytesMchg (bw : ℕ) (hbw : 23 ≤ bw) (d : Digest) : Fin (32 - bw) → Fin 256 :=
+  fun j => digestEquiv d ⟨(if bw = 23 then 23 else 24) + j.val, by have := j.isLt; split_ifs <;> omega⟩
 
 theorem trimMchg_byte (bw : ℕ) (d : Digest) (i : Fin 32) :
     digestEquiv (trimMchg bw d) i = if keptMchg bw i then digestEquiv d i else 0 := by
@@ -58,81 +60,109 @@ theorem trimMchg_idempotent (bw : ℕ) (d : Digest) : trimMchg bw (trimMchg bw d
 
 theorem trimMchg_32 (d : Digest) : trimMchg 32 d = d := by
   apply digestEquiv.injective; funext i
-  have hk : keptMchg 32 i := by unfold keptMchg; omega
+  have hk : keptMchg 32 i := by unfold keptMchg; simp only [show (32 : ℕ) ≠ 23 by decide, ↓reduceIte]; omega
   simp [trimMchg_byte, hk]
 
-theorem restoreMchg_injective {bw : ℕ} (hbw : 24 ≤ bw) {a b : Digest}
+theorem restoreMchg_injective {bw : ℕ} (hbw : 23 ≤ bw) {a b : Digest}
     (front : trimMchg bw a = trimMchg bw b)
     (back : trailingBytesMchg bw hbw a = trailingBytesMchg bw hbw b) : a = b := by
   apply digestEquiv.injective; funext i
   by_cases low : keptMchg bw i
   · have hfront := congrArg (fun d => digestEquiv d i) front
     simpa only [trimMchg_byte, ite_eq_left low] using hfront
-  · have hrange : 24 ≤ i.val ∧ i.val < 24 + (32 - bw) := by unfold keptMchg at low; omega
-    let j : Fin (32 - bw) := ⟨i.val - 24, by omega⟩
-    have hidx : (⟨24 + j.val, by have := j.isLt; omega⟩ : Fin 32) = i := by
-      apply Fin.ext; change 24 + (i.val - 24) = i.val; omega
-    have hbytes := congrFun back j
-    simpa only [trailingBytesMchg, hidx] using hbytes
+  · by_cases h23 : bw = 23
+    · subst h23
+      have hrange : 23 ≤ i.val ∧ i.val < 32 := by
+        unfold keptMchg at low; simp only [↓reduceIte] at low; exact ⟨by omega, i.isLt⟩
+      let j : Fin (32 - 23) := ⟨i.val - 23, by omega⟩
+      have hidx : (⟨(if (23 : ℕ) = 23 then 23 else 24) + j.val, by have := j.isLt; split_ifs <;> omega⟩ : Fin 32) = i := by
+        apply Fin.ext; simp only [↓reduceIte]; change 23 + (i.val - 23) = i.val; omega
+      have hbytes : digestEquiv a ⟨(if (23 : ℕ) = 23 then 23 else 24) + j.val, by have := j.isLt; split_ifs <;> omega⟩ =
+          digestEquiv b ⟨(if (23 : ℕ) = 23 then 23 else 24) + j.val, by have := j.isLt; split_ifs <;> omega⟩ :=
+        congrFun back j
+      rwa [hidx] at hbytes
+    · have hrange : 24 ≤ i.val ∧ i.val < 24 + (32 - bw) := by
+        unfold keptMchg at low; simp only [h23, ↓reduceIte] at low; omega
+      let j : Fin (32 - bw) := ⟨i.val - 24, by omega⟩
+      have hidx : (⟨(if bw = 23 then 23 else 24) + j.val, by have := j.isLt; split_ifs <;> omega⟩ : Fin 32) = i := by
+        apply Fin.ext; simp only [h23, ↓reduceIte]; change 24 + (i.val - 24) = i.val; omega
+      have hbytes := congrFun back j
+      simpa only [trailingBytesMchg, hidx] using hbytes
 
 theorem card_trailingMchg (bw : ℕ) : Fintype.card (Fin (32 - bw) → Fin 256) = 2 ^ (8 * (32 - bw)) := by
   simp only [Fintype.card_fun, Fintype.card_fin]
   rw [show (256 : ℕ) = 2 ^ 8 by norm_num, ← pow_mul]
 
 open Classical in
-theorem card_trimMchg_fiber {bw : ℕ} (hbw : 24 ≤ bw) (target : Digest) :
+theorem card_trimMchg_fiber {bw : ℕ} (hbw : 23 ≤ bw) (target : Digest) :
     (satisfying fun a : Digest => trimMchg bw a = target).card ≤ 2 ^ (8 * (32 - bw)) :=
   (card_fiber_le (A := Digest) (B := Digest) (C := Fin (32 - bw) → Fin 256)
     (trimMchg bw) (trailingBytesMchg bw hbw) target
     (fun _ _ => restoreMchg_injective hbw)).trans (card_trailingMchg bw).le
 
+/-- Legacy 224-bit alias (`trimMchg 28`). -/
+abbrev kept224 := keptMchg 28
+abbrev trimDigest224 := trimMchg 28
+
+theorem trimDigest224_byte (d : Digest) (i : Fin 32) :
+    digestEquiv (trimDigest224 d) i = if kept224 i then digestEquiv d i else 0 :=
+  trimMchg_byte 28 d i
+
+theorem trimDigest224_idempotent (d : Digest) : trimDigest224 (trimDigest224 d) = trimDigest224 d :=
+  trimMchg_idempotent 28 d
+
+open Classical in
+theorem card_trim224_fiber (target : Digest) :
+    (satisfying fun a : Digest => trimDigest224 a = target).card ≤ 2 ^ 32 :=
+  card_trimMchg_fiber (bw := 28) (by decide) target
+
+/-- Word-level projection of the third 64-bit answer word for `bw`-byte MCHG truncation (`23 B` clears byte 23). -/
+def wordLabelMchg2 (bw : ℕ) (w : BitVec 64) : BitVec 64 :=
+  if bw = 23 then w &&& BitVec.ofNat 64 0x00FFFFFFFFFFFFFF else w
+
 /-- Word-level projection of the fourth 64-bit answer word for `bw`-byte MCHG truncation. -/
 def wordLabelMchg (bw : ℕ) (w : BitVec 64) : BitVec 64 :=
   if bw ≤ 24 then 0 else (w >>> (8 * (32 - bw))) <<< (8 * (32 - bw))
 
-/-! ## 2. Five-byte odd-length domain headers `hdr5` and MCHG queries (`69 / 365 / 349 B`) -/
+def wordLabel224 (w : BitVec 64) : BitVec 64 := wordLabelMchg 28 w
 
-/-- Tree height `H` for WHIR tree `tree ∈ {0, 1, 2}` (`[26, 25, 23]`). -/
+/-! ## 2. Five-byte odd-length domain headers `hdr5` and MCHG queries (`69 / 261 / 349 B`) -/
+
+/-- Tree height `H` for WHIR tree `tree ∈ {0, 1, 2}` (`[25, 24, 24]` for `M_32 = 21` Step-16 `1-SP`). -/
 def mchgTreeHt : ℕ → ℕ
-  | 0 => 23
-  | 1 => 22
-  | 2 => 21
+  | 0 => 25
+  | 1 => 24
+  | 2 => 24
   | _ => 0
 
-/-- Raw leaf byte length for WHIR tree `tree ∈ {0, 1, 2}` (`[344, 256, 256]`). -/
+/-- Raw leaf byte length for WHIR tree `tree ∈ {0, 1, 2}` (`[256, 256, 256]`). -/
 def mchgLeafBytes : ℕ → ℕ
-  | 0 => 344
+  | 0 => 256
   | 1 => 256
   | 2 => 256
   | _ => 0
 
-/-- Constant zero prefix of a leaf query for WHIR tree `tree ∈ {0, 1, 2}` (`[0, 104, 104]` bytes).
-With the 32-byte key, a `104 B` zero prefix fills the first Keccak block with input-independent bytes, so the
-prover absorbs it once per run; trees 1/2's `365 B` leaf queries then cost 2 permutations each instead of 3. -/
-def mchgLeafPad : ℕ → ℕ
-  | 0 => 0
-  | _ => 104
+/-- Profile upper bound on log length (`2 ^ logCapBits`: `2^96` at `96`, `2^120` at `120`). -/
+def logCapBound : ℕ := 2 ^ logCapBits
 
-/-- Compact width code `0..3` for `{32, 31, 30, 29}` bytes (`32 − bw`). -/
-def mchgWidthCode : ℕ → ℕ
-  | 32 => 0
-  | 31 => 1
-  | 30 => 2
-  | 29 => 3
-  | _ => 0
+/-- Profile link: `Contract/Security.lean::logCap ≤ 2 ^ logCapBits`. -/
+theorem logCap_le_bound : logCap ≤ logCapBound := by
+  unfold logCap logCapBound logCapBits; norm_num
 
-/-- Inverse of `mchgWidthCode`. -/
-def mchgBytesOfCode : ℕ → ℕ
-  | 0 => 32
-  | 1 => 31
-  | 2 => 30
-  | 3 => 29
-  | _ => 32
-
-theorem mchgBytesOfCode_widthCode {bw : ℕ}
-    (h : bw = 32 ∨ bw = 31 ∨ bw = 30 ∨ bw = 29) :
+theorem mchgBytesOfCode_widthCode {bw : ℕ} (h : mchgWidthValid bw) :
     mchgBytesOfCode (mchgWidthCode bw) = bw := by
-  rcases h with rfl | rfl | rfl | rfl <;> rfl
+  unfold mchgWidthValid at h
+  unfold mchgBytesOfCode mchgWidthCode
+  split_ifs at h ⊢
+  · rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  · rcases h with rfl | rfl | rfl | rfl <;> rfl
+
+theorem mchgWidthCode_le5 {bw : ℕ} (h : mchgWidthValid bw) : mchgWidthCode bw ≤ 5 := by
+  unfold mchgWidthValid at h
+  unfold mchgWidthCode
+  split_ifs at h ⊢
+  · rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  · rcases h with rfl | rfl | rfl | rfl <;> decide
 
 /-- Unique 32-bit node ID `((tree << 29) | ((1 << d) + j))` for `tree < 3`, `d ≤ 26`, `j < 2^d`. -/
 def mchgNodeId (tree d j : ℕ) : ℕ := tree * 2 ^ 29 + (2 ^ d + j)
@@ -223,10 +253,9 @@ def pathQueryMchg (tree d j : ℕ) (dChild sibling : Digest) (b : ℕ) : ByteArr
   let pair := if b = 0 then cur.toList ++ sib.toList else sib.toList ++ cur.toList
   toQ (pair ++ hdr5Internal tree d j)
 
-/-- MCHG leaf query (`349 B` for tree 0, `365 B` for trees 1/2, all odd):
-`0^(mchgLeafPad tree) || rowBytes || hdr5Leaf(tree, p)`. -/
+/-- MCHG leaf query (`349 B` for tree 0, `261 B` for trees 1/2, all odd): `rowBytes || hdr5Leaf(tree, p)`. -/
 def leafQueryMchg (tree p : ℕ) (rowBytes : Bytes) : ByteArray :=
-  toQ (List.replicate (mchgLeafPad tree) 0 ++ rowBytes ++ hdr5Leaf tree p)
+  toQ (rowBytes ++ hdr5Leaf tree p)
 
 @[simp] theorem pathQueryMchg_size (tree d j : ℕ) (dC s : Digest) (b : ℕ) :
     (pathQueryMchg tree d j dC s b).size = 69 := by
@@ -234,8 +263,8 @@ def leafQueryMchg (tree p : ℕ) (rowBytes : Bytes) : ByteArray :=
   by_cases hb : b = 0 <;> simp [hb]
 
 @[simp] theorem leafQueryMchg_size (tree p : ℕ) (rowBytes : Bytes) :
-    (leafQueryMchg tree p rowBytes).size = mchgLeafPad tree + rowBytes.length + 5 := by
-  unfold leafQueryMchg hdr5Leaf; simp; omega
+    (leafQueryMchg tree p rowBytes).size = rowBytes.length + 5 := by
+  unfold leafQueryMchg hdr5Leaf; simp
 
 /-- Extract `bw`-byte trimmed child `b ∈ {0, 1}` from a `69 B` internal-node query. -/
 def childMchg (bw : ℕ) (q : ByteArray) (b : ℕ) : Digest :=
@@ -259,29 +288,40 @@ theorem childMchg_pathQueryMchg (tree d j : ℕ) (dC s : Digest) (b : ℕ) :
   · rw [List.append_assoc, dg_toList_append_mchg, trimMchg_idempotent]
   · rw [dg_drop_32_append_mchg, trimMchg_idempotent]
 
+/-- Allowed MCHG odd leaf query lengths (`payload + 5 B hdr5`):
+  * `245 B` (`240 B` = `15 E2` via `L1Recover`, `1SP-M19/M20-[7,4]` L1),
+  * `261 B` (`256 B` = `16 E2` / `32 u64`, `3L` & `1SP-M19/M20-[7,4]` full L1),
+  * `349 B` (`344 B` legacy `3L` L0),
+  * `373 B` (`368 B` = `46 u64` = `92 u32`, `3`-perm `32 B`-salted `1SP-M19/M20` `Mask92` L0),
+  * `501 B` (`496 B` = `31 E2` via `L1Recover`, `4`-perm `32 B`-salted `1SP-M21-[8,5]` L1),
+  * `509 B` (`504 B` = `63 u64` = `126 u32`, `4`-perm `32 B`-salted `1SP-M20-[7,4]` `Mask126` L0),
+  * `645 B` (`640 B` = `80 u64` = `160 u32`, `5`-perm `32 B`-salted `1SP-M21-[8,5]` `Mask160` L0). -/
+def isMchgLeafLen (n : ℕ) : Prop :=
+  n = 245 ∨ n = 261 ∨ n = 349 ∨ n = 373 ∨ n = 501 ∨ n = 509 ∨ n = 645
+
 /-- Query bucket by byte length:
-  * `0`: legacy P17 252-bit Merkle (`64` internal node, `216` (Mask27 level 0), `256`, `512` leaves),
-  * `1`: Shape-B MCHG-Merkle (`69` internal node, `365`/`349` leaves — all odd),
+  * `0`: legacy P17 & Pure-Leaf_16 228-bit Merkle (`64` internal node, `256`/`512`/`1024` leaves),
+  * `1`: Shape-B & 2L MCHG-Merkle (`69` internal node, `245`/`261`/`349`/`373`/`501`/`509`/`645` leaves — all odd),
   * `3`: Fiat-Shamir and all other queries (full 256-bit answer, zero truncation loss). -/
 def qTagLen (n : ℕ) : Fin 4 :=
-  if n = 64 ∨ n = 216 ∨ n = 256 ∨ n = 512 then 0
-  else if n = 69 ∨ n = 365 ∨ n = 349 then 1
+  if n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024 then 0
+  else if n = 69 ∨ n = 245 ∨ n = 261 ∨ n = 349 ∨ n = 373 ∨ n = 501 ∨ n = 509 ∨ n = 645 then 1
   else 3
 
 def qTag (q : ByteArray) : Fin 4 := qTagLen q.size
 
 theorem qTagLen_64 : qTagLen 64 = 0 := rfl
-/-- Control (positive): the Mask27 level-zero leaf length `216` (27 half-slots) is a tag-0 (P17) leaf. -/
-theorem qTagLen_216 : qTagLen 216 = 0 := rfl
 theorem qTagLen_256 : qTagLen 256 = 0 := rfl
-/-- Control (negative): lengths next to `216` that are not leaf lengths keep the full-answer class `3`. -/
-theorem qTagLen_208 : qTagLen 208 = 3 := rfl
-/-- Control (negative): `224`, the next length above `216`, keeps the full-answer class `3`. -/
-theorem qTagLen_224 : qTagLen 224 = 3 := rfl
 theorem qTagLen_512 : qTagLen 512 = 0 := rfl
+theorem qTagLen_1024 : qTagLen 1024 = 0 := rfl
 theorem qTagLen_69 : qTagLen 69 = 1 := rfl
-theorem qTagLen_365 : qTagLen 365 = 1 := rfl
+theorem qTagLen_245 : qTagLen 245 = 1 := rfl
+theorem qTagLen_261 : qTagLen 261 = 1 := rfl
 theorem qTagLen_349 : qTagLen 349 = 1 := rfl
+theorem qTagLen_373 : qTagLen 373 = 1 := rfl
+theorem qTagLen_501 : qTagLen 501 = 1 := rfl
+theorem qTagLen_509 : qTagLen 509 = 1 := rfl
+theorem qTagLen_645 : qTagLen 645 = 1 := rfl
 
 /-- Extract the last 5 bytes of an MCHG query as `(tag, nodeId)`. -/
 def mchgHdr5Parts (q : ByteArray) : Option (UInt8 × ℕ) :=
@@ -303,14 +343,15 @@ def mchgHdr5OfQuery (q : ByteArray) : BitVec 64 :=
 def mchgWidthOfQuery (q : ByteArray) : ℕ :=
   match mchgHdr5Parts q with
   | some (tag, _) =>
-    if 0xF0 ≤ tag.toNat ∧ tag.toNat ≤ 0xF3 then mchgBytesOfCode (tag.toNat - 0xF0)
-    else if 0xE0 ≤ tag.toNat ∧ tag.toNat ≤ 0xE3 then mchgBytesOfCode (tag.toNat - 0xE0)
+    if 0xF0 ≤ tag.toNat ∧ tag.toNat ≤ 0xF5 then mchgBytesOfCode (tag.toNat - 0xF0)
+    else if 0xE0 ≤ tag.toNat ∧ tag.toNat ≤ 0xE5 then mchgBytesOfCode (tag.toNat - 0xE0)
     else 32
   | none => 32
 
 /-- Decode `(isInternal, tree, d, j, bw)` from an MCHG query, validating shape, bounds, and schedule width. -/
 def mchgMeta (q : ByteArray) : Option (Bool × ℕ × ℕ × ℕ × ℕ) :=
-  if q.size = 69 ∨ q.size = 365 ∨ q.size = 349 then
+  if q.size = 69 ∨ q.size = 245 ∨ q.size = 261 ∨ q.size = 349 ∨
+      q.size = 373 ∨ q.size = 501 ∨ q.size = 509 ∨ q.size = 645 then
     match mchgHdr5Parts q with
     | none => none
     | some (tag, nid) =>
@@ -325,7 +366,7 @@ def mchgMeta (q : ByteArray) : Option (Bool × ℕ × ℕ × ℕ × ℕ) :=
           if q.size = 69 then
             if d < H ∧ tag = hdr5InternalTag tree d then some (true, tree, d, j, bw) else none
           else
-            if d = H ∧ q.size = mchgLeafPad tree + mchgLeafBytes tree + 5 ∧ tag = hdr5LeafTag tree then
+            if d = H ∧ q.size = mchgLeafBytes tree + 5 ∧ tag = hdr5LeafTag tree then
               some (false, tree, d, j, bw)
             else none
         else none
@@ -333,33 +374,37 @@ def mchgMeta (q : ByteArray) : Option (Bool × ℕ × ℕ × ℕ × ℕ) :=
   else none
 
 theorem mchgBytes_valid : ∀ tree d, tree < 3 → d ≤ mchgTreeHt tree →
-    mchgBytes tree d = 32 ∨ mchgBytes tree d = 31 ∨ mchgBytes tree d = 30 ∨ mchgBytes tree d = 29 := by
+    mchgWidthValid (mchgBytes tree d) := by
   have hcheck : (List.range 3).all (fun tree =>
       (List.range (mchgTreeHt tree + 1)).all (fun d =>
-        let b := mchgBytes tree d
-        b == 32 || b == 31 || b == 30 || b == 29)) = true := by decide +kernel
+        mchgWidthValidB (mchgBytes tree d))) = true := by decide +kernel
   intro tree d ht hd
   have h1 := List.all_eq_true.mp hcheck tree (List.mem_range.mpr ht)
   have h2 := List.all_eq_true.mp h1 d (List.mem_range.mpr (by omega))
-  simp only [Bool.or_eq_true, beq_iff_eq] at h2
-  tauto
+  unfold mchgWidthValidB at h2
+  unfold mchgWidthValid
+  split_ifs at h2 ⊢ <;> (simp only [Bool.or_eq_true, beq_iff_eq] at h2; tauto)
 
 theorem mchgBytes_range {tree d : ℕ} (ht : tree < 3) (hd : d ≤ mchgTreeHt tree) :
-    24 ≤ mchgBytes tree d ∧ mchgBytes tree d ≤ 32 := by
-  rcases mchgBytes_valid tree d ht hd with h | h | h | h <;> omega
+    23 ≤ mchgBytes tree d ∧ mchgBytes tree d ≤ 32 := by
+  have h := mchgBytes_valid tree d ht hd
+  unfold mchgWidthValid at h
+  split_ifs at h
+  · rcases h with h | h | h | h | h | h <;> omega
+  · rcases h with h | h | h | h <;> omega
 
-theorem mchgBytes_parent_ge31 : ∀ tree d, tree < 3 → 1 ≤ d → d ≤ mchgTreeHt tree →
-    mchgBytes tree d = 31 → 31 ≤ mchgBytes tree (d - 1) := by
+theorem mchgBytes_parent_ge28 : ∀ tree d, tree < 3 → 1 ≤ d → d ≤ mchgTreeHt tree →
+    mchgBytes tree d = mchgTopBytes → mchgTopBytes ≤ mchgBytes tree (d - 1) := by
   have hcheck : (List.range 3).all (fun tree =>
       (List.range (mchgTreeHt tree)).all (fun k =>
         let d := k + 1
-        !(mchgBytes tree d == 31) || decide (31 ≤ mchgBytes tree (d - 1)))) = true := by decide +kernel
-  intro tree d ht hd1 hd2 h28
+        !(mchgBytes tree d == mchgTopBytes) || decide (mchgTopBytes ≤ mchgBytes tree (d - 1)))) = true := by decide +kernel
+  intro tree d ht hd1 hd2 htop
   have h1 := List.all_eq_true.mp hcheck tree (List.mem_range.mpr ht)
   have h2 := List.all_eq_true.mp h1 (d - 1) (List.mem_range.mpr (by omega))
   have hd : d - 1 + 1 = d := by omega
   rw [hd] at h2
-  simp only [h28, beq_self_eq_true, Bool.not_true, Bool.false_or, decide_eq_true_eq] at h2
+  simp only [htop, beq_self_eq_true, Bool.not_true, Bool.false_or, decide_eq_true_eq] at h2
   exact h2
 
 theorem mchgTreeHt_le26 {tree : ℕ} (ht : tree < 3) : mchgTreeHt tree ≤ 26 := by
@@ -425,10 +470,13 @@ theorem mchgMeta_leafQueryMchg {tree p : ℕ} (ht : tree < 3) (hp : p < 2 ^ mchg
       some (hdr5LeafTag tree, mchgNodeId tree (mchgTreeHt tree) p) := by
     unfold leafQueryMchg hdr5Leaf
     exact mchgHdr5Parts_toQ_append _ _ _ hn
-  have hsz : (leafQueryMchg tree p rowBytes).size = mchgLeafPad tree + mchgLeafBytes tree + 5 := by
+  have hsz : (leafQueryMchg tree p rowBytes).size = mchgLeafBytes tree + 5 := by
     rw [leafQueryMchg_size, hlen]
   have hsz_in : (leafQueryMchg tree p rowBytes).size = 69 ∨
-      (leafQueryMchg tree p rowBytes).size = 365 ∨ (leafQueryMchg tree p rowBytes).size = 349 := by
+      (leafQueryMchg tree p rowBytes).size = 245 ∨ (leafQueryMchg tree p rowBytes).size = 261 ∨
+      (leafQueryMchg tree p rowBytes).size = 349 ∨ (leafQueryMchg tree p rowBytes).size = 373 ∨
+      (leafQueryMchg tree p rowBytes).size = 501 ∨ (leafQueryMchg tree p rowBytes).size = 509 ∨
+      (leafQueryMchg tree p rowBytes).size = 645 := by
     rw [hsz]; rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;> decide
   have hne69 : (leafQueryMchg tree p rowBytes).size ≠ 69 := by
     rw [hsz]; rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;> decide
@@ -448,9 +496,10 @@ theorem mchgMeta_leafQueryMchg {tree p : ℕ} (ht : tree < 3) (hp : p < 2 ^ mchg
 
 theorem mchgMeta_qTag {q : ByteArray} {m} (h : mchgMeta q = some m) : qTag q = 1 := by
   unfold mchgMeta at h
-  by_cases hsz : q.size = 69 ∨ q.size = 365 ∨ q.size = 349
+  by_cases hsz : q.size = 69 ∨ q.size = 245 ∨ q.size = 261 ∨ q.size = 349 ∨
+      q.size = 373 ∨ q.size = 501 ∨ q.size = 509 ∨ q.size = 645
   · unfold qTag qTagLen
-    rcases hsz with hsz | hsz | hsz <;> simp [hsz]
+    rcases hsz with hsz | hsz | hsz | hsz | hsz | hsz | hsz | hsz <;> simp [hsz]
   · rw [ite_eq_right hsz] at h; cases h
 
 theorem mchgMeta_bounds {q : ByteArray} {isInt : Bool} {tree d j bw : ℕ}
@@ -458,9 +507,10 @@ theorem mchgMeta_bounds {q : ByteArray} {isInt : Bool} {tree d j bw : ℕ}
     tree < 3 ∧ d ≤ mchgTreeHt tree ∧ j < 2 ^ d ∧ bw = mchgBytes tree d ∧
       (isInt = true ↔ d < mchgTreeHt tree) ∧
       (isInt = true → q.size = 69) ∧
-      (isInt = false → d = mchgTreeHt tree ∧ q.size = mchgLeafPad tree + mchgLeafBytes tree + 5) := by
+      (isInt = false → d = mchgTreeHt tree ∧ q.size = mchgLeafBytes tree + 5) := by
   unfold mchgMeta at h
-  by_cases hsz : q.size = 69 ∨ q.size = 365 ∨ q.size = 349
+  by_cases hsz : q.size = 69 ∨ q.size = 245 ∨ q.size = 261 ∨ q.size = 349 ∨
+      q.size = 373 ∨ q.size = 501 ∨ q.size = 509 ∨ q.size = 645
   · rw [ite_eq_left hsz] at h
     cases hp : mchgHdr5Parts q with
     | none => rw [hp] at h; simp at h
@@ -482,7 +532,7 @@ theorem mchgMeta_bounds {q : ByteArray} {isInt : Bool} {tree d j bw : ℕ}
             · rw [ite_eq_right h3] at h; cases h
           · rw [ite_eq_right h69] at h
             by_cases h4 : Nat.log 2 (nid % 2 ^ 29) = mchgTreeHt (nid / 2 ^ 29) ∧
-                q.size = mchgLeafPad (nid / 2 ^ 29) + mchgLeafBytes (nid / 2 ^ 29) + 5 ∧ tag = hdr5LeafTag (nid / 2 ^ 29)
+                q.size = mchgLeafBytes (nid / 2 ^ 29) + 5 ∧ tag = hdr5LeafTag (nid / 2 ^ 29)
             · rw [ite_eq_left h4] at h
               simp only [Option.some.injEq, Prod.mk.injEq] at h
               obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h
@@ -498,7 +548,8 @@ theorem mchgHdr5_of_meta {q : ByteArray} {isInt : Bool} {tree d j bw : ℕ}
       (mchgNodeId tree d j) ∧
     mchgWidthOfQuery q = bw := by
   unfold mchgMeta at h
-  by_cases hsz : q.size = 69 ∨ q.size = 365 ∨ q.size = 349
+  by_cases hsz : q.size = 69 ∨ q.size = 245 ∨ q.size = 261 ∨ q.size = 349 ∨
+      q.size = 373 ∨ q.size = 501 ∨ q.size = 509 ∨ q.size = 645
   · rw [ite_eq_left hsz] at h
     cases hp : mchgHdr5Parts q with
     | none => rw [hp] at h; simp at h
@@ -520,8 +571,8 @@ theorem mchgHdr5_of_meta {q : ByteArray} {isInt : Bool} {tree d j bw : ℕ}
             · rw [ite_eq_left h3] at h
               simp only [Option.some.injEq, Prod.mk.injEq] at h
               obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h
-              have hwc : mchgWidthCode (mchgBytes (nid / 2 ^ 29) (Nat.log 2 (nid % 2 ^ 29))) ≤ 3 := by
-                rcases mchgBytes_valid _ _ h1.1 h2.1 with hv | hv | hv | hv <;> simp only [hv, mchgWidthCode] <;> omega
+              have hwc : mchgWidthCode (mchgBytes (nid / 2 ^ 29) (Nat.log 2 (nid % 2 ^ 29))) ≤ 5 :=
+                mchgWidthCode_le5 (mchgBytes_valid _ _ h1.1 h2.1)
               have htval : (hdr5InternalTag (nid / 2 ^ 29) (Nat.log 2 (nid % 2 ^ 29))).toNat =
                   0xF0 + mchgWidthCode (mchgBytes (nid / 2 ^ 29) (Nat.log 2 (nid % 2 ^ 29))) := by
                 unfold hdr5InternalTag
@@ -535,12 +586,12 @@ theorem mchgHdr5_of_meta {q : ByteArray} {isInt : Bool} {tree d j bw : ℕ}
             · rw [ite_eq_right h3] at h; cases h
           · rw [ite_eq_right h69] at h
             by_cases h4 : Nat.log 2 (nid % 2 ^ 29) = mchgTreeHt (nid / 2 ^ 29) ∧
-                q.size = mchgLeafPad (nid / 2 ^ 29) + mchgLeafBytes (nid / 2 ^ 29) + 5 ∧ tag = hdr5LeafTag (nid / 2 ^ 29)
+                q.size = mchgLeafBytes (nid / 2 ^ 29) + 5 ∧ tag = hdr5LeafTag (nid / 2 ^ 29)
             · rw [ite_eq_left h4] at h
               simp only [Option.some.injEq, Prod.mk.injEq] at h
               obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h
-              have hwc : mchgWidthCode (mchgBytes (nid / 2 ^ 29) (mchgTreeHt (nid / 2 ^ 29))) ≤ 3 := by
-                rcases mchgBytes_valid _ _ h1.1 le_rfl with hv | hv | hv | hv <;> simp only [hv, mchgWidthCode] <;> omega
+              have hwc : mchgWidthCode (mchgBytes (nid / 2 ^ 29) (mchgTreeHt (nid / 2 ^ 29))) ≤ 5 :=
+                mchgWidthCode_le5 (mchgBytes_valid _ _ h1.1 le_rfl)
               have htval : (hdr5LeafTag (nid / 2 ^ 29)).toNat =
                   0xE0 + mchgWidthCode (mchgBytes (nid / 2 ^ 29) (mchgTreeHt (nid / 2 ^ 29))) := by
                 unfold hdr5LeafTag
@@ -556,9 +607,9 @@ theorem mchgHdr5_of_meta {q : ByteArray} {isInt : Bool} {tree d j bw : ℕ}
       · rw [ite_eq_right h1] at h; cases h
   · rw [ite_eq_right hsz] at h; cases h
 
-/-! ## 3. Legacy P17 tag-0 (`BadP17`) and top-band `31 B` (`BadTop`, `PTop`) -/
+/-! ## 3. Legacy P17 tag-0 (`BadP17`) and top-band `28 B` (`BadTop28`, `PTop`) -/
 
-/-- Digest truncation corresponding to each tag bucket (tag 0 = P17 252-bit, tag 1 = MCHG per-query width, tag 3 = full). -/
+/-- Digest truncation corresponding to each tag bucket (tag 0 = P17 228-bit, tag 1 = MCHG per-query width, tag 3 = full). -/
 def trimForTag (t : Fin 4) (q : ByteArray) (d : Digest) : Digest :=
   match t with
   | ⟨0, _⟩ => trimDigest d
@@ -587,7 +638,7 @@ theorem card_refDigests0_le (q : ByteArray) : (refDigests0 q).card ≤ 2 := by
   · exact (Finset.card_insert_le _ _).trans (by simp)
   · simp
 
-/-- P17 tag-0 (`64/256/512 B`) projected bad event: duplicate tag-0 252-bit label or tag-0 child hit. -/
+/-- P17 tag-0 (`64/256/512 B`) projected bad event: duplicate tag-0 228-bit label or tag-0 child hit. -/
 def BadP17 (L : Log) : Prop :=
   (∃ i j : ℕ, ∃ (_hij : i < j) (hj : j < L.length),
     qTag (L[i]'(by omega)).1 = 0 ∧ qTag L[j].1 = 0 ∧
@@ -611,7 +662,7 @@ theorem not_badP17_of_append {L suffix : Log} (h : ¬ BadP17 (L ++ suffix)) : ¬
     · rwa [List.getElem_append_left hj, List.getElem_append_left (by omega)]
 
 open Classical in
-/-- Exposed P17 tag-0 252-bit digests. -/
+/-- Exposed P17 tag-0 228-bit digests. -/
 noncomputable def exposedP17 (L : Log) (q : ByteArray) : Finset Digest :=
   (((L.filter fun e => decide (qTag e.1 = 0)).map fun e => trimDigest e.2).toFinset ∪
     (L.filter fun e => decide (e.1.size = 64)).toFinset.biUnion fun e => refDigests0 e.1) ∪
@@ -659,10 +710,10 @@ theorem badP17_snoc_exposed {L : Log} {q : ByteArray} {a : Digest}
 
 open Classical in
 theorem card_badP17_snoc {L : Log} {q : ByteArray} (old : ¬ BadP17 L) (hlen : L.length < logCap) :
-    (satisfying fun a : Digest => BadP17 (L ++ [(q, a)])).card ≤ if qTag q = 0 then projCount else 0 := by
+    (satisfying fun a : Digest => BadP17 (L ++ [(q, a)])).card ≤ if qTag q = 0 then 3 * logCap * trimFiberCap else 0 := by
   by_cases ht : qTag q = 0
   · rw [ite_eq_left ht]
-    have hexp : (exposedP17 L q).card ≤ 3 * 2 ^ 120 := by
+    have hexp : (exposedP17 L q).card ≤ 3 * logCap := by
       unfold exposedP17
       have h1 : (((L.filter fun e => decide (qTag e.1 = 0)).map fun e => trimDigest e.2).toFinset).card ≤ L.length := by
         refine (List.toFinset_card_le _).trans ?_; rw [List.length_map]; exact List.length_filter_le _ _
@@ -678,22 +729,21 @@ theorem card_badP17_snoc {L : Log} {q : ByteArray} (old : ¬ BadP17 L) (hlen : L
         ((((L.filter fun e => decide (qTag e.1 = 0)).map fun e => trimDigest e.2).toFinset) ∪
           ((L.filter fun e => decide (e.1.size = 64)).toFinset.biUnion fun e => refDigests0 e.1))
         (refDigests0 q)
-      unfold logCap at hlen; omega
+      omega
     have hsub : (satisfying fun a : Digest => BadP17 (L ++ [(q, a)])) ⊆
         satisfying fun a : Digest => trimDigest a ∈ exposedP17 L q := by
       intro a ha; rw [mem_satisfying]
       exact (badP17_snoc_exposed old ((mem_satisfying _ a).mp ha)).2
     calc (satisfying fun a : Digest => BadP17 (L ++ [(q, a)])).card
         ≤ (satisfying fun a : Digest => trimDigest a ∈ exposedP17 L q).card := Finset.card_le_card hsub
-      _ ≤ (exposedP17 L q).card * 2 ^ trimBits :=
-          card_filter_mem_le trimDigest (exposedP17 L q) (2 ^ trimBits) card_trim_fiber
-      _ ≤ (3 * 2 ^ 120) * 2 ^ trimBits := Nat.mul_le_mul_right _ hexp
-      _ = projCount := by rw [projCount, Nat.pow_add]; ring
+      _ ≤ (exposedP17 L q).card * trimFiberCap :=
+          card_filter_mem_le trimDigest (exposedP17 L q) trimFiberCap card_trim_fiber
+      _ ≤ 3 * logCap * trimFiberCap := Nat.mul_le_mul_right _ hexp
   · rw [ite_eq_right ht]
     refine Nat.le_of_eq (Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun a _ hbad => ?_))
     exact ht (badP17_snoc_exposed old hbad).1
 
-/-! ### MCHG exposed targets, top-band `31 B` (`BadTop`, `PTop`), and truncated hits (`mchgHits`) -/
+/-! ### MCHG exposed targets, top-band `28 B` (`BadTop28`, `PTop`), and truncated hits (`mchgHits`) -/
 
 open Classical in
 /-- Digests exposed at MCHG node `(tree, d, j)` (`1 ≤ d ≤ H`, width `bw = mchgBytes tree d`) by log `L`:
@@ -707,13 +757,13 @@ noncomputable def exposedMchg (L : Log) (tree d j : ℕ) : Finset Digest :=
       | some (true, t, d', j', _) => decide (t = tree ∧ d' = d - 1 ∧ j' = j / 2)
       | _ => false).map fun e => childMchg bw e.1 (j % 2)).toFinset
 
-/-- Predicate: query `q` is a top-band MCHG query (`bw ≥ 31`, i.e., `d = 0` or `bw = 31`). -/
+/-- Predicate: query `q` is a top-band MCHG query (`bw ≥ mchgTopBytes`, i.e., `d = 0` or `bw = mchgTopBytes`). -/
 def isTopMchg (q : ByteArray) : Bool :=
   match mchgMeta q with
-  | some (_, _, _, _, bw) => decide (31 ≤ bw)
+  | some (_, _, _, _, bw) => decide (mchgTopBytes ≤ bw)
   | none => false
 
-/-- Count of top-band MCHG queries (`bw ∈ {32, 31}`) in `L`. -/
+/-- Count of top-band MCHG queries (`bw ∈ {32, mchgTopBytes}`) in `L`. -/
 def mTop (L : Log) : ℕ := (L.filter fun e => isTopMchg e.1).length
 
 @[simp] theorem mTop_nil : mTop [] = 0 := rfl
@@ -730,23 +780,23 @@ def isMchgHitAt (Lprev : Log) (tree d : ℕ) (q : ByteArray) (a : Digest) : Prop
   ∃ isInt j, mchgMeta q = some (isInt, tree, d, j, mchgBytes tree d) ∧
     trimMchg (mchgBytes tree d) a ∈ exposedMchg Lprev tree d j
 
-/-- Top-band `31 B` bad event: any step in `L` hits an exposed target at a `31 B` depth (`C = 1`). -/
-def BadTop (L : Log) : Prop :=
+/-- Top-band `mchgTopBytes` bad event: any step in `L` hits an exposed target at a top-band depth (`C = 1`). -/
+def BadTop28 (L : Log) : Prop :=
   ∃ t : ℕ, ∃ (ht : t < L.length), ∃ tree d,
-    1 ≤ d ∧ mchgBytes tree d = 31 ∧ isMchgHitAt (L.take t) tree d L[t].1 L[t].2
+    1 ≤ d ∧ mchgBytes tree d = mchgTopBytes ∧ isMchgHitAt (L.take t) tree d L[t].1 L[t].2
 
-theorem not_badTop_nil : ¬ BadTop [] := by
+theorem not_badTop28_nil : ¬ BadTop28 [] := by
   rintro ⟨_, ht, _⟩; simp at ht
 
-theorem not_badTop_of_append {L suffix : Log} (h : ¬ BadTop (L ++ suffix)) : ¬ BadTop L := by
+theorem not_badTop28_of_append {L suffix : Log} (h : ¬ BadTop28 (L ++ suffix)) : ¬ BadTop28 L := by
   rintro ⟨t, ht, tree, d, hd1, h28, hhit⟩
   apply h
   refine ⟨t, by simp; omega, tree, d, hd1, h28, ?_⟩
   rwa [List.take_append_of_le_length (by omega), List.getElem_append_left ht]
 
-theorem badTop_snoc_iff {L : Log} {q : ByteArray} {a : Digest} :
-    BadTop (L ++ [(q, a)]) ↔
-      BadTop L ∨ ∃ tree d, 1 ≤ d ∧ mchgBytes tree d = 31 ∧ isMchgHitAt L tree d q a := by
+theorem badTop28_snoc_iff {L : Log} {q : ByteArray} {a : Digest} :
+    BadTop28 (L ++ [(q, a)]) ↔
+      BadTop28 L ∨ ∃ tree d, 1 ≤ d ∧ mchgBytes tree d = mchgTopBytes ∧ isMchgHitAt L tree d q a := by
   constructor
   · rintro ⟨t, ht, tree, d, hd1, h28, hhit⟩
     have hlen : (L ++ [(q, a)]).length = L.length + 1 := by simp
@@ -787,7 +837,7 @@ private theorem countP_disjoint_add {α : Type} (p q r : α → Bool)
 
 open Classical in
 theorem card_exposedMchg_le_mTop {L : Log} {tree d j : ℕ}
-    (ht : tree < 3) (hd1 : 1 ≤ d) (hd2 : d ≤ mchgTreeHt tree) (h28 : mchgBytes tree d = 31) :
+    (ht : tree < 3) (hd1 : 1 ≤ d) (hd2 : d ≤ mchgTreeHt tree) (h28 : mchgBytes tree d = mchgTopBytes) :
     (exposedMchg L tree d j).card ≤ mTop L := by
   unfold exposedMchg mTop
   refine (Finset.card_union_le _ _).trans ?_
@@ -802,7 +852,7 @@ theorem card_exposedMchg_le_mTop {L : Log} {tree d j : ℕ}
       simp only [hm, decide_eq_true_eq] at he
       obtain ⟨rfl, rfl, rfl⟩ := he
       have hb := (mchgMeta_bounds hm).2.2.2.1
-      unfold isTopMchg; rw [hm, hb, h28]; rfl
+      unfold isTopMchg; rw [hm, hb, h28]; exact decide_eq_true le_rfl
   · intro e he
     cases hm : mchgMeta e.1 with
     | none => simp [hm] at he
@@ -813,7 +863,7 @@ theorem card_exposedMchg_le_mTop {L : Log} {tree d j : ℕ}
       · simp only [hm, decide_eq_true_eq] at he
         obtain ⟨rfl, hd', rfl⟩ := he
         have hb := (mchgMeta_bounds hm).2.2.2.1
-        have hge : 31 ≤ mchgBytes t (d - 1) := mchgBytes_parent_ge31 t d ht hd1 hd2 h28
+        have hge : mchgTopBytes ≤ mchgBytes t (d - 1) := mchgBytes_parent_ge28 t d ht hd1 hd2 h28
         unfold isTopMchg; rw [hm, hb, hd']; exact decide_eq_true hge
   · intro e he
     cases hm : mchgMeta e.1 with
@@ -825,220 +875,173 @@ theorem card_exposedMchg_le_mTop {L : Log} {tree d j : ℕ}
       cases isInt <;> simp; omega
 
 open Classical in
-theorem card_badTop_snoc {L : Log} {q : ByteArray} (old : ¬ BadTop L) :
-    (satisfying fun a : Digest => BadTop (L ++ [(q, a)])).card ≤
+theorem card_badTop28_snoc {L : Log} {q : ByteArray} (old : ¬ BadTop28 L) :
+    (satisfying fun a : Digest => BadTop28 (L ++ [(q, a)])).card ≤
       match mchgMeta q with
-      | some (_, _, d, _, 31) => if 1 ≤ d then mTop L * 2 ^ 8 else 0
-      | _ => 0 := by
+      | some (_, _, d, _, bw) => if bw = mchgTopBytes ∧ 1 ≤ d then mTop L * 2 ^ (8 * (32 - mchgTopBytes)) else 0
+      | none => 0 := by
   cases hm : mchgMeta q with
   | none =>
     refine Nat.le_of_eq (Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun a _ hbad => ?_))
-    rcases badTop_snoc_iff.mp hbad with h1 | ⟨tree, d, _, _, isInt, j, hmq, _⟩
+    rcases badTop28_snoc_iff.mp hbad with h1 | ⟨tree, d, _, _, isInt, j, hmq, _⟩
     · exact old h1
     · rw [hm] at hmq; cases hmq
   | some v =>
     rcases v with ⟨isInt, tree, d, j, bw⟩
-    by_cases hcond : bw = 31 ∧ 1 ≤ d
-    · obtain ⟨rfl, hd1⟩ := hcond
-      simp only [ite_eq_left hd1]
+    dsimp only
+    by_cases hcond : bw = mchgTopBytes ∧ 1 ≤ d
+    · rw [ite_eq_left hcond]
+      obtain ⟨rfl, hd1⟩ := hcond
       have hb := mchgMeta_bounds hm
-      have h28 : mchgBytes tree d = 31 := hb.2.2.2.1.symm
-      have hsub : (satisfying fun a : Digest => BadTop (L ++ [(q, a)])) ⊆
-          satisfying fun a : Digest => trimMchg 31 a ∈ exposedMchg L tree d j := by
+      have h28 : mchgBytes tree d = mchgTopBytes := hb.2.2.2.1.symm
+      have hge23 : 23 ≤ mchgTopBytes := by unfold mchgTopBytes; split_ifs <;> decide
+      have hsub : (satisfying fun a : Digest => BadTop28 (L ++ [(q, a)])) ⊆
+          satisfying fun a : Digest => trimMchg mchgTopBytes a ∈ exposedMchg L tree d j := by
         intro a ha
         rw [mem_satisfying]
-        rcases badTop_snoc_iff.mp ((mem_satisfying _ a).mp ha) with h1 | ⟨t', d', _, _, isInt', j', hmq, hmem⟩
+        rcases badTop28_snoc_iff.mp ((mem_satisfying _ a).mp ha) with h1 | ⟨t', d', _, _, isInt', j', hmq, hmem⟩
         · exact (old h1).elim
         · rw [hm, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at hmq
           obtain ⟨rfl, rfl, rfl, rfl, hbw⟩ := hmq
           rwa [h28] at hmem
-      calc (satisfying fun a : Digest => BadTop (L ++ [(q, a)])).card
-          ≤ (satisfying fun a : Digest => trimMchg 31 a ∈ exposedMchg L tree d j).card := Finset.card_le_card hsub
-        _ ≤ (exposedMchg L tree d j).card * 2 ^ 8 :=
-            card_filter_mem_le (trimMchg 31) (exposedMchg L tree d j) (2 ^ 8)
-              (card_trimMchg_fiber (bw := 31) (by decide))
-        _ ≤ mTop L * 2 ^ 8 := Nat.mul_le_mul_right _ (card_exposedMchg_le_mTop hb.1 hd1 hb.2.1 h28)
-    · have hempty : (satisfying fun a : Digest => BadTop (L ++ [(q, a)])).card = 0 := by
-        refine Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun a _ hbad => ?_)
-        rcases badTop_snoc_iff.mp hbad with h1 | ⟨t', d', hd1', h28', isInt', j', hmq, _⟩
-        · exact old h1
-        · rw [hm, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at hmq
-          obtain ⟨_, rfl, rfl, _, hbw⟩ := hmq
-          exact hcond ⟨hbw.trans h28', hd1'⟩
-      rw [hempty]; exact Nat.zero_le _
+      calc (satisfying fun a : Digest => BadTop28 (L ++ [(q, a)])).card
+          ≤ (satisfying fun a : Digest => trimMchg mchgTopBytes a ∈ exposedMchg L tree d j).card := Finset.card_le_card hsub
+        _ ≤ (exposedMchg L tree d j).card * 2 ^ (8 * (32 - mchgTopBytes)) :=
+            card_filter_mem_le (trimMchg mchgTopBytes) (exposedMchg L tree d j) (2 ^ (8 * (32 - mchgTopBytes)))
+              (card_trimMchg_fiber hge23)
+        _ ≤ mTop L * 2 ^ (8 * (32 - mchgTopBytes)) :=
+            Nat.mul_le_mul_right _ (card_exposedMchg_le_mTop hb.1 hd1 hb.2.1 h28)
+    · rw [ite_eq_right hcond]
+      refine Nat.le_of_eq (Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun a _ hbad => ?_))
+      rcases badTop28_snoc_iff.mp hbad with h1 | ⟨t', d', hd1', h28', isInt', j', hmq, _⟩
+      · exact old h1
+      · rw [hm, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at hmq
+        obtain ⟨_, rfl, rfl, _, hbw⟩ := hmq
+        exact hcond ⟨hbw.trans h28', hd1'⟩
 
-/-- An MCHG depth-0 (root) query: `mchgMeta` decodes it at depth `0` (it then forces `j = 0`, internal, `32 B`). -/
-def IsRootQ (q : ByteArray) : Prop := ∃ b tree j bw, mchgMeta q = some (b, tree, 0, j, bw)
-
-/-- **A root cap hit** (`d = 0` row): an MCHG root query (`IsRootQ`, 69 bytes) whose answer is a cap node of a message
-asked before it or by the same entry, the window at `32 + o` of that query for `o ∈ offs` of the message's length
-(the format's cap offsets, `KCertMchg.capOffs`). -/
-def BadRootCap (offs : ℕ → List ℕ) (L : Log) : Prop :=
-  ∃ i j : ℕ, ∃ (hij : i ≤ j) (hj : j < L.length), IsRootQ L[j].1 ∧
-    ∃ o ∈ offs ((L[i]'(by omega)).1.size - 32), L[j].2 = win (L[i]'(by omega)).1 (32 + o)
-
-theorem not_badRootCap_nil (offs : ℕ → List ℕ) : ¬ BadRootCap offs [] := by
-  rintro ⟨_, _, _, hj, _⟩; simp at hj
-
-theorem not_badRootCap_of_append {offs : ℕ → List ℕ} {L suffix : Log} (h : ¬ BadRootCap offs (L ++ suffix)) :
-    ¬ BadRootCap offs L := by
-  rintro ⟨i, j, hij, hj, hr, o, ho, he⟩
-  apply h
-  refine ⟨i, j, hij, by simp; omega, ?_, o, ?_, ?_⟩
-  · rwa [List.getElem_append_left hj]
-  · rwa [List.getElem_append_left (by omega)]
-  · rwa [List.getElem_append_left hj, List.getElem_append_left (by omega)]
-
-/-- Controls for `BadRootCap`: a root query of tree 0 answering its own cap window at offset `32 + 0` is a root cap
-hit when `0` is a cap offset, and is not one when the format has no cap offsets. -/
-theorem badRootCap_ctl (d : Digest) :
-    BadRootCap (fun _ => [0]) [(pathQueryMchg 0 0 0 d d 0, win (pathQueryMchg 0 0 0 d d 0) 32)] ∧
-      ¬ BadRootCap (fun _ => []) [(pathQueryMchg 0 0 0 d d 0, win (pathQueryMchg 0 0 0 d d 0) 32)] := by
-  refine ⟨⟨0, 0, le_rfl, by simp, ⟨true, 0, 0, _, mchgMeta_pathQueryMchg (by decide) (by decide) (by decide) d d 0⟩,
-    0, by simp, rfl⟩, ?_⟩
-  rintro ⟨_, _, _, _, _, o, ho, _⟩
-  simp at ho
-
-/-- Depth-1 negative control for `BadRootCap`: the same answer (its own cap window at `32 + 0`, `0` a cap offset) to a
-depth-1 MCHG node query of tree 0 is not a root cap hit. -/
-theorem badRootCap_depth1_ctl (d : Digest) :
-    ¬ BadRootCap (fun _ => [0]) [(pathQueryMchg 0 1 0 d d 0, win (pathQueryMchg 0 1 0 d d 0) 32)] := by
-  rintro ⟨i, j, hij, hj, ⟨b, t, j', bw, h⟩, -⟩
-  have hj0 : j = 0 := by simp at hj; omega
-  subst hj0
-  have hm := mchgMeta_pathQueryMchg (tree := 0) (d := 1) (j := 0) (by decide) (by decide) (by decide) d d 0
-  simp only [List.getElem_cons_zero] at h
-  rw [hm] at h
-  simp only [Option.some.injEq, Prod.mk.injEq] at h
-  omega
-
-open Classical in
-/-- **The root cap hits of a fresh step**: at most `N·(|L| + 1)` of the `2^256` answers to an MCHG root query hit a
-cap node (`N` per message, `|L| + 1` messages), none for any other query. -/
-theorem card_badRootCap_snoc {offs : ℕ → List ℕ} {N : ℕ} (hN : ∀ n, (offs n).length ≤ N) {L : Log} {q : ByteArray}
-    (old : ¬ BadRootCap offs L) :
-    (satisfying fun a : Digest => BadRootCap offs (L ++ [(q, a)])).card ≤
-      if IsRootQ q then N * (L.length + 1) else 0 := by
-  set capsOf : ByteArray → Finset Digest := fun m => ((offs (m.size - 32)).map fun o => win m (32 + o)).toFinset
-  set T : Finset Digest := ((q :: L.map Prod.fst).toFinset).biUnion capsOf
-  have hsub : (satisfying fun a : Digest => BadRootCap offs (L ++ [(q, a)])) ⊆
-      (if IsRootQ q then T else ∅) := by
-    intro a ha
-    obtain ⟨i, j, hij, hj, hr, o, ho, he⟩ := (mem_satisfying _ a).mp ha
-    have hlen : (L ++ [(q, a)]).length = L.length + 1 := by simp
-    by_cases hjL : j < L.length
-    · exfalso
-      refine old ⟨i, j, hij, hjL, ?_, o, ?_, ?_⟩
-      · rwa [List.getElem_append_left hjL] at hr
-      · rwa [List.getElem_append_left (by omega)] at ho
-      · rwa [List.getElem_append_left hjL, List.getElem_append_left (by omega)] at he
-    · have hjeq : j = L.length := by omega
-      subst hjeq
-      have hlast : (L ++ [(q, a)])[L.length]'hj = (q, a) := by simp
-      rw [hlast] at hr he
-      rw [if_pos hr]
-      refine Finset.mem_biUnion.mpr ⟨(L ++ [(q, a)])[i].1, ?_, ?_⟩
-      · rw [List.mem_toFinset]
-        by_cases hiL : i < L.length
-        · refine List.mem_cons_of_mem _ (List.mem_map.mpr ⟨L[i], List.getElem_mem hiL, ?_⟩)
-          rw [List.getElem_append_left hiL]
-        · have hieq : i = L.length := by omega
-          subst hieq
-          rw [hlast]; exact List.mem_cons_self
-      · exact List.mem_toFinset.mpr (List.mem_map.mpr ⟨o, ho, he.symm⟩)
-  have hT : T.card ≤ N * (L.length + 1) := by
-    refine Finset.card_biUnion_le.trans ?_
-    calc ∑ m ∈ (q :: L.map Prod.fst).toFinset, (capsOf m).card
-        ≤ ∑ _m ∈ (q :: L.map Prod.fst).toFinset, N := Finset.sum_le_sum fun m _ =>
-          (List.toFinset_card_le _).trans (by rw [List.length_map]; exact hN _)
-      _ = (q :: L.map Prod.fst).toFinset.card * N := by rw [Finset.sum_const, smul_eq_mul]
-      _ ≤ (L.length + 1) * N := Nat.mul_le_mul_right _
-          ((List.toFinset_card_le _).trans (by simp))
-      _ = N * (L.length + 1) := Nat.mul_comm _ _
-  refine (Finset.card_le_card hsub).trans ?_
-  split_ifs with h
-  · exact hT
-  · simp
-
-/-- Top-band `31 B` 1-variable quadratic potential numerator: `logCap * m - m * m`. -/
+/-- Top-band 1-variable quadratic potential numerator: `logCap * m - m * m`. -/
 def PTopNum (m : ℕ) : ℕ := logCap * m - m * m
 
 theorem PTopNum_le {m : ℕ} (h : m ≤ logCap) : m * m ≤ logCap * m :=
   Nat.mul_le_mul_right m h
 
-/-- Top-band `31 B` 1-variable quadratic potential: `(logCap * m - m^2) / (2 * 2^248)`. -/
-noncomputable def PTop (m : ℕ) : ℝ≥0 := (PTopNum m : ℝ≥0) / (2 * (2 : ℝ≥0) ^ 248)
+/-- Top-band 1-variable quadratic potential: `(logCap * m - m^2) / (2 * 2^(8 * mchgTopBytes))`. -/
+noncomputable def PTop (m : ℕ) : ℝ≥0 := (PTopNum m : ℝ≥0) / (2 * (2 : ℝ≥0) ^ (8 * mchgTopBytes))
 
 @[simp] theorem PTop_zero : PTop 0 = 0 := by simp [PTop, PTopNum]
 
 theorem PTop_step_real {m : ℕ} (h : m < logCap) :
-    ((m : ℝ) * (2 : ℝ) ^ 8) + (2 : ℝ) ^ 256 * ((PTop (m + 1) : ℝ≥0) : ℝ) =
-      (2 : ℝ) ^ 256 * ((PTop m : ℝ≥0) : ℝ) + (2 : ℝ) ^ 7 * ((logCap : ℝ) - 1) := by
+    ((m : ℝ) * (2 : ℝ) ^ (8 * (32 - mchgTopBytes))) + (2 : ℝ) ^ 256 * ((PTop (m + 1) : ℝ≥0) : ℝ) =
+      (2 : ℝ) ^ 256 * ((PTop m : ℝ≥0) : ℝ) + (2 : ℝ) ^ (8 * (32 - mchgTopBytes) - 1) * ((logCap : ℝ) - 1) := by
   have hle1 : m * m ≤ logCap * m := PTopNum_le (by omega)
   have hle2 : (m + 1) * (m + 1) ≤ logCap * (m + 1) := PTopNum_le (by omega)
   have hc1 : ((PTopNum m : ℕ) : ℝ) = (logCap : ℝ) * m - m * m := by
     unfold PTopNum; rw [Nat.cast_sub hle1]; push_cast; ring
   have hc2 : ((PTopNum (m + 1) : ℕ) : ℝ) = (logCap : ℝ) * (m + 1) - (m + 1) * (m + 1) := by
     unfold PTopNum; rw [Nat.cast_sub hle2]; push_cast; ring
-  have hmul : ∀ x : ℝ, (2 : ℝ) ^ 256 * (x / (2 * (2 : ℝ) ^ 248)) = (2 : ℝ) ^ 7 * x := fun x => by
-    rw [div_eq_mul_inv, ← mul_assoc, mul_comm ((2 : ℝ) ^ 256) x, mul_assoc]
-    have hp : (2 : ℝ) ^ 256 * (2 * (2 : ℝ) ^ 248)⁻¹ = (2 : ℝ) ^ 7 := by norm_num
-    rw [hp, mul_comm]
+  have hp : (2 : ℝ) ^ 256 * (2 * (2 : ℝ) ^ (8 * mchgTopBytes))⁻¹ = (2 : ℝ) ^ (8 * (32 - mchgTopBytes) - 1) := by
+    unfold mchgTopBytes; split_ifs <;> norm_num
+  have hpow2 : (2 : ℝ) ^ (8 * (32 - mchgTopBytes)) = 2 * (2 : ℝ) ^ (8 * (32 - mchgTopBytes) - 1) := by
+    unfold mchgTopBytes; split_ifs <;> norm_num
+  have hmul : ∀ x : ℝ, (2 : ℝ) ^ 256 * (x / (2 * (2 : ℝ) ^ (8 * mchgTopBytes))) =
+      (2 : ℝ) ^ (8 * (32 - mchgTopBytes) - 1) * x := fun x => by
+    rw [div_eq_mul_inv, ← mul_assoc, mul_comm ((2 : ℝ) ^ 256) x, mul_assoc, hp, mul_comm]
   simp only [PTop, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat]
-  rw [hmul, hmul, hc1, hc2]; ring
+  rw [hmul, hmul, hc1, hc2, hpow2]; ring
 
 theorem PTop_step_nohit_real {m : ℕ} (h : m < logCap) :
     (2 : ℝ) ^ 256 * ((PTop (m + 1) : ℝ≥0) : ℝ) ≤
-      (2 : ℝ) ^ 256 * ((PTop m : ℝ≥0) : ℝ) + (2 : ℝ) ^ 7 * ((logCap : ℝ) - 1) := by
+      (2 : ℝ) ^ 256 * ((PTop m : ℝ≥0) : ℝ) + (2 : ℝ) ^ (8 * (32 - mchgTopBytes) - 1) * ((logCap : ℝ) - 1) := by
   have h1 := PTop_step_real h
-  have hnn : (0 : ℝ) ≤ (m : ℝ) * (2 : ℝ) ^ 8 := by positivity
+  have hnn : (0 : ℝ) ≤ (m : ℝ) * (2 : ℝ) ^ (8 * (32 - mchgTopBytes)) := by positivity
   linarith
 
-/-! ## 4. Exact zero-drift supermartingale `g_C` for truncated MCHG depths (`30 / 29 B`) -/
+/-! ## 4. Exact zero-drift Theorem II `PHI-DISJ-E1` supermartingale `Ψ` for truncated MCHG depths (`26 / 25 / 24 / 23 B`) -/
+
+/-- `q` is a query at node `(tree, d, j)` whose trimmed answer hits `exposedMchg L tree d j`. -/
+def isMchgHitAtNode (L : Log) (tree d j : ℕ) (q : ByteArray) (a : Digest) : Prop :=
+  ∃ isInt, mchgMeta q = some (isInt, tree, d, j, mchgBytes tree d) ∧
+    trimMchg (mchgBytes tree d) a ∈ exposedMchg L tree d j
 
 open Classical in
-/-- Indices `t < L.length` that are MCHG hits at `(tree, d)`. -/
-noncomputable def mchgHitIndices (tree d : ℕ) (L : Log) : Finset ℕ :=
-  (Finset.range L.length).filter fun t =>
-    match L[t]? with
-    | some (q, a) => isMchgHitAt (L.take t) tree d q a
-    | none => false
+/-- Distinct nodes `j < 2^d` at `(tree, d)` that experienced an MCHG hit along `L`. -/
+noncomputable def mchgHitNodes (tree d : ℕ) (L : Log) : Finset ℕ :=
+  (Finset.range (2 ^ d)).filter fun j =>
+    ∃ t < L.length, match L[t]? with
+      | some (q, a) => isMchgHitAtNode (L.take t) tree d j q a
+      | none => False
 
 open Classical in
-/-- Total MCHG hit count at `(tree, d)` along `L`. -/
-noncomputable def mchgHits (tree d : ℕ) (L : Log) : ℕ := (mchgHitIndices tree d L).card
+/-- Number of distinct hit nodes at `(tree, d)` along `L`. -/
+noncomputable def mchgNodeHits (tree d : ℕ) (L : Log) : ℕ := (mchgHitNodes tree d L).card
 
-theorem mchgHits_nil (tree d : ℕ) : mchgHits tree d [] = 0 := by
-  simp [mchgHits, mchgHitIndices]
+theorem mchgHitNodes_nil (tree d : ℕ) : mchgHitNodes tree d [] = ∅ := by
+  simp [mchgHitNodes]
+
+theorem mchgNodeHits_nil (tree d : ℕ) : mchgNodeHits tree d [] = 0 := by
+  simp [mchgNodeHits, mchgHitNodes_nil]
 
 open Classical in
-theorem mchgHits_snoc (tree d : ℕ) (L : Log) (q : ByteArray) (a : Digest) :
-    mchgHits tree d (L ++ [(q, a)]) = mchgHits tree d L + if isMchgHitAt L tree d q a then 1 else 0 := by
-  unfold mchgHits mchgHitIndices
-  have hlen : (L ++ [(q, a)]).length = L.length + 1 := by simp
-  rw [hlen, Finset.range_add_one, Finset.filter_insert]
-  have hgetL : (L ++ [(q, a)])[L.length]? = some (q, a) := List.getElem?_concat_length
-  have htakeL : (L ++ [(q, a)]).take L.length = L := List.take_left
-  simp only [hgetL, htakeL]
-  split_ifs with hh
-  · rw [Finset.card_insert_of_notMem (by simp)]
-    congr 1; congr 1
-    refine Finset.filter_congr fun t ht => ?_
-    have hlt : t < L.length := Finset.mem_range.mp ht
-    rw [List.getElem?_append_left hlt, List.take_append_of_le_length (by omega)]
-  · rw [add_zero]
-    congr 1
-    refine Finset.filter_congr fun t ht => ?_
-    have hlt : t < L.length := Finset.mem_range.mp ht
-    rw [List.getElem?_append_left hlt, List.take_append_of_le_length (by omega)]
+theorem mchgHitNodes_snoc_hit {tree d j : ℕ} {L : Log} {q : ByteArray} {a : Digest}
+    (hj : j < 2 ^ d) (hhit : isMchgHitAtNode L tree d j q a) :
+    mchgHitNodes tree d (L ++ [(q, a)]) = insert j (mchgHitNodes tree d L) := by
+  ext j'
+  simp only [mchgHitNodes, Finset.mem_filter, Finset.mem_range, Finset.mem_insert,
+    List.length_append, List.length_singleton]
+  constructor
+  · rintro ⟨hj', t, ht, hm⟩
+    by_cases htl : t < L.length
+    · right
+      rw [List.getElem?_append_left htl, List.take_append_of_le_length (by omega)] at hm
+      exact ⟨hj', t, htl, hm⟩
+    · have hteq : t = L.length := by omega
+      subst hteq
+      rw [List.getElem?_concat_length, List.take_left] at hm
+      obtain ⟨_, hmq1, _⟩ := hhit
+      obtain ⟨_, hmq2, _⟩ := hm
+      rw [hmq1, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at hmq2
+      left; exact hmq2.2.2.2.1.symm
+  · rintro (rfl | ⟨hj', t, htl, hm⟩)
+    · refine ⟨hj, L.length, by omega, ?_⟩
+      rw [List.getElem?_concat_length, List.take_left]
+      exact hhit
+    · refine ⟨hj', t, by omega, ?_⟩
+      rw [List.getElem?_append_left htl, List.take_append_of_le_length (by omega)]
+      exact hm
 
-theorem mchgHits_mono (tree d : ℕ) {L suffix : Log} :
-    mchgHits tree d L ≤ mchgHits tree d (L ++ suffix) := by
-  induction suffix using List.reverseRecOn with
-  | nil => simp
-  | append_singleton s e ih =>
-    rw [← List.append_assoc, mchgHits_snoc]
-    omega
+open Classical in
+theorem mchgHitNodes_snoc_nohit {tree d : ℕ} {L : Log} {q : ByteArray} {a : Digest}
+    (hno : ∀ j, ¬ isMchgHitAtNode L tree d j q a) :
+    mchgHitNodes tree d (L ++ [(q, a)]) = mchgHitNodes tree d L := by
+  ext j'
+  simp only [mchgHitNodes, Finset.mem_filter, Finset.mem_range, List.length_append, List.length_singleton]
+  constructor
+  · rintro ⟨hj', t, ht, hm⟩
+    by_cases htl : t < L.length
+    · rw [List.getElem?_append_left htl, List.take_append_of_le_length (by omega)] at hm
+      exact ⟨hj', t, htl, hm⟩
+    · have hteq : t = L.length := by omega
+      subst hteq
+      rw [List.getElem?_concat_length, List.take_left] at hm
+      exact (hno j' hm).elim
+  · rintro ⟨hj', t, htl, hm⟩
+    refine ⟨hj', t, by omega, ?_⟩
+    rw [List.getElem?_append_left htl, List.take_append_of_le_length (by omega)]
+    exact hm
+
+open Classical in
+theorem mchgHitNodes_subset_append (tree d : ℕ) {L suffix : Log} :
+    mchgHitNodes tree d L ⊆ mchgHitNodes tree d (L ++ suffix) := by
+  intro j hj
+  simp only [mchgHitNodes, Finset.mem_filter, Finset.mem_range] at hj ⊢
+  obtain ⟨hj2, t, htl, hm⟩ := hj
+  refine ⟨hj2, t, by simp; omega, ?_⟩
+  rw [List.getElem?_append_left htl, List.take_append_of_le_length (by omega)]
+  exact hm
+
+theorem mchgNodeHits_mono (tree d : ℕ) {L suffix : Log} :
+    mchgNodeHits tree d L ≤ mchgNodeHits tree d (L ++ suffix) :=
+  Finset.card_le_card (mchgHitNodes_subset_append tree d)
 
 /-- Count of queries in `L` at depth `d` or parent depth `d - 1` of `tree`. -/
 def mchgPairCount (tree d : ℕ) (L : Log) : ℕ :=
@@ -1096,52 +1099,210 @@ theorem mchgPairCount_snoc {tree d : ℕ} (hd1 : 1 ≤ d) (L : Log) (q : ByteArr
           simp [hm, hne]; omega
         · simp [hm, h1, h2]
 
+/-- Un-deduplicated query pool count at `(tree, d, j)`: self queries at `(tree, d, j)` plus
+parent internal queries at `(tree, d - 1, j / 2)`. -/
+def mchgNodePool (tree d j : ℕ) (L : Log) : ℕ :=
+  (L.filter fun e => match mchgMeta e.1 with
+    | some (_, t, d', j', _) => decide (t = tree ∧ d' = d ∧ j' = j)
+    | none => false).length +
+  (L.filter fun e => match mchgMeta e.1 with
+    | some (true, t, d', j', _) => decide (t = tree ∧ d' = d - 1 ∧ j' = j / 2)
+    | _ => false).length
+
+theorem mchgNodePool_nil (tree d j : ℕ) : mchgNodePool tree d j [] = 0 := rfl
+
 open Classical in
-theorem card_exposedMchg_le_pairCount {L : Log} {tree d j : ℕ} :
-    (exposedMchg L tree d j).card ≤ mchgPairCount tree d L := by
-  unfold exposedMchg mchgPairCount
+theorem card_exposedMchg_le_nodePool {L : Log} {tree d j : ℕ} :
+    (exposedMchg L tree d j).card ≤ mchgNodePool tree d j L := by
+  unfold exposedMchg mchgNodePool
   refine (Finset.card_union_le _ _).trans ?_
   refine Nat.add_le_add ?_ ?_
   · refine (List.toFinset_card_le _).trans ?_; rw [List.length_map]
-    have h := countP_disjoint_add
-      (fun e : ByteArray × Digest => match mchgMeta e.1 with
-        | some (_, t, d', j', _) => decide (t = tree ∧ d' = d ∧ j' = j) | none => false)
-      (fun _ => false)
-      (fun e : ByteArray × Digest => match mchgMeta e.1 with
-        | some (_, t, d', _, _) => decide (t = tree ∧ d' = d) | none => false)
-      (fun e he => by
-        cases hm : mchgMeta e.1 with
-        | none => simp [hm] at he
-        | some v =>
-          rcases v with ⟨_, t, d', j', _⟩
-          simp only [hm, decide_eq_true_eq] at he ⊢
-          exact ⟨he.1, he.2.1⟩)
-      (fun _ h => by simp at h) (fun _ _ => rfl) L
-    simpa using h
   · refine (List.toFinset_card_le _).trans ?_; rw [List.length_map]
-    have h := countP_disjoint_add
-      (fun e : ByteArray × Digest => match mchgMeta e.1 with
-        | some (true, t, d', j', _) => decide (t = tree ∧ d' = d - 1 ∧ j' = j / 2) | _ => false)
-      (fun _ => false)
-      (fun e : ByteArray × Digest => match mchgMeta e.1 with
-        | some (true, t, d', _, _) => decide (t = tree ∧ d' = d - 1) | _ => false)
-      (fun e he => by
-        cases hm : mchgMeta e.1 with
-        | none => simp [hm] at he
-        | some v =>
-          rcases v with ⟨isInt, t, d', j', _⟩
-          cases isInt
-          · simp [hm] at he
-          · simp only [hm, decide_eq_true_eq] at he ⊢
-            exact ⟨he.1, he.2.1⟩)
-      (fun _ h => by simp at h) (fun _ _ => rfl) L
-    simpa using h
 
-/-- Exact zero-drift supermartingale `g_C(k, s) = ((n^2 - s^2) / 2^(B+1))^(C-k) / (C-k)!` (`1` if `k ≥ C`). -/
-noncomputable def gC (n B C k s : ℕ) : ℝ≥0 :=
-  if C ≤ k then 1
-  else ((n * n - s * s : ℕ) : ℝ≥0) ^ (C - k) /
-    ((Nat.factorial (C - k) : ℝ≥0) * (2 : ℝ≥0) ^ ((C - k) * (B + 1)))
+theorem mchgNodePool_snoc {tree d j : ℕ} (hd1 : 1 ≤ d) (L : Log) (q : ByteArray) (a : Digest) :
+    mchgNodePool tree d j (L ++ [(q, a)]) = mchgNodePool tree d j L +
+      match mchgMeta q with
+      | some (isInt, t, d', j', _) =>
+        if t = tree ∧ d' = d ∧ j' = j then 1
+        else if isInt = true ∧ t = tree ∧ d' = d - 1 ∧ j' = j / 2 then 1
+        else 0
+      | none => 0 := by
+  unfold mchgNodePool
+  rw [List.filter_append, List.filter_append, List.length_append, List.length_append]
+  cases hm : mchgMeta q with
+  | none => simp [hm]
+  | some v =>
+    rcases v with ⟨isInt, t, d', j', bw⟩
+    by_cases h1 : t = tree ∧ d' = d ∧ j' = j
+    · have hne : d' ≠ d - 1 := by omega
+      obtain ⟨rfl, rfl, rfl⟩ := h1
+      cases isInt <;> simp [hm, hne] <;> omega
+    · cases isInt
+      · simp [hm, h1]
+      · by_cases h2 : t = tree ∧ d' = d - 1 ∧ j' = j / 2
+        · obtain ⟨rfl, rfl, rfl⟩ := h2
+          have hne : d - 1 ≠ d := by omega
+          simp [hm, hne]; omega
+        · simp [hm, h1, h2]
+
+theorem mchgPairCount_le_sum_nodePool {tree d : ℕ} (hd1 : 1 ≤ d) (L : Log) :
+    mchgPairCount tree d L ≤ ∑ j ∈ Finset.range (2 ^ d), mchgNodePool tree d j L := by
+  induction L using List.reverseRecOn with
+  | nil => simp [mchgPairCount_nil, mchgNodePool_nil]
+  | append_singleton L e ih =>
+    rcases e with ⟨q, a⟩
+    rw [mchgPairCount_snoc hd1]
+    have hge_each : ∀ j ∈ Finset.range (2 ^ d), mchgNodePool tree d j L ≤ mchgNodePool tree d j (L ++ [(q, a)]) :=
+      fun j _ => by rw [mchgNodePool_snoc hd1]; omega
+    cases hm : mchgMeta q with
+    | none =>
+      simp only [hm, add_zero]
+      exact ih.trans (Finset.sum_le_sum hge_each)
+    | some v =>
+      rcases v with ⟨isInt, t, d', j', bw⟩
+      have hb := mchgMeta_bounds hm
+      by_cases h1 : t = tree ∧ d' = d
+      · obtain ⟨rfl, rfl⟩ := h1
+        have hj' : j' ∈ Finset.range (2 ^ d') := Finset.mem_range.mpr hb.2.2.1
+        have hstep : mchgNodePool t d' j' (L ++ [(q, a)]) = mchgNodePool t d' j' L + 1 := by
+          rw [mchgNodePool_snoc hd1, hm]; simp
+        have hsum_add : (∑ j ∈ Finset.range (2 ^ d'), mchgNodePool t d' j L) + 1 ≤
+            ∑ j ∈ Finset.range (2 ^ d'), mchgNodePool t d' j (L ++ [(q, a)]) := by
+          rw [← Finset.add_sum_erase _ _ hj', ← Finset.add_sum_erase _ (fun j => mchgNodePool t d' j (L ++ [(q, a)])) hj',
+            hstep]
+          have herase := Finset.sum_le_sum (s := (Finset.range (2 ^ d')).erase j')
+            (fun j hj => hge_each j (Finset.mem_of_mem_erase hj))
+          omega
+        simp only [hm, and_self, ↓reduceIte]
+        omega
+      · by_cases h2 : isInt = true ∧ t = tree ∧ d' = d - 1
+        · obtain ⟨rfl, rfl, rfl⟩ := h2
+          have hpow : 2 ^ d = 2 * 2 ^ (d - 1) := by
+            rw [← pow_succ', show d - 1 + 1 = d by omega]
+          have hj0 : 2 * j' ∈ Finset.range (2 ^ d) := Finset.mem_range.mpr (by have := hb.2.2.1; omega)
+          have hdiv : (2 * j') / 2 = j' := by omega
+          have hstep : mchgNodePool t d (2 * j') (L ++ [(q, a)]) = mchgNodePool t d (2 * j') L + 1 := by
+            rw [mchgNodePool_snoc hd1, hm]; dsimp only
+            have hne1 : ¬ (t = t ∧ d - 1 = d ∧ j' = 2 * j') := by omega
+            rw [if_neg hne1, if_pos ⟨rfl, rfl, rfl, hdiv.symm⟩]
+          have hsum_add : (∑ j ∈ Finset.range (2 ^ d), mchgNodePool t d j L) + 1 ≤
+              ∑ j ∈ Finset.range (2 ^ d), mchgNodePool t d j (L ++ [(q, a)]) := by
+            rw [← Finset.add_sum_erase _ _ hj0, ← Finset.add_sum_erase _ (fun j => mchgNodePool t d j (L ++ [(q, a)])) hj0,
+              hstep]
+            have herase := Finset.sum_le_sum (s := (Finset.range (2 ^ d)).erase (2 * j'))
+              (fun j hj => hge_each j (Finset.mem_of_mem_erase hj))
+            omega
+          have hne_pair : ¬ (t = t ∧ d - 1 = d) := by omega
+          dsimp only; rw [ite_eq_right hne_pair, ite_eq_left ⟨rfl, rfl, rfl⟩]
+          omega
+        · simp only [hm, h1, h2, ↓reduceIte, add_zero]
+          exact ih.trans (Finset.sum_le_sum hge_each)
+
+/-! ### Elementary symmetric polynomial `esym` and exact `PHI-DISJ-E1` supermartingale `psiDisj` -/
+
+/-- Elementary symmetric polynomial `e_a(p)` over active unhit nodes `S : Finset ℕ`. -/
+noncomputable def esym (S : Finset ℕ) (p : ℕ → ℝ≥0) (a : ℕ) : ℝ≥0 :=
+  ∑ T ∈ S.powersetCard a, ∏ x ∈ T, p x
+
+@[simp] theorem esym_zero (S : Finset ℕ) (p : ℕ → ℝ≥0) : esym S p 0 = 1 := by
+  simp [esym]
+
+theorem esym_one (S : Finset ℕ) (p : ℕ → ℝ≥0) : esym S p 1 = ∑ x ∈ S, p x := by
+  unfold esym
+  rw [Finset.powersetCard_one, Finset.sum_map]
+  simp
+
+theorem esym_congr {S : Finset ℕ} {p₁ p₂ : ℕ → ℝ≥0} (h : ∀ x ∈ S, p₁ x = p₂ x) (a : ℕ) :
+    esym S p₁ a = esym S p₂ a := by
+  unfold esym
+  refine Finset.sum_congr rfl fun T hT => Finset.prod_congr rfl fun x hx =>
+    h x ((Finset.mem_powersetCard.mp hT).1 hx)
+
+theorem esym_subset_le {S₁ S₂ : Finset ℕ} (hsub : S₁ ⊆ S₂) (p : ℕ → ℝ≥0) (a : ℕ) :
+    esym S₁ p a ≤ esym S₂ p a :=
+  Finset.sum_le_sum_of_subset (Finset.powersetCard_mono hsub)
+
+open Classical in
+theorem esym_insert {S : Finset ℕ} {j : ℕ} (hj : j ∉ S) (p : ℕ → ℝ≥0) (a : ℕ) :
+    esym (insert j S) p (a + 1) = esym S p (a + 1) + p j * esym S p a := by
+  unfold esym
+  rw [Finset.powersetCard_succ_insert hj]
+  have hdisj : Disjoint (S.powersetCard (a + 1)) ((S.powersetCard a).image (insert j)) := by
+    rw [Finset.disjoint_left]
+    intro T hT1 hT2
+    obtain ⟨U, _, rfl⟩ := Finset.mem_image.mp hT2
+    exact hj ((Finset.mem_powersetCard.mp hT1).1 (Finset.mem_insert_self j U))
+  rw [Finset.sum_union hdisj]
+  congr 1
+  have hinj : Set.InjOn (insert j) (S.powersetCard a : Set (Finset ℕ)) := by
+    intro U₁ hU₁ U₂ hU₂ heq
+    have hj1 : j ∉ U₁ := fun h => hj ((Finset.mem_powersetCard.mp hU₁).1 h)
+    have hj2 : j ∉ U₂ := fun h => hj ((Finset.mem_powersetCard.mp hU₂).1 h)
+    have := congrArg (fun X => X.erase j) heq
+    simpa [Finset.erase_insert hj1, Finset.erase_insert hj2] using this
+  rw [Finset.sum_image hinj, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun U hU => ?_
+  have hjU : j ∉ U := fun h => hj ((Finset.mem_powersetCard.mp hU).1 h)
+  exact Finset.prod_insert hjU
+
+open Classical in
+theorem esym_erase_add {S : Finset ℕ} {j : ℕ} (hj : j ∈ S) (p : ℕ → ℝ≥0) (a : ℕ) :
+    esym S p (a + 1) = esym (S.erase j) p (a + 1) + p j * esym (S.erase j) p a := by
+  have h1 := esym_insert (S := S.erase j) (j := j) (Finset.notMem_erase j S) p a
+  rwa [Finset.insert_erase hj] at h1
+
+open Classical in
+theorem esym_update_one {S : Finset ℕ} {j : ℕ} (hj : j ∈ S) (p : ℕ → ℝ≥0) (a : ℕ) :
+    esym S (Function.update p j (p j + 1)) (a + 1) = esym S p (a + 1) + esym (S.erase j) p a := by
+  have hcongr : ∀ k, esym (S.erase j) (Function.update p j (p j + 1)) k = esym (S.erase j) p k := fun k =>
+    esym_congr (fun x hx => Function.update_of_ne (Finset.ne_of_mem_erase hx) _ p) k
+  rw [esym_erase_add hj, esym_erase_add hj, hcongr, hcongr, Function.update_self]
+  ring
+
+open Classical in
+theorem esym_update_notMem {S : Finset ℕ} {j : ℕ} (hj : j ∉ S) (p : ℕ → ℝ≥0) (v : ℝ≥0) (a : ℕ) :
+    esym S (Function.update p j v) a = esym S p a :=
+  esym_congr (fun x hx => Function.update_of_ne (f := p) (fun h : x = j => hj (h ▸ hx)) v) a
+
+open Classical in
+theorem esym_update_one_le (S : Finset ℕ) (j : ℕ) (p : ℕ → ℝ≥0) (a : ℕ) :
+    esym S (Function.update p j (p j + 1)) (a + 1) ≤ esym S p (a + 1) + esym S p a := by
+  by_cases hj : j ∈ S
+  · rw [esym_update_one hj]
+    exact add_le_add le_rfl (esym_subset_le (Finset.erase_subset j S) p a)
+  · rw [esym_update_notMem hj]; exact le_self_add
+
+open Classical in
+theorem esym_update_two_one_le (S : Finset ℕ) {j₁ j₂ : ℕ} (hne : j₁ ≠ j₂) (p : ℕ → ℝ≥0) :
+    esym S (Function.update (Function.update p j₁ (p j₁ + 1)) j₂ (p j₂ + 1)) 1 ≤
+      esym S p 1 + 2 * esym S p 0 := by
+  set p₁ := Function.update p j₁ (p j₁ + 1)
+  have hp1_j2 : p₁ j₂ = p j₂ := Function.update_of_ne hne.symm _ p
+  have h2 := esym_update_one_le S j₂ p₁ 0
+  rw [hp1_j2] at h2
+  have h1 := esym_update_one_le S j₁ p 0
+  have h0 : esym S p₁ 0 = esym S p 0 := by simp
+  rw [h0] at h2
+  calc esym S (Function.update p₁ j₂ (p j₂ + 1)) 1
+      ≤ esym S p₁ 1 + esym S p 0 := h2
+    _ ≤ (esym S p 1 + esym S p 0) + esym S p 0 := add_le_add h1 le_rfl
+    _ = esym S p 1 + 2 * esym S p 0 := by ring
+
+open Classical in
+theorem esym_update_two_le (S : Finset ℕ) {j₁ j₂ : ℕ} (hne : j₁ ≠ j₂) (p : ℕ → ℝ≥0) (a : ℕ) :
+    esym S (Function.update (Function.update p j₁ (p j₁ + 1)) j₂ (p j₂ + 1)) (a + 2) ≤
+      esym S p (a + 2) + 2 * esym S p (a + 1) + esym S p a := by
+  set p₁ := Function.update p j₁ (p j₁ + 1)
+  have hp1_j2 : p₁ j₂ = p j₂ := Function.update_of_ne hne.symm _ p
+  have h2 := esym_update_one_le S j₂ p₁ (a + 1)
+  rw [hp1_j2] at h2
+  have h1a := esym_update_one_le S j₁ p (a + 1)
+  have h1b := esym_update_one_le S j₁ p a
+  calc esym S (Function.update p₁ j₂ (p j₂ + 1)) (a + 2)
+      ≤ esym S p₁ (a + 2) + esym S p₁ (a + 1) := h2
+    _ ≤ (esym S p (a + 2) + esym S p (a + 1)) + (esym S p (a + 1) + esym S p a) := add_le_add h1a h1b
+    _ = esym S p (a + 2) + 2 * esym S p (a + 1) + esym S p a := by ring
 
 private theorem pow_add_ge_lin {a b : ℝ≥0} : ∀ r : ℕ, 1 ≤ r →
     a ^ r + (r : ℝ≥0) * a ^ (r - 1) * b ≤ (a + b) ^ r
@@ -1159,205 +1320,350 @@ private theorem pow_add_ge_lin {a b : ℝ≥0} : ∀ r : ℕ, 1 ≤ r →
     rw [hexp]
     exact le_self_add
 
-open Classical in
-theorem gC_step_hit {n B C k s : ℕ} {hit : Digest → Prop}
-    (hs : s < n) (hk : k < C) (hB : B ≤ 256)
-    (hcard : (satisfying hit).card ≤ s * 2 ^ (256 - B)) :
-    ((2 : ℝ≥0) ^ 256)⁻¹ * ∑ a : Digest, gC n B C (k + if hit a then 1 else 0) (s + 1) ≤ gC n B C k s := by
-  set r := C - k
-  have hr1 : 1 ≤ r := by omega
-  have hr_eq : C - (k + 1) = r - 1 := by omega
-  have h1 : ∀ a : Digest, gC n B C (k + if hit a then 1 else 0) (s + 1) =
-      if hit a then gC n B C (k + 1) (s + 1) else gC n B C k (s + 1) := by
-    intro a; split_ifs <;> simp
-  simp_rw [h1]
-  have hle_sum : ∑ a : Digest, (if hit a then gC n B C (k + 1) (s + 1) else gC n B C k (s + 1)) ≤
-      ∑ a : Digest, ((if hit a then gC n B C (k + 1) (s + 1) else 0) + gC n B C k (s + 1)) := by
-    refine Finset.sum_le_sum fun a _ => ?_
-    split_ifs <;> simp
-  have hsum_eval : ∑ a : Digest, ((if hit a then gC n B C (k + 1) (s + 1) else 0) + gC n B C k (s + 1)) =
-      ((satisfying hit).card : ℝ≥0) * gC n B C (k + 1) (s + 1) +
-        (2 : ℝ≥0) ^ 256 * gC n B C k (s + 1) := by
-    rw [Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-      Finset.sum_const, Finset.card_univ, fintype_card_digest, nsmul_eq_mul, nsmul_eq_mul,
-      Nat.cast_pow, Nat.cast_ofNat]
-    rfl
-  refine (mul_le_mul_of_nonneg_left (hle_sum.trans_eq hsum_eval) bot_le).trans ?_
-  have h256 : (2 : ℝ≥0) ^ 256 ≠ 0 := by positivity
-  rw [mul_add, ← mul_assoc ((2 : ℝ≥0) ^ 256)⁻¹, ← mul_assoc ((2 : ℝ≥0) ^ 256)⁻¹,
-    inv_mul_cancel₀ h256, one_mul]
-  -- Now bound `card / 2^256 ≤ (2*s + 1) / 2^(B + 1)`
-  have hp_le : ((2 : ℝ≥0) ^ 256)⁻¹ * ((satisfying hit).card : ℝ≥0) ≤
-      ((2 * s + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (B + 1) := by
-    rw [div_eq_mul_inv, inv_mul_le_iff₀ (by positivity : (0 : ℝ≥0) < 2 ^ 256)]
-    have hcR : ((satisfying hit).card : ℝ≥0) ≤ (s : ℝ≥0) * (2 : ℝ≥0) ^ (256 - B) := by
-      exact_mod_cast hcard
-    refine hcR.trans ?_
-    have hpow : (2 : ℝ≥0) ^ 256 * ((2 : ℝ≥0) ^ (B + 1))⁻¹ = (2 : ℝ≥0) ^ (256 - B) / 2 := by
-      have h256eq : (2 : ℝ≥0) ^ 256 = (2 : ℝ≥0) ^ (256 - B) * (2 : ℝ≥0) ^ B := by
-        rw [← pow_add, Nat.sub_add_cancel hB]
-      rw [h256eq, pow_succ, mul_inv, div_eq_mul_inv]
-      have hB0 : (2 : ℝ≥0) ^ B ≠ 0 := by positivity
-      calc (2 : ℝ≥0) ^ (256 - B) * (2 : ℝ≥0) ^ B * (((2 : ℝ≥0) ^ B)⁻¹ * 2⁻¹)
-          = (2 : ℝ≥0) ^ (256 - B) * ((2 : ℝ≥0) ^ B * ((2 : ℝ≥0) ^ B)⁻¹) * 2⁻¹ := by ring
-        _ = (2 : ℝ≥0) ^ (256 - B) * 2⁻¹ := by rw [mul_inv_cancel₀ hB0, mul_one]
-    calc (s : ℝ≥0) * (2 : ℝ≥0) ^ (256 - B)
-        = (2 * (s : ℝ≥0)) * ((2 : ℝ≥0) ^ (256 - B) / 2) := by
-            rw [div_eq_mul_inv]; ring_nf
-      _ ≤ ((2 * s + 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ (256 - B) / 2) := by
-            refine mul_le_mul_of_nonneg_right ?_ bot_le; push_cast; exact le_self_add
-      _ = (2 : ℝ≥0) ^ 256 * (((2 * s + 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ (B + 1))⁻¹) := by
-            rw [← hpow]; ring
-  refine (add_le_add_left (mul_le_mul_of_nonneg_right hp_le bot_le) _).trans ?_
-  -- Exact algebraic inequality: `((2s+1)/2^(B+1)) * gC(k+1, s+1) + gC(k, s+1) ≤ gC(k, s)`
-  have hu_eq : (n * n - s * s : ℕ) = (n * n - (s + 1) * (s + 1)) + (2 * s + 1) := by
-    have hsq1 : (s + 1) * (s + 1) ≤ n * n := Nat.mul_le_mul hs hs
-    have hsq2 : s * s ≤ n * n := Nat.mul_le_mul (by omega) (by omega)
-    have hdiff : (s + 1) * (s + 1) = s * s + (2 * s + 1) := by ring
-    omega
-  set u' : ℝ≥0 := ((n * n - (s + 1) * (s + 1) : ℕ) : ℝ≥0)
-  set δ : ℝ≥0 := ((2 * s + 1 : ℕ) : ℝ≥0)
-  have hu_cast : ((n * n - s * s : ℕ) : ℝ≥0) = u' + δ := by
-    rw [hu_eq, Nat.cast_add]
-  have hgk : gC n B C k s = (u' + δ) ^ r / ((Nat.factorial r : ℝ≥0) * (2 : ℝ≥0) ^ (r * (B + 1))) := by
-    unfold gC; rw [ite_eq_right (by omega), hu_cast]
-  have hgk' : gC n B C k (s + 1) = u' ^ r / ((Nat.factorial r : ℝ≥0) * (2 : ℝ≥0) ^ (r * (B + 1))) := by
-    unfold gC; rw [ite_eq_right (by omega)]
-  have hgk1 : gC n B C (k + 1) (s + 1) =
-      u' ^ (r - 1) / ((Nat.factorial (r - 1) : ℝ≥0) * (2 : ℝ≥0) ^ ((r - 1) * (B + 1))) := by
-    unfold gC
-    by_cases hlast : C ≤ k + 1
-    · have hr0 : r - 1 = 0 := by omega
-      rw [ite_eq_left hlast, hr0]; simp
-    · rw [ite_eq_right hlast, hr_eq]
-  rw [hgk, hgk', hgk1]
-  have hfac : (Nat.factorial r : ℝ≥0) = (r : ℝ≥0) * (Nat.factorial (r - 1) : ℝ≥0) := by
-    have hr' : r = (r - 1) + 1 := by omega
-    have hcast : (((r - 1) + 1 : ℕ) : ℝ≥0) = (r : ℝ≥0) := by exact_mod_cast hr'.symm
-    conv_lhs => rw [hr', Nat.factorial_succ]
-    rw [Nat.cast_mul, hcast]
-  have hpowr : (2 : ℝ≥0) ^ (r * (B + 1)) = (2 : ℝ≥0) ^ (B + 1) * (2 : ℝ≥0) ^ ((r - 1) * (B + 1)) := by
-    rw [← pow_add]; congr 1
-    have : r = (r - 1) + 1 := by omega
-    rw [show r * (B + 1) = (B + 1) + (r - 1) * (B + 1) by
-      conv_lhs => rw [this, Nat.add_mul, Nat.one_mul]
-      omega]
-  have hden_pos : (0 : ℝ≥0) < (Nat.factorial r : ℝ≥0) * (2 : ℝ≥0) ^ (r * (B + 1)) := by
-    have := Nat.factorial_pos r; positivity
-  have hterm1 : δ / (2 : ℝ≥0) ^ (B + 1) *
-      (u' ^ (r - 1) / ((Nat.factorial (r - 1) : ℝ≥0) * (2 : ℝ≥0) ^ ((r - 1) * (B + 1)))) =
-      ((r : ℝ≥0) * u' ^ (r - 1) * δ) / ((Nat.factorial r : ℝ≥0) * (2 : ℝ≥0) ^ (r * (B + 1))) := by
-    have hr0 : (r : ℝ≥0) ≠ 0 := by exact_mod_cast (show r ≠ 0 by omega)
-    have hf0 : (Nat.factorial (r - 1) : ℝ≥0) ≠ 0 := by exact_mod_cast (Nat.factorial_pos (r - 1)).ne'
-    have hp1 : (2 : ℝ≥0) ^ (B + 1) ≠ 0 := by positivity
-    have hp2 : (2 : ℝ≥0) ^ ((r - 1) * (B + 1)) ≠ 0 := by positivity
-    rw [hfac, hpowr, div_mul_div_comm]
+private theorem pow_add_one_ge_quad (u : ℝ≥0) : ∀ m : ℕ, 2 ≤ m →
+    4 * u ^ m + 4 * (m : ℝ≥0) * u ^ (m - 1) + (m : ℝ≥0) * ((m - 1 : ℕ) : ℝ≥0) * u ^ (m - 2) ≤
+      4 * (u + 1) ^ m
+  | 0, h => by omega
+  | 1, h => by omega
+  | 2, _ => by
+    have hexp : 4 * (u + 1) ^ 2 = (4 * u ^ 2 + 4 * 2 * u ^ 1 + 2 * 1 * u ^ 0) + 2 := by ring
+    rw [hexp]; simpa using le_self_add
+  | m + 3, _ => by
+    have ih := pow_add_one_ge_quad u (m + 2) (by omega)
+    have hmul := mul_le_mul_of_nonneg_right ih (zero_le (a := u + 1))
+    rw [mul_assoc 4 ((u + 1) ^ (m + 2)) (u + 1), ← pow_succ] at hmul
+    refine le_trans ?_ hmul
+    have hm1 : m + 3 - 1 = m + 2 := by omega
+    have hm2 : m + 3 - 2 = m + 1 := by omega
+    have hm21 : m + 2 - 1 = m + 1 := by omega
+    have hm22 : m + 2 - 2 = m := by omega
+    rw [hm1, hm2, hm21, hm22]
+    have hexp : (4 * u ^ (m + 2) + 4 * ((m + 2 : ℕ) : ℝ≥0) * u ^ (m + 1) +
+          ((m + 2 : ℕ) : ℝ≥0) * ((m + 1 : ℕ) : ℝ≥0) * u ^ m) * (u + 1) =
+        (4 * u ^ (m + 3) + 4 * ((m + 3 : ℕ) : ℝ≥0) * u ^ (m + 2) +
+          ((m + 3 : ℕ) : ℝ≥0) * ((m + 2 : ℕ) : ℝ≥0) * u ^ (m + 1)) +
+        (2 * ((m + 2 : ℕ) : ℝ≥0) * u ^ (m + 1) + ((m + 2 : ℕ) : ℝ≥0) * ((m + 1 : ℕ) : ℝ≥0) * u ^ m) := by
+      push_cast; ring
+    rw [hexp]
+    exact le_self_add
+
+/-- Coefficient `c(B, r, u, a) = 2^(r - a) * u^(2*r - a) / ((2*r - a)! * 2^(B * r))`. -/
+noncomputable def psiCoeff (B r u a : ℕ) : ℝ≥0 :=
+  (2 : ℝ≥0) ^ (r - a) * (u : ℝ≥0) ^ (2 * r - a) /
+    ((Nat.factorial (2 * r - a) : ℝ≥0) * (2 : ℝ≥0) ^ (B * r))
+
+theorem psiCoeff_mono_u {B r u₁ u₂ a : ℕ} (h : u₁ ≤ u₂) :
+    psiCoeff B r u₁ a ≤ psiCoeff B r u₂ a := by
+  unfold psiCoeff
+  exact div_le_div_of_nonneg_right
+    (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ bot_le (by exact_mod_cast h) _) bot_le) bot_le
+
+private theorem psiCoeff_add_succ_le {B r u a : ℕ} (har : a < r) :
+    psiCoeff B r u a + 2 * psiCoeff B r u (a + 1) ≤ psiCoeff B r (u + 1) a := by
+  set m := 2 * r - a
+  have hm2 : 2 ≤ m := by omega
+  have hm1 : 2 * r - (a + 1) = m - 1 := by omega
+  have hr1 : r - a = (r - (a + 1)) + 1 := by omega
+  have hfac : (Nat.factorial m : ℝ≥0) = (m : ℝ≥0) * (Nat.factorial (m - 1) : ℝ≥0) := by
+    have heq : m = (m - 1) + 1 := by omega
+    have hc : (((m - 1) + 1 : ℕ) : ℝ≥0) = (m : ℝ≥0) := by exact_mod_cast heq.symm
+    conv_lhs => rw [heq, Nat.factorial_succ]
+    rw [Nat.cast_mul, hc]
+  unfold psiCoeff
+  rw [hm1]
+  have h2 : 2 * ((2 : ℝ≥0) ^ (r - (a + 1)) * (u : ℝ≥0) ^ (m - 1) /
+      ((Nat.factorial (m - 1) : ℝ≥0) * (2 : ℝ≥0) ^ (B * r))) =
+      ((2 : ℝ≥0) ^ (r - a) * ((m : ℝ≥0) * (u : ℝ≥0) ^ (m - 1))) /
+        ((Nat.factorial m : ℝ≥0) * (2 : ℝ≥0) ^ (B * r)) := by
+    have hm0 : (m : ℝ≥0) ≠ 0 := by exact_mod_cast (show m ≠ 0 by omega)
+    have hf0 : (Nat.factorial (m - 1) : ℝ≥0) ≠ 0 := by exact_mod_cast (Nat.factorial_pos (m - 1)).ne'
+    have hp0 : (2 : ℝ≥0) ^ (B * r) ≠ 0 := by positivity
+    rw [hfac, hr1, pow_succ, mul_div_assoc']
     rw [div_eq_div_iff (by positivity) (by positivity)]
     ring
-  rw [hterm1, ← add_div, add_comm]
-  exact div_le_div_of_nonneg_right (pow_add_ge_lin r hr1) hden_pos.le
+  rw [h2, ← add_div, ← mul_add]
+  refine div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left ?_ bot_le) bot_le
+  have hlin := pow_add_ge_lin m (by omega) (a := (u : ℝ≥0)) (b := 1)
+  simpa [mul_one, Nat.cast_add, Nat.cast_one] using hlin
 
-theorem gC_mono_s {n B C k s : ℕ} (hs : s < n) : gC n B C k (s + 1) ≤ gC n B C k s := by
-  unfold gC
-  split_ifs
-  · exact le_rfl
-  · refine div_le_div_of_nonneg_right (pow_le_pow_left₀ bot_le ?_ _) bot_le
-    exact_mod_cast Nat.sub_le_sub_left (Nat.mul_le_mul (by omega) (by omega)) (n * n)
+private theorem psiCoeff_add_one_le {B r u a : ℕ} (har : a < r) :
+    psiCoeff B r u a + psiCoeff B r u (a + 1) ≤ psiCoeff B r (u + 1) a := by
+  calc psiCoeff B r u a + psiCoeff B r u (a + 1)
+      ≤ psiCoeff B r u a + 2 * psiCoeff B r u (a + 1) := by
+        refine add_le_add le_rfl ?_
+        have : psiCoeff B r u (a + 1) + 0 ≤ psiCoeff B r u (a + 1) + psiCoeff B r u (a + 1) :=
+          add_le_add le_rfl bot_le
+        simpa [two_mul] using this
+    _ ≤ psiCoeff B r (u + 1) a := psiCoeff_add_succ_le har
 
-/-- Zero-drift supermartingale expectation bound for `gC` on any oracle program asking `≤ m` more queries. -/
-theorem expect_gC_le (tree d n B C : ℕ) (hd1 : 1 ≤ d) (hB : B = 8 * mchgBytes tree d) (hB256 : B ≤ 256) :
-    ∀ {α : Type} (p : OProg α) (m : ℕ) (L : Log),
-      (∀ H, Consistent H L → (p.queries H).length ≤ m) →
-      L.length + m ≤ n →
-      expect (fun _ L' => gC n B C (mchgHits tree d L') (mchgPairCount tree d L')) p L ≤
-        gC n B C (mchgHits tree d L) (mchgPairCount tree d L)
-  | _, .ret _, _, L, _, _ => le_rfl
-  | _, .query q c, 0, L, h, _ => by
-    exfalso; obtain ⟨H, hH⟩ := exists_consistent L
-    exact Nat.not_succ_le_zero _ (h H hH)
-  | _, .query q c, m + 1, L, h, hlen => by
-    simp only [expect]
-    split
-    · rename_i e he
-      exact expect_gC_le tree d n B C hd1 hB hB256 _ m L
-        (fun H hH => hH q e he ▸ Nat.le_of_succ_le_succ (h H hH)) (by omega)
-    · rename_i hf
-      have hih : ∀ a : Digest,
-          expect (fun _ L' => gC n B C (mchgHits tree d L') (mchgPairCount tree d L')) (c a) (L ++ [(q, a)]) ≤
-            gC n B C (mchgHits tree d (L ++ [(q, a)])) (mchgPairCount tree d (L ++ [(q, a)])) :=
-        fun a => expect_gC_le tree d n B C hd1 hB hB256 _ m _
-          (fun H hH => have ⟨hL, ha⟩ := consistent_append hf hH
-            ha ▸ Nat.le_of_succ_le_succ (h H hL)) (by simp; omega)
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => hih a) bot_le).trans ?_
-      have hs_lt : mchgPairCount tree d L < n := lt_of_le_of_lt (mchgPairCount_le_length hd1 L) (by omega)
-      by_cases hdone : C ≤ mchgHits tree d L
-      · have h1 : gC n B C (mchgHits tree d L) (mchgPairCount tree d L) = 1 := by
-          unfold gC; rw [ite_eq_left hdone]
-        have h2 : ∀ a, gC n B C (mchgHits tree d (L ++ [(q, a)])) (mchgPairCount tree d (L ++ [(q, a)])) = 1 := by
-          intro a; unfold gC; rw [ite_eq_left (hdone.trans (by rw [mchgHits_snoc]; omega))]
-        simp_rw [h2]; rw [h1]; exact (avg_const 1).le
-      · push Not at hdone
-        -- Split by whether `q` is at `(tree, d)`, at parent `(tree, d-1)`, or elsewhere
-        cases hm : mchgMeta q with
-        | none =>
-          have hhits : ∀ a, mchgHits tree d (L ++ [(q, a)]) = mchgHits tree d L := fun a => by
-            rw [mchgHits_snoc]; suffices ¬ isMchgHitAt L tree d q a by simp [this]
-            rintro ⟨_, _, hmq, _⟩; rw [hm] at hmq; cases hmq
-          have hpair : ∀ a, mchgPairCount tree d (L ++ [(q, a)]) = mchgPairCount tree d L := fun a => by
-            rw [mchgPairCount_snoc hd1]; simp [hm]
-          simp_rw [hhits, hpair]; exact (avg_const _).le
-        | some v =>
-          rcases v with ⟨isInt, t, d', j, bw⟩
-          by_cases hme : t = tree ∧ d' = d
-          · obtain ⟨rfl, rfl⟩ := hme
-            have hbw : bw = mchgBytes t d' := (mchgMeta_bounds hm).2.2.2.1
-            have hbw24 : 24 ≤ mchgBytes t d' := (mchgBytes_range (mchgMeta_bounds hm).1 (mchgMeta_bounds hm).2.1).1
-            have hpair : ∀ a, mchgPairCount t d' (L ++ [(q, a)]) = mchgPairCount t d' L + 1 := fun a => by
-              rw [mchgPairCount_snoc hd1]; simp [hm]
-            simp_rw [mchgHits_snoc, hpair]
-            refine gC_step_hit hs_lt hdone hB256 ?_
-            have hsub : (satisfying fun a => isMchgHitAt L t d' q a) ⊆
-                satisfying fun a => trimMchg (mchgBytes t d') a ∈ exposedMchg L t d' j := by
-              intro a ha; rw [mem_satisfying]
-              obtain ⟨_, j', hmq, hmem⟩ := (mem_satisfying _ a).mp ha
-              rw [hm, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at hmq
-              obtain ⟨_, _, _, rfl, _⟩ := hmq; exact hmem
-            calc (satisfying fun a => isMchgHitAt L t d' q a).card
-                ≤ (satisfying fun a => trimMchg (mchgBytes t d') a ∈ exposedMchg L t d' j).card :=
-                  Finset.card_le_card hsub
-              _ ≤ (exposedMchg L t d' j).card * 2 ^ (8 * (32 - mchgBytes t d')) :=
-                  card_filter_mem_le _ _ _ (card_trimMchg_fiber hbw24)
-              _ ≤ mchgPairCount t d' L * 2 ^ (256 - B) := by
-                  rw [hB, show 8 * (32 - mchgBytes t d') = 256 - 8 * mchgBytes t d' by omega]
-                  exact Nat.mul_le_mul_right _ card_exposedMchg_le_pairCount
-          · have hhits : ∀ a, mchgHits tree d (L ++ [(q, a)]) = mchgHits tree d L := fun a => by
-              rw [mchgHits_snoc]; suffices ¬ isMchgHitAt L tree d q a by simp [this]
-              rintro ⟨_, _, hmq, _⟩
-              rw [hm, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at hmq
-              exact hme ⟨hmq.2.1, hmq.2.2.1⟩
-            simp_rw [hhits]
-            refine avg_le fun a => ?_
-            rw [mchgPairCount_snoc hd1, hm]; dsimp only
-            rw [ite_eq_right hme]
-            split_ifs
-            · exact gC_mono_s hs_lt
-            · exact le_rfl
+private theorem psiCoeff_hit_le {B r u b : ℕ} (hr1 : 1 ≤ r) (hb : b < r) :
+    psiCoeff B r u (b + 1) + ((2 : ℝ≥0) ^ B)⁻¹ * psiCoeff B (r - 1) u b ≤ psiCoeff B r (u + 1) (b + 1) := by
+  set m := 2 * r - (b + 1)
+  have hm1 : 1 ≤ m := by omega
+  have h2r : 2 * (r - 1) - b = m - 1 := by omega
+  have hrb : r - 1 - b = r - (b + 1) := by omega
+  have hBr : B * r = B + B * (r - 1) := by
+    have : r = (r - 1) + 1 := by omega
+    conv_lhs => rw [this, Nat.mul_add, Nat.mul_one]
+    omega
+  have hfac : (Nat.factorial m : ℝ≥0) = (m : ℝ≥0) * (Nat.factorial (m - 1) : ℝ≥0) := by
+    have heq : m = (m - 1) + 1 := by omega
+    have hc : (((m - 1) + 1 : ℕ) : ℝ≥0) = (m : ℝ≥0) := by exact_mod_cast heq.symm
+    conv_lhs => rw [heq, Nat.factorial_succ]
+    rw [Nat.cast_mul, hc]
+  unfold psiCoeff
+  rw [h2r, hrb]
+  have hterm : ((2 : ℝ≥0) ^ B)⁻¹ * ((2 : ℝ≥0) ^ (r - (b + 1)) * (u : ℝ≥0) ^ (m - 1) /
+      ((Nat.factorial (m - 1) : ℝ≥0) * (2 : ℝ≥0) ^ (B * (r - 1)))) =
+      ((2 : ℝ≥0) ^ (r - (b + 1)) * ((m : ℝ≥0) * (u : ℝ≥0) ^ (m - 1))) /
+        ((Nat.factorial m : ℝ≥0) * (2 : ℝ≥0) ^ (B * r)) := by
+    have hm0 : (m : ℝ≥0) ≠ 0 := by exact_mod_cast (show m ≠ 0 by omega)
+    have hf0 : (Nat.factorial (m - 1) : ℝ≥0) ≠ 0 := by exact_mod_cast (Nat.factorial_pos (m - 1)).ne'
+    have hB0 : (2 : ℝ≥0) ^ B ≠ 0 := by positivity
+    have hBr0 : (2 : ℝ≥0) ^ (B * (r - 1)) ≠ 0 := by positivity
+    rw [hfac, hBr, pow_add, ← div_eq_inv_mul, div_div, div_eq_div_iff (by positivity) (by positivity)]
+    ring
+  rw [hterm, ← add_div, ← mul_add]
+  refine div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left ?_ bot_le) bot_le
+  have hlin := pow_add_ge_lin m hm1 (a := (u : ℝ≥0)) (b := 1)
+  simpa [mul_one, Nat.cast_add, Nat.cast_one] using hlin
 
-/-- Truncated MCHG depth list `(tree, d)` across all 3 trees with `mchgBytes tree d < 31` (exact length 22). -/
+private theorem psiCoeff_add_two_le {B r u a : ℕ} (har : a + 2 ≤ r) :
+    psiCoeff B r u a + 2 * psiCoeff B r u (a + 1) + psiCoeff B r u (a + 2) ≤ psiCoeff B r (u + 1) a := by
+  set m := 2 * r - a
+  have hm2 : 2 ≤ m := by omega
+  have hm1 : 2 * r - (a + 1) = m - 1 := by omega
+  have hm2eq : 2 * r - (a + 2) = m - 2 := by omega
+  have hr1 : r - a = (r - (a + 1)) + 1 := by omega
+  have hr2 : r - a = (r - (a + 2)) + 2 := by omega
+  have hfac1 : (Nat.factorial m : ℝ≥0) = (m : ℝ≥0) * (Nat.factorial (m - 1) : ℝ≥0) := by
+    have heq : m = (m - 1) + 1 := by omega
+    have hc : (((m - 1) + 1 : ℕ) : ℝ≥0) = (m : ℝ≥0) := by exact_mod_cast heq.symm
+    conv_lhs => rw [heq, Nat.factorial_succ]
+    rw [Nat.cast_mul, hc]
+  have hfac2 : (Nat.factorial m : ℝ≥0) = (m : ℝ≥0) * ((m - 1 : ℕ) : ℝ≥0) * (Nat.factorial (m - 2) : ℝ≥0) := by
+    have heq : m - 1 = (m - 2) + 1 := by omega
+    have hc : (((m - 2) + 1 : ℕ) : ℝ≥0) = ((m - 1 : ℕ) : ℝ≥0) := by exact_mod_cast heq.symm
+    rw [hfac1]
+    conv_lhs => rw [heq, Nat.factorial_succ]
+    rw [Nat.cast_mul, hc]; ring
+  unfold psiCoeff
+  rw [hm1, hm2eq]
+  set D : ℝ≥0 := (Nat.factorial m : ℝ≥0) * (2 : ℝ≥0) ^ (B * r)
+  have hDpos : (0 : ℝ≥0) < D := by have := Nat.factorial_pos m; positivity
+  have ht0 : (2 : ℝ≥0) ^ (r - a) * (u : ℝ≥0) ^ m / D =
+      ((2 : ℝ≥0) ^ (r - a) * (4 * (u : ℝ≥0) ^ m)) / (4 * D) := by
+    rw [div_eq_div_iff hDpos.ne' (by positivity)]; ring
+  have ht1 : 2 * ((2 : ℝ≥0) ^ (r - (a + 1)) * (u : ℝ≥0) ^ (m - 1) /
+      ((Nat.factorial (m - 1) : ℝ≥0) * (2 : ℝ≥0) ^ (B * r))) =
+      ((2 : ℝ≥0) ^ (r - a) * (4 * (m : ℝ≥0) * (u : ℝ≥0) ^ (m - 1))) / (4 * D) := by
+    have hf0 : (Nat.factorial (m - 1) : ℝ≥0) ≠ 0 := by exact_mod_cast (Nat.factorial_pos (m - 1)).ne'
+    have hp0 : (2 : ℝ≥0) ^ (B * r) ≠ 0 := by positivity
+    rw [mul_div_assoc', div_eq_div_iff (by positivity) (by positivity)]
+    simp only [D]; rw [hfac1, hr1, pow_succ]; ring
+  have ht2 : (2 : ℝ≥0) ^ (r - (a + 2)) * (u : ℝ≥0) ^ (m - 2) /
+      ((Nat.factorial (m - 2) : ℝ≥0) * (2 : ℝ≥0) ^ (B * r)) =
+      ((2 : ℝ≥0) ^ (r - a) * ((m : ℝ≥0) * ((m - 1 : ℕ) : ℝ≥0) * (u : ℝ≥0) ^ (m - 2))) / (4 * D) := by
+    have hf0 : (Nat.factorial (m - 2) : ℝ≥0) ≠ 0 := by exact_mod_cast (Nat.factorial_pos (m - 2)).ne'
+    have hp0 : (2 : ℝ≥0) ^ (B * r) ≠ 0 := by positivity
+    rw [div_eq_div_iff (by positivity) (by positivity)]
+    simp only [D]; rw [hfac2, hr2, pow_add]; ring
+  have hrhs : (2 : ℝ≥0) ^ (r - a) * ((u + 1 : ℕ) : ℝ≥0) ^ m / D =
+      ((2 : ℝ≥0) ^ (r - a) * (4 * ((u : ℝ≥0) + 1) ^ m)) / (4 * D) := by
+    rw [div_eq_div_iff hDpos.ne' (by positivity)]; push_cast; ring
+  change (2 : ℝ≥0) ^ (r - a) * (u : ℝ≥0) ^ m / D + _ + _ ≤ (2 : ℝ≥0) ^ (r - a) * ((u + 1 : ℕ) : ℝ≥0) ^ m / D
+  rw [ht0, ht1, ht2, hrhs, ← add_div, ← add_div, ← mul_add, ← mul_add]
+  exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left (pow_add_one_ge_quad (u : ℝ≥0) m hm2) bot_le) bot_le
+
+/-- Theorem II `PHI-DISJ-E1` exact supermartingale `Ψ(B, r, u, S, p) = ∑_{a=0}^r e_a(S, p) · c(B, r, u, a)`.
+When `r = 0` (`k ≥ C`), this evaluates identically to `1`! -/
+noncomputable def psiDisj (B r u : ℕ) (S : Finset ℕ) (p : ℕ → ℝ≥0) : ℝ≥0 :=
+  ∑ a ∈ Finset.range (r + 1), esym S p a * psiCoeff B r u a
+
+@[simp] theorem psiDisj_zero_r (B u : ℕ) (S : Finset ℕ) (p : ℕ → ℝ≥0) :
+    psiDisj B 0 u S p = 1 := by
+  simp [psiDisj, psiCoeff]
+
+theorem psiDisj_mono_u {B r u₁ u₂ : ℕ} (h : u₁ ≤ u₂) (S : Finset ℕ) (p : ℕ → ℝ≥0) :
+    psiDisj B r u₁ S p ≤ psiDisj B r u₂ S p :=
+  Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left (psiCoeff_mono_u h) bot_le
+
+theorem psiDisj_congr {B r u : ℕ} {S : Finset ℕ} {p₁ p₂ : ℕ → ℝ≥0}
+    (h : ∀ x ∈ S, p₁ x = p₂ x) : psiDisj B r u S p₁ = psiDisj B r u S p₂ :=
+  Finset.sum_congr rfl fun a _ => congrArg (· * _) (esym_congr h a)
+
+open Classical in
+/-- Exact 1-step self-query inequality for `psiDisj` at an unhit node `j ∈ S` (ZERO assumption `p j ≤ M`). -/
+theorem psiDisj_step_self_unhit {B r u : ℕ} (hr1 : 1 ≤ r) {S : Finset ℕ} {j : ℕ} (hj : j ∈ S)
+    (p : ℕ → ℝ≥0) :
+    psiDisj B r u S (Function.update p j (p j + 1)) +
+      (p j / (2 : ℝ≥0) ^ B) * psiDisj B (r - 1) u (S.erase j) p ≤
+      psiDisj B r (u + 1) S p := by
+  set S' := S.erase j
+  set p' := Function.update p j (p j + 1)
+  have hsplit : ∀ (q : ℕ → ℝ≥0) (w : ℕ) (hq : ∀ x ∈ S', q x = p x),
+      psiDisj B r w S q =
+        esym S' p r * psiCoeff B r w r +
+          ∑ b ∈ Finset.range r, esym S' p b * (psiCoeff B r w b + q j * psiCoeff B r w (b + 1)) := by
+    intro q w hq
+    unfold psiDisj
+    rw [Finset.sum_range_succ']
+    have hsplit_b : ∀ b ∈ Finset.range r,
+        esym S q (b + 1) * psiCoeff B r w (b + 1) =
+          esym S' p (b + 1) * psiCoeff B r w (b + 1) +
+            q j * esym S' p b * psiCoeff B r w (b + 1) := by
+      intro b _
+      rw [esym_erase_add hj, esym_congr hq, esym_congr hq]; ring
+    rw [Finset.sum_congr rfl hsplit_b, Finset.sum_add_distrib]
+    have hshift : ∑ b ∈ Finset.range r, esym S' p (b + 1) * psiCoeff B r w (b + 1) +
+        esym S q 0 * psiCoeff B r w 0 =
+        esym S' p r * psiCoeff B r w r + ∑ b ∈ Finset.range r, esym S' p b * psiCoeff B r w b := by
+      rw [esym_zero, ← esym_zero S' p]
+      have h1 := Finset.sum_range_succ' (fun a => esym S' p a * psiCoeff B r w a) r
+      have h2 := Finset.sum_range_succ (fun a => esym S' p a * psiCoeff B r w a) r
+      rw [← h1, h2, add_comm]
+    have hcomb : (∑ b ∈ Finset.range r, esym S' p (b + 1) * psiCoeff B r w (b + 1)) +
+        (∑ b ∈ Finset.range r, q j * esym S' p b * psiCoeff B r w (b + 1)) +
+        esym S q 0 * psiCoeff B r w 0 =
+        ((∑ b ∈ Finset.range r, esym S' p (b + 1) * psiCoeff B r w (b + 1)) +
+          esym S q 0 * psiCoeff B r w 0) +
+        ∑ b ∈ Finset.range r, q j * esym S' p b * psiCoeff B r w (b + 1) := by ring
+    rw [hcomb, hshift, add_assoc, ← Finset.sum_add_distrib]
+    congr 1; refine Finset.sum_congr rfl fun b _ => by ring
+  rw [hsplit p' u (fun x hx => Function.update_of_ne (Finset.ne_of_mem_erase hx) _ p),
+    hsplit p (u + 1) (fun _ _ => rfl)]
+  have hp'j : p' j = p j + 1 := Function.update_self j _ p
+  rw [hp'j]
+  have hr_eq : r - 1 + 1 = r := by omega
+  have hhit_sum : (p j / (2 : ℝ≥0) ^ B) * psiDisj B (r - 1) u S' p =
+      ∑ b ∈ Finset.range r, esym S' p b * (p j * (((2 : ℝ≥0) ^ B)⁻¹ * psiCoeff B (r - 1) u b)) := by
+    unfold psiDisj
+    rw [hr_eq, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun b _ => by rw [div_eq_mul_inv]; ring
+  rw [hhit_sum, add_assoc, ← Finset.sum_add_distrib]
+  refine add_le_add (mul_le_mul_of_nonneg_left (psiCoeff_mono_u (by omega)) bot_le)
+    (Finset.sum_le_sum fun b hb => ?_)
+  have hbr : b < r := Finset.mem_range.mp hb
+  rw [← mul_add]
+  refine mul_le_mul_of_nonneg_left ?_ bot_le
+  calc psiCoeff B r u b + (p j + 1) * psiCoeff B r u (b + 1) +
+          p j * (((2 : ℝ≥0) ^ B)⁻¹ * psiCoeff B (r - 1) u b)
+      = (psiCoeff B r u b + psiCoeff B r u (b + 1)) +
+          p j * (psiCoeff B r u (b + 1) + ((2 : ℝ≥0) ^ B)⁻¹ * psiCoeff B (r - 1) u b) := by ring
+    _ ≤ psiCoeff B r (u + 1) b + p j * psiCoeff B r (u + 1) (b + 1) :=
+        add_le_add (psiCoeff_add_one_le hbr) (mul_le_mul_of_nonneg_left (psiCoeff_hit_le hr1 hbr) bot_le)
+
+open Classical in
+/-- Exact 1-step parent-query inequality for `psiDisj` updating two distinct child pools `j₁ ≠ j₂`. -/
+theorem psiDisj_step_parent {B r u : ℕ} (S : Finset ℕ) {j₁ j₂ : ℕ} (hne : j₁ ≠ j₂) (p : ℕ → ℝ≥0) :
+    psiDisj B r u S (Function.update (Function.update p j₁ (p j₁ + 1)) j₂ (p j₂ + 1)) ≤
+      psiDisj B r (u + 1) S p := by
+  set p₂ := Function.update (Function.update p j₁ (p j₁ + 1)) j₂ (p j₂ + 1)
+  cases r with
+  | zero => simp
+  | succ r' =>
+    cases r' with
+    | zero =>
+      unfold psiDisj
+      rw [Finset.sum_range_succ, Finset.sum_range_one, Finset.sum_range_succ, Finset.sum_range_one]
+      have h0 : esym S p₂ 0 = esym S p 0 := by simp
+      have h1 := esym_update_two_one_le S hne p
+      calc esym S p₂ 0 * psiCoeff B 1 u 0 + esym S p₂ 1 * psiCoeff B 1 u 1
+          ≤ esym S p 0 * psiCoeff B 1 u 0 + (esym S p 1 + 2 * esym S p 0) * psiCoeff B 1 u 1 := by
+            rw [h0]; exact add_le_add le_rfl (mul_le_mul_of_nonneg_right h1 bot_le)
+        _ = esym S p 0 * (psiCoeff B 1 u 0 + 2 * psiCoeff B 1 u 1) + esym S p 1 * psiCoeff B 1 u 1 := by ring
+        _ ≤ esym S p 0 * psiCoeff B 1 (u + 1) 0 + esym S p 1 * psiCoeff B 1 (u + 1) 1 :=
+            add_le_add (mul_le_mul_of_nonneg_left (psiCoeff_add_succ_le (by omega)) bot_le)
+              (mul_le_mul_of_nonneg_left (psiCoeff_mono_u (by omega)) bot_le)
+    | succ r'' =>
+      set r := r'' + 2
+      unfold psiDisj
+      -- Split `∑_{a=0}^r` into `a = 0`, `a = 1`, and `a = b + 2` for `b ∈ range (r - 1)`
+      have hsplit : ∀ f : ℕ → ℝ≥0, ∑ a ∈ Finset.range (r + 1), f a =
+          f 0 + f 1 + ∑ b ∈ Finset.range (r - 1), f (b + 2) := fun f => by
+        rw [show r + 1 = (r - 1) + 2 by omega]
+        rw [Finset.sum_range_succ', Finset.sum_range_succ']
+        ring
+      rw [hsplit]
+      have h0 : esym S p₂ 0 = esym S p 0 := by simp
+      have h1 := esym_update_two_one_le S hne p
+      have h2 : ∀ b ∈ Finset.range (r - 1), esym S p₂ (b + 2) * psiCoeff B r u (b + 2) ≤
+          (esym S p (b + 2) + 2 * esym S p (b + 1) + esym S p b) * psiCoeff B r u (b + 2) :=
+        fun b _ => mul_le_mul_of_nonneg_right (esym_update_two_le S hne p b) bot_le
+      have hle1 : esym S p₂ 0 * psiCoeff B r u 0 + esym S p₂ 1 * psiCoeff B r u 1 +
+            ∑ b ∈ Finset.range (r - 1), esym S p₂ (b + 2) * psiCoeff B r u (b + 2) ≤
+          esym S p 0 * psiCoeff B r u 0 + (esym S p 1 + 2 * esym S p 0) * psiCoeff B r u 1 +
+            ∑ b ∈ Finset.range (r - 1),
+              (esym S p (b + 2) * psiCoeff B r u (b + 2) +
+                2 * esym S p (b + 1) * psiCoeff B r u (b + 2) +
+                esym S p b * psiCoeff B r u (b + 2)) := by
+        rw [h0]
+        refine add_le_add (add_le_add le_rfl (mul_le_mul_of_nonneg_right h1 bot_le))
+          (Finset.sum_le_sum fun b hb => by simpa [add_mul] using h2 b hb)
+      refine hle1.trans ?_
+      -- Re-index all three sums onto `a ∈ Finset.range (r + 1)`
+      rw [Finset.sum_add_distrib, Finset.sum_add_distrib]
+      have hA : esym S p 0 * psiCoeff B r u 0 + esym S p 1 * psiCoeff B r u 1 +
+            ∑ b ∈ Finset.range (r - 1), esym S p (b + 2) * psiCoeff B r u (b + 2) =
+          ∑ a ∈ Finset.range (r + 1), esym S p a * psiCoeff B r u a :=
+        (hsplit (fun a => esym S p a * psiCoeff B r u a)).symm
+      have hB : 2 * esym S p 0 * psiCoeff B r u 1 +
+            ∑ b ∈ Finset.range (r - 1), 2 * esym S p (b + 1) * psiCoeff B r u (b + 2) =
+          ∑ a ∈ Finset.range (r + 1), esym S p a * (if a < r then 2 * psiCoeff B r u (a + 1) else 0) := by
+        rw [Finset.sum_range_succ, ite_eq_right (by omega), mul_zero, add_zero]
+        have hrr : Finset.range r = Finset.range ((r - 1) + 1) := rfl
+        rw [hrr, Finset.sum_range_succ', ite_eq_left (by omega)]
+        conv_rhs => rw [add_comm]
+        congr 1
+        · simp only [Nat.zero_add]; ring
+        · refine Finset.sum_congr rfl fun b hb => ?_
+          have hlt : b + 1 < r := by have := Finset.mem_range.mp hb; omega
+          rw [ite_eq_left hlt]; ring
+      have hC : ∑ b ∈ Finset.range (r - 1), esym S p b * psiCoeff B r u (b + 2) =
+          ∑ a ∈ Finset.range (r + 1), esym S p a * (if a + 2 ≤ r then psiCoeff B r u (a + 2) else 0) := by
+        rw [Finset.sum_range_succ, ite_eq_right (by omega), mul_zero, add_zero]
+        have hrr : Finset.range r = Finset.range ((r - 1) + 1) := rfl
+        rw [hrr, Finset.sum_range_succ, ite_eq_right (by omega), mul_zero, add_zero]
+        refine Finset.sum_congr rfl fun b hb => ?_
+        have hle : b + 2 ≤ r := by have := Finset.mem_range.mp hb; omega
+        rw [ite_eq_left hle]
+      have hrearr : esym S p 0 * psiCoeff B r u 0 + (esym S p 1 + 2 * esym S p 0) * psiCoeff B r u 1 +
+            ((∑ b ∈ Finset.range (r - 1), esym S p (b + 2) * psiCoeff B r u (b + 2)) +
+              (∑ b ∈ Finset.range (r - 1), 2 * esym S p (b + 1) * psiCoeff B r u (b + 2)) +
+              ∑ b ∈ Finset.range (r - 1), esym S p b * psiCoeff B r u (b + 2)) =
+          (esym S p 0 * psiCoeff B r u 0 + esym S p 1 * psiCoeff B r u 1 +
+            ∑ b ∈ Finset.range (r - 1), esym S p (b + 2) * psiCoeff B r u (b + 2)) +
+          (2 * esym S p 0 * psiCoeff B r u 1 +
+            ∑ b ∈ Finset.range (r - 1), 2 * esym S p (b + 1) * psiCoeff B r u (b + 2)) +
+          ∑ b ∈ Finset.range (r - 1), esym S p b * psiCoeff B r u (b + 2) := by ring
+      rw [hrearr, hA, hB, hC, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+      refine Finset.sum_le_sum fun a ha => ?_
+      rw [← mul_add, ← mul_add]
+      refine mul_le_mul_of_nonneg_left ?_ bot_le
+      by_cases h2le : a + 2 ≤ r
+      · rw [if_pos (by omega), if_pos h2le]
+        exact psiCoeff_add_two_le h2le
+      · by_cases h1lt : a < r
+        · rw [if_pos h1lt, if_neg h2le, add_zero]
+          exact psiCoeff_add_succ_le h1lt
+        · rw [if_neg h1lt, if_neg h2le, add_zero, add_zero]
+          exact psiCoeff_mono_u (by omega)
+
+/-- Truncated MCHG depth list `(tree, d)` across all 3 trees with `mchgBytes tree d < mchgTopBytes`. -/
 def mchgTruncDepths : List (ℕ × ℕ) :=
   (List.range 3).flatMap fun tree =>
     ((List.range (mchgTreeHt tree)).map fun k => (tree, k + 1)).filter fun p =>
-      decide (mchgBytes p.1 p.2 < 31)
+      decide (mchgBytes p.1 p.2 < mchgTopBytes)
 
-theorem mchgTruncDepths_length : mchgTruncDepths.length = 22 := by decide +kernel
+theorem mchgTruncDepths_length_le : mchgTruncDepths.length ≤ 64 := by decide +kernel
 
 theorem mchgTruncDepths_nodup : mchgTruncDepths.Nodup := by decide +kernel
 
 theorem mchgTruncDepths_ok : ∀ p ∈ mchgTruncDepths,
-    p.1 < 3 ∧ 1 ≤ p.2 ∧ p.2 ≤ mchgTreeHt p.1 ∧ mchgBytes p.1 p.2 < 31 ∧
+    p.1 < 3 ∧ 1 ≤ p.2 ∧ p.2 ≤ mchgTreeHt p.1 ∧ mchgBytes p.1 p.2 < mchgTopBytes ∧
       mchgDepthOK (mchgBytes p.1 p.2) (mchgCap p.1 p.2) = true := by
   have h : mchgTruncDepths.all (fun p =>
-      decide (p.1 < 3 ∧ 1 ≤ p.2 ∧ p.2 ≤ mchgTreeHt p.1 ∧ mchgBytes p.1 p.2 < 31) &&
+      decide (p.1 < 3 ∧ 1 ≤ p.2 ∧ p.2 ≤ mchgTreeHt p.1 ∧ mchgBytes p.1 p.2 < mchgTopBytes) &&
         mchgDepthOK (mchgBytes p.1 p.2) (mchgCap p.1 p.2)) = true := by decide +kernel
   intro p hp
   have h1 := List.all_eq_true.mp h p hp
@@ -1365,7 +1671,7 @@ theorem mchgTruncDepths_ok : ∀ p ∈ mchgTruncDepths,
   exact ⟨h1.1.1, h1.1.2.1, h1.1.2.2.1, h1.1.2.2.2, h1.2⟩
 
 theorem mem_mchgTruncDepths {tree d : ℕ} (ht : tree < 3) (hd1 : 1 ≤ d) (hd2 : d ≤ mchgTreeHt tree)
-    (hlt : mchgBytes tree d < 31) : (tree, d) ∈ mchgTruncDepths := by
+    (hlt : mchgBytes tree d < mchgTopBytes) : (tree, d) ∈ mchgTruncDepths := by
   unfold mchgTruncDepths
   rw [List.mem_flatMap]
   refine ⟨tree, List.mem_range.mpr ht, ?_⟩
@@ -1373,226 +1679,366 @@ theorem mem_mchgTruncDepths {tree d : ℕ} (ht : tree < 3) (hd1 : 1 ≤ d) (hd2 
   refine ⟨List.mem_map.mpr ⟨d - 1, List.mem_range.mpr (by omega), by ext <;> dsimp <;> omega⟩,
     decide_eq_true hlt⟩
 
-/-- MCHG multi-collision bad event across all 22 truncated depths (absorbed into `μMchg` via `sumHMchg`). -/
+/-- MCHG multi-collision bad event across all 40 truncated depths: `≥ C(tree, d)` distinct hit nodes. -/
 def BadMchg (L : Log) : Prop :=
-  ∃ p ∈ mchgTruncDepths, mchgCap p.1 p.2 ≤ mchgHits p.1 p.2 L
+  ∃ p ∈ mchgTruncDepths, mchgCap p.1 p.2 ≤ mchgNodeHits p.1 p.2 L
 
 theorem not_badMchg_nil : ¬ BadMchg [] := by
   rintro ⟨p, hp, hge⟩
-  rw [mchgHits_nil] at hge
+  rw [mchgNodeHits_nil] at hge
   have hok := (mchgTruncDepths_ok p hp).2.2.2.2
   have hlt := (mchgTruncDepths_ok p hp).2.2.2.1
-  unfold mchgDepthOK mchgDepthOKL at hok
-  have hne : (mchgBytes p.1 p.2 == 31) = false := beq_false_of_ne (by omega)
+  unfold mchgDepthOK at hok
+  have hne : (mchgBytes p.1 p.2 == mchgTopBytes) = false := beq_false_of_ne (by omega)
   simp only [hne, Bool.false_and, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at hok
   omega
 
 theorem badMchg_mono {L suffix : Log} (h : BadMchg L) : BadMchg (L ++ suffix) := by
   obtain ⟨p, hp, hge⟩ := h
-  exact ⟨p, hp, hge.trans (mchgHits_mono p.1 p.2)⟩
+  exact ⟨p, hp, hge.trans (mchgNodeHits_mono p.1 p.2)⟩
 
-/-! ### On-potential supporting-tangent supermartingale `H_C` (`sumHMchg`) -/
+/-! ### Supporting-tangent potential `H_C` for `PHI-DISJ-E1` (`sumHMchg`) -/
 
-private theorem fact_le_pow : ∀ {m n : ℕ}, m ≤ n → Nat.factorial m ≤ n ^ m
-  | 0, _, _ => by simp
-  | m + 1, n, h => by
-    rw [Nat.factorial_succ, pow_succ']
-    exact Nat.mul_le_mul h (fact_le_pow (by omega))
-
-private theorem fact_pow_le_pow_fact {r : ℕ} : ∀ {C : ℕ}, r ≤ C →
-    Nat.factorial r ^ C ≤ Nat.factorial C ^ r
-  | C, h => by
-    induction C with
-    | zero =>
-      have : r = 0 := by omega
-      subst this; simp
-    | succ C ih =>
-      by_cases hrc : r ≤ C
-      · rw [pow_succ, Nat.factorial_succ, mul_pow]
-        have h1 := ih hrc
-        have h2 : Nat.factorial r ≤ (C + 1) ^ r := fact_le_pow (by omega)
-        calc Nat.factorial r ^ C * Nat.factorial r
-            ≤ Nat.factorial C ^ r * (C + 1) ^ r := Nat.mul_le_mul h1 h2
-          _ = (C + 1) ^ r * Nat.factorial C ^ r := mul_comm _ _
-      · have : r = C + 1 := by omega
-        subst this; exact le_rfl
-
-private theorem gC_zero_le_gC_k {n B C k s : ℕ} (hC : 1 ≤ C) (hk : k < C)
-    (hg0 : gC n B C 0 0 ≤ 1) : gC n B C 0 s ≤ gC n B C k s := by
-  set r := C - k
-  have hr1 : 1 ≤ r := by omega
-  have hrC : r ≤ C := by omega
-  have hCr : C = r + k := by omega
-  unfold gC at hg0 ⊢
-  rw [ite_eq_right (by omega : ¬ C ≤ 0)] at hg0 ⊢
-  rw [ite_eq_right (by omega : ¬ C ≤ k)]
-  simp only [Nat.sub_zero, Nat.mul_zero] at hg0 ⊢
-  set y0 : ℝ≥0 := ((n * n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (B + 1)
-  set y : ℝ≥0 := ((n * n - s * s : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (B + 1)
-  have hy_le : y ≤ y0 := div_le_div_of_nonneg_right (by exact_mod_cast Nat.sub_le (n * n) (s * s)) bot_le
-  have hpow_div : ∀ (u : ℝ≥0) (m : ℕ), u ^ m / ((Nat.factorial m : ℝ≥0) * (2 : ℝ≥0) ^ (m * (B + 1))) =
-      (u / (2 : ℝ≥0) ^ (B + 1)) ^ m / (Nat.factorial m : ℝ≥0) := by
-    intro u m
-    rw [div_pow, div_div, ← pow_mul, mul_comm (Nat.factorial m : ℝ≥0), mul_comm m (B + 1)]
-  rw [hpow_div] at hg0 ⊢
-  rw [hpow_div]
-  have hy0_le : y0 ^ C ≤ (Nat.factorial C : ℝ≥0) := by
-    have hfpos : (0 : ℝ≥0) < (Nat.factorial C : ℝ≥0) := by exact_mod_cast Nat.factorial_pos C
-    rwa [div_le_one hfpos] at hg0
-  have hyC_le : y ^ C ≤ (Nat.factorial C : ℝ≥0) := (pow_le_pow_left₀ bot_le hy_le C).trans hy0_le
-  have hyk : y ^ k * (Nat.factorial r : ℝ≥0) ≤ (Nat.factorial C : ℝ≥0) := by
-    refine le_of_pow_le_pow_left₀ (by omega : C ≠ 0) bot_le ?_
-    rw [mul_pow, ← pow_mul, mul_comm k C, pow_mul]
-    have hfp : (Nat.factorial r : ℝ≥0) ^ C ≤ (Nat.factorial C : ℝ≥0) ^ r := by
-      exact_mod_cast fact_pow_le_pow_fact hrC
-    calc (y ^ C) ^ k * (Nat.factorial r : ℝ≥0) ^ C
-        ≤ (Nat.factorial C : ℝ≥0) ^ k * (Nat.factorial C : ℝ≥0) ^ r :=
-          mul_le_mul' (pow_le_pow_left₀ bot_le hyC_le k) hfp
-      _ = (Nat.factorial C : ℝ≥0) ^ (r + k) := by rw [← pow_add, add_comm]
-      _ = (Nat.factorial C : ℝ≥0) ^ C := by rw [← hCr]
-  rw [div_le_div_iff₀ (by exact_mod_cast Nat.factorial_pos C) (by exact_mod_cast Nat.factorial_pos r)]
-  calc y ^ C * (Nat.factorial r : ℝ≥0)
-      = y ^ r * (y ^ k * (Nat.factorial r : ℝ≥0)) := by rw [hCr, pow_add, mul_assoc]
-    _ ≤ y ^ r * (Nat.factorial C : ℝ≥0) := mul_le_mul_of_nonneg_left hyk bot_le
-
-private theorem one_sub_pow_ge_one_sub_mul (x : ℝ) (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
-    ∀ C : ℕ, 1 - (C : ℝ) * x ≤ (1 - x) ^ C
+private theorem one_sub_pow_mul_one_add_le_one (t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+    ∀ m : ℕ, (1 - t) ^ m * (1 + (m : ℝ) * t) ≤ 1
   | 0 => by simp
-  | C + 1 => by
-    have ih := one_sub_pow_ge_one_sub_mul x hx0 hx1 C
-    rw [pow_succ]
-    have hmul : (1 - (C : ℝ) * x) * (1 - x) ≤ (1 - x) ^ C * (1 - x) :=
-      mul_le_mul_of_nonneg_right ih (by linarith)
+  | m + 1 => by
+    have ih := one_sub_pow_mul_one_add_le_one t ht0 ht1 m
+    have hpow : 0 ≤ (1 - t) ^ m := pow_nonneg (by linarith) m
+    have hstep : (1 - t) * (1 + ((m + 1 : ℕ) : ℝ) * t) ≤ 1 + (m : ℝ) * t := by
+      push_cast; nlinarith [sq_nonneg t]
+    calc (1 - t) ^ (m + 1) * (1 + ((m + 1 : ℕ) : ℝ) * t)
+        = (1 - t) ^ m * ((1 - t) * (1 + ((m + 1 : ℕ) : ℝ) * t)) := by rw [pow_succ]; ring
+      _ ≤ (1 - t) ^ m * (1 + (m : ℝ) * t) := mul_le_mul_of_nonneg_left hstep hpow
+      _ ≤ 1 := ih
+
+private theorem tangent_phiDisj (t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+    ∀ C : ℕ, 1 ≤ C → 1 - (C : ℝ) * t ≤ (1 - t) ^ (2 * C - 1) * (1 + ((C - 1 : ℕ) : ℝ) * t)
+  | 0, h => by omega
+  | 1, _ => by simp
+  | C + 2, _ => by
+    have ih := tangent_phiDisj t ht0 ht1 (C + 1) (by omega)
+    have h1 := one_sub_pow_mul_one_add_le_one t ht0 ht1 (2 * (C + 1) - 1)
+    have hpow : 0 ≤ (1 - t) ^ (2 * (C + 1) - 1) := pow_nonneg (by linarith) _
+    have heq2 : 2 * (C + 2) - 1 = (2 * (C + 1) - 1) + 2 := by omega
+    have hc1 : (((2 * (C + 1) - 1 : ℕ) : ℝ)) = 2 * (C : ℝ) + 1 := by
+      have : 2 * (C + 1) - 1 = 2 * C + 1 := by omega
+      rw [this]; push_cast; ring
+    have hsub : 1 + (2 * (C : ℝ) + 1) * t - ((C : ℝ) + 1) * t ^ 2 ≤ 1 + (((2 * (C + 1) - 1 : ℕ) : ℝ)) * t := by
+      rw [hc1]; nlinarith [sq_nonneg t]
+    have hbd : (1 - t) ^ (2 * (C + 1) - 1) * (1 + (2 * (C : ℝ) + 1) * t - ((C : ℝ) + 1) * t ^ 2) ≤ 1 :=
+      (mul_le_mul_of_nonneg_left hsub hpow).trans h1
+    have hdiff : (1 - t) ^ (2 * (C + 2) - 1) * (1 + (((C + 2) - 1 : ℕ) : ℝ) * t) =
+        (1 - t) ^ (2 * (C + 1) - 1) * (1 + (((C + 1) - 1 : ℕ) : ℝ) * t) -
+          t * ((1 - t) ^ (2 * (C + 1) - 1) * (1 + (2 * (C : ℝ) + 1) * t - ((C : ℝ) + 1) * t ^ 2)) := by
+      rw [heq2, pow_add]
+      have hC1 : C + 2 - 1 = C + 1 := by omega
+      have hC0 : C + 1 - 1 = C := by omega
+      rw [hC1, hC0]; push_cast; ring
+    rw [hdiff]
+    have htbd : t * ((1 - t) ^ (2 * (C + 1) - 1) * (1 + (2 * (C : ℝ) + 1) * t - ((C : ℝ) + 1) * t ^ 2)) ≤ t := by
+      simpa [mul_one] using mul_le_mul_of_nonneg_left hbd ht0
+    push_cast at ih ⊢
+    linarith
+
+-- Bernoulli's inequality controls both sides after splitting each
+-- factor into A parts. This uses the same 33/32 base as the tail bound.
+private theorem pow_le_chernoff_base {M A : ℕ} {x : ℝ} (hx : 0 ≤ x)
+    (bound : 33 * M * x ≤ (A : ℝ)) :
+    (1 + x) ^ M ≤ ((33 : ℝ) / 32) ^ A := by
+  by_cases hm : M = 0
+  · rw [hm,pow_zero]
+    exact one_le_pow₀ (by norm_num)
+  have m1 : (1 : ℝ) ≤ (M : ℝ) := by exact_mod_cast (show 1 ≤ M by omega)
+  by_cases ha : A = 0
+  · rw [ha,Nat.cast_zero] at bound
+    have x0 : x = 0 := by nlinarith
+    simp [ha,x0]
+  have ap : (0 : ℝ) < A := by exact_mod_cast (show 0 < A by omega)
+  let y := x / A
+  have yp : 0 ≤ y := div_nonneg hx ap.le
+  have my : M * y ≤ (1 : ℝ) / 33 := by
+    unfold y
+    rw [← mul_div_assoc,div_le_div_iff₀ ap (by norm_num)]
+    linarith
+  have small : y ≤ 1 := by nlinarith
+  have split : 1 + x ≤ (1 + y) ^ A := by
+    have h := one_add_mul_le_pow (show -2 ≤ y by linarith) A
+    rwa [show (A : ℝ) * y = x from mul_div_cancel₀ _ ap.ne'] at h
+  have low : (32 : ℝ) / 33 ≤ (1 - y) ^ M := by
+    have h := one_add_mul_le_pow (show -2 ≤ -y by linarith) M
+    rw [← sub_eq_add_neg] at h
+    linarith
+  have part : (1 + y) ^ M ≤ (33 : ℝ) / 32 := by
+    have sq : (1 + y) * (1 - y) ≤ 1 := by nlinarith [sq_nonneg y]
+    have h := mul_le_mul_of_nonneg_left low (show 0 ≤ (1 + y) ^ M by positivity)
+    rw [← mul_pow] at h
+    have upper := pow_le_one₀ (mul_nonneg (by positivity) (sub_nonneg.mpr small)) sq (n := M)
+    linarith
+  calc (1 + x) ^ M ≤ ((1 + y) ^ A) ^ M := pow_le_pow_left₀ (by positivity) split M
+    _ = ((1 + y) ^ M) ^ A := by rw [← pow_mul,← pow_mul,Nat.mul_comm]
+    _ ≤ ((33 : ℝ) / 32) ^ A := pow_le_pow_left₀ (by positivity) part A
+
+private theorem one_sub_pow_ge_one_eighth {t : ℝ} {C r : ℕ} (hC : 2 ≤ C) (hr : r < C)
+    (ht0 : 0 ≤ t) (htC : (C : ℝ) * t < 1) :
+    (1 : ℝ) / 8 ≤ (1 - t) ^ (2 * r) := by
+  have hCpos : (0 : ℝ) < (C : ℝ) := by exact_mod_cast (show 0 < C by omega)
+  have hCm1 : (0 : ℝ) < ((C - 1 : ℕ) : ℝ) := by exact_mod_cast (show 0 < C - 1 by omega)
+  have ht_le : t ≤ 1 / (C : ℝ) := by rw [le_div_iff₀ hCpos]; linarith
+  have h1sub_ge : 1 - 1 / (C : ℝ) ≤ 1 - t := by linarith
+  have h1sub_pos : 0 < 1 - 1 / (C : ℝ) := by
+    have hC1 : (1 : ℝ) < (C : ℝ) := by exact_mod_cast (show 1 < C by omega)
+    rw [sub_pos, div_lt_one hCpos]; exact hC1
+  have h1sub_le1 : 1 - t ≤ 1 := by linarith
+  have h2r_le : 2 * r ≤ 2 * (C - 1) := by omega
+  have hmono1 : (1 - t) ^ (2 * (C - 1)) ≤ (1 - t) ^ (2 * r) :=
+    pow_le_pow_of_le_one (by linarith) h1sub_le1 h2r_le
+  have hmono2 : (1 - 1 / (C : ℝ)) ^ (2 * (C - 1)) ≤ (1 - t) ^ (2 * (C - 1)) :=
+    pow_le_pow_left₀ h1sub_pos.le h1sub_ge _
+  have hinv_eq : (1 - 1 / (C : ℝ))⁻¹ = 1 + 1 / ((C - 1 : ℕ) : ℝ) := by
+    have hc : ((C - 1 : ℕ) : ℝ) = (C : ℝ) - 1 := by
+      rw [Nat.cast_sub (by omega : 1 ≤ C), Nat.cast_one]
+    rw [hc]; field_simp [hCpos.ne', (show (C : ℝ) - 1 ≠ 0 by rw [← hc]; exact hCm1.ne')]
+    ring
+  have hexp_pow : ((1 - 1 / (C : ℝ))⁻¹) ^ (2 * (C - 1)) ≤ (8 : ℝ) := by
+    rw [hinv_eq]
+    refine le_trans (pow_le_chernoff_base (A := 66) (by positivity) ?_) (by norm_num)
     push_cast
-    nlinarith [sq_nonneg x]
+    field_simp
+    norm_num
+  have hge8 : (1 : ℝ) / 8 ≤ (1 - 1 / (C : ℝ)) ^ (2 * (C - 1)) := by
+    rw [inv_pow] at hexp_pow
+    have hp : (0 : ℝ) < (1 - 1 / (C : ℝ)) ^ (2 * (C - 1)) := pow_pos h1sub_pos _
+    rw [div_le_iff₀ (by norm_num : (0 : ℝ) < 8)]
+    rw [inv_le_iff_one_le_mul₀ hp] at hexp_pow
+    linarith
+  exact hge8.trans (hmono2.trans hmono1)
 
-private theorem tangent_C2 (t : ℝ) (ht : 0 ≤ t) :
-    1 - (11 / 10 : ℝ) * t ≤ (1 - t ^ 2) ^ 2 := by
-  have hsq : 0 ≤ (t - 9 / 11 : ℝ) ^ 2 * (t + 18 / 11) :=
-    mul_nonneg (sq_nonneg _) (by linarith)
-  nlinarith
-
-private theorem mchgDepthOK_unpack {b C : ℕ} (hlt28 : b < 31) (hok : mchgDepthOK b C = true) :
+private theorem mchgDepthOK_unpack {b C : ℕ} (hltTop : b < mchgTopBytes) (hok : mchgDepthOK b C = true) :
     2 ≤ C ∧
-    ((C = 2 ∧ mchgLNum C = 11 ∧ mchgLDen C = 10) ∨ (C ≤ mchgLNum C * mchgLNum C ∧ mchgLDen C = 1)) ∧
-    2 ^ (240 * C) * 2 ^ 30 ≤ Nat.factorial C * 2 ^ (C * (8 * b + 1)) ∧
-    mchgLNum C * 2 ^ (240 * C) * 2 ^ 19 ≤
-      mchgLDen C * mchgDeltaU b * (Nat.factorial C * 2 ^ (C * (8 * b + 1)) - 2 ^ (240 * C)) := by
-  unfold mchgDepthOK mchgDepthOKL at hok
-  have hne28 : (b == 31) = false := beq_false_of_ne (by omega)
-  simp only [hne28, Bool.false_and, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true,
-    beq_iff_eq, decide_eq_true_eq, factNat_eq_factorial] at hok
-  obtain ⟨⟨⟨hC2, hslope⟩, h30⟩, h43⟩ := hok
-  refine ⟨hC2, ?_, h30, h43⟩
-  rcases hslope with ⟨⟨h1, h2⟩, h3⟩ | ⟨h1, h2⟩
-  · exact Or.inl ⟨h1, h2, h3⟩
-  · exact Or.inr ⟨h1, h2⟩
+    2 ^ (mchgExpMul * C) * 2 ^ 30 ≤ Nat.factorial (2 * C) * 2 ^ (8 * b * C) ∧
+    (∀ r < C, 8 * 2 ^ (mchgExpMul * C) * Nat.factorial (2 * r) * 2 ^ (8 * b * r) ≤
+      Nat.factorial (2 * C) * 2 ^ (8 * b * C) * 2 ^ (mchgExpMul * r)) ∧
+    C * 2 ^ (mchgExpMul * C) * 2 ^ mchgDriftShift ≤
+      mchgDeltaU b * (Nat.factorial (2 * C) * 2 ^ (8 * b * C) - 2 ^ (mchgExpMul * C)) := by
+  unfold mchgDepthOK at hok
+  have hneTop : (b == mchgTopBytes) = false := beq_false_of_ne (by omega)
+  simp only [hneTop, Bool.false_and, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq,
+    factNat_eq_factorial] at hok
+  obtain ⟨⟨⟨hC2, h30⟩, hall⟩, h43⟩ := hok
+  refine ⟨hC2, h30, fun r hr => ?_, h43⟩
+  have hr' := List.all_eq_true.mp hall r (List.mem_range.mpr hr)
+  simpa [decide_eq_true_eq, factNat_eq_factorial] using hr'
 
-private theorem gC_zero_lt_one {b C : ℕ} (hlt28 : b < 31) (hok : mchgDepthOK b C = true) :
-    gC logCap (8 * b) C 0 0 < 1 := by
-  obtain ⟨hC2, _, h30, _⟩ := mchgDepthOK_unpack hlt28 hok
-  unfold gC
-  rw [ite_eq_right (by omega : ¬ C ≤ 0)]
-  simp only [Nat.sub_zero, Nat.mul_zero]
-  rw [div_lt_one (by have := Nat.factorial_pos C; positivity)]
-  have hlog : (logCap * logCap) ^ C = 2 ^ (240 * C) := by
-    unfold logCap; rw [← pow_add, ← pow_mul]
-  have hnat : (logCap * logCap) ^ C < Nat.factorial C * 2 ^ (C * (8 * b + 1)) := by
-    rw [hlog]
-    have hpos : 0 < 2 ^ (240 * C) := by positivity
-    exact lt_of_lt_of_le (lt_mul_of_one_lt_right hpos (by decide)) h30
-  exact_mod_cast hnat
+/-- Initial value `g_0(b, r) = psiCoeff (8 * b) r logCapBound 0 = 2^(mchgExpMul * r) / ((2r)! * 2^(8 * b * r))`. -/
+noncomputable def psiG0 (b r : ℕ) : ℝ≥0 := psiCoeff (8 * b) r logCapBound 0
 
-private theorem gC_ge_tangent {b C k s : ℕ} (hs : s ≤ logCap) (hlt28 : b < 31) (hok : mchgDepthOK b C = true) :
-    gC logCap (8 * b) C 0 0 * (1 - ((mchgLNum C : ℝ≥0) / (mchgLDen C : ℝ≥0)) * (s : ℝ≥0) / (logCap : ℝ≥0)) ≤
-      gC logCap (8 * b) C k s := by
-  obtain ⟨hC2, hslope, _, _⟩ := mchgDepthOK_unpack hlt28 hok
-  have hg0_lt : gC logCap (8 * b) C 0 0 < 1 := gC_zero_lt_one hlt28 hok
-  by_cases hk : C ≤ k
-  · have h1 : gC logCap (8 * b) C k s = 1 := by unfold gC; rw [ite_eq_left hk]
-    rw [h1]
-    calc gC logCap (8 * b) C 0 0 * (1 - _)
-        ≤ gC logCap (8 * b) C 0 0 * 1 := mul_le_mul_of_nonneg_left tsub_le_self bot_le
-      _ ≤ 1 := by rw [mul_one]; exact hg0_lt.le
-  · push Not at hk
-    refine le_trans ?_ (gC_zero_le_gC_k (by omega) hk hg0_lt.le)
-    -- Reduce to `1 - Lr * s / logCap ≤ ((logCap^2 - s^2) / logCap^2)^C`
-    set Lr : ℝ≥0 := (mchgLNum C : ℝ≥0) / (mchgLDen C : ℝ≥0)
-    have hratio : gC logCap (8 * b) C 0 s =
-        gC logCap (8 * b) C 0 0 * (((logCap * logCap - s * s : ℕ) : ℝ≥0) / ((logCap * logCap : ℕ) : ℝ≥0)) ^ C := by
-      unfold gC
-      rw [ite_eq_right (by omega : ¬ C ≤ 0), ite_eq_right (by omega : ¬ C ≤ 0)]
-      simp only [Nat.sub_zero, Nat.mul_zero]
-      have hne : ((logCap * logCap : ℕ) : ℝ≥0) ^ C ≠ 0 := by unfold logCap; positivity
-      rw [div_pow, div_mul_div_comm, mul_comm (((logCap * logCap : ℕ) : ℝ≥0) ^ C),
-        mul_div_mul_right _ _ hne]
-    rw [hratio]
-    refine mul_le_mul_of_nonneg_left ?_ bot_le
-    by_cases h1le : 1 ≤ Lr * (s : ℝ≥0) / (logCap : ℝ≥0)
-    · rw [tsub_eq_zero_of_le h1le]; exact bot_le
-    · push Not at h1le
-      rw [← NNReal.coe_le_coe]
-      set t : ℝ := (s : ℝ) / (logCap : ℝ)
-      have hlogpos : (0 : ℝ) < (logCap : ℝ) := by unfold logCap; positivity
+private theorem psiG0_eq_num_div_den (b r : ℕ) :
+    psiG0 b r = ((2 ^ (mchgExpMul * r) : ℕ) : ℝ≥0) / ((Nat.factorial (2 * r) * 2 ^ (8 * b * r) : ℕ) : ℝ≥0) := by
+  unfold psiG0 psiCoeff
+  simp only [Nat.sub_zero]
+  congr 1
+  · have hnat : 2 ^ r * logCapBound ^ (2 * r) = 2 ^ (mchgExpMul * r) := by
+      unfold logCapBound
+      rw [← pow_mul, ← pow_add]; congr 1
+      unfold mchgExpMul; ring
+    exact_mod_cast hnat
+  · push_cast; rfl
+
+private theorem psiG0_lt_one {b C : ℕ} (hltTop : b < mchgTopBytes) (hok : mchgDepthOK b C = true) :
+    psiG0 b C < 1 := by
+  obtain ⟨_, h30, _, _⟩ := mchgDepthOK_unpack hltTop hok
+  rw [psiG0_eq_num_div_den]
+  rw [div_lt_one (by have := Nat.factorial_pos (2 * C); positivity)]
+  have hpos : 0 < 2 ^ (mchgExpMul * C) := by positivity
+  exact_mod_cast lt_of_lt_of_le (lt_mul_of_one_lt_right hpos (by decide)) h30
+
+open Classical in
+/-- Log-evaluated `PHI-DISJ-E1` potential for cell `(tree, d)`. -/
+noncomputable def psiCell (tree d : ℕ) (L : Log) : ℝ≥0 :=
+  psiDisj (8 * mchgBytes tree d) (mchgCap tree d - mchgNodeHits tree d L)
+    (logCapBound - mchgPairCount tree d L)
+    ((Finset.range (2 ^ d)) \ mchgHitNodes tree d L)
+    (fun j => (mchgNodePool tree d j L : ℝ≥0))
+
+theorem psiCell_nil (tree d : ℕ) : psiCell tree d [] = psiG0 (mchgBytes tree d) (mchgCap tree d) := by
+  unfold psiCell psiDisj psiG0
+  simp only [mchgNodeHits_nil, Nat.sub_zero, mchgPairCount_nil, mchgHitNodes_nil, Finset.sdiff_empty,
+    mchgNodePool_nil, Nat.cast_zero]
+  rw [Finset.sum_range_succ']
+  have hz : ∀ a ∈ Finset.range (mchgCap tree d),
+      esym (Finset.range (2 ^ d)) (fun _ => 0) (a + 1) * psiCoeff (8 * mchgBytes tree d) (mchgCap tree d) logCapBound (a + 1) = 0 := by
+    intro a _
+    suffices esym (Finset.range (2 ^ d)) (fun _ => 0) (a + 1) = 0 by rw [this, zero_mul]
+    unfold esym
+    refine Finset.sum_eq_zero fun T hT => ?_
+    have hcard : T.card = a + 1 := (Finset.mem_powersetCard.mp hT).2
+    obtain ⟨x, hx⟩ := Finset.card_pos.mp (by omega : 0 < T.card)
+    exact Finset.prod_eq_zero hx rfl
+  rw [Finset.sum_eq_zero hz, zero_add, esym_zero, one_mul]
+
+open Classical in
+private theorem psiCell_ge_tangent {tree d : ℕ} {L : Log} (hp : (tree, d) ∈ mchgTruncDepths)
+    (hs : mchgPairCount tree d L ≤ logCapBound) :
+    psiG0 (mchgBytes tree d) (mchgCap tree d) *
+        (1 - (mchgCap tree d : ℝ≥0) * (mchgPairCount tree d L : ℝ≥0) / (logCapBound : ℝ≥0)) ≤
+      psiCell tree d L := by
+  have hok := mchgTruncDepths_ok (tree, d) hp
+  obtain ⟨hC2, h30, hr8, _⟩ := mchgDepthOK_unpack hok.2.2.2.1 hok.2.2.2.2
+  set b := mchgBytes tree d
+  set C := mchgCap tree d
+  set k := mchgNodeHits tree d L
+  set s := mchgPairCount tree d L
+  set u := logCapBound - s
+  set S := (Finset.range (2 ^ d)) \ mchgHitNodes tree d L
+  set p : ℕ → ℝ≥0 := fun j => (mchgNodePool tree d j L : ℝ≥0)
+  have hg0_lt : psiG0 b C < 1 := psiG0_lt_one hok.2.2.2.1 hok.2.2.2.2
+  by_cases h1le : 1 ≤ (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0)
+  · rw [tsub_eq_zero_of_le h1le, mul_zero]; exact bot_le
+  · push Not at h1le
+    by_cases hkC : C ≤ k
+    · have hr0 : C - k = 0 := by omega
+      have h1 : psiCell tree d L = 1 := by unfold psiCell; change psiDisj _ (C - k) _ _ _ = 1; rw [hr0, psiDisj_zero_r]
+      rw [h1]
+      calc psiG0 b C * (1 - _) ≤ psiG0 b C * 1 := mul_le_mul_of_nonneg_left tsub_le_self bot_le
+        _ ≤ 1 := by rw [mul_one]; exact hg0_lt.le
+    · push Not at hkC
+      set t : ℝ := (s : ℝ) / (logCapBound : ℝ)
+      have hlogpos : (0 : ℝ) < (logCapBound : ℝ) := by unfold logCapBound; positivity
       have ht0 : 0 ≤ t := div_nonneg (Nat.cast_nonneg s) hlogpos.le
       have ht1 : t ≤ 1 := (div_le_one hlogpos).mpr (by exact_mod_cast hs)
-      have hsq_le : s * s ≤ logCap * logCap := Nat.mul_le_mul hs hs
-      have hbase : ((((logCap * logCap - s * s : ℕ) : ℝ≥0) / ((logCap * logCap : ℕ) : ℝ≥0) : ℝ≥0) : ℝ) =
-          1 - t ^ 2 := by
-        rw [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_natCast, Nat.cast_sub hsq_le]
-        push_cast [t]
-        field_simp [hlogpos.ne']
-      have hlhs : ((1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0) : ℝ≥0) : ℝ) = 1 - (Lr : ℝ) * t := by
-        rw [NNReal.coe_sub h1le.le]
-        push_cast [t]
-        ring
-      rw [NNReal.coe_pow, hbase, hlhs]
-      rcases hslope with ⟨hCeq, hln, hld⟩ | ⟨hCsq, hld⟩
-      · subst hCeq
-        have hLr : (Lr : ℝ) = 11 / 10 := by simp [Lr, hln, hld]
-        rw [hLr]
-        exact tangent_C2 t ht0
-      · have hLr : (Lr : ℝ) = (mchgLNum C : ℝ) := by simp [Lr, hld]
-        rw [hLr]
-        have hLt1 : (mchgLNum C : ℝ) * t < 1 := by
-          have : ((Lr * (s : ℝ≥0) / (logCap : ℝ≥0) : ℝ≥0) : ℝ) < 1 := by exact_mod_cast h1le
-          rw [NNReal.coe_div, NNReal.coe_mul, hLr] at this
-          simpa [t, mul_div_assoc] using this
-        have hbern := one_sub_pow_ge_one_sub_mul (t ^ 2) (sq_nonneg t) (by nlinarith) C
-        have hCsqR : (C : ℝ) ≤ (mchgLNum C : ℝ) ^ 2 := by
-          have : (C : ℝ) ≤ ((mchgLNum C * mchgLNum C : ℕ) : ℝ) := by exact_mod_cast hCsq
-          push_cast at this; linarith
-        have h1 : (C : ℝ) * t ^ 2 ≤ ((mchgLNum C : ℝ) * t) ^ 2 := by
-          calc (C : ℝ) * t ^ 2 ≤ (mchgLNum C : ℝ) ^ 2 * t ^ 2 := mul_le_mul_of_nonneg_right hCsqR (sq_nonneg t)
-            _ = ((mchgLNum C : ℝ) * t) ^ 2 := by ring
-        have h2 : ((mchgLNum C : ℝ) * t) ^ 2 ≤ (mchgLNum C : ℝ) * t := by
-          have hnn : 0 ≤ (mchgLNum C : ℝ) * t := mul_nonneg (Nat.cast_nonneg _) ht0
-          nlinarith
-        linarith
+      have hCt1 : (C : ℝ) * t < 1 := by
+        have : (((C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0) : ℝ≥0) : ℝ) < 1 := by exact_mod_cast h1le
+        simpa [t, mul_div_assoc] using this
+      have huR : (u : ℝ) / (logCapBound : ℝ) = 1 - t := by
+        have : (u : ℝ) = (logCapBound : ℝ) - (s : ℝ) := Nat.cast_sub hs
+        rw [this, sub_div, div_self hlogpos.ne']
+      by_cases hk0 : k = 0
+      · -- `k = 0`: keep `a = 0` and `a = 1` terms of `psiDisj`
+        have hhit_empty : mchgHitNodes tree d L = ∅ := Finset.card_eq_zero.mp hk0
+        have hS_eq : S = Finset.range (2 ^ d) := by simp [S, hhit_empty]
+        have he1_ge : (s : ℝ≥0) ≤ esym S p 1 := by
+          rw [esym_one, hS_eq]
+          have hle := mchgPairCount_le_sum_nodePool (tree := tree) hok.2.1 L
+          simpa [p, s] using (Nat.cast_le (α := ℝ≥0).mpr hle)
+        have hsub : ({0, 1} : Finset ℕ) ⊆ Finset.range (C - k + 1) := by
+          intro a ha
+          simp only [Finset.mem_insert, Finset.mem_singleton] at ha
+          rw [Finset.mem_range]; omega
+        have hge2 : esym S p 0 * psiCoeff (8 * b) C u 0 + esym S p 1 * psiCoeff (8 * b) C u 1 ≤ psiCell tree d L := by
+          unfold psiCell
+          change _ ≤ psiDisj (8 * b) (C - k) u S p
+          rw [hk0, Nat.sub_zero]
+          have hsum2 : ∑ a ∈ ({0, 1} : Finset ℕ), esym S p a * psiCoeff (8 * b) C u a =
+              esym S p 0 * psiCoeff (8 * b) C u 0 + esym S p 1 * psiCoeff (8 * b) C u 1 := by
+            rw [Finset.sum_pair (by decide : (0 : ℕ) ≠ 1)]
+          rw [← hsum2]
+          exact Finset.sum_le_sum_of_subset (by simpa [hk0] using hsub)
+        refine le_trans ?_ hge2
+        rw [esym_zero, one_mul]
+        refine le_trans ?_ (add_le_add le_rfl (mul_le_mul_of_nonneg_right he1_ge bot_le))
+        rw [← NNReal.coe_le_coe]
+        rw [NNReal.coe_mul, NNReal.coe_sub h1le.le, NNReal.coe_one, NNReal.coe_div, NNReal.coe_mul,
+          NNReal.coe_natCast, NNReal.coe_natCast, NNReal.coe_natCast]
+        have h0_eq : ((psiCoeff (8 * b) C u 0 : ℝ≥0) : ℝ) = ((psiG0 b C : ℝ≥0) : ℝ) * (1 - t) ^ (2 * C) := by
+          unfold psiG0 psiCoeff
+          simp only [Nat.sub_zero, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast,
+            NNReal.coe_ofNat]
+          rw [← huR, div_pow]
+          have hlp : (logCapBound : ℝ) ^ (2 * C) ≠ 0 := pow_ne_zero _ hlogpos.ne'
+          field_simp [hlp]
+        have h1_eq : ((s : ℝ≥0) : ℝ) * ((psiCoeff (8 * b) C u 1 : ℝ≥0) : ℝ) =
+            ((psiG0 b C : ℝ≥0) : ℝ) * ((C : ℝ) * t * (1 - t) ^ (2 * C - 1)) := by
+          unfold psiG0 psiCoeff
+          simp only [Nat.sub_zero, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast,
+            NNReal.coe_ofNat]
+          rw [← huR, div_pow]
+          have hCeq : C = (C - 1) + 1 := by omega
+          have h2Ceq : 2 * C = (2 * C - 1) + 1 := by omega
+          have hfac : (Nat.factorial (2 * C) : ℝ) = (2 * (C : ℝ)) * (Nat.factorial (2 * C - 1) : ℝ) := by
+            conv_lhs => rw [h2Ceq, Nat.factorial_succ]
+            push_cast
+            have : ((2 * C - 1 : ℕ) : ℝ) + 1 = 2 * (C : ℝ) := by
+              have h1 : 2 * C - 1 + 1 = 2 * C := by omega
+              exact_mod_cast h1
+            rw [this]
+          have hpow2 : (2 : ℝ) ^ C = 2 * (2 : ℝ) ^ (C - 1) := by conv_lhs => rw [hCeq, pow_succ']
+          have hpowL : (logCapBound : ℝ) ^ (2 * C) = (logCapBound : ℝ) * (logCapBound : ℝ) ^ (2 * C - 1) := by
+            conv_lhs => rw [h2Ceq, pow_succ']
+          have hf0 : (Nat.factorial (2 * C - 1) : ℝ) ≠ 0 := by exact_mod_cast (Nat.factorial_pos _).ne'
+          have h2B0 : (2 : ℝ) ^ (8 * b * C) ≠ 0 := by positivity
+          have hlp0 : (logCapBound : ℝ) ^ (2 * C - 1) ≠ 0 := pow_ne_zero _ hlogpos.ne'
+          have hC0 : (C : ℝ) ≠ 0 := by exact_mod_cast (show C ≠ 0 by omega)
+          rw [hfac, hpow2, hpowL]
+          dsimp only [t]
+          field_simp [hf0, h2B0, hlp0, hlogpos.ne', hC0]
+        rw [NNReal.coe_add, NNReal.coe_mul, h0_eq, h1_eq, ← mul_add]
+        have hC_cast : ((C : ℝ) * (s : ℝ) / (logCapBound : ℝ)) = (C : ℝ) * t := by dsimp [t]; ring
+        rw [hC_cast]
+        refine mul_le_mul_of_nonneg_left ?_ (NNReal.coe_nonneg _)
+        have hfac_rhs : (1 - t) ^ (2 * C) + (C : ℝ) * t * (1 - t) ^ (2 * C - 1) =
+            (1 - t) ^ (2 * C - 1) * (1 + ((C - 1 : ℕ) : ℝ) * t) := by
+          have h2Ceq : 2 * C = (2 * C - 1) + 1 := by omega
+          have hC1 : ((C - 1 : ℕ) : ℝ) = (C : ℝ) - 1 := by rw [Nat.cast_sub (by omega), Nat.cast_one]
+          conv_lhs => arg 1; rw [h2Ceq, pow_succ]
+          rw [hC1]; ring
+        rw [hfac_rhs]
+        exact tangent_phiDisj t ht0 ht1 C (by omega)
+      · -- `1 ≤ k < C`: keep `a = 0` term, giving `g_0(r) * (1 - t)^(2r) ≥ g_0(r) / 8 ≥ g_0(C)`
+        set r := C - k
+        have hr_lt : r < C := by omega
+        have hge0 : psiCoeff (8 * b) r u 0 ≤ psiCell tree d L := by
+          unfold psiCell
+          change _ ≤ psiDisj (8 * b) r u S p
+          have h0mem : (0 : ℕ) ∈ Finset.range (r + 1) := Finset.mem_range.mpr (by omega)
+          have h1 := Finset.single_le_sum (f := fun a => esym S p a * psiCoeff (8 * b) r u a)
+            (fun _ _ => zero_le) h0mem
+          simpa [esym_zero, psiDisj] using h1
+        refine le_trans ?_ hge0
+        rw [← NNReal.coe_le_coe]
+        have h0_eq : ((psiCoeff (8 * b) r u 0 : ℝ≥0) : ℝ) = ((psiG0 b r : ℝ≥0) : ℝ) * (1 - t) ^ (2 * r) := by
+          unfold psiG0 psiCoeff
+          simp only [Nat.sub_zero, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast,
+            NNReal.coe_ofNat]
+          rw [← huR, div_pow]
+          have hlp : (logCapBound : ℝ) ^ (2 * r) ≠ 0 := pow_ne_zero _ hlogpos.ne'
+          field_simp [hlp]
+        rw [h0_eq]
+        have h8 : 8 * ((psiG0 b C : ℝ≥0) : ℝ) ≤ ((psiG0 b r : ℝ≥0) : ℝ) := by
+          rw [psiG0_eq_num_div_den, psiG0_eq_num_div_den]
+          push_cast
+          have hdC : (0 : ℝ) < (Nat.factorial (2 * C) : ℝ) * (2 : ℝ) ^ (8 * b * C) := by
+            have := Nat.factorial_pos (2 * C); positivity
+          have hdr : (0 : ℝ) < (Nat.factorial (2 * r) : ℝ) * (2 : ℝ) ^ (8 * b * r) := by
+            have := Nat.factorial_pos (2 * r); positivity
+          rw [mul_div_assoc', div_le_div_iff₀ hdC hdr]
+          have hnat := hr8 r hr_lt
+          have hR : (8 : ℝ) * (2 : ℝ) ^ (mchgExpMul * C) * ((Nat.factorial (2 * r) : ℝ) * (2 : ℝ) ^ (8 * b * r)) ≤
+              ((Nat.factorial (2 * C) : ℝ) * (2 : ℝ) ^ (8 * b * C)) * (2 : ℝ) ^ (mchgExpMul * r) := by
+            exact_mod_cast (by simpa [mul_assoc] using hnat)
+          linarith
+        have hpow8 := one_sub_pow_ge_one_eighth hC2 hr_lt ht0 hCt1
+        calc ((psiG0 b C * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0)) : ℝ≥0) : ℝ)
+            ≤ ((psiG0 b C : ℝ≥0) : ℝ) := by
+              have : psiG0 b C * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0)) ≤ psiG0 b C * 1 :=
+                mul_le_mul_of_nonneg_left tsub_le_self bot_le
+              simpa [mul_one] using (NNReal.coe_le_coe.mpr this)
+          _ ≤ ((psiG0 b r : ℝ≥0) : ℝ) * ((1 : ℝ) / 8) := by linarith
+          _ ≤ ((psiG0 b r : ℝ≥0) : ℝ) * (1 - t) ^ (2 * r) :=
+              mul_le_mul_of_nonneg_left hpow8 (NNReal.coe_nonneg _)
 
-private theorem hMchg_drift_le {b C : ℕ} (hlt28 : b < 31) (hok : mchgDepthOK b C = true) :
-    (gC logCap (8 * b) C 0 0 * ((mchgLNum C : ℝ≥0) / (mchgLDen C : ℝ≥0)) / (logCap : ℝ≥0)) /
-      (1 - gC logCap (8 * b) C 0 0) ≤ (mchgDeltaU b : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
-  obtain ⟨hC2, hslope, h30, h43⟩ := mchgDepthOK_unpack hlt28 hok
-  have hld_pos : 0 < mchgLDen C := by
-    rcases hslope with ⟨_, _, hld⟩ | ⟨_, hld⟩ <;> omega
-  set num : ℕ := 2 ^ (240 * C)
-  set den : ℕ := Nat.factorial C * 2 ^ (C * (8 * b + 1))
+private theorem hMchg_drift_le {b C : ℕ} (hltTop : b < mchgTopBytes) (hok : mchgDepthOK b C = true) :
+    (psiG0 b C * (C : ℝ≥0) / (logCapBound : ℝ≥0)) / (1 - psiG0 b C) ≤
+      (mchgDeltaU b : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
+  obtain ⟨_, h30, _, h43⟩ := mchgDepthOK_unpack hltTop hok
+  set num : ℕ := 2 ^ (mchgExpMul * C)
+  set den : ℕ := Nat.factorial (2 * C) * 2 ^ (8 * b * C)
   have hnum_lt_den : num < den := by
     have hpos : 0 < num := by positivity
     omega
-  have hg0_eq : gC logCap (8 * b) C 0 0 = (num : ℝ≥0) / (den : ℝ≥0) := by
-    unfold gC
-    rw [ite_eq_right (by omega : ¬ C ≤ 0)]
-    simp only [Nat.sub_zero, Nat.mul_zero]
-    congr 1
-    · have hlog : (logCap * logCap) ^ C = num := by
-        unfold logCap num; rw [← pow_add, ← pow_mul]
-      exact_mod_cast hlog
-    · simp only [den]; push_cast; rfl
+  have hg0_eq : psiG0 b C = (num : ℝ≥0) / (den : ℝ≥0) := psiG0_eq_num_div_den b C
   have hden_pos : (0 : ℝ≥0) < (den : ℝ≥0) := by exact_mod_cast (show 0 < den by omega)
-  have hsub_pos : (0 : ℝ≥0) < ((den - num : ℕ) : ℝ≥0) := by exact_mod_cast (show 0 < den - num by omega)
-  have h1sub : (1 : ℝ≥0) - gC logCap (8 * b) C 0 0 = ((den - num : ℕ) : ℝ≥0) / (den : ℝ≥0) := by
+  have h1sub : (1 : ℝ≥0) - psiG0 b C = ((den - num : ℕ) : ℝ≥0) / (den : ℝ≥0) := by
     rw [hg0_eq, ← NNReal.coe_inj, NNReal.coe_sub (by rw [div_le_one hden_pos]; exact_mod_cast hnum_lt_den.le),
       NNReal.coe_one, NNReal.coe_div, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_natCast,
       NNReal.coe_natCast, Nat.cast_sub hnum_lt_den.le]
@@ -1600,53 +2046,60 @@ private theorem hMchg_drift_le {b C : ℕ} (hlt28 : b < 31) (hok : mchgDepthOK b
     field_simp [hdenR]
   rw [h1sub, hg0_eq, ← NNReal.coe_le_coe]
   push_cast
-  have hld_ne : (mchgLDen C : ℝ) ≠ 0 := by exact_mod_cast hld_pos.ne'
-  have hlog_eq : (logCap : ℝ) = (2 : ℝ) ^ 120 := by unfold logCap; norm_num
+  have hlog_eq : (logCapBound : ℝ) = (2 : ℝ) ^ logCapBits := by unfold logCapBound; push_cast; rfl
   rw [hlog_eq]
   have hden_ne : (den : ℝ) ≠ 0 := by exact_mod_cast (show den ≠ 0 by omega)
   have hsub_ne : ((den - num : ℕ) : ℝ) ≠ 0 := by exact_mod_cast (show den - num ≠ 0 by omega)
-  have h43R : (mchgLNum C : ℝ) * (num : ℝ) * (2 : ℝ) ^ 19 ≤
-      (mchgLDen C : ℝ) * (mchgDeltaU b : ℝ) * ((den - num : ℕ) : ℝ) := by
+  have h43R : (C : ℝ) * (num : ℝ) * (2 : ℝ) ^ mchgDriftShift ≤ (mchgDeltaU b : ℝ) * ((den - num : ℕ) : ℝ) := by
     exact_mod_cast h43
+  have hpow139 : (2 : ℝ) ^ 139 = (2 : ℝ) ^ logCapBits * (2 : ℝ) ^ mchgDriftShift := by
+    rw [← pow_add, show logCapBits + mchgDriftShift = 139 by unfold mchgDriftShift logCapBits; omega]
   rw [inv_pow]
-  field_simp [hld_ne, hden_ne, hsub_ne]
+  field_simp [hden_ne, hsub_ne]
   rw [div_le_iff₀ (by
     rw [NNReal.coe_sub (by exact_mod_cast hnum_lt_den.le), NNReal.coe_natCast, NNReal.coe_natCast]
     have : (num : ℝ) < (den : ℝ) := by exact_mod_cast hnum_lt_den
     linarith)]
   rw [NNReal.coe_sub (by exact_mod_cast hnum_lt_den.le), NNReal.coe_natCast, NNReal.coe_natCast]
   rw [Nat.cast_sub hnum_lt_den.le] at h43R
-  linarith
+  have h2pos : (0 : ℝ) < (2 : ℝ) ^ logCapBits := by positivity
+  have hgoal : (num : ℝ) * (C : ℝ) * ((2 : ℝ) ^ logCapBits * (2 : ℝ) ^ mchgDriftShift) ≤
+      (mchgDeltaU b : ℝ) * (2 : ℝ) ^ logCapBits * ((den : ℝ) - (num : ℝ)) := by
+    nlinarith
+  rw [hpow139]; linarith
 
-/-- Scaled supporting-tangent potential cell `H_C(k, s) = (g_C(k, s) - g_0·(1 - L_rat·s/n)) / (1 - g_0)`. -/
-noncomputable def hMchgCell (tree d k s : ℕ) : ℝ≥0 :=
+open Classical in
+/-- Scaled supporting-tangent potential cell `H_C(L) = (Ψ(L) - g_0·(1 - C·s/n)) / (1 - g_0)`. -/
+noncomputable def hMchgCell (tree d : ℕ) (L : Log) : ℝ≥0 :=
   let b := mchgBytes tree d
   let C := mchgCap tree d
-  let g0 := gC logCap (8 * b) C 0 0
-  let Lr : ℝ≥0 := (mchgLNum C : ℝ≥0) / (mchgLDen C : ℝ≥0)
-  (gC logCap (8 * b) C k s - g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0))) / (1 - g0)
+  let g0 := psiG0 b C
+  let s := mchgPairCount tree d L
+  (psiCell tree d L - g0 * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0))) / (1 - g0)
 
-theorem hMchgCell_zero (tree d : ℕ) : hMchgCell tree d 0 0 = 0 := by
+theorem hMchgCell_nil (tree d : ℕ) : hMchgCell tree d [] = 0 := by
   unfold hMchgCell
-  simp
+  simp [psiCell_nil, mchgPairCount_nil]
 
-theorem hMchgCell_ge_one {tree d k s : ℕ} (hp : (tree, d) ∈ mchgTruncDepths)
-    (hk : mchgCap tree d ≤ k) : 1 ≤ hMchgCell tree d k s := by
+theorem hMchgCell_ge_one {tree d : ℕ} {L : Log} (hp : (tree, d) ∈ mchgTruncDepths)
+    (hk : mchgCap tree d ≤ mchgNodeHits tree d L) : 1 ≤ hMchgCell tree d L := by
   have hok := mchgTruncDepths_ok (tree, d) hp
-  have hg0_lt : gC logCap (8 * mchgBytes tree d) (mchgCap tree d) 0 0 < 1 :=
-    gC_zero_lt_one hok.2.2.2.1 hok.2.2.2.2
-  have h1sub_pos : (0 : ℝ≥0) < 1 - gC logCap (8 * mchgBytes tree d) (mchgCap tree d) 0 0 :=
+  have hg0_lt : psiG0 (mchgBytes tree d) (mchgCap tree d) < 1 :=
+    psiG0_lt_one hok.2.2.2.1 hok.2.2.2.2
+  have h1sub_pos : (0 : ℝ≥0) < 1 - psiG0 (mchgBytes tree d) (mchgCap tree d) :=
     tsub_pos_of_lt hg0_lt
   unfold hMchgCell
   dsimp only
-  have hgk : gC logCap (8 * mchgBytes tree d) (mchgCap tree d) k s = 1 := by
-    unfold gC; rw [ite_eq_left hk]
-  rw [hgk, one_le_div h1sub_pos]
+  have hpsi1 : psiCell tree d L = 1 := by
+    unfold psiCell
+    have hr0 : mchgCap tree d - mchgNodeHits tree d L = 0 := by omega
+    rw [hr0, psiDisj_zero_r]
+  rw [hpsi1, one_le_div h1sub_pos]
   refine tsub_le_tsub_left ?_ 1
-  calc gC logCap (8 * mchgBytes tree d) (mchgCap tree d) 0 0 * (1 - _)
-      ≤ gC logCap (8 * mchgBytes tree d) (mchgCap tree d) 0 0 * 1 :=
+  calc psiG0 (mchgBytes tree d) (mchgCap tree d) * (1 - _)
+      ≤ psiG0 (mchgBytes tree d) (mchgCap tree d) * 1 :=
         mul_le_mul_of_nonneg_left tsub_le_self bot_le
-    _ = gC logCap (8 * mchgBytes tree d) (mchgCap tree d) 0 0 := mul_one _
+    _ = psiG0 (mchgBytes tree d) (mchgCap tree d) := mul_one _
 
 private theorem mchgDeltaAt_eq_of_mem {tree d : ℕ} (hp : (tree, d) ∈ mchgTruncDepths) :
     mchgDeltaAt tree d = mchgDeltaU (mchgBytes tree d) := by
@@ -1656,48 +2109,87 @@ private theorem mchgDeltaAt_eq_of_mem {tree d : ℕ} (hp : (tree, d) ∈ mchgTru
     rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;> rfl
   rw [hH, ite_eq_left ⟨hok.2.1, hok.2.2.1⟩]
 
-private theorem baseline_step_le (g0 Lr : ℝ≥0) (s : ℕ) :
-    g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0)) ≤
-      g0 * (1 - Lr * ((s + 1 : ℕ) : ℝ≥0) / (logCap : ℝ≥0)) + g0 * Lr / (logCap : ℝ≥0) := by
-  have h1 : (1 : ℝ≥0) - Lr * (s : ℝ≥0) / (logCap : ℝ≥0) ≤
-      (1 - Lr * ((s + 1 : ℕ) : ℝ≥0) / (logCap : ℝ≥0)) + Lr / (logCap : ℝ≥0) := by
+private theorem baseline_step_le (g0 C : ℝ≥0) (s : ℕ) :
+    g0 * (1 - C * (s : ℝ≥0) / (logCapBound : ℝ≥0)) ≤
+      g0 * (1 - C * ((s + 1 : ℕ) : ℝ≥0) / (logCapBound : ℝ≥0)) + g0 * C / (logCapBound : ℝ≥0) := by
+  have h1 : (1 : ℝ≥0) - C * (s : ℝ≥0) / (logCapBound : ℝ≥0) ≤
+      (1 - C * ((s + 1 : ℕ) : ℝ≥0) / (logCapBound : ℝ≥0)) + C / (logCapBound : ℝ≥0) := by
     rw [tsub_le_iff_right]
-    have hadd : Lr * ((s + 1 : ℕ) : ℝ≥0) / (logCap : ℝ≥0) =
-        Lr / (logCap : ℝ≥0) + Lr * (s : ℝ≥0) / (logCap : ℝ≥0) := by
+    have hadd : C * ((s + 1 : ℕ) : ℝ≥0) / (logCapBound : ℝ≥0) =
+        C / (logCapBound : ℝ≥0) + C * (s : ℝ≥0) / (logCapBound : ℝ≥0) := by
       push_cast; ring
     rw [add_assoc, ← hadd]
     exact le_tsub_add
-  calc g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0))
-      ≤ g0 * ((1 - Lr * ((s + 1 : ℕ) : ℝ≥0) / (logCap : ℝ≥0)) + Lr / (logCap : ℝ≥0)) :=
+  calc g0 * (1 - C * (s : ℝ≥0) / (logCapBound : ℝ≥0))
+      ≤ g0 * ((1 - C * ((s + 1 : ℕ) : ℝ≥0) / (logCapBound : ℝ≥0)) + C / (logCapBound : ℝ≥0)) :=
         mul_le_mul_of_nonneg_left h1 bot_le
-    _ = g0 * (1 - Lr * ((s + 1 : ℕ) : ℝ≥0) / (logCap : ℝ≥0)) + g0 * Lr / (logCap : ℝ≥0) := by ring
+    _ = g0 * (1 - C * ((s + 1 : ℕ) : ℝ≥0) / (logCapBound : ℝ≥0)) + g0 * C / (logCapBound : ℝ≥0) := by ring
 
-theorem hMchgCell_step_parent {tree d k s : ℕ} (hp : (tree, d) ∈ mchgTruncDepths) (hs : s < logCap) :
-    hMchgCell tree d k (s + 1) ≤ hMchgCell tree d k s + (mchgDeltaAt tree d : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
+open Classical in
+theorem hMchgCell_step_parent {tree d : ℕ} {L : Log} {q : ByteArray} {a : Digest}
+    (hp : (tree, d) ∈ mchgTruncDepths) (hl : L.length < logCap)
+    (hm : ∃ j_p bw, mchgMeta q = some (true, tree, d - 1, j_p, bw)) :
+    hMchgCell tree d (L ++ [(q, a)]) ≤ hMchgCell tree d L + (mchgDeltaAt tree d : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
+  obtain ⟨j_p, bw, hmq⟩ := hm
   have hok := mchgTruncDepths_ok (tree, d) hp
   set b := mchgBytes tree d
   set C := mchgCap tree d
-  set g0 := gC logCap (8 * b) C 0 0
-  set Lr : ℝ≥0 := (mchgLNum C : ℝ≥0) / (mchgLDen C : ℝ≥0)
-  have hnum : gC logCap (8 * b) C k (s + 1) - g0 * (1 - Lr * ((s + 1 : ℕ) : ℝ≥0) / (logCap : ℝ≥0)) ≤
-      (gC logCap (8 * b) C k s - g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0))) + g0 * Lr / (logCap : ℝ≥0) := by
+  set g0 := psiG0 b C
+  set s := mchgPairCount tree d L
+  have hs_lt : s < logCapBound := lt_of_lt_of_le (lt_of_le_of_lt (mchgPairCount_le_length hok.2.1 L) hl) logCap_le_bound
+  have hnohit : ∀ j, ¬ isMchgHitAtNode L tree d j q a := by
+    rintro j ⟨_, hmq', _⟩
+    rw [hmq, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at hmq'
+    have := hok.2.1; omega
+  have hnodes : mchgHitNodes tree d (L ++ [(q, a)]) = mchgHitNodes tree d L :=
+    mchgHitNodes_snoc_nohit hnohit
+  have hpair : mchgPairCount tree d (L ++ [(q, a)]) = s + 1 := by
+    rw [mchgPairCount_snoc hok.2.1, hmq]; dsimp only
+    have hne : ¬ (tree = tree ∧ d - 1 = d) := by have := hok.2.1; omega
+    rw [if_neg hne, if_pos ⟨rfl, rfl, rfl⟩]
+  have hpool : ∀ j, (mchgNodePool tree d j (L ++ [(q, a)]) : ℝ≥0) =
+      Function.update (Function.update (fun j' => (mchgNodePool tree d j' L : ℝ≥0))
+        (2 * j_p) ((mchgNodePool tree d (2 * j_p) L : ℝ≥0) + 1))
+        (2 * j_p + 1) ((mchgNodePool tree d (2 * j_p + 1) L : ℝ≥0) + 1) j := by
+    intro j
+    rw [mchgNodePool_snoc hok.2.1, hmq]; dsimp only
+    have hne1 : ¬ (tree = tree ∧ d - 1 = d ∧ j_p = j) := by have := hok.2.1; omega
+    rw [if_neg hne1]
+    by_cases h2 : j = 2 * j_p + 1
+    · subst h2
+      rw [if_pos ⟨rfl, rfl, rfl, by omega⟩, Function.update_self]; push_cast; rfl
+    · rw [Function.update_of_ne h2]
+      by_cases h1 : j = 2 * j_p
+      · subst h1
+        rw [if_pos ⟨rfl, rfl, rfl, by omega⟩, Function.update_self]; push_cast; rfl
+      · rw [Function.update_of_ne h1, if_neg (by intro ⟨_, _, _, hd⟩; omega), add_zero]
+  have hpsi_le : psiCell tree d (L ++ [(q, a)]) ≤ psiCell tree d L := by
+    unfold psiCell
+    simp only [mchgNodeHits, hnodes, hpair]
+    have hu_eq : logCapBound - s = (logCapBound - (s + 1)) + 1 := by omega
+    rw [hu_eq]
+    rw [psiDisj_congr (fun j _ => hpool j)]
+    exact psiDisj_step_parent _ (by omega : 2 * j_p ≠ 2 * j_p + 1) _
+  have hnum : psiCell tree d (L ++ [(q, a)]) - g0 * (1 - (C : ℝ≥0) * ((s + 1 : ℕ) : ℝ≥0) / (logCapBound : ℝ≥0)) ≤
+      (psiCell tree d L - g0 * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0))) + g0 * (C : ℝ≥0) / (logCapBound : ℝ≥0) := by
     rw [tsub_le_iff_right]
-    calc gC logCap (8 * b) C k (s + 1)
-        ≤ gC logCap (8 * b) C k s := gC_mono_s hs
-      _ ≤ (gC logCap (8 * b) C k s - g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0))) +
-            g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0)) := le_tsub_add
-      _ ≤ (gC logCap (8 * b) C k s - g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0))) +
-            (g0 * (1 - Lr * ((s + 1 : ℕ) : ℝ≥0) / (logCap : ℝ≥0)) + g0 * Lr / (logCap : ℝ≥0)) :=
-          add_le_add le_rfl (baseline_step_le g0 Lr s)
+    calc psiCell tree d (L ++ [(q, a)])
+        ≤ psiCell tree d L := hpsi_le
+      _ ≤ (psiCell tree d L - g0 * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0))) +
+            g0 * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0)) := le_tsub_add
+      _ ≤ (psiCell tree d L - g0 * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0))) +
+            (g0 * (1 - (C : ℝ≥0) * ((s + 1 : ℕ) : ℝ≥0) / (logCapBound : ℝ≥0)) + g0 * (C : ℝ≥0) / (logCapBound : ℝ≥0)) :=
+          add_le_add le_rfl (baseline_step_le g0 (C : ℝ≥0) s)
       _ = _ := by ring
   unfold hMchgCell
   dsimp only
-  calc (gC logCap (8 * b) C k (s + 1) - g0 * (1 - Lr * ((s + 1 : ℕ) : ℝ≥0) / (logCap : ℝ≥0))) / (1 - g0)
-      ≤ ((gC logCap (8 * b) C k s - g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0))) +
-          g0 * Lr / (logCap : ℝ≥0)) / (1 - g0) := div_le_div_of_nonneg_right hnum bot_le
-    _ = (gC logCap (8 * b) C k s - g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0))) / (1 - g0) +
-          (g0 * Lr / (logCap : ℝ≥0)) / (1 - g0) := add_div _ _ _
-    _ ≤ (gC logCap (8 * b) C k s - g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0))) / (1 - g0) +
+  rw [hpair]
+  calc (psiCell tree d (L ++ [(q, a)]) - g0 * (1 - (C : ℝ≥0) * ((s + 1 : ℕ) : ℝ≥0) / (logCapBound : ℝ≥0))) / (1 - g0)
+      ≤ ((psiCell tree d L - g0 * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0))) +
+          g0 * (C : ℝ≥0) / (logCapBound : ℝ≥0)) / (1 - g0) := div_le_div_of_nonneg_right hnum bot_le
+    _ = (psiCell tree d L - g0 * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0))) / (1 - g0) +
+          (g0 * (C : ℝ≥0) / (logCapBound : ℝ≥0)) / (1 - g0) := add_div _ _ _
+    _ ≤ (psiCell tree d L - g0 * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0))) / (1 - g0) +
           (mchgDeltaAt tree d : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
         rw [mchgDeltaAt_eq_of_mem hp]
         exact add_le_add le_rfl (hMchg_drift_le hok.2.2.2.1 hok.2.2.2.2)
@@ -1706,107 +2198,208 @@ open Classical in
 theorem hMchgCell_step_self {tree d : ℕ} {L : Log} {q : ByteArray}
     (hp : (tree, d) ∈ mchgTruncDepths) (hl : L.length < logCap)
     (hm : ∃ isInt j bw, mchgMeta q = some (isInt, tree, d, j, bw)) :
-    ∑ a : Digest, hMchgCell tree d (mchgHits tree d (L ++ [(q, a)])) (mchgPairCount tree d (L ++ [(q, a)])) ≤
-      (hMchgCell tree d (mchgHits tree d L) (mchgPairCount tree d L) +
-        (mchgDeltaAt tree d : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139) * 2 ^ 256 := by
+    ∑ a : Digest, hMchgCell tree d (L ++ [(q, a)]) ≤
+      (hMchgCell tree d L + (mchgDeltaAt tree d : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139) * 2 ^ 256 := by
   obtain ⟨isInt, j, bw, hmq⟩ := hm
   have hok := mchgTruncDepths_ok (tree, d) hp
+  have hb := mchgMeta_bounds hmq
+  have hj_lt : j < 2 ^ d := hb.2.2.1
   set b := mchgBytes tree d
   set C := mchgCap tree d
-  set k := mchgHits tree d L
+  set k := mchgNodeHits tree d L
   set s := mchgPairCount tree d L
-  set g0 := gC logCap (8 * b) C 0 0
-  set Lr : ℝ≥0 := (mchgLNum C : ℝ≥0) / (mchgLDen C : ℝ≥0)
-  set B0 : ℝ≥0 := g0 * (1 - Lr * (s : ℝ≥0) / (logCap : ℝ≥0))
-  set B1 : ℝ≥0 := g0 * (1 - Lr * ((s + 1 : ℕ) : ℝ≥0) / (logCap : ℝ≥0))
-  have hs_lt : s < logCap := lt_of_le_of_lt (mchgPairCount_le_length hok.2.1 L) hl
+  set u' := logCapBound - (s + 1)
+  set g0 := psiG0 b C
+  set B0 : ℝ≥0 := g0 * (1 - (C : ℝ≥0) * (s : ℝ≥0) / (logCapBound : ℝ≥0))
+  set B1 : ℝ≥0 := g0 * (1 - (C : ℝ≥0) * ((s + 1 : ℕ) : ℝ≥0) / (logCapBound : ℝ≥0))
+  have hs_lt : s < logCapBound := lt_of_lt_of_le (lt_of_le_of_lt (mchgPairCount_le_length hok.2.1 L) hl) logCap_le_bound
+  have hu_eq : logCapBound - s = u' + 1 := by omega
   have hpair : ∀ a, mchgPairCount tree d (L ++ [(q, a)]) = s + 1 := fun a => by
     rw [mchgPairCount_snoc hok.2.1, hmq]; simp [s]
-  have hB256 : 8 * b ≤ 256 := by have := (mchgBytes_range hok.1 hok.2.2.1).2; omega
-  have hbw24 : 24 ≤ b := (mchgBytes_range hok.1 hok.2.2.1).1
-  have hsum_gC : ∑ a : Digest, gC logCap (8 * b) C (mchgHits tree d (L ++ [(q, a)])) (s + 1) ≤
-      gC logCap (8 * b) C k s * 2 ^ 256 := by
+  have hbw_ge : 23 ≤ b := (mchgBytes_range hok.1 hok.2.2.1).1
+  have hbw_le : b ≤ 32 := (mchgBytes_range hok.1 hok.2.2.1).2
+  have hpool : ∀ a j', (mchgNodePool tree d j' (L ++ [(q, a)]) : ℝ≥0) =
+      Function.update (fun x => (mchgNodePool tree d x L : ℝ≥0)) j ((mchgNodePool tree d j L : ℝ≥0) + 1) j' := by
+    intro a j'
+    rw [mchgNodePool_snoc hok.2.1, hmq]; dsimp only
+    by_cases hje : j' = j
+    · subst hje; rw [if_pos ⟨rfl, rfl, rfl⟩, Function.update_self]; push_cast; rfl
+    · have hne1 : ¬ (tree = tree ∧ d = d ∧ j = j') := fun h => hje h.2.2.symm
+      have hne2 : ¬ (isInt = true ∧ tree = tree ∧ d = d - 1 ∧ j = j' / 2) := by have := hok.2.1; omega
+      rw [if_neg hne1, if_neg hne2, add_zero, Function.update_of_ne hje]
+  have hsum_psi : ∑ a : Digest, psiCell tree d (L ++ [(q, a)]) ≤ psiCell tree d L * 2 ^ 256 := by
     by_cases hdone : C ≤ k
-    · have h1 : gC logCap (8 * b) C k s = 1 := by unfold gC; rw [ite_eq_left hdone]
-      have h2 : ∀ a, gC logCap (8 * b) C (mchgHits tree d (L ++ [(q, a)])) (s + 1) = 1 := fun a => by
-        unfold gC; rw [ite_eq_left (hdone.trans (by rw [mchgHits_snoc]; omega))]
+    · have h1 : psiCell tree d L = 1 := by
+        unfold psiCell; have hr0 : C - k = 0 := by omega
+        change psiDisj _ (C - k) _ _ _ = 1; rw [hr0, psiDisj_zero_r]
+      have h2 : ∀ a, psiCell tree d (L ++ [(q, a)]) = 1 := fun a => by
+        unfold psiCell
+        have hge : C ≤ mchgNodeHits tree d (L ++ [(q, a)]) := hdone.trans (mchgNodeHits_mono tree d)
+        have hr0 : C - mchgNodeHits tree d (L ++ [(q, a)]) = 0 := by omega
+        change psiDisj _ (C - mchgNodeHits tree d (L ++ [(q, a)])) _ _ _ = 1; rw [hr0, psiDisj_zero_r]
       simp_rw [h2]; rw [h1, one_mul, Finset.sum_const, Finset.card_univ, fintype_card_digest,
         nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
     · push Not at hdone
-      simp_rw [mchgHits_snoc]
-      have hcard : (satisfying fun a => isMchgHitAt L tree d q a).card ≤ s * 2 ^ (256 - 8 * b) := by
-        have hsub : (satisfying fun a => isMchgHitAt L tree d q a) ⊆
-            satisfying fun a => trimMchg b a ∈ exposedMchg L tree d j := by
-          intro a ha; rw [mem_satisfying]
-          obtain ⟨_, j', hmq', hmem⟩ := (mem_satisfying _ a).mp ha
-          rw [hmq, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at hmq'
-          obtain ⟨_, _, _, rfl, _⟩ := hmq'; exact hmem
-        calc (satisfying fun a => isMchgHitAt L tree d q a).card
-            ≤ (satisfying fun a => trimMchg b a ∈ exposedMchg L tree d j).card := Finset.card_le_card hsub
-          _ ≤ (exposedMchg L tree d j).card * 2 ^ (8 * (32 - b)) :=
-              card_filter_mem_le _ _ _ (card_trimMchg_fiber hbw24)
-          _ ≤ s * 2 ^ (256 - 8 * b) := by
-              rw [show 8 * (32 - b) = 256 - 8 * b by omega]
-              exact Nat.mul_le_mul_right _ card_exposedMchg_le_pairCount
-      have hstep := gC_step_hit hs_lt hdone hB256 hcard
-      have h256 : (0 : ℝ≥0) < (2 : ℝ≥0) ^ 256 := by positivity
-      rw [inv_mul_le_iff₀ h256] at hstep
-      simpa [k, mul_comm ((2 : ℝ≥0) ^ 256)] using hstep
-  have hsum_sub : ∑ a : Digest, (gC logCap (8 * b) C (mchgHits tree d (L ++ [(q, a)])) (s + 1) - B1) ≤
-      ((gC logCap (8 * b) C k s - B0) + g0 * Lr / (logCap : ℝ≥0)) * 2 ^ 256 := by
-    have hadd : ∑ a : Digest, (gC logCap (8 * b) C (mchgHits tree d (L ++ [(q, a)])) (s + 1) - B1) +
-        B1 * 2 ^ 256 = ∑ a : Digest, gC logCap (8 * b) C (mchgHits tree d (L ++ [(q, a)])) (s + 1) := by
+      set S := (Finset.range (2 ^ d)) \ mchgHitNodes tree d L
+      set p : ℕ → ℝ≥0 := fun x => (mchgNodePool tree d x L : ℝ≥0)
+      by_cases hjm : j ∈ mchgHitNodes tree d L
+      · -- `j` was already hit: `mchgHitNodes` is unchanged and `j ∉ S`, so only `u → u - 1`
+        have heach : ∀ a : Digest, psiCell tree d (L ++ [(q, a)]) ≤ psiCell tree d L := fun a => by
+          have hnodes : mchgHitNodes tree d (L ++ [(q, a)]) = mchgHitNodes tree d L := by
+            by_cases hh : isMchgHitAtNode L tree d j q a
+            · rw [mchgHitNodes_snoc_hit hj_lt hh, Finset.insert_eq_of_mem hjm]
+            · refine mchgHitNodes_snoc_nohit fun j' hj' => ?_
+              rcases hj' with ⟨isInt', hmq', hmem'⟩
+              have hmq_eq := hmq'.symm.trans hmq
+              simp only [Option.some.injEq, Prod.mk.injEq] at hmq_eq
+              obtain ⟨_, _, _, rfl, _⟩ := hmq_eq
+              exact hh ⟨isInt', hmq', hmem'⟩
+          have hnh : mchgNodeHits tree d (L ++ [(q, a)]) = mchgNodeHits tree d L := by
+            unfold mchgNodeHits; rw [hnodes]
+          have hcongr : psiDisj (8 * b) (C - k) u' S (fun x => (mchgNodePool tree d x (L ++ [(q, a)]) : ℝ≥0)) =
+              psiDisj (8 * b) (C - k) u' S p := by
+            refine psiDisj_congr fun x hx => ?_
+            rw [hpool a x]
+            exact Function.update_of_ne (f := p) (fun h : x = j => (Finset.mem_sdiff.mp hx).2 (h ▸ hjm)) _
+          unfold psiCell
+          rw [hnh, hnodes, hpair a]
+          change psiDisj (8 * b) (C - k) u' S (fun x => (mchgNodePool tree d x (L ++ [(q, a)]) : ℝ≥0)) ≤
+            psiDisj (8 * b) (C - k) (logCapBound - s) S p
+          rw [hcongr]
+          exact psiDisj_mono_u (by omega) S p
+        calc ∑ a : Digest, psiCell tree d (L ++ [(q, a)])
+            ≤ ∑ _a : Digest, psiCell tree d L := Finset.sum_le_sum fun a _ => heach a
+          _ = psiCell tree d L * 2 ^ 256 := by
+              rw [Finset.sum_const, Finset.card_univ, fintype_card_digest, nsmul_eq_mul, mul_comm,
+                Nat.cast_pow, Nat.cast_ofNat]
+      · -- `j` is NOT yet hit (`j ∈ S`): split by `isMchgHitAtNode L tree d j q a`
+        have hjS : j ∈ S := Finset.mem_sdiff.mpr ⟨Finset.mem_range.mpr hj_lt, hjm⟩
+        set hit : Digest → Prop := fun a => isMchgHitAtNode L tree d j q a
+        have hval : ∀ a : Digest, psiCell tree d (L ++ [(q, a)]) ≤
+            (if hit a then psiDisj (8 * b) (C - k - 1) u' (S.erase j) p else 0) +
+              psiDisj (8 * b) (C - k) u' S (Function.update p j (p j + 1)) := fun a => by
+          by_cases hh : hit a
+          · rw [ite_eq_left hh]
+            have hnodes : mchgHitNodes tree d (L ++ [(q, a)]) = insert j (mchgHitNodes tree d L) :=
+              mchgHitNodes_snoc_hit hj_lt hh
+            have hcard_ins : mchgNodeHits tree d (L ++ [(q, a)]) = k + 1 := by
+              unfold mchgNodeHits; rw [hnodes, Finset.card_insert_of_notMem hjm]; rfl
+            have hsdiff : (Finset.range (2 ^ d)) \ insert j (mchgHitNodes tree d L) = S.erase j := by
+              ext x; simp [S]; tauto
+            have hpsi_eq : psiCell tree d (L ++ [(q, a)]) = psiDisj (8 * b) (C - k - 1) u' (S.erase j) p := by
+              unfold psiCell
+              rw [hcard_ins, hnodes, hsdiff, hpair a]
+              have hr_sub : C - (k + 1) = C - k - 1 := by omega
+              change psiDisj (8 * b) (C - (k + 1)) u' (S.erase j) _ = _
+              rw [hr_sub]
+              exact psiDisj_congr fun x hx => by
+                rw [hpool a x]
+                exact Function.update_of_ne (Finset.ne_of_mem_erase hx) _ _
+            rw [hpsi_eq]; exact le_self_add
+          · rw [ite_eq_right hh, zero_add]
+            have hnodes : mchgHitNodes tree d (L ++ [(q, a)]) = mchgHitNodes tree d L := by
+              refine mchgHitNodes_snoc_nohit fun j' hj' => ?_
+              rcases hj' with ⟨isInt', hmq', hmem'⟩
+              have hmq_eq := hmq'.symm.trans hmq
+              simp only [Option.some.injEq, Prod.mk.injEq] at hmq_eq
+              obtain ⟨_, _, _, rfl, _⟩ := hmq_eq
+              exact hh ⟨isInt', hmq', hmem'⟩
+            have hnh : mchgNodeHits tree d (L ++ [(q, a)]) = k := by
+              unfold mchgNodeHits; rw [hnodes]; rfl
+            unfold psiCell
+            rw [hnh, hnodes, hpair a]
+            exact le_of_eq (psiDisj_congr (fun x _ => hpool a x))
+        have hcard : (satisfying hit).card ≤ mchgNodePool tree d j L * 2 ^ (256 - 8 * b) := by
+          have hsub : satisfying hit ⊆ satisfying fun a => trimMchg b a ∈ exposedMchg L tree d j := by
+            intro a ha; rw [mem_satisfying]
+            obtain ⟨_, _, hmem⟩ := (mem_satisfying _ a).mp ha
+            exact hmem
+          calc (satisfying hit).card
+              ≤ (satisfying fun a => trimMchg b a ∈ exposedMchg L tree d j).card := Finset.card_le_card hsub
+            _ ≤ (exposedMchg L tree d j).card * 2 ^ (8 * (32 - b)) :=
+                card_filter_mem_le _ _ _ (card_trimMchg_fiber hbw_ge)
+            _ ≤ mchgNodePool tree d j L * 2 ^ (256 - 8 * b) := by
+                rw [show 8 * (32 - b) = 256 - 8 * b by omega]
+                exact Nat.mul_le_mul_right _ card_exposedMchg_le_nodePool
+        have hcard_mul : ((satisfying hit).card : ℝ≥0) ≤ (p j / (2 : ℝ≥0) ^ (8 * b)) * 2 ^ 256 := by
+          have h256 : (2 : ℝ≥0) ^ 256 = (2 : ℝ≥0) ^ (256 - 8 * b) * (2 : ℝ≥0) ^ (8 * b) := by
+            rw [← pow_add, Nat.sub_add_cancel (by omega)]
+          have h8b0 : (2 : ℝ≥0) ^ (8 * b) ≠ 0 := by positivity
+          have hcR : ((satisfying hit).card : ℝ≥0) ≤ p j * (2 : ℝ≥0) ^ (256 - 8 * b) := by
+            simpa [p] using (Nat.cast_le (α := ℝ≥0).mpr hcard)
+          refine hcR.trans_eq ?_
+          rw [h256, div_eq_mul_inv]
+          calc p j * (2 : ℝ≥0) ^ (256 - 8 * b)
+              = p j * (2 : ℝ≥0) ^ (256 - 8 * b) * (((2 : ℝ≥0) ^ (8 * b))⁻¹ * (2 : ℝ≥0) ^ (8 * b)) := by
+                  rw [inv_mul_cancel₀ h8b0, mul_one]
+            _ = _ := by ring
+        calc ∑ a : Digest, psiCell tree d (L ++ [(q, a)])
+            ≤ ∑ a : Digest, ((if hit a then psiDisj (8 * b) (C - k - 1) u' (S.erase j) p else 0) +
+                psiDisj (8 * b) (C - k) u' S (Function.update p j (p j + 1))) :=
+              Finset.sum_le_sum fun a _ => hval a
+          _ = ((satisfying hit).card : ℝ≥0) * psiDisj (8 * b) (C - k - 1) u' (S.erase j) p +
+                psiDisj (8 * b) (C - k) u' S (Function.update p j (p j + 1)) * 2 ^ 256 := by
+              rw [Finset.sum_add_distrib, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
+                Finset.sum_const, Finset.card_univ, fintype_card_digest, nsmul_eq_mul, nsmul_eq_mul,
+                mul_comm ((2 ^ 256 : ℕ) : ℝ≥0), Nat.cast_pow, Nat.cast_ofNat]
+              rfl
+          _ ≤ ((p j / (2 : ℝ≥0) ^ (8 * b)) * 2 ^ 256) * psiDisj (8 * b) (C - k - 1) u' (S.erase j) p +
+                psiDisj (8 * b) (C - k) u' S (Function.update p j (p j + 1)) * 2 ^ 256 :=
+              add_le_add (mul_le_mul_of_nonneg_right hcard_mul bot_le) le_rfl
+          _ = (psiDisj (8 * b) (C - k) u' S (Function.update p j (p j + 1)) +
+                (p j / (2 : ℝ≥0) ^ (8 * b)) * psiDisj (8 * b) (C - k - 1) u' (S.erase j) p) * 2 ^ 256 := by ring
+          _ ≤ psiDisj (8 * b) (C - k) (u' + 1) S p * 2 ^ 256 :=
+              mul_le_mul_of_nonneg_right (psiDisj_step_self_unhit (by omega) hjS p) bot_le
+          _ = psiCell tree d L * 2 ^ 256 := by unfold psiCell; rw [← hu_eq]
+  have hsum_sub : ∑ a : Digest, (psiCell tree d (L ++ [(q, a)]) - B1) ≤
+      ((psiCell tree d L - B0) + g0 * (C : ℝ≥0) / (logCapBound : ℝ≥0)) * 2 ^ 256 := by
+    have hadd : ∑ a : Digest, (psiCell tree d (L ++ [(q, a)]) - B1) + B1 * 2 ^ 256 =
+        ∑ a : Digest, psiCell tree d (L ++ [(q, a)]) := by
       have hB1sum : B1 * 2 ^ 256 = ∑ _a : Digest, B1 := by
         rw [Finset.sum_const, Finset.card_univ, fintype_card_digest, nsmul_eq_mul, mul_comm,
           Nat.cast_pow, Nat.cast_ofNat]
       rw [hB1sum, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun a _ =>
-        tsub_add_cancel_of_le (gC_ge_tangent (by omega) hok.2.2.2.1 hok.2.2.2.2)
+      refine Finset.sum_congr rfl fun a _ => ?_
+      have ht := psiCell_ge_tangent (L := L ++ [(q, a)]) hp (by rw [hpair a]; omega)
+      rw [hpair a] at ht
+      exact tsub_add_cancel_of_le ht
     refine le_of_add_le_add_right (a := B1 * 2 ^ 256) ?_
     rw [hadd]
-    calc ∑ a : Digest, gC logCap (8 * b) C (mchgHits tree d (L ++ [(q, a)])) (s + 1)
-        ≤ gC logCap (8 * b) C k s * 2 ^ 256 := hsum_gC
-      _ ≤ ((gC logCap (8 * b) C k s - B0) + B0) * 2 ^ 256 :=
-          mul_le_mul_of_nonneg_right le_tsub_add bot_le
-      _ ≤ ((gC logCap (8 * b) C k s - B0) + (B1 + g0 * Lr / (logCap : ℝ≥0))) * 2 ^ 256 :=
-          mul_le_mul_of_nonneg_right (add_le_add le_rfl (baseline_step_le g0 Lr s)) bot_le
-      _ = ((gC logCap (8 * b) C k s - B0) + g0 * Lr / (logCap : ℝ≥0)) * 2 ^ 256 + B1 * 2 ^ 256 := by ring
-  simp_rw [hpair]
+    calc ∑ a : Digest, psiCell tree d (L ++ [(q, a)])
+        ≤ psiCell tree d L * 2 ^ 256 := hsum_psi
+      _ ≤ ((psiCell tree d L - B0) + B0) * 2 ^ 256 := mul_le_mul_of_nonneg_right le_tsub_add bot_le
+      _ ≤ ((psiCell tree d L - B0) + (B1 + g0 * (C : ℝ≥0) / (logCapBound : ℝ≥0))) * 2 ^ 256 :=
+          mul_le_mul_of_nonneg_right (add_le_add le_rfl (baseline_step_le g0 (C : ℝ≥0) s)) bot_le
+      _ = ((psiCell tree d L - B0) + g0 * (C : ℝ≥0) / (logCapBound : ℝ≥0)) * 2 ^ 256 + B1 * 2 ^ 256 := by ring
   unfold hMchgCell
   dsimp only
+  simp_rw [hpair]
   rw [← Finset.sum_div]
-  calc (∑ a : Digest, (gC logCap (8 * b) C (mchgHits tree d (L ++ [(q, a)])) (s + 1) - B1)) / (1 - g0)
-      ≤ (((gC logCap (8 * b) C k s - B0) + g0 * Lr / (logCap : ℝ≥0)) * 2 ^ 256) / (1 - g0) :=
+  calc (∑ a : Digest, (psiCell tree d (L ++ [(q, a)]) - B1)) / (1 - g0)
+      ≤ (((psiCell tree d L - B0) + g0 * (C : ℝ≥0) / (logCapBound : ℝ≥0)) * 2 ^ 256) / (1 - g0) :=
         div_le_div_of_nonneg_right hsum_sub bot_le
-    _ = ((gC logCap (8 * b) C k s - B0) / (1 - g0) + (g0 * Lr / (logCap : ℝ≥0)) / (1 - g0)) * 2 ^ 256 := by
+    _ = ((psiCell tree d L - B0) / (1 - g0) + (g0 * (C : ℝ≥0) / (logCapBound : ℝ≥0)) / (1 - g0)) * 2 ^ 256 := by
         rw [mul_div_right_comm, add_div]
-    _ ≤ ((gC logCap (8 * b) C k s - B0) / (1 - g0) + (mchgDeltaAt tree d : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139) * 2 ^ 256 := by
+    _ ≤ ((psiCell tree d L - B0) / (1 - g0) + (mchgDeltaAt tree d : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139) * 2 ^ 256 := by
         rw [mchgDeltaAt_eq_of_mem hp]
         exact mul_le_mul_of_nonneg_right (add_le_add le_rfl (hMchg_drift_le hok.2.2.2.1 hok.2.2.2.2)) bot_le
 
-/-- Sum of scaled supporting-tangent MCHG potentials across all 22 truncated depths (`= 0` at `[]`, `≥ 1` on `BadMchg`). -/
+/-- Sum of scaled supporting-tangent `PHI-DISJ-E1` potentials across all 40 truncated depths. -/
 noncomputable def sumHMchg (L : Log) : ℝ≥0 :=
-  ∑ i : Fin mchgTruncDepths.length,
-    hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2
-      (mchgHits (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L)
-      (mchgPairCount (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L)
+  ∑ i : Fin mchgTruncDepths.length, hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L
 
 theorem sumHMchg_nil : sumHMchg [] = 0 := by
   unfold sumHMchg
-  simp [mchgHits_nil, mchgPairCount_nil, hMchgCell_zero]
+  simp [hMchgCell_nil]
 
 theorem not_badMchg_of_sumHMchg_lt_one {L : Log} (h : sumHMchg L < 1) : ¬ BadMchg L := by
   rintro ⟨p, hp, hge⟩
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hp
   set idx : Fin mchgTruncDepths.length := ⟨i, hi⟩
-  have h1 : (1 : ℝ≥0) ≤ hMchgCell (mchgTruncDepths[idx]).1 (mchgTruncDepths[idx]).2
-      (mchgHits (mchgTruncDepths[idx]).1 (mchgTruncDepths[idx]).2 L)
-      (mchgPairCount (mchgTruncDepths[idx]).1 (mchgTruncDepths[idx]).2 L) :=
+  have h1 : (1 : ℝ≥0) ≤ hMchgCell (mchgTruncDepths[idx]).1 (mchgTruncDepths[idx]).2 L :=
     hMchgCell_ge_one (List.getElem_mem hi) hge
   set f : Fin mchgTruncDepths.length → ℝ≥0 := fun j =>
-    hMchgCell (mchgTruncDepths[j]).1 (mchgTruncDepths[j]).2
-      (mchgHits (mchgTruncDepths[j]).1 (mchgTruncDepths[j]).2 L)
-      (mchgPairCount (mchgTruncDepths[j]).1 (mchgTruncDepths[j]).2 L)
+    hMchgCell (mchgTruncDepths[j]).1 (mchgTruncDepths[j]).2 L
   have hle : f idx ≤ sumHMchg L := Finset.single_le_sum (f := f) (fun _ _ => zero_le) (Finset.mem_univ idx)
   exact not_lt.mpr (h1.trans hle) h
 
@@ -1816,21 +2409,48 @@ def stepDeltaH (q : ByteArray) : ℕ :=
   | some (_, tree, d, _, _) => mchgDeltaAt tree d + mchgDeltaAt tree (d + 1)
   | none => 0
 
+private theorem hMchgCell_snoc_unchanged {tree d : ℕ} {L : Log} {q : ByteArray} {a : Digest}
+    (hd1 : 1 ≤ d)
+    (h1 : ∀ isInt j bw, mchgMeta q ≠ some (isInt, tree, d, j, bw))
+    (h2 : ∀ j bw, mchgMeta q ≠ some (true, tree, d - 1, j, bw)) :
+    hMchgCell tree d (L ++ [(q, a)]) = hMchgCell tree d L := by
+  have hnohit : ∀ j, ¬ isMchgHitAtNode L tree d j q a := by
+    rintro j ⟨isInt, hmq, _⟩; exact h1 isInt j (mchgBytes tree d) hmq
+  have hnodes : mchgHitNodes tree d (L ++ [(q, a)]) = mchgHitNodes tree d L :=
+    mchgHitNodes_snoc_nohit hnohit
+  have hpair : mchgPairCount tree d (L ++ [(q, a)]) = mchgPairCount tree d L := by
+    rw [mchgPairCount_snoc hd1]
+    cases hm : mchgMeta q with
+    | none => simp
+    | some v =>
+      rcases v with ⟨isInt, t, d', j', bw⟩
+      dsimp only
+      have ha : ¬ (t = tree ∧ d' = d) := by rintro ⟨rfl, rfl⟩; exact h1 isInt j' bw hm
+      have hb : ¬ (isInt = true ∧ t = tree ∧ d' = d - 1) := by rintro ⟨rfl, rfl, rfl⟩; exact h2 j' bw hm
+      rw [if_neg ha, if_neg hb, add_zero]
+  have hpool : ∀ j, mchgNodePool tree d j (L ++ [(q, a)]) = mchgNodePool tree d j L := by
+    intro j; rw [mchgNodePool_snoc hd1]
+    cases hm : mchgMeta q with
+    | none => simp
+    | some v =>
+      rcases v with ⟨isInt, t, d', j', bw⟩
+      dsimp only
+      have ha : ¬ (t = tree ∧ d' = d ∧ j' = j) := by rintro ⟨rfl, rfl, _⟩; exact h1 isInt j' bw hm
+      have hb : ¬ (isInt = true ∧ t = tree ∧ d' = d - 1 ∧ j' = j / 2) := by
+        rintro ⟨rfl, rfl, rfl, _⟩; exact h2 j' bw hm
+      rw [if_neg ha, if_neg hb, add_zero]
+  unfold hMchgCell psiCell
+  simp only [mchgNodeHits, hnodes, hpair]
+  congr 2
+  exact psiDisj_congr fun j _ => congrArg Nat.cast (hpool j)
+
 theorem sumHMchg_snoc_of_none {L : Log} {q : ByteArray} (hm : mchgMeta q = none) (a : Digest) :
     sumHMchg (L ++ [(q, a)]) = sumHMchg L := by
   unfold sumHMchg
   refine Finset.sum_congr rfl fun i _ => ?_
   have hok := mchgTruncDepths_ok mchgTruncDepths[i] (List.getElem_mem i.isLt)
-  have hh : mchgHits (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 (L ++ [(q, a)]) =
-      mchgHits (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L := by
-    rw [mchgHits_snoc]
-    have hnh : ¬ isMchgHitAt L (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 q a := by
-      rintro ⟨_, _, hmq, _⟩; rw [hm] at hmq; cases hmq
-    rw [ite_eq_right hnh, add_zero]
-  have hp : mchgPairCount (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 (L ++ [(q, a)]) =
-      mchgPairCount (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L := by
-    rw [mchgPairCount_snoc hok.2.1, hm]; simp
-  rw [hh, hp]
+  exact hMchgCell_snoc_unchanged hok.2.1 (fun _ _ _ h => by rw [hm] at h; cases h)
+    (fun _ _ h => by rw [hm] at h; cases h)
 
 private theorem sum_ite_nodup_le {α : Type*} [DecidableEq α] (l : List α) (hnd : l.Nodup) (x : α) (c : ℝ≥0) :
     (∑ i : Fin l.length, if l[i] = x then c else 0) ≤ c := by
@@ -1868,12 +2488,8 @@ theorem sumHMchg_step {L : Log} {q : ByteArray} (hl : L.length < logCap) :
     unfold sumHMchg
     rw [Finset.sum_comm]
     have hcell : ∀ i : Fin mchgTruncDepths.length,
-        ∑ a : Digest, hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2
-            (mchgHits (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 (L ++ [(q, a)]))
-            (mchgPairCount (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 (L ++ [(q, a)])) ≤
-          (hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2
-            (mchgHits (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L)
-            (mchgPairCount (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L) +
+        ∑ a : Digest, hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 (L ++ [(q, a)]) ≤
+          (hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L +
             ((if mchgTruncDepths[i] = (tree, d) then (mchgDeltaAt tree d : ℝ≥0) else 0) +
              (if mchgTruncDepths[i] = (tree, d + 1) then (mchgDeltaAt tree (d + 1) : ℝ≥0) else 0)) *
               (2 : ℝ≥0)⁻¹ ^ 139) * 2 ^ 256 := by
@@ -1888,69 +2504,51 @@ theorem sumHMchg_step {L : Log} {q : ByteArray} (hl : L.length < logCap) :
         have hp2 : p.2 = d := congrArg Prod.snd hself
         rw [← hp1, ← hp2]
         exact hMchgCell_step_self hmem hl ⟨isInt, j, bw, by rwa [hp1, hp2]⟩
-      · have hhits : ∀ a, mchgHits p.1 p.2 (L ++ [(q, a)]) = mchgHits p.1 p.2 L := fun a => by
-          rw [mchgHits_snoc]
-          suffices ¬ isMchgHitAt L p.1 p.2 q a by simp [this]
-          rintro ⟨_, _, hmq, _⟩
-          rw [hm, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at hmq
-          exact hself (Prod.ext hmq.2.1.symm hmq.2.2.1.symm)
-        simp_rw [hhits]
-        by_cases hpar : p = (tree, d + 1)
+      · by_cases hpar : p = (tree, d + 1)
         · rw [if_neg hself, if_pos hpar, zero_add]
           have hp1 : p.1 = tree := congrArg Prod.fst hpar
           have hp2 : p.2 = d + 1 := congrArg Prod.snd hpar
-          have hhs : mchgPairCount p.1 p.2 L < logCap :=
-            lt_of_le_of_lt (mchgPairCount_le_length hok.2.1 L) hl
-          have hstep_a : ∀ a : Digest, hMchgCell p.1 p.2 (mchgHits p.1 p.2 L)
-                (mchgPairCount p.1 p.2 (L ++ [(q, a)])) ≤
-              hMchgCell p.1 p.2 (mchgHits p.1 p.2 L) (mchgPairCount p.1 p.2 L) +
-                (mchgDeltaAt tree (d + 1) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := fun a => by
-            rw [mchgPairCount_snoc hok.2.1, hm]; dsimp only
-            have hne1 : ¬ (tree = p.1 ∧ d = p.2) := by omega
-            rw [if_neg hne1]
-            split_ifs
-            · rw [← hp1, ← hp2]; exact hMchgCell_step_parent hmem hhs
-            · rw [add_zero]; exact le_self_add
-          calc ∑ a : Digest, _
-              ≤ ∑ _a : Digest, (hMchgCell p.1 p.2 (mchgHits p.1 p.2 L) (mchgPairCount p.1 p.2 L) +
-                  (mchgDeltaAt tree (d + 1) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139) :=
+          have hstep_a : ∀ a : Digest, hMchgCell p.1 p.2 (L ++ [(q, a)]) ≤
+              hMchgCell p.1 p.2 L + (mchgDeltaAt tree (d + 1) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := fun a => by
+            cases isInt with
+            | false =>
+              rw [hMchgCell_snoc_unchanged hok.2.1
+                (fun _ _ _ h => by rw [hm] at h; cases h; exact hself rfl)
+                (fun _ _ h => by rw [hm] at h; cases h)]
+              exact le_self_add
+            | true =>
+              rw [← hp1, ← hp2]
+              exact hMchgCell_step_parent hmem hl ⟨j, bw, by rwa [hp1, hp2, Nat.add_sub_cancel]⟩
+          calc ∑ a : Digest, hMchgCell p.1 p.2 (L ++ [(q, a)])
+              ≤ ∑ _a : Digest, (hMchgCell p.1 p.2 L + (mchgDeltaAt tree (d + 1) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139) :=
                 Finset.sum_le_sum fun a _ => hstep_a a
             _ = _ := by
                 rw [Finset.sum_const, Finset.card_univ, fintype_card_digest, nsmul_eq_mul, mul_comm,
                   Nat.cast_pow, Nat.cast_ofNat]
         · rw [if_neg hself, if_neg hpar, add_zero, zero_mul, add_zero]
-          have hpair : ∀ a, mchgPairCount p.1 p.2 (L ++ [(q, a)]) = mchgPairCount p.1 p.2 L := fun a => by
-            rw [mchgPairCount_snoc hok.2.1, hm]; dsimp only
-            have hne1 : ¬ (tree = p.1 ∧ d = p.2) := fun ⟨h1, h2⟩ => hself (Prod.ext h1.symm h2.symm)
-            have hne2 : ¬ (isInt = true ∧ tree = p.1 ∧ d = p.2 - 1) := by
-              rintro ⟨_, h1, h2⟩
-              exact hpar (Prod.ext h1.symm (by have := hok.2.1; omega))
-            rw [if_neg hne1, if_neg hne2, add_zero]
-          simp_rw [hpair]
+          have hsame : ∀ a : Digest, hMchgCell p.1 p.2 (L ++ [(q, a)]) = hMchgCell p.1 p.2 L := fun a =>
+            hMchgCell_snoc_unchanged hok.2.1
+              (fun _ _ _ h => by rw [hm] at h; cases h; exact hself rfl)
+              (fun _ _ h => by
+                rw [hm] at h; cases h
+                exact hpar (Prod.ext rfl (by have := hok.2.1; omega)))
+          simp_rw [hsame]
           rw [Finset.sum_const, Finset.card_univ, fintype_card_digest, nsmul_eq_mul, mul_comm,
             Nat.cast_pow, Nat.cast_ofNat]
     calc ∑ i : Fin mchgTruncDepths.length, _
         ≤ ∑ i : Fin mchgTruncDepths.length,
-            ((hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2
-              (mchgHits (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L)
-              (mchgPairCount (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L) +
+            ((hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L +
               ((if mchgTruncDepths[i] = (tree, d) then (mchgDeltaAt tree d : ℝ≥0) else 0) +
                (if mchgTruncDepths[i] = (tree, d + 1) then (mchgDeltaAt tree (d + 1) : ℝ≥0) else 0)) *
                 (2 : ℝ≥0)⁻¹ ^ 139) * 2 ^ 256) := Finset.sum_le_sum fun i _ => hcell i
-      _ = (∑ i : Fin mchgTruncDepths.length,
-              hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2
-                (mchgHits (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L)
-                (mchgPairCount (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L) +
+      _ = (∑ i : Fin mchgTruncDepths.length, hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L +
             ((∑ i : Fin mchgTruncDepths.length,
                 if mchgTruncDepths[i] = (tree, d) then (mchgDeltaAt tree d : ℝ≥0) else 0) +
              (∑ i : Fin mchgTruncDepths.length,
                 if mchgTruncDepths[i] = (tree, d + 1) then (mchgDeltaAt tree (d + 1) : ℝ≥0) else 0)) *
               (2 : ℝ≥0)⁻¹ ^ 139) * 2 ^ 256 := by
           rw [← Finset.sum_mul, Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_add_distrib]
-      _ ≤ (∑ i : Fin mchgTruncDepths.length,
-              hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2
-                (mchgHits (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L)
-                (mchgPairCount (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L) +
+      _ ≤ (∑ i : Fin mchgTruncDepths.length, hMchgCell (mchgTruncDepths[i]).1 (mchgTruncDepths[i]).2 L +
             (stepDeltaH q : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139) * 2 ^ 256 := by
           unfold stepDeltaH; rw [hm]; push_cast
           exact mul_le_mul_of_nonneg_right
@@ -2105,34 +2703,9 @@ theorem chernoff_tail_le {M A K : ℕ} {p : ℝ≥0}
     (1 + p / 32) ^ M / ((33 : ℝ≥0) / 32) ^ K ≤ (2 : ℝ≥0)⁻¹ ^ 185 := by
   rw [← NNReal.coe_le_coe]
   push_cast
-  have hexp1 : Real.exp 1 ≤ ((33 : ℝ) / 32) ^ 33 := by
-    have h1 : Real.exp 1 < 2.7182818286 := Real.exp_one_lt_d9
-    have h2 : (2.7182818286 : ℝ) ≤ ((33 : ℝ) / 32) ^ 33 := by norm_num
-    exact h1.le.trans h2
   have h1 : (1 + (p : ℝ) / 32) ^ M ≤ ((33 : ℝ) / 32) ^ A := by
-    have hle : 1 + (p : ℝ) / 32 ≤ Real.exp ((p : ℝ) / 32) := by
-      have := Real.add_one_le_exp ((p : ℝ) / 32); linarith
-    have hpow : (1 + (p : ℝ) / 32) ^ M ≤ Real.exp ((M : ℝ) * ((p : ℝ) / 32)) := by
-      calc (1 + (p : ℝ) / 32) ^ M
-          ≤ (Real.exp ((p : ℝ) / 32)) ^ M := pow_le_pow_left₀ (by positivity) hle M
-        _ = Real.exp ((M : ℝ) * ((p : ℝ) / 32)) := (Real.exp_nat_mul _ M).symm
-    have h33 : (Real.exp ((M : ℝ) * ((p : ℝ) / 32))) ^ 33 ≤ (((33 : ℝ) / 32) ^ A) ^ 33 := by
-      rw [← Real.exp_nat_mul]
-      have harg : (33 : ℝ) * ((M : ℝ) * ((p : ℝ) / 32)) ≤ (A : ℝ) := by
-        have hAR : (33 : ℝ) * (M : ℝ) * (p : ℝ) ≤ (32 : ℝ) * (A : ℝ) := by exact_mod_cast hA
-        linarith
-      calc Real.exp ((33 : ℝ) * ((M : ℝ) * ((p : ℝ) / 32)))
-          ≤ Real.exp (A : ℝ) := Real.exp_le_exp.mpr harg
-        _ = Real.exp ((A : ℝ) * 1) := by ring_nf
-        _ = (Real.exp 1) ^ A := Real.exp_nat_mul 1 A
-        _ ≤ (((33 : ℝ) / 32) ^ 33) ^ A := pow_le_pow_left₀ (Real.exp_pos 1).le hexp1 A
-        _ = (((33 : ℝ) / 32) ^ A) ^ 33 := by rw [← pow_mul, ← pow_mul, mul_comm]
-    refine hpow.trans ?_
-    by_contra hgt
-    push Not at hgt
-    have : (((33 : ℝ) / 32) ^ A) ^ 33 < (Real.exp ((M : ℝ) * ((p : ℝ) / 32))) ^ 33 :=
-      pow_lt_pow_left₀ hgt (by positivity) (by norm_num)
-    linarith
+    have hAR : (33 : ℝ) * (M : ℝ) * (p : ℝ) ≤ (32 : ℝ) * (A : ℝ) := by exact_mod_cast hA
+    exact pow_le_chernoff_base (by positivity) (by linarith)
   have h24 : ((32 : ℝ) / 33) ^ 24 ≤ (2 : ℝ)⁻¹ := by norm_num
   have h4440 : ((32 : ℝ) / 33) ^ 4440 ≤ (2 : ℝ)⁻¹ ^ 185 := by
     rw [show (4440 : ℕ) = 24 * 185 by norm_num, pow_mul]
@@ -2467,16 +3040,23 @@ theorem prob_badPow_le {α : Type} (G : OProg α) :
       prob (fun _ L => mchgPMax t.val < boundedCount (fun _ _ => True)
         (fun _ _ a => powOK6T (queryT.getD t.val 0) a = true) logCap L) G [] ≤ (2 : ℝ≥0)⁻¹ ^ 185 := by
     intro t
-    refine prob_boundedCount_gt_le _ _ logCap (33 * 2 ^ 51 * queryT.getD t.val 0) (mchgPMax t.val)
+    refine prob_boundedCount_gt_le _ _ logCap (33 * 2 ^ (logCapBits - 69) * queryT.getD t.val 0) (mchgPMax t.val)
       ((queryT.getD t.val 0 : ℝ≥0) / 2 ^ 64)
       (fun _ _ _ => card_powOK6T_le _ (queryT_le_2_64 t.isLt)) ?_ (le_rfl) G
-    have hlog : (logCap : ℝ≥0) = (2 : ℝ≥0) ^ 120 := by unfold logCap; norm_num
-    rw [hlog]; push_cast; field_simp; ring_nf; exact le_rfl
+    have hlog : (logCap : ℝ≥0) ≤ (2 : ℝ≥0) ^ (logCapBits - 69) * (2 : ℝ≥0) ^ 64 * 32 := by
+      calc (logCap : ℝ≥0) ≤ (logCapBound : ℝ≥0) := by exact_mod_cast logCap_le_bound
+        _ = (2 : ℝ≥0) ^ (logCapBits - 69) * (2 : ℝ≥0) ^ 64 * 32 := by
+            unfold logCapBound logCapBits; norm_num
+    calc (33 : ℝ≥0) * (logCap : ℝ≥0) * ((queryT.getD t.val 0 : ℝ≥0) / 2 ^ 64)
+        ≤ 33 * ((2 : ℝ≥0) ^ (logCapBits - 69) * (2 : ℝ≥0) ^ 64 * 32) * ((queryT.getD t.val 0 : ℝ≥0) / 2 ^ 64) :=
+          mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hlog bot_le) bot_le
+      _ = 32 * ((33 * 2 ^ (logCapBits - 69) * queryT.getD t.val 0 : ℕ) : ℝ≥0) := by
+          push_cast; field_simp
   calc ∑ t : Fin 3, _ ≤ ∑ _t : Fin 3, ((2 : ℝ≥0)⁻¹ ^ 185) := Finset.sum_le_sum fun t _ => heach t
     _ = 3 * (2 : ℝ≥0)⁻¹ ^ 185 := by simp
 
 theorem prob_badLoad0_le {α : Type} (G : OProg α) :
-    prob (fun _ L => BadLoad0 L) G [] ≤ 22 * (2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185 := by
+    prob (fun _ L => BadLoad0 L) G [] ≤ 64 * (2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185 := by
   classical
   have hsub : ∀ (_x : α) (L : Log), BadLoad0 L → ∃ i ∈ (Finset.univ : Finset (Fin mchgTruncDepths.length)),
       ∃ j ∈ (Finset.univ : Finset (Fin (2 ^ 26))),
@@ -2512,7 +3092,7 @@ theorem prob_badLoad0_le {α : Type} (G : OProg α) :
       intro j
       by_cases hj : j.val < 2 ^ p.2
       · refine (prob_mono (fun _ _ h => h.2) G []).trans ?_
-        set num := 33 * mchgDrawC p.1 * 2 ^ 56 * queryT.getD p.1 0
+        set num := 33 * mchgDrawC p.1 * 2 ^ (logCapBits - 64) * queryT.getD p.1 0
         set den := 32 * 2 ^ p.2
         refine prob_boundedCount_gt_le _ _ logCap ((num + den - 1) / den) (mchgL0Max p.1 p.2)
           (((mchgDrawC p.1 : ℝ≥0) * (queryT.getD p.1 0 : ℝ≥0)) / ((2 : ℝ≥0) ^ 64 * (2 : ℝ≥0) ^ p.2))
@@ -2525,12 +3105,16 @@ theorem prob_badLoad0_le {α : Type} (G : OProg α) :
           omega
         have hceilR : (num : ℝ≥0) ≤ (den : ℝ≥0) * (((num + den - 1) / den : ℕ) : ℝ≥0) := by
           exact_mod_cast hceil
-        have hlog : (logCap : ℝ≥0) = (2 : ℝ≥0) ^ 64 * (2 : ℝ≥0) ^ 56 := by unfold logCap; norm_num
-        rw [hlog]
+        have hlog : (logCap : ℝ≥0) ≤ (2 : ℝ≥0) ^ 64 * (2 : ℝ≥0) ^ (logCapBits - 64) := by
+          calc (logCap : ℝ≥0) ≤ (logCapBound : ℝ≥0) := by exact_mod_cast logCap_le_bound
+            _ = (2 : ℝ≥0) ^ 64 * (2 : ℝ≥0) ^ (logCapBits - 64) := by
+                unfold logCapBound logCapBits; norm_num
         have hne : (2 : ℝ≥0) ^ 64 * (2 : ℝ≥0) ^ p.2 ≠ 0 := by positivity
         rw [mul_div_assoc', div_le_iff₀ (by positivity)]
-        calc (33 : ℝ≥0) * ((2 : ℝ≥0) ^ 64 * (2 : ℝ≥0) ^ 56) * ((mchgDrawC p.1 : ℝ≥0) * (queryT.getD p.1 0 : ℝ≥0))
-            = (2 : ℝ≥0) ^ 64 * (num : ℝ≥0) := by simp only [num]; push_cast; ring
+        calc (33 : ℝ≥0) * (logCap : ℝ≥0) * ((mchgDrawC p.1 : ℝ≥0) * (queryT.getD p.1 0 : ℝ≥0))
+            ≤ 33 * ((2 : ℝ≥0) ^ 64 * (2 : ℝ≥0) ^ (logCapBits - 64)) * ((mchgDrawC p.1 : ℝ≥0) * (queryT.getD p.1 0 : ℝ≥0)) :=
+              mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hlog bot_le) bot_le
+          _ = (2 : ℝ≥0) ^ 64 * (num : ℝ≥0) := by simp only [num]; push_cast; ring
           _ ≤ (2 : ℝ≥0) ^ 64 * ((den : ℝ≥0) * (((num + den - 1) / den : ℕ) : ℝ≥0)) :=
               mul_le_mul_of_nonneg_left hceilR bot_le
           _ = 32 * (((num + den - 1) / den : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ 64 * (2 : ℝ≥0) ^ p.2) := by
@@ -2550,12 +3134,13 @@ theorem prob_badLoad0_le {α : Type} (G : OProg α) :
   calc ∑ i : Fin mchgTruncDepths.length, _
       ≤ ∑ _i : Fin mchgTruncDepths.length, ((2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185) :=
         Finset.sum_le_sum fun i _ => heach i
-    _ = 22 * (2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185 := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, mchgTruncDepths_length, nsmul_eq_mul]
-        push_cast; ring
+    _ ≤ 64 * (2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185 := by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc (64 : ℝ≥0)]
+        have hle : (mchgTruncDepths.length : ℝ≥0) ≤ 64 := by exact_mod_cast mchgTruncDepths_length_le
+        exact mul_le_mul_of_nonneg_right hle bot_le
 
 theorem prob_badLoad1_le {α : Type} (G : OProg α) :
-    prob (fun _ L => BadLoad1 L) G [] ≤ 22 * (2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185 := by
+    prob (fun _ L => BadLoad1 L) G [] ≤ 64 * (2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185 := by
   classical
   have hsub : ∀ (_x : α) (L : Log), BadLoad1 L → ∃ i ∈ (Finset.univ : Finset (Fin mchgTruncDepths.length)),
       ∃ j ∈ (Finset.univ : Finset (Fin (2 ^ 26))),
@@ -2624,9 +3209,10 @@ theorem prob_badLoad1_le {α : Type} (G : OProg α) :
   calc ∑ i : Fin mchgTruncDepths.length, _
       ≤ ∑ _i : Fin mchgTruncDepths.length, ((2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185) :=
         Finset.sum_le_sum fun i _ => heach i
-    _ = 22 * (2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185 := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, mchgTruncDepths_length, nsmul_eq_mul]
-        push_cast; ring
+    _ ≤ 64 * (2 : ℝ≥0) ^ 26 * (2 : ℝ≥0)⁻¹ ^ 185 := by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc (64 : ℝ≥0)]
+        have hle : (mchgTruncDepths.length : ℝ≥0) ≤ 64 := by exact_mod_cast mchgTruncDepths_length_le
+        exact mul_le_mul_of_nonneg_right hle bot_le
 
 theorem prob_badOff_le {α : Type} (G : OProg α) (n : ℕ)
     (hG : ∀ H, (G.queries H).length ≤ n) (_hn : n ≤ logCap) :
@@ -2727,249 +3313,110 @@ theorem mem_reachEntries_succ {L : Log} {tree d j : ℕ} {root : Digest} {e : By
     · simp [hm]
 
 open Classical in
-/-- Under `¬ BadTop L ∧ ¬ BadMchg L`, the hit count at any valid depth `d ∈ [1..H]` is `< mchgCap tree d`. -/
-theorem mchgHits_lt_cap {L : Log} (h28 : ¬ BadTop L) (hM : ¬ BadMchg L)
+/-- Under `¬ BadTop28 L ∧ ¬ BadMchg L`, the distinct hit-node count at any valid depth `d ∈ [1..H]` is `≤ mchgCap tree d - 1`. -/
+theorem mchgNodeHits_lt_cap {L : Log} (h28 : ¬ BadTop28 L) (hM : ¬ BadMchg L)
     {tree d : ℕ} (ht : tree < 3) (hd1 : 1 ≤ d) (hd2 : d ≤ mchgTreeHt tree) :
-    mchgHits tree d L ≤ mchgCap tree d - 1 := by
-  by_cases hlt : mchgBytes tree d < 31
+    mchgNodeHits tree d L ≤ mchgCap tree d - 1 := by
+  by_cases hlt : mchgBytes tree d < mchgTopBytes
   · have hmem := mem_mchgTruncDepths ht hd1 hd2 hlt
-    have hnot : ¬ mchgCap tree d ≤ mchgHits tree d L := fun hge => hM ⟨(tree, d), hmem, hge⟩
+    have hnot : ¬ mchgCap tree d ≤ mchgNodeHits tree d L := fun hge => hM ⟨(tree, d), hmem, hge⟩
     omega
-  · have h28eq : mchgBytes tree d = 31 := by
-      have hv := mchgBytes_valid tree d ht hd2
-      have hne32 : mchgBytes tree d ≠ 32 := by
+  · have h28eq : mchgBytes tree d = mchgTopBytes := by
+      have hle : mchgBytes tree d ≤ mchgTopBytes := by
         have hcheck : (List.range 3).all (fun t =>
-            (List.range (mchgTreeHt t)).all (fun k => decide (mchgBytes t (k + 1) ≠ 32))) = true := by decide +kernel
+            (List.range (mchgTreeHt t)).all (fun k => decide (mchgBytes t (k + 1) ≤ mchgTopBytes))) = true := by decide +kernel
         have h1 := List.all_eq_true.mp hcheck tree (List.mem_range.mpr ht)
         have h2 := List.all_eq_true.mp h1 (d - 1) (List.mem_range.mpr (by omega))
         have hd' : d - 1 + 1 = d := by omega
         rw [hd'] at h2
         exact of_decide_eq_true h2
-      rcases hv with h | h | h | h <;> omega
-    have hempty : mchgHitIndices tree d L = ∅ := by
-      unfold mchgHitIndices
-      rw [Finset.filter_eq_empty_iff]
-      intro t ht' hhit
-      have hlt' := Finset.mem_range.mp ht'
-      rw [List.getElem?_eq_getElem hlt'] at hhit
-      exact h28 ⟨t, hlt', tree, d, hd1, h28eq, hhit⟩
-    simp [mchgHits, hempty]
-
-open Classical in
-/-- Key counting lemma: for any set `S ⊆ reachEntries L tree root (d+1)` whose targets `(j, trim e.2)` lie
-in a finite set `T`, at most `T.card + mchgHits tree (d+1) L` elements can lie in `S` (under `¬ FullBad L`). -/
-theorem card_subset_reach_le_targets_add_hits {L : Log} (hnd : (L.map Prod.fst).Nodup)
-    {tree d : ℕ} {root : Digest} {S : Finset (ℕ × (ByteArray × Digest))} {T : Finset (ℕ × Digest)}
-    (hS : ∀ je ∈ S, je ∈ reachEntries L tree root (d + 1) ∧
-      (je.1, trimMchg (mchgBytes tree (d + 1)) je.2.2) ∈ T) :
-    S.card ≤ T.card + mchgHits tree (d + 1) L := by
-  set bw := mchgBytes tree (d + 1)
-  let key : ℕ × (ByteArray × Digest) → ℕ × Digest := fun je => (je.1, trimMchg bw je.2.2)
-  let idxOf : (ByteArray × Digest) → ℕ := fun e => L.idxOf e
-  let isFirst : ℕ × (ByteArray × Digest) → Prop := fun je =>
-    ∀ je' ∈ S, key je' = key je → idxOf je.2 ≤ idxOf je'.2
-  have hS_mem : ∀ je ∈ S, je.2 ∈ L := fun je hje => (mem_reachEntries_succ.mp (hS je hje).1).1
-  have hidx_inj : ∀ {e1 e2}, e1 ∈ L → e2 ∈ L → idxOf e1 = idxOf e2 → e1 = e2 := by
-    intro e1 e2 h1 h2 heq
-    have hg1 : L[idxOf e1]'(List.idxOf_lt_length_of_mem h1) = e1 := List.getElem_idxOf _
-    have hg2 : L[idxOf e2]'(List.idxOf_lt_length_of_mem h2) = e2 := List.getElem_idxOf _
-    rw [← hg1, ← hg2]; simp [heq]
-  have hpart : S.card = (S.filter isFirst).card + (S.filter fun je => ¬ isFirst je).card :=
-    (Finset.card_filter_add_card_filter_not (s := S) isFirst).symm
-  rw [hpart]
-  refine Nat.add_le_add ?_ ?_
-  · refine Finset.card_le_card_of_injOn key (fun je hje => (hS je (Finset.mem_filter.mp hje).1).2) ?_
-    intro je1 h1 je2 h2 hkeq
-    obtain ⟨h1S, hf1⟩ := Finset.mem_filter.mp h1
-    obtain ⟨h2S, hf2⟩ := Finset.mem_filter.mp h2
-    have hle1 : idxOf je1.2 ≤ idxOf je2.2 := hf1 je2 h2S hkeq.symm
-    have hle2 : idxOf je2.2 ≤ idxOf je1.2 := hf2 je1 h1S hkeq
-    have heq2 : je1.2 = je2.2 := hidx_inj (hS_mem je1 h1S) (hS_mem je2 h2S) (le_antisymm hle1 hle2)
-    have heq1 : je1.1 = je2.1 := (Prod.mk.inj hkeq).1
-    exact Prod.ext heq1 heq2
-  · refine Finset.card_le_card_of_injOn (fun je => idxOf je.2) ?_ ?_
-    · intro je hje
-      obtain ⟨hjeS, hnf⟩ := Finset.mem_filter.mp hje
-      have hmem := hS_mem je hjeS
-      have hlt : idxOf je.2 < L.length := List.idxOf_lt_length_of_mem hmem
-      have hget : L[idxOf je.2]'hlt = je.2 := List.getElem_idxOf _
-      simp only [isFirst, not_forall, not_le] at hnf
-      obtain ⟨je', hje'S, hkeq, hidx_lt⟩ := hnf
-      have hmem' := hS_mem je' hje'S
-      have hlt' : idxOf je'.2 < L.length := List.idxOf_lt_length_of_mem hmem'
-      have hget' : L[idxOf je'.2]'hlt' = je'.2 := List.getElem_idxOf _
-      have hje'_in_take : je'.2 ∈ L.take (idxOf je.2) := by
-        rw [← hget']
-        have hlt_take : idxOf je'.2 < (L.take (idxOf je.2)).length := by rw [List.length_take]; omega
-        rw [← List.getElem_take (i := idxOf je'.2) (h := hlt_take)]
-        exact List.getElem_mem hlt_take
-      obtain ⟨_, ⟨isInt, bw', hm⟩, _⟩ := mem_reachEntries_succ.mp (hS je hjeS).1
-      obtain ⟨_, ⟨isInt', bw'', hm'⟩, _⟩ := mem_reachEntries_succ.mp (hS je' hje'S).1
-      have hbw' : bw' = bw := (mchgMeta_bounds hm).2.2.2.1
-      rw [hbw'] at hm
-      unfold mchgHitIndices
-      dsimp only
-      rw [Finset.mem_coe, Finset.mem_filter]
-      refine ⟨Finset.mem_range.mpr hlt, ?_⟩
-      rw [List.getElem?_eq_getElem hlt, hget]
-      refine ⟨isInt, je.1, hm, ?_⟩
-      unfold exposedMchg
-      refine Finset.mem_union_left _ ?_
-      rw [List.mem_toFinset]
-      have hj_eq : je'.1 = je.1 := (Prod.mk.inj hkeq).1
-      have htrim_eq : trimMchg (mchgBytes tree (d + 1)) je'.2.2 = trimMchg (mchgBytes tree (d + 1)) je.2.2 :=
-        (Prod.mk.inj hkeq).2
-      refine List.mem_map.mpr ⟨je'.2, List.mem_filter.mpr ⟨hje'_in_take, ?_⟩, htrim_eq⟩
-      rw [hm']; exact decide_eq_true ⟨rfl, rfl, hj_eq⟩
-    · intro je1 h1 je2 h2 heq
-      obtain ⟨h1S, _⟩ := Finset.mem_filter.mp h1
-      obtain ⟨h2S, _⟩ := Finset.mem_filter.mp h2
-      have he2 : je1.2 = je2.2 := hidx_inj (hS_mem je1 h1S) (hS_mem je2 h2S) heq
-      obtain ⟨_, ⟨_, _, hm1⟩, _⟩ := mem_reachEntries_succ.mp (hS je1 h1S).1
-      obtain ⟨_, ⟨_, _, hm2⟩, _⟩ := mem_reachEntries_succ.mp (hS je2 h2S).1
-      rw [he2] at hm1; rw [hm1] at hm2
-      simp only [Option.some.injEq, Prod.mk.injEq] at hm2
-      exact Prod.ext hm2.2.2.2.1 he2
-
-open Classical in
-/-- Per-node reachable entries bound along a single path: `≤ mchgRMax tree (d + 1)`. -/
-theorem card_reachEntries_node_le {L : Log} (hfb : ¬ FullBad L) (h28 : ¬ BadTop L) (hM : ¬ BadMchg L)
-    {tree : ℕ} (ht : tree < 3) (root : Digest) :
-    ∀ d ≤ mchgTreeHt tree, ∀ j,
-      ((reachEntries L tree root d).filter fun pe => pe.1 = j).card ≤ mchgRMax tree (d + 1) := by
-  have hndF : (L.map Prod.fst).Nodup := Classical.byContradiction fun h => hfb (Or.inl h)
-  have hndS : (L.map Prod.snd).Nodup := Classical.byContradiction fun h => hfb (Or.inr (Or.inl h))
-  intro d
-  induction d with
-  | zero =>
-    intro _ j
-    unfold mchgRMax; simp only [Nat.sub_self, List.range_zero, List.map_nil, List.sum_nil, add_zero]
-    refine Finset.card_le_one.mpr ?_
-    intro x hx y hy
-    simp only [Finset.mem_filter, reachEntries, Finset.mem_image, List.mem_toFinset] at hx hy
-    obtain ⟨⟨ex, ⟨hexL, hexr, _⟩, rfl⟩, _⟩ := hx
-    obtain ⟨⟨ey, ⟨heyL, heyr, _⟩, rfl⟩, _⟩ := hy
-    have heq : ex = ey := List.inj_on_of_nodup_map hndS hexL heyL (hexr.trans heyr.symm)
-    rw [heq]
-  | succ d ih =>
-    intro hd j
-    have hd_le : d ≤ mchgTreeHt tree := by omega
-    set S := (reachEntries L tree root (d + 1)).filter fun pe => pe.1 = j
-    set T := ((reachEntries L tree root d).filter fun pe => pe.1 = j / 2).image fun pe =>
-      (j, childMchg (mchgBytes tree (d + 1)) pe.2.1 (j % 2))
-    have hST : ∀ je ∈ S, je ∈ reachEntries L tree root (d + 1) ∧
-        (je.1, trimMchg (mchgBytes tree (d + 1)) je.2.2) ∈ T := by
-      intro je hje
-      obtain ⟨hr, hje1⟩ := Finset.mem_filter.mp hje
-      subst hje1
-      obtain ⟨_, _, ep, hep, hdig⟩ := mem_reachEntries_succ.mp hr
-      refine ⟨hr, Finset.mem_image.mpr ⟨(je.1 / 2, ep), Finset.mem_filter.mpr ⟨hep, rfl⟩, ?_⟩⟩
-      exact Prod.ext rfl hdig.symm
-    have hc1 := card_subset_reach_le_targets_add_hits hndF hST
-    have hcT : T.card ≤ ((reachEntries L tree root d).filter fun pe => pe.1 = j / 2).card :=
-      Finset.card_image_le
-    have hih := ih hd_le (j / 2)
-    have hhits := mchgHits_lt_cap h28 hM ht (by omega) hd
-    have hR : mchgRMax tree (d + 1 + 1) = mchgRMax tree (d + 1) + (mchgCap tree (d + 1) - 1) := by
-      unfold mchgRMax
-      have h1 : d + 1 + 1 - 1 = d + 1 := by omega
-      have h2 : d + 1 - 1 = d := by omega
-      rw [h1, h2, List.range_succ, List.map_append, List.sum_append]
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
       omega
-    omega
+    have hempty : mchgHitNodes tree d L = ∅ := by
+      unfold mchgHitNodes
+      rw [Finset.filter_eq_empty_iff]
+      intro j _ ⟨t, htl, hm⟩
+      rw [List.getElem?_eq_getElem htl] at hm
+      obtain ⟨isInt, hmq, hmem⟩ := hm
+      exact h28 ⟨t, htl, tree, d, hd1, h28eq, isInt, j, hmq, hmem⟩
+    simp [mchgNodeHits, hempty]
 
 open Classical in
-/-- Per-node reachable digests bound: `(reachDigestsAt L tree root d j).card ≤ mchgRMax tree d`. -/
-theorem card_reachDigestsAt_le {L : Log} (hfb : ¬ FullBad L) (h28 : ¬ BadTop L) (hM : ¬ BadMchg L)
-    {tree d j : ℕ} (ht : tree < 3) (hd1 : 1 ≤ d) (hd2 : d ≤ mchgTreeHt tree) (root : Digest) :
-    (reachDigestsAt L tree root d j).card ≤ mchgRMax tree d := by
-  unfold reachDigestsAt
-  refine Finset.card_image_le.trans ?_
-  have h := card_reachEntries_node_le hfb h28 hM ht root (d - 1) (by omega) (j / 2)
-  rwa [show d - 1 + 1 = d by omega] at h
+/-- `CANON-RETRO` canonical target set: `reachDigestsAt` if unique (`card ≤ 1`), else `∅`. -/
+noncomputable def canonTarget (Lq : Log) (tree : ℕ) (root : Digest) (d j : ℕ) : Finset Digest :=
+  if (reachDigestsAt Lq tree root d j).card ≤ 1 then reachDigestsAt Lq tree root d j else ∅
 
 open Classical in
-/-- Total reachable entries bound: `(reachEntries L tree root d).card ≤ 2^d + ∑_{k=1}^d (C(k)-1)·2^(d-k)`. -/
-theorem card_reachEntries_le {L : Log} (hfb : ¬ FullBad L) (h28 : ¬ BadTop L) (hM : ¬ BadMchg L)
-    {tree : ℕ} (ht : tree < 3) (root : Digest) :
-    ∀ d ≤ mchgTreeHt tree,
-      (reachEntries L tree root d).card ≤
-        2 ^ d + ((List.range d).map fun k => (mchgCap tree (k + 1) - 1) * 2 ^ (d - (k + 1))).sum := by
-  have hndF : (L.map Prod.fst).Nodup := Classical.byContradiction fun h => hfb (Or.inl h)
-  have hndS : (L.map Prod.snd).Nodup := Classical.byContradiction fun h => hfb (Or.inr (Or.inl h))
-  intro d
-  induction d with
-  | zero =>
-    intro _
-    simp only [pow_zero, List.range_zero, List.map_nil, List.sum_nil, add_zero]
-    refine Finset.card_le_one.mpr ?_
-    intro x hx y hy
-    simp only [reachEntries, Finset.mem_image, Finset.mem_filter, List.mem_toFinset] at hx hy
-    obtain ⟨ex, ⟨hexL, hexr, _⟩, rfl⟩ := hx
-    obtain ⟨ey, ⟨heyL, heyr, _⟩, rfl⟩ := hy
-    have heq : ex = ey := List.inj_on_of_nodup_map hndS hexL heyL (hexr.trans heyr.symm)
-    rw [heq]
-  | succ d ih =>
-    intro hd
-    set bw := mchgBytes tree (d + 1)
-    set prev := reachEntries L tree root d
-    set T : Finset (ℕ × Digest) := prev.biUnion fun pe =>
-      {(2 * pe.1, childMchg bw pe.2.1 0), (2 * pe.1 + 1, childMchg bw pe.2.1 1)}
-    have hST : ∀ je ∈ reachEntries L tree root (d + 1),
-        je ∈ reachEntries L tree root (d + 1) ∧ (je.1, trimMchg bw je.2.2) ∈ T := by
-      intro je hje
-      obtain ⟨_, _, ep, hep, hdig⟩ := mem_reachEntries_succ.mp hje
-      refine ⟨hje, Finset.mem_biUnion.mpr ⟨(je.1 / 2, ep), hep, ?_⟩⟩
-      simp only [Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq]
-      rcases Nat.mod_two_eq_zero_or_one je.1 with h0 | h1
-      · left; exact ⟨by omega, by simpa [bw, h0] using hdig⟩
-      · right; exact ⟨by omega, by simpa [bw, h1] using hdig⟩
-    have hc1 := card_subset_reach_le_targets_add_hits hndF hST
-    have hcT : T.card ≤ 2 * prev.card := by
-      calc T.card ≤ ∑ pe ∈ prev, ({(2 * pe.1, childMchg bw pe.2.1 0), (2 * pe.1 + 1, childMchg bw pe.2.1 1)} :
-              Finset (ℕ × Digest)).card := Finset.card_biUnion_le
-        _ ≤ ∑ _pe ∈ prev, 2 := Finset.sum_le_sum fun _ _ => (Finset.card_insert_le _ _).trans (by simp)
-        _ = 2 * prev.card := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
-    have hih := ih (by omega)
-    have hhits := mchgHits_lt_cap h28 hM ht (by omega) hd
-    have hsum_succ : ((List.range (d + 1)).map fun k => (mchgCap tree (k + 1) - 1) * 2 ^ (d + 1 - (k + 1))).sum =
-        2 * ((List.range d).map fun k => (mchgCap tree (k + 1) - 1) * 2 ^ (d - (k + 1))).sum +
-          (mchgCap tree (d + 1) - 1) := by
-      rw [List.range_succ, List.map_append, List.sum_append]
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, Nat.sub_self, pow_zero, mul_one]
-      congr 1
-      rw [← List.sum_map_mul_left]
-      congr 1
-      refine List.map_congr_left fun k hk => ?_
-      have hkd : k < d := List.mem_range.mp hk
-      rw [show d + 1 - (k + 1) = (d - (k + 1)) + 1 by omega, pow_succ]
-      ring
-    rw [hsum_succ, pow_succ']
-    omega
+/-- Unconditional `CANON-RETRO` cardinality bound: `(canonTarget ...).card ≤ mchgRMax tree d = 1`. -/
+theorem card_canonTarget_le (Lq : Log) (tree : ℕ) (root : Digest) (d j : ℕ) :
+    (canonTarget Lq tree root d j).card ≤ mchgRMax tree d := by
+  unfold canonTarget mchgRMax
+  split_ifs with h
+  · exact h
+  · simp
 
 open Classical in
-/-- Total leaf reachable entries bound: `(reachEntries L tree root H).card ≤ 2^H + deltaA tree`. -/
-theorem card_reachEntries_H_le {L : Log} (hfb : ¬ FullBad L) (h28 : ¬ BadTop L) (hM : ¬ BadMchg L)
-    {tree : ℕ} (ht : tree < 3) (root : Digest) :
-    (reachEntries L tree root (mchgTreeHt tree)).card ≤ 2 ^ mchgTreeHt tree + deltaA tree := by
-  have h := card_reachEntries_le hfb h28 hM ht root (mchgTreeHt tree) le_rfl
-  have hda : ((List.range (mchgTreeHt tree)).map fun k =>
-      (mchgCap tree (k + 1) - 1) * 2 ^ (mchgTreeHt tree - (k + 1))).sum = deltaA tree := by
+/-- Ambiguous leaf set at log `L` for `tree`: union of all leaf subtrees descending from any hit node `j ∈ mchgHitNodes tree d L`. -/
+noncomputable def mchgAmbigLeaves (L : Log) (tree : ℕ) : Finset ℕ :=
+  (Finset.range (mchgTreeHt tree)).biUnion fun k =>
+    let d := k + 1
+    let H := mchgTreeHt tree
+    (mchgHitNodes tree d L).biUnion fun j =>
+      (Finset.range (2 ^ (H - d))).image fun r => j * 2 ^ (H - d) + r
+
+open Classical in
+/-- Exact `PHI-DISJ-E1` ambiguous leaf cardinality bound: `(mchgAmbigLeaves L tree).card ≤ deltaA tree`. -/
+theorem card_mchgAmbigLeaves_le {L : Log} (h28 : ¬ BadTop28 L) (hM : ¬ BadMchg L)
+    {tree : ℕ} (ht : tree < 3) :
+    (mchgAmbigLeaves L tree).card ≤ deltaA tree := by
+  unfold mchgAmbigLeaves
+  have h1 : ((Finset.range (mchgTreeHt tree)).biUnion fun k =>
+      (mchgHitNodes tree (k + 1) L).biUnion fun j =>
+        (Finset.range (2 ^ (mchgTreeHt tree - (k + 1)))).image fun r =>
+          j * 2 ^ (mchgTreeHt tree - (k + 1)) + r).card ≤
+      ∑ k ∈ Finset.range (mchgTreeHt tree), (mchgCap tree (k + 1) - 1) * 2 ^ (mchgTreeHt tree - (k + 1)) := by
+    refine Finset.card_biUnion_le.trans (Finset.sum_le_sum fun k hk => ?_)
+    have hklt : k < mchgTreeHt tree := Finset.mem_range.mp hk
+    refine (Finset.card_biUnion_le_card_mul _ _ (2 ^ (mchgTreeHt tree - (k + 1))) fun j _ => ?_).trans ?_
+    · exact Finset.card_image_le.trans (by rw [Finset.card_range])
+    · exact Nat.mul_le_mul_right _ (mchgNodeHits_lt_cap h28 hM ht (by omega) (by omega))
+  have hsum_eq : ∀ (n : ℕ) (f : ℕ → ℕ), ∑ k ∈ Finset.range n, f k = ((List.range n).map f).sum := by
+    intro n f; induction n with
+    | zero => simp
+    | succ n ih => rw [Finset.sum_range_succ, List.range_succ, List.map_append, List.sum_append, ih]; simp
+  have hda : ∑ k ∈ Finset.range (mchgTreeHt tree), (mchgCap tree (k + 1) - 1) * 2 ^ (mchgTreeHt tree - (k + 1)) =
+      deltaA tree := by
+    rw [hsum_eq]
     rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;> rfl
-  rwa [hda] at h
+  exact h1.trans_eq hda
 
 open Classical in
-/-- Exact non-canonical entries bound across commit-to-query log growth `Lc = L.take jc ⊆ Lq = L.take jq`:
-every `(j, e) ∈ reachEntries Lq tree root d` differing from `canonEntry Lc tree root d j` is accounted for by
-at most `∑_{k=1}^d (C(k) - 1) · 2^(d - k)` entries (`≤ deltaA tree` at `d = H`). -/
-theorem card_nonCanon_le {L : Log} (hfb : ¬ FullBad L) (h28 : ¬ BadTop L) (hM : ¬ BadMchg L)
-    {tree jc jq : ℕ} (ht : tree < 3) (hjcq : jc ≤ jq) (hjq : jq ≤ L.length) (root : Digest)
-    (hroot_before : ∀ e ∈ L.take jq, e.2 = root → IsRootQ e.1 → e ∈ L.take jc) :
-    ∀ d ≤ mchgTreeHt tree,
-      ((reachEntries (L.take jq) tree root d).filter fun je =>
-        some je.2 ≠ canonEntry (L.take jc) tree root d je.1).card ≤
-      ((List.range d).map fun k => (mchgCap tree (k + 1) - 1) * 2 ^ (d - (k + 1))).sum := by
+theorem not_mem_hitNodes_of_clean {L : Log} {tree p d : ℕ}
+    (hp_lt : p < 2 ^ mchgTreeHt tree) (hclean : p ∉ mchgAmbigLeaves L tree)
+    (hd1 : 1 ≤ d) (hd2 : d ≤ mchgTreeHt tree) :
+    p / 2 ^ (mchgTreeHt tree - d) ∉ mchgHitNodes tree d L := by
+  intro hhit
+  apply hclean
+  unfold mchgAmbigLeaves
+  refine Finset.mem_biUnion.mpr ⟨d - 1, Finset.mem_range.mpr (by omega), ?_⟩
+  have hd_eq : d - 1 + 1 = d := by omega
+  rw [hd_eq]
+  refine Finset.mem_biUnion.mpr ⟨p / 2 ^ (mchgTreeHt tree - d), hhit, ?_⟩
+  refine Finset.mem_image.mpr ⟨p % 2 ^ (mchgTreeHt tree - d), Finset.mem_range.mpr (Nat.mod_lt p (by positivity)), ?_⟩
+  have hdiv := Nat.div_add_mod p (2 ^ (mchgTreeHt tree - d))
+  rw [Nat.mul_comm] at hdiv
+  exact hdiv
+
+open Classical in
+/-- Core `CANON-RETRO` uniqueness theorem: for any clean leaf `p < 2^H` with `p ∉ mchgAmbigLeaves (L.take jq) tree`,
+every reachable entry at every ancestor `(d, p / 2^(H - d))` in `L.take jq` equals `canonEntry (L.take jc)`. -/
+theorem clean_leaf_unique_canon {L : Log} (hfb : ¬ FullBad L)
+    {tree jc jq p : ℕ} (ht : tree < 3) (hjcq : jc ≤ jq) (hjq : jq ≤ L.length) (root : Digest)
+    (hroot_before : ∀ e ∈ L.take jq, e.2 = root → e ∈ L.take jc)
+    (hp_lt : p < 2 ^ mchgTreeHt tree) (hclean : p ∉ mchgAmbigLeaves (L.take jq) tree) :
+    ∀ d ≤ mchgTreeHt tree, ∀ e,
+      (p / 2 ^ (mchgTreeHt tree - d), e) ∈ reachEntries (L.take jq) tree root d →
+      some e = canonEntry (L.take jc) tree root d (p / 2 ^ (mchgTreeHt tree - d)) := by
+  set H := mchgTreeHt tree
   set Lc := L.take jc
   set Lq := L.take jq
   have hpre : Lc <+: Lq := by
@@ -2978,248 +3425,290 @@ theorem card_nonCanon_le {L : Log} (hfb : ¬ FullBad L) (h28 : ¬ BadTop L) (hM 
   have hLq_pre : Lq <+: L := List.take_prefix _ _
   obtain ⟨suf, hsuf⟩ := hLq_pre
   have hfb_q : ¬ FullBad Lq := not_fullBad_of_append (hsuf ▸ hfb)
-  have h28_q : ¬ BadTop Lq := not_badTop_of_append (hsuf ▸ h28)
-  have hM_q : ¬ BadMchg Lq := fun hm => hM (hsuf ▸ badMchg_mono hm)
   have hndF : (Lq.map Prod.fst).Nodup := Classical.byContradiction fun h => hfb_q (Or.inl h)
   have hndS : (Lq.map Prod.snd).Nodup := Classical.byContradiction fun h => hfb_q (Or.inr (Or.inl h))
   intro d
   induction d with
   | zero =>
-    intro _
-    simp only [List.range_zero, List.map_nil, List.sum_nil]
-    refine Nat.le_of_eq (Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun je hje hne => ?_))
-    simp only [reachEntries, Finset.mem_image, Finset.mem_filter, List.mem_toFinset] at hje
-    obtain ⟨e, ⟨heq, her, hem⟩, rfl⟩ := hje
-    have hec : e ∈ Lc := hroot_before e heq her ⟨true, tree, 0, 32, hem⟩
-    have hfind : canonEntry Lc tree root 0 0 = some e := by
-      unfold canonEntry; rw [ite_eq_left rfl]
-      cases hf : Lc.find? (fun e' => decide (e'.2 = root ∧ mchgMeta e'.1 = some (true, tree, 0, 0, 32))) with
-      | none =>
-        have := List.find?_eq_none.mp hf e hec; simp [her, hem] at this
-      | some e' =>
-        have h1 : e' ∈ Lq := hpre.subset (List.mem_of_find?_eq_some hf)
-        have h2 : e'.2 = root := (of_decide_eq_true (List.find?_some
-          (p := fun e' : ByteArray × Digest => decide (e'.2 = root ∧ mchgMeta e'.1 = some (true, tree, 0, 0, 32))) hf)).1
-        rw [List.inj_on_of_nodup_map hndS h1 heq (h2.trans her.symm)]
-    exact hne hfind.symm
+    intro _ e heR
+    have hj0 : p / 2 ^ (H - 0) = 0 := Nat.div_eq_of_lt (by simpa [H] using hp_lt)
+    rw [hj0] at heR ⊢
+    simp only [reachEntries, Finset.mem_image, Finset.mem_filter, List.mem_toFinset, Prod.mk.injEq] at heR
+    obtain ⟨e', ⟨heq, her, hem⟩, _, hre⟩ := heR
+    subst hre
+    have hec : e' ∈ Lc := hroot_before e' heq her
+    unfold canonEntry; rw [ite_eq_left rfl]
+    cases hf : Lc.find? (fun x => decide (x.2 = root ∧ mchgMeta x.1 = some (true, tree, 0, 0, 32))) with
+    | none =>
+      have := List.find?_eq_none.mp hf e' hec; simp [her, hem] at this
+    | some e₁ =>
+      have h1 : e₁ ∈ Lq := hpre.subset (List.mem_of_find?_eq_some hf)
+      have h2 : e₁.2 = root := (of_decide_eq_true (List.find?_some
+        (p := fun x : ByteArray × Digest => decide (x.2 = root ∧ mchgMeta x.1 = some (true, tree, 0, 0, 32))) hf)).1
+      rw [List.inj_on_of_nodup_map hndS h1 heq (h2.trans her.symm)]
   | succ d ih =>
-    intro hd
+    intro hd e heR
     set bw := mchgBytes tree (d + 1)
-    set NCd := (reachEntries Lq tree root d).filter fun je => some je.2 ≠ canonEntry Lc tree root d je.1
-    set NC1 := (reachEntries Lq tree root (d + 1)).filter fun je =>
-      some je.2 ≠ canonEntry Lc tree root (d + 1) je.1
-    set T_nc : Finset (ℕ × Digest) := NCd.biUnion fun pe =>
-      {(2 * pe.1, childMchg bw pe.2.1 0), (2 * pe.1 + 1, childMchg bw pe.2.1 1)}
-    let key : ℕ × (ByteArray × Digest) → ℕ × Digest := fun je => (je.1, trimMchg bw je.2.2)
-    let idxOf : (ByteArray × Digest) → ℕ := fun e => Lq.idxOf e
-    let isFirstNC : ℕ × (ByteArray × Digest) → Prop := fun je =>
-      key je ∈ T_nc ∧ ∀ je' ∈ NC1, key je' = key je → idxOf je.2 ≤ idxOf je'.2
-    have hNC1_mem : ∀ je ∈ NC1, je.2 ∈ Lq := fun je hje =>
-      (mem_reachEntries_succ.mp (Finset.mem_filter.mp hje).1).1
-    have hidx_inj : ∀ {e1 e2}, e1 ∈ Lq → e2 ∈ Lq → idxOf e1 = idxOf e2 → e1 = e2 := by
-      intro e1 e2 h1 h2 heq
-      have hg1 : Lq[idxOf e1]'(List.idxOf_lt_length_of_mem h1) = e1 := List.getElem_idxOf _
-      have hg2 : Lq[idxOf e2]'(List.idxOf_lt_length_of_mem h2) = e2 := List.getElem_idxOf _
-      rw [← hg1, ← hg2]; simp [heq]
-    have hpart : NC1.card = (NC1.filter isFirstNC).card + (NC1.filter fun je => ¬ isFirstNC je).card :=
-      (Finset.card_filter_add_card_filter_not (s := NC1) isFirstNC).symm
-    have hfirst_le : (NC1.filter isFirstNC).card ≤ T_nc.card := by
-      refine Finset.card_le_card_of_injOn key (fun je hje => (Finset.mem_filter.mp hje).2.1) ?_
-      intro je1 h1 je2 h2 hkeq
-      obtain ⟨h1S, _, hf1⟩ := Finset.mem_filter.mp h1
-      obtain ⟨h2S, _, hf2⟩ := Finset.mem_filter.mp h2
-      have heq2 : je1.2 = je2.2 := hidx_inj (hNC1_mem je1 h1S) (hNC1_mem je2 h2S)
-        (le_antisymm (hf1 je2 h2S hkeq.symm) (hf2 je1 h1S hkeq))
-      have heq1 : je1.1 = je2.1 := (Prod.mk.inj hkeq).1
-      exact Prod.ext heq1 heq2
-    have hextra_le : (NC1.filter fun je => ¬ isFirstNC je).card ≤ mchgHits tree (d + 1) Lq := by
-      refine Finset.card_le_card_of_injOn (fun je => idxOf je.2) ?_ ?_
-      · intro je hje
-        obtain ⟨hjeNC, hnf⟩ := Finset.mem_filter.mp hje
-        obtain ⟨hjeR, hne_can⟩ := Finset.mem_filter.mp hjeNC
-        obtain ⟨heLq, ⟨isInt, bw', hm⟩, ep, hepR, hdig⟩ := mem_reachEntries_succ.mp hjeR
-        have hbw' : bw' = bw := (mchgMeta_bounds hm).2.2.2.1
-        rw [hbw'] at hm
-        have hlt : idxOf je.2 < Lq.length := List.idxOf_lt_length_of_mem heLq
-        have hget : Lq[idxOf je.2]'hlt = je.2 := List.getElem_idxOf _
-        unfold mchgHitIndices
-        dsimp only
-        rw [Finset.mem_coe, Finset.mem_filter]
-        refine ⟨Finset.mem_range.mpr hlt, ?_⟩
-        rw [List.getElem?_eq_getElem hlt, hget]
-        refine ⟨isInt, je.1, hm, ?_⟩
-        by_cases hkT : key je ∈ T_nc
-        · -- Not earliest in `NC1` -> earlier `je' ∈ NC1` has same `(je.1, trimMchg bw je.2.2)`
-          have hnotf : ¬ ∀ je' ∈ NC1, key je' = key je → idxOf je.2 ≤ idxOf je'.2 :=
-            fun h => hnf ⟨hkT, h⟩
-          simp only [not_forall, not_le] at hnotf
-          obtain ⟨je', hje'NC, hkeq, hidx_lt⟩ := hnotf
-          have hmem' := hNC1_mem je' hje'NC
-          have hlt' : idxOf je'.2 < Lq.length := List.idxOf_lt_length_of_mem hmem'
-          have hget' : Lq[idxOf je'.2]'hlt' = je'.2 := List.getElem_idxOf _
-          have hje'_in_take : je'.2 ∈ Lq.take (idxOf je.2) := by
-            rw [← hget']
-            have hlt_take : idxOf je'.2 < (Lq.take (idxOf je.2)).length := by rw [List.length_take]; omega
-            rw [← List.getElem_take (i := idxOf je'.2) (h := hlt_take)]
-            exact List.getElem_mem hlt_take
-          obtain ⟨_, ⟨_, _, hm'⟩, _⟩ := mem_reachEntries_succ.mp (Finset.mem_filter.mp hje'NC).1
-          have hj_eq : je'.1 = je.1 := (Prod.mk.inj hkeq).1
-          have htrim_eq : trimMchg (mchgBytes tree (d + 1)) je'.2.2 = trimMchg (mchgBytes tree (d + 1)) je.2.2 :=
-            (Prod.mk.inj hkeq).2
-          unfold exposedMchg
-          refine Finset.mem_union_left _ (List.mem_toFinset.mpr (List.mem_map.mpr
-            ⟨je'.2, List.mem_filter.mpr ⟨hje'_in_take, ?_⟩, htrim_eq⟩))
-          rw [hm']; exact decide_eq_true ⟨rfl, rfl, hj_eq⟩
-        · -- `key je ∉ T_nc` -> parent `(je.1 / 2, ep)` CANNOT be in `NCd`, so `some ep = canonEntry Lc tree root d (je.1 / 2)`!
-          have hep_can : some ep = canonEntry Lc tree root d (je.1 / 2) := by
-            by_contra hne_p
-            have hpNC : (je.1 / 2, ep) ∈ NCd := Finset.mem_filter.mpr ⟨hepR, hne_p⟩
-            apply hkT
-            refine Finset.mem_biUnion.mpr ⟨(je.1 / 2, ep), hpNC, ?_⟩
-            simp only [Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq, key]
-            rcases Nat.mod_two_eq_zero_or_one je.1 with h0 | h1
-            · left; exact ⟨by omega, by simpa [bw, h0] using hdig⟩
-            · right; exact ⟨by omega, by simpa [bw, h1] using hdig⟩
-          -- `ep ∈ Lc` (so `idxOf ep < jc`), and `ep` is internal at `(tree, d, je.1 / 2)`!
-          have hep_in_Lc : ep ∈ Lc := by
-            cases d with
-            | zero =>
-              unfold canonEntry at hep_can; split_ifs at hep_can
-              exact List.mem_of_find?_eq_some hep_can.symm
-            | succ d' =>
-              unfold canonEntry at hep_can
-              obtain ⟨_, _, hf⟩ := Option.bind_eq_some_iff.mp hep_can.symm
-              exact List.mem_of_find?_eq_some hf
-          have hep_meta : ∃ bwp, mchgMeta ep.1 = some (true, tree, d, je.1 / 2, bwp) := by
-            cases d with
-            | zero =>
-              simp only [reachEntries, Finset.mem_image, Finset.mem_filter, List.mem_toFinset, Prod.mk.injEq] at hepR
-              obtain ⟨e', ⟨_, _, hm'⟩, hj0, rfl⟩ := hepR
-              exact ⟨32, by rwa [← hj0]⟩
-            | succ d' =>
-              obtain ⟨_, ⟨isIntP, bwp, hmP⟩, _⟩ := mem_reachEntries_succ.mp hepR
-              have hbP := mchgMeta_bounds hmP
-              have hltH : d' + 1 < mchgTreeHt tree := by omega
-              have htP : isIntP = true := hbP.2.2.2.2.1.mpr hltH
-              exact ⟨bwp, htP ▸ hmP⟩
-          -- Split on whether `je.2 ∈ Lc` or `je.2 ∉ Lc`!
-          by_cases heLc : je.2 ∈ Lc
-          · -- `je.2 ∈ Lc`, so `canonEntry Lc tree root (d+1) je.1 = some e1` with `idxOf e1 < idxOf je.2`!
-            let pred : (ByteArray × Digest) → Bool := fun e =>
-              (match mchgMeta e.1 with | some (_, t, d', j', _) => decide (t = tree ∧ d' = d + 1 ∧ j' = je.1) | none => false) &&
-              decide (trimMchg bw e.2 = childMchg bw ep.1 (je.1 % 2))
-            have hcan_eq : canonEntry Lc tree root (d + 1) je.1 = Lc.find? pred := by
-              unfold canonEntry; rw [← hep_can]; rfl
-            have hpred_je : pred je.2 = true := by
-              simp only [pred, hm, bw, hdig, Bool.and_eq_true, decide_eq_true_eq, and_self]
-            cases hf : Lc.find? pred with
-            | none =>
-              have hnone := List.find?_eq_none.mp hf je.2 heLc
-              exact absurd hpred_je hnone
-            | some e1 =>
-              rw [hf] at hcan_eq
-              obtain ⟨hp1, i1, hi1_lt, hLc_i1, hmin⟩ := List.find?_eq_some_iff_getElem.mp hf
-              have hne1 : je.2 ≠ e1 := fun h => hne_can (by rw [h, hcan_eq])
-              have hLc_len : Lc.length = jc := by
-                rw [List.length_take]; exact Nat.min_eq_left (by omega)
-              have hLq_len : Lq.length = jq := by
-                rw [List.length_take]; exact Nat.min_eq_left hjq
-              have hLq_i1 : Lq[i1]'(by omega) = e1 := by
-                rw [← hLc_i1]; simp only [Lc, Lq, List.getElem_take]
-              have hidx_je_lt_jc : idxOf je.2 < jc := by
-                obtain ⟨i2, hi2, hLc_i2⟩ := List.mem_iff_getElem.mp heLc
-                have hLq_i2 : Lq[i2]'(by omega) = je.2 := by
-                  rw [← hLc_i2]; simp only [Lc, Lq, List.getElem_take]
-                have heq_q : (Lq[idxOf je.2]'hlt).1 = (Lq[i2]'(by omega)).1 := by rw [hget, hLq_i2]
-                have := List.nodup_iff_injective_getElem.mp hndF (a₁ := ⟨idxOf je.2, by simpa using hlt⟩)
-                  (a₂ := ⟨i2, by simpa using (show i2 < Lq.length by omega)⟩) (by simpa using heq_q)
-                have hi_eq : idxOf je.2 = i2 := congrArg Fin.val this
-                omega
-              have hi1_lt_je : i1 < idxOf je.2 := by
-                by_contra hge
-                have hlt_or : idxOf je.2 < i1 := by
-                  have hne_idx : idxOf je.2 ≠ i1 := fun h => hne1 (by rw [← hget, ← hLq_i1]; simp [h])
-                  omega
-                have hnot := hmin (idxOf je.2) hlt_or
-                have hLc_je : Lc[idxOf je.2]'(by omega) = je.2 := by
-                  calc Lc[idxOf je.2]'(by omega) = L[idxOf je.2]'(by omega) := List.getElem_take
-                    _ = Lq[idxOf je.2]'hlt := List.getElem_take.symm
-                    _ = je.2 := hget
-                rw [hLc_je] at hnot
-                simp [hpred_je] at hnot
-              have he1_take : e1 ∈ Lq.take (idxOf je.2) := by
-                rw [← hLq_i1]
-                have ht1 : i1 < (Lq.take (idxOf je.2)).length := by rw [List.length_take]; omega
-                rw [← List.getElem_take (i := i1) (h := ht1)]
-                exact List.getElem_mem ht1
-              obtain ⟨hp1a, hp1b⟩ := Bool.and_eq_true_iff.mp hp1
-              have hp1b' : trimMchg bw e1.2 = childMchg bw ep.1 (je.1 % 2) := of_decide_eq_true hp1b
-              have htrim1 : trimMchg (mchgBytes tree (d + 1)) e1.2 = trimMchg (mchgBytes tree (d + 1)) je.2.2 :=
-                hp1b'.trans hdig.symm
-              unfold exposedMchg
-              refine Finset.mem_union_left _ (List.mem_toFinset.mpr (List.mem_map.mpr
-                ⟨e1, List.mem_filter.mpr ⟨he1_take, hp1a⟩, htrim1⟩))
-          · -- `je.2 ∉ Lc` -> `idxOf je.2 ≥ jc > idxOf ep`, so parent `ep ∈ Lq.take (idxOf je.2)`!
-            have hidx_ge_jc : jc ≤ idxOf je.2 := by
-              by_contra hlt_jc
-              apply heLc
-              have htake : Lc = Lq.take jc := by rw [List.take_take, Nat.min_eq_left hjcq]
-              rw [htake, ← hget]
-              have ht2 : idxOf je.2 < (Lq.take jc).length := by rw [List.length_take]; omega
-              rw [← List.getElem_take (i := idxOf je.2) (h := ht2)]
-              exact List.getElem_mem ht2
-            have hep_in_take : ep ∈ Lq.take (idxOf je.2) := by
-              have htake : Lc = (Lq.take (idxOf je.2)).take jc := by
-                simp only [Lc, Lq, List.take_take]; congr 1; omega
-              rw [htake] at hep_in_Lc
-              exact List.mem_of_mem_take hep_in_Lc
-            obtain ⟨bwp, hmp⟩ := hep_meta
-            unfold exposedMchg
-            refine Finset.mem_union_right _ (List.mem_toFinset.mpr (List.mem_map.mpr
-              ⟨ep, List.mem_filter.mpr ⟨hep_in_take, ?_⟩, hdig.symm⟩))
-            simp [hmp]
-      · intro je1 h1 je2 h2 heq
-        obtain ⟨h1S, _⟩ := Finset.mem_filter.mp h1
-        obtain ⟨h2S, _⟩ := Finset.mem_filter.mp h2
-        have he2 : je1.2 = je2.2 := hidx_inj (hNC1_mem je1 h1S) (hNC1_mem je2 h2S) heq
-        obtain ⟨_, ⟨_, _, hm1⟩, _⟩ := mem_reachEntries_succ.mp (Finset.mem_filter.mp h1S).1
-        obtain ⟨_, ⟨_, _, hm2⟩, _⟩ := mem_reachEntries_succ.mp (Finset.mem_filter.mp h2S).1
-        rw [he2] at hm1; rw [hm1] at hm2
-        simp only [Option.some.injEq, Prod.mk.injEq] at hm2
-        exact Prod.ext hm2.2.2.2.1 he2
-    have hcT : T_nc.card ≤ 2 * NCd.card := by
-      calc T_nc.card ≤ ∑ pe ∈ NCd, ({(2 * pe.1, childMchg bw pe.2.1 0), (2 * pe.1 + 1, childMchg bw pe.2.1 1)} :
-              Finset (ℕ × Digest)).card := Finset.card_biUnion_le
-        _ ≤ ∑ _pe ∈ NCd, 2 := Finset.sum_le_sum fun _ _ => (Finset.card_insert_le _ _).trans (by simp)
-        _ = 2 * NCd.card := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
-    have hih := ih (by omega)
-    have hhits := mchgHits_lt_cap h28_q hM_q ht (by omega) hd
-    have hsum_succ : ((List.range (d + 1)).map fun k => (mchgCap tree (k + 1) - 1) * 2 ^ (d + 1 - (k + 1))).sum =
-        2 * ((List.range d).map fun k => (mchgCap tree (k + 1) - 1) * 2 ^ (d - (k + 1))).sum +
-          (mchgCap tree (d + 1) - 1) := by
-      rw [List.range_succ, List.map_append, List.sum_append]
-      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, Nat.sub_self, pow_zero, mul_one]
-      congr 1
-      rw [← List.sum_map_mul_left]
-      congr 1
-      refine List.map_congr_left fun k hk => ?_
-      have hkd : k < d := List.mem_range.mp hk
-      rw [show d + 1 - (k + 1) = (d - (k + 1)) + 1 by omega, pow_succ]
-      ring
-    rw [hsum_succ]
-    omega
+    set j := p / 2 ^ (H - (d + 1))
+    have hj_lt : j < 2 ^ (d + 1) := by
+      have hpow : 2 ^ H = 2 ^ (d + 1) * 2 ^ (H - (d + 1)) := by
+        rw [← pow_add, Nat.add_sub_cancel' hd]
+      exact (Nat.div_lt_iff_lt_mul (by positivity)).mpr (by rw [← hpow]; exact hp_lt)
+    have hj_div : j / 2 = p / 2 ^ (H - d) := by
+      rw [Nat.div_div_eq_div_mul, ← pow_succ, show H - (d + 1) + 1 = H - d by omega]
+    obtain ⟨heLq, ⟨isInt, bw', hm⟩, ep, hepR, hdig⟩ := mem_reachEntries_succ.mp heR
+    have hbw' : bw' = bw := (mchgMeta_bounds hm).2.2.2.1
+    rw [hbw'] at hm
+    have hep_can : some ep = canonEntry Lc tree root d (j / 2) := by
+      rw [hj_div] at hepR ⊢
+      exact ih (by omega) ep hepR
+    have hep_in_Lc : ep ∈ Lc := by
+      cases d with
+      | zero =>
+        unfold canonEntry at hep_can; split_ifs at hep_can
+        exact List.mem_of_find?_eq_some hep_can.symm
+      | succ d' =>
+        unfold canonEntry at hep_can
+        obtain ⟨_, _, hf⟩ := Option.bind_eq_some_iff.mp hep_can.symm
+        exact List.mem_of_find?_eq_some hf
+    have hep_meta : ∃ bwp, mchgMeta ep.1 = some (true, tree, d, j / 2, bwp) := by
+      cases d with
+      | zero =>
+        simp only [reachEntries, Finset.mem_image, Finset.mem_filter, List.mem_toFinset, Prod.mk.injEq] at hepR
+        obtain ⟨e', ⟨_, _, hm'⟩, hj0', rfl⟩ := hepR
+        exact ⟨32, by rwa [← hj0']⟩
+      | succ d' =>
+        obtain ⟨_, ⟨isIntP, bwp, hmP⟩, _⟩ := mem_reachEntries_succ.mp hepR
+        have hbP := mchgMeta_bounds hmP
+        have hltH : d' + 1 < mchgTreeHt tree := by omega
+        have htP : isIntP = true := hbP.2.2.2.2.1.mpr hltH
+        exact ⟨bwp, htP ▸ hmP⟩
+    have hj_notHit : j ∉ mchgHitNodes tree (d + 1) Lq :=
+      not_mem_hitNodes_of_clean hp_lt hclean (by omega) hd
+    let idxOf : (ByteArray × Digest) → ℕ := fun x => Lq.idxOf x
+    have hlt : idxOf e < Lq.length := List.idxOf_lt_length_of_mem heLq
+    have hget : Lq[idxOf e]'hlt = e := List.getElem_idxOf _
+    have hLc_len : Lc.length = jc := by rw [List.length_take]; exact Nat.min_eq_left (by omega)
+    have hLq_len : Lq.length = jq := by rw [List.length_take]; exact Nat.min_eq_left hjq
+    -- First show `e ∈ Lc`; otherwise `idxOf e ≥ jc > idxOf ep`, triggering a parent hit at `j`!
+    have heLc : e ∈ Lc := by
+      by_contra hnotLc
+      have hidx_ge_jc : jc ≤ idxOf e := by
+        by_contra hlt_jc
+        apply hnotLc
+        have htake : Lc = Lq.take jc := by rw [List.take_take, Nat.min_eq_left hjcq]
+        rw [htake, ← hget]
+        have ht2 : idxOf e < (Lq.take jc).length := by rw [List.length_take]; omega
+        rw [← List.getElem_take (i := idxOf e) (h := ht2)]
+        exact List.getElem_mem ht2
+      have hep_in_take : ep ∈ Lq.take (idxOf e) := by
+        have htake : Lc = (Lq.take (idxOf e)).take jc := by
+          simp only [Lc, Lq, List.take_take]; congr 1; omega
+        rw [htake] at hep_in_Lc
+        exact List.mem_of_mem_take hep_in_Lc
+      obtain ⟨bwp, hmp⟩ := hep_meta
+      apply hj_notHit
+      unfold mchgHitNodes
+      refine Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hj_lt, idxOf e, hlt, ?_⟩
+      rw [List.getElem?_eq_getElem hlt, hget]
+      refine ⟨isInt, hm, Finset.mem_union_right _ (List.mem_toFinset.mpr (List.mem_map.mpr
+        ⟨ep, List.mem_filter.mpr ⟨hep_in_take, ?_⟩, hdig.symm⟩))⟩
+      simp [hmp]
+    -- Now `e ∈ Lc` satisfies `pred`; if `canonEntry` returned an earlier `e₁ ≠ e`, it triggers a self hit at `j`!
+    let pred : (ByteArray × Digest) → Bool := fun x =>
+      (match mchgMeta x.1 with | some (_, t, d', j', _) => decide (t = tree ∧ d' = d + 1 ∧ j' = j) | none => false) &&
+      decide (trimMchg bw x.2 = childMchg bw ep.1 (j % 2))
+    have hcan_eq : canonEntry Lc tree root (d + 1) j = Lc.find? pred := by
+      unfold canonEntry; rw [← hep_can]; rfl
+    have hpred_e : pred e = true := by
+      simp only [pred, hm, bw, hdig, Bool.and_eq_true, decide_eq_true_eq, and_self]
+    rw [hcan_eq]
+    cases hf : Lc.find? pred with
+    | none =>
+      exact absurd hpred_e (List.find?_eq_none.mp hf e heLc)
+    | some e₁ =>
+      by_contra hne1
+      have hne_e : e ≠ e₁ := fun h => hne1 (by rw [h])
+      obtain ⟨hp1, i1, hi1_lt, hLc_i1, hmin⟩ := List.find?_eq_some_iff_getElem.mp hf
+      have hLq_i1 : Lq[i1]'(by omega) = e₁ := by
+        rw [← hLc_i1]; simp only [Lc, Lq, List.getElem_take]
+      have hidx_e_lt_jc : idxOf e < jc := by
+        obtain ⟨i2, hi2, hLc_i2⟩ := List.mem_iff_getElem.mp heLc
+        have hLq_i2 : Lq[i2]'(by omega) = e := by
+          rw [← hLc_i2]; simp only [Lc, Lq, List.getElem_take]
+        have heq_q : (Lq[idxOf e]'hlt).1 = (Lq[i2]'(by omega)).1 := by rw [hget, hLq_i2]
+        have := List.nodup_iff_injective_getElem.mp hndF (a₁ := ⟨idxOf e, by simpa using hlt⟩)
+          (a₂ := ⟨i2, by simpa using (show i2 < Lq.length by omega)⟩) (by simpa using heq_q)
+        have hi_eq : idxOf e = i2 := congrArg Fin.val this
+        omega
+      have hi1_lt_e : i1 < idxOf e := by
+        by_contra hge
+        have hlt_or : idxOf e < i1 := by
+          have hne_idx : idxOf e ≠ i1 := fun h => hne_e (by rw [← hget, ← hLq_i1]; simp [h])
+          omega
+        have hnot := hmin (idxOf e) hlt_or
+        have hLc_e : Lc[idxOf e]'(by omega) = e := by
+          calc Lc[idxOf e]'(by omega) = L[idxOf e]'(by omega) := List.getElem_take
+            _ = Lq[idxOf e]'hlt := List.getElem_take.symm
+            _ = e := hget
+        rw [hLc_e] at hnot
+        simp [hpred_e] at hnot
+      have he1_take : e₁ ∈ Lq.take (idxOf e) := by
+        rw [← hLq_i1]
+        have ht1 : i1 < (Lq.take (idxOf e)).length := by rw [List.length_take]; omega
+        rw [← List.getElem_take (i := i1) (h := ht1)]
+        exact List.getElem_mem ht1
+      obtain ⟨hp1a, hp1b⟩ := Bool.and_eq_true_iff.mp hp1
+      have htrim1 : trimMchg bw e₁.2 = trimMchg bw e.2 := (of_decide_eq_true hp1b).trans hdig.symm
+      apply hj_notHit
+      unfold mchgHitNodes
+      refine Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hj_lt, idxOf e, hlt, ?_⟩
+      rw [List.getElem?_eq_getElem hlt, hget]
+      exact ⟨isInt, hm, Finset.mem_union_left _ (List.mem_toFinset.mpr (List.mem_map.mpr
+        ⟨e₁, List.mem_filter.mpr ⟨he1_take, hp1a⟩, htrim1⟩))⟩
 
 open Classical in
-/-- Non-canonical leaf entries bound at `d = H`: `≤ deltaA tree`. -/
-theorem card_nonCanon_H_le {L : Log} (hfb : ¬ FullBad L) (h28 : ¬ BadTop L) (hM : ¬ BadMchg L)
-    {tree jc jq : ℕ} (ht : tree < 3) (hjcq : jc ≤ jq) (hjq : jq ≤ L.length) (root : Digest)
-    (hroot_before : ∀ e ∈ L.take jq, e.2 = root → IsRootQ e.1 → e ∈ L.take jc) :
-    ((reachEntries (L.take jq) tree root (mchgTreeHt tree)).filter fun je =>
-      some je.2 ≠ canonEntry (L.take jc) tree root (mchgTreeHt tree) je.1).card ≤ deltaA tree := by
-  have h := card_nonCanon_le hfb h28 hM ht hjcq hjq root hroot_before (mchgTreeHt tree) le_rfl
-  have hda : ((List.range (mchgTreeHt tree)).map fun k =>
-      (mchgCap tree (k + 1) - 1) * 2 ^ (mchgTreeHt tree - (k + 1))).sum = deltaA tree := by
-    rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;> rfl
-  rwa [hda] at h
+/-- Along any clean leaf `p ∉ mchgAmbigLeaves (L.take jq) tree`, every ancestor `(d', p / 2^(H - d'))`
+has at most one reachable digest, so `canonTarget = reachDigestsAt`! -/
+theorem canonTarget_eq_of_clean {L : Log} (hfb : ¬ FullBad L)
+    {tree jc jq p d' : ℕ} (ht : tree < 3) (hjcq : jc ≤ jq) (hjq : jq ≤ L.length) (root : Digest)
+    (hroot_before : ∀ e ∈ L.take jq, e.2 = root → e ∈ L.take jc)
+    (hp_lt : p < 2 ^ mchgTreeHt tree) (hclean : p ∉ mchgAmbigLeaves (L.take jq) tree)
+    (hd1 : 1 ≤ d') (hd2 : d' ≤ mchgTreeHt tree) :
+    canonTarget (L.take jq) tree root d' (p / 2 ^ (mchgTreeHt tree - d')) =
+      reachDigestsAt (L.take jq) tree root d' (p / 2 ^ (mchgTreeHt tree - d')) := by
+  unfold canonTarget
+  refine if_pos ?_
+  unfold reachDigestsAt
+  refine Finset.card_image_le.trans (Finset.card_le_one.mpr fun x hx y hy => ?_)
+  obtain ⟨hxR, hx1⟩ := Finset.mem_filter.mp hx
+  obtain ⟨hyR, hy1⟩ := Finset.mem_filter.mp hy
+  have hdiv : p / 2 ^ (mchgTreeHt tree - d') / 2 = p / 2 ^ (mchgTreeHt tree - (d' - 1)) := by
+    rw [Nat.div_div_eq_div_mul, ← pow_succ, show mchgTreeHt tree - d' + 1 = mchgTreeHt tree - (d' - 1) by omega]
+  rw [hdiv] at hx1 hy1
+  have hcx := clean_leaf_unique_canon hfb ht hjcq hjq root hroot_before hp_lt hclean (d' - 1) (by omega) x.2
+    (by rwa [← hx1])
+  have hcy := clean_leaf_unique_canon hfb ht hjcq hjq root hroot_before hp_lt hclean (d' - 1) (by omega) y.2
+    (by rwa [← hy1])
+  have h2 : x.2 = y.2 := Option.some.inj (hcx.trans hcy.symm)
+  exact Prod.ext (hx1.trans hy1.symm) h2
+
+/-! ## Parameterized 2-level (`tree < 2`) MCHG query codec for exact odd leaf tags (`245, 261, 373, 501, 509, 645 B`) -/
+
+/-- Parameterized 2-level MCHG internal-node tag byte (`0xF0 + widthCode`). -/
+def hdr5InternalTag2L (wcode : ℕ → ℕ) (bytesFn : ℕ → ℕ → ℕ) (tree d : ℕ) : UInt8 :=
+  (0xF0 + wcode (bytesFn tree d)).toUInt8
+
+/-- Parameterized 2-level MCHG leaf tag byte (`0xE0 + widthCode`). -/
+def hdr5LeafTag2L (wcode : ℕ → ℕ) (htFn : ℕ → ℕ) (bytesFn : ℕ → ℕ → ℕ) (tree : ℕ) : UInt8 :=
+  (0xE0 + wcode (bytesFn tree (htFn tree))).toUInt8
+
+/-- Parameterized 2-level MCHG internal query (`69 B`, `tree < 2`). -/
+def pathQueryMchg2L (wcode : ℕ → ℕ) (bytesFn : ℕ → ℕ → ℕ) (tree d j : ℕ)
+    (dChild sibling : Digest) (b : ℕ) : ByteArray :=
+  let bw := bytesFn tree (d + 1)
+  let cur := trimMchg bw dChild
+  let sib := trimMchg bw sibling
+  let pair := if b = 0 then cur.toList ++ sib.toList else sib.toList ++ cur.toList
+  toQ (pair ++ hdr5Bytes (hdr5InternalTag2L wcode bytesFn tree d) (mchgNodeId tree d j))
+
+/-- Parameterized 2-level MCHG leaf query (`rowBytes.length + 5`, odd tag in `{245, 261, 373, 501, 509, 645}`). -/
+def leafQueryMchg2L (wcode : ℕ → ℕ) (htFn : ℕ → ℕ) (bytesFn : ℕ → ℕ → ℕ)
+    (tree p : ℕ) (rowBytes : Bytes) : ByteArray :=
+  toQ (rowBytes ++ hdr5Bytes (hdr5LeafTag2L wcode htFn bytesFn tree) (mchgNodeId tree (htFn tree) p))
+
+/-- Parameterized 2-level (`tree < 2`) MCHG metadata decoder supporting all exact odd leaf tags
+(`245, 261, 349, 373, 501, 509, 645 B`). -/
+def mchgMeta2L (wcode : ℕ → ℕ) (htFn leafBytesFn : ℕ → ℕ) (bytesFn : ℕ → ℕ → ℕ)
+    (q : ByteArray) : Option (Bool × ℕ × ℕ × ℕ × ℕ) :=
+  if q.size = 69 ∨ q.size = 245 ∨ q.size = 261 ∨ q.size = 349 ∨
+      q.size = 373 ∨ q.size = 501 ∨ q.size = 509 ∨ q.size = 645 then
+    match mchgHdr5Parts q with
+    | none => none
+    | some (tag, nid) =>
+      let tree := nid / 2 ^ 29
+      let rem := nid % 2 ^ 29
+      if tree < 2 ∧ 1 ≤ rem then
+        let d := Nat.log 2 rem
+        let j := rem - 2 ^ d
+        let H := htFn tree
+        if d ≤ H ∧ j < 2 ^ d then
+          let bw := bytesFn tree d
+          if q.size = 69 then
+            if d < H ∧ tag = hdr5InternalTag2L wcode bytesFn tree d then some (true, tree, d, j, bw) else none
+          else
+            if d = H ∧ q.size = leafBytesFn tree + 5 ∧ tag = hdr5LeafTag2L wcode htFn bytesFn tree then
+              some (false, tree, d, j, bw)
+            else none
+        else none
+      else none
+  else none
+
+theorem mchgMeta2L_qTag {wcode htFn leafBytesFn bytesFn} {q : ByteArray} {m}
+    (h : mchgMeta2L wcode htFn leafBytesFn bytesFn q = some m) : qTag q = 1 := by
+  unfold mchgMeta2L at h
+  by_cases hsz : q.size = 69 ∨ q.size = 245 ∨ q.size = 261 ∨ q.size = 349 ∨
+      q.size = 373 ∨ q.size = 501 ∨ q.size = 509 ∨ q.size = 645
+  · unfold qTag qTagLen
+    rcases hsz with hsz | hsz | hsz | hsz | hsz | hsz | hsz | hsz <;> simp [hsz]
+  · rw [ite_eq_right hsz] at h; cases h
+
+theorem mchgMeta2L_pathQuery {wcode htFn leafBytesFn bytesFn} {tree d j : ℕ}
+    (ht : tree < 2) (hH : htFn tree ≤ 26) (hd : d < htFn tree) (hj : j < 2 ^ d)
+    (dC s : Digest) (b : ℕ) :
+    mchgMeta2L wcode htFn leafBytesFn bytesFn (pathQueryMchg2L wcode bytesFn tree d j dC s b) =
+      some (true, tree, d, j, bytesFn tree d) := by
+  have hd26 : d ≤ 26 := le_trans (Nat.le_of_lt hd) hH
+  have hn : mchgNodeId tree d j < 2 ^ 32 := mchgNodeId_lt tree d j (by omega) hd26 hj
+  have hp : mchgHdr5Parts (pathQueryMchg2L wcode bytesFn tree d j dC s b) =
+      some (hdr5InternalTag2L wcode bytesFn tree d, mchgNodeId tree d j) := by
+    unfold pathQueryMchg2L; exact mchgHdr5Parts_toQ_append _ _ _ hn
+  have hsz : (pathQueryMchg2L wcode bytesFn tree d j dC s b).size = 69 := by
+    unfold pathQueryMchg2L; by_cases hb : b = 0 <;> simp [hb]
+  have hp26 : 2 ^ d ≤ 2 ^ 26 := Nat.pow_le_pow_right (by omega) hd26
+  have hrem_lt : 2 ^ d + j < 2 ^ 29 := by omega
+  have hdiv : mchgNodeId tree d j / 2 ^ 29 = tree := by unfold mchgNodeId; omega
+  have hmod : mchgNodeId tree d j % 2 ^ 29 = 2 ^ d + j := by unfold mchgNodeId; omega
+  have hlog : Nat.log 2 (2 ^ d + j) = d := log2_pow_add hj
+  have hpos : 1 ≤ 2 ^ d + j := by have := Nat.two_pow_pos d; omega
+  unfold mchgMeta2L
+  simp only [hsz, true_or, ↓reduceIte, hp, hdiv, hmod, ht, hpos, and_self, hlog,
+    Nat.add_sub_cancel_left, hd.le, hj, hd]
+
+theorem mchgMeta2L_leafQuery {wcode htFn leafBytesFn bytesFn} {tree p : ℕ}
+    (ht : tree < 2) (hH : htFn tree ≤ 26) (hp : p < 2 ^ htFn tree)
+    {rowBytes : Bytes} (hlen : rowBytes.length = leafBytesFn tree)
+    (htag : isMchgLeafLen (leafBytesFn tree + 5)) :
+    mchgMeta2L wcode htFn leafBytesFn bytesFn (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes) =
+      some (false, tree, htFn tree, p, bytesFn tree (htFn tree)) := by
+  have hn : mchgNodeId tree (htFn tree) p < 2 ^ 32 := mchgNodeId_lt tree _ p (by omega) hH hp
+  have hparts : mchgHdr5Parts (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes) =
+      some (hdr5LeafTag2L wcode htFn bytesFn tree, mchgNodeId tree (htFn tree) p) := by
+    unfold leafQueryMchg2L; exact mchgHdr5Parts_toQ_append _ _ _ hn
+  have hsz : (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size = leafBytesFn tree + 5 := by
+    unfold leafQueryMchg2L; simp [hlen]
+  have hsz_in : (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size = 69 ∨
+      (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size = 245 ∨
+      (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size = 261 ∨
+      (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size = 349 ∨
+      (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size = 373 ∨
+      (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size = 501 ∨
+      (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size = 509 ∨
+      (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size = 645 := by
+    rw [hsz]; exact Or.inr htag
+  have hne69 : (leafQueryMchg2L wcode htFn bytesFn tree p rowBytes).size ≠ 69 := by
+    rw [hsz]; unfold isMchgLeafLen at htag; rcases htag with h | h | h | h | h | h | h <;> omega
+  have hp26 : 2 ^ htFn tree ≤ 2 ^ 26 := Nat.pow_le_pow_right (by omega) hH
+  have hrem_lt : 2 ^ htFn tree + p < 2 ^ 29 := by omega
+  have hdiv : mchgNodeId tree (htFn tree) p / 2 ^ 29 = tree := by unfold mchgNodeId; omega
+  have hmod : mchgNodeId tree (htFn tree) p % 2 ^ 29 = 2 ^ htFn tree + p := by unfold mchgNodeId; omega
+  have hlog : Nat.log 2 (2 ^ htFn tree + p) = htFn tree := log2_pow_add hp
+  have hpos : 1 ≤ 2 ^ htFn tree + p := by have := Nat.two_pow_pos (htFn tree); omega
+  unfold mchgMeta2L
+  rw [ite_eq_left hsz_in, hparts]
+  dsimp only
+  rw [hdiv, hmod, ite_eq_left ⟨ht, hpos⟩]
+  rw [hlog, Nat.add_sub_cancel_left, ite_eq_left ⟨le_rfl, hp⟩]
+  rw [ite_eq_right hne69, ite_eq_left ⟨rfl, hsz, rfl⟩]
 
 end Lvm.Bip

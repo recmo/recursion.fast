@@ -1,0 +1,11 @@
+--- a/Lvm6VTwL.lean
++++ b/Lvm6VTwL.lean
+@@ -47,7 +47,7 @@
+ theorem map_iotaGT (step : ℕ) (rc : UInt64 → F) :
+     φ (Lvm6.K.iotaGT step rc) = Lvm6.K.iotaGT step (fun x => φ (rc x)) := rfl
+ 
+-theorem map_iotaG (sh : Shape) (logSteps step : ℕ) (point : List F) (rc : UInt64 → F) :
++theorem map_iotaG (sh : LeanVM.Protocol.KeccakGkr.Shape) (logSteps step : ℕ) (point : List F) (rc : UInt64 → F) :
+     φ (iotaG sh logSteps step point rc) = iotaG sh logSteps step (point.map φ) (fun x => φ (rc x)) := by
+   simp only [iotaG, map_sumF, List.map_map, Function.comp_def, map_mul, map_getD, ← List.map_drop,
+     ← map_eqKernelF]

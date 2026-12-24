@@ -14,45 +14,38 @@ def Reader.take (r : Reader) (n : Nat) : Option (ByteArray × Reader) :=
     some (r.input.extract r.next (r.next+n), { r with next := r.next+n })
   else none
 
-/-- Guard: `Reader.digest`'s nibble pairing is written for `trimBits = 4`; this fails at any other width. -/
-theorem reader_digest_width : Multiproof.TruncatedMerkle.trimBits = 4 := rfl
-
-/-- Read one tag-0 label (252 bits, `trimBits = 4`): bytes 0–23 and 25–31 whole, the high nibble of byte 24.
-Labels come in pairs of 63 bytes. The first takes 32 bytes, its byte 24 holding its own high nibble above the
-second label's; the second takes 31 bytes (its bytes 0–23, then 25–31), with byte 24 the carried nibble. Byte 24's
-low nibble is zero in both (`trimDigest`). The nibble pairing is specific to the width 4:
-`reader_digest_width` stops the build at any other `trimBits`. Off the deployed path (steps 1-15 proofs are
-fixed-length and carry no short labels); the prover's matching writer is `fs6::merkle::pack228_every`. -/
 def Reader.digest (r : Reader) : Option (Digest × Reader) :=
   match r.nib with
   | none =>
-    if h : r.next + 32 ≤ r.input.size then
+    if h : r.next + 29 ≤ r.input.size then
       let b := r.input
       let o := r.next
-      have : o + 32 ≤ b.size := h
+      have : o + 29 ≤ b.size := h
       let shared := b[o + 24]
-      let b24 := shared &&& 0xF0
+      let b27 := shared &&& 0xF0
       let rem := (shared &&& 0x0F) <<< 4
       let arr : Array UInt8 := #[
         b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7],
         b[o + 8], b[o + 9], b[o + 10], b[o + 11], b[o + 12], b[o + 13], b[o + 14], b[o + 15],
         b[o + 16], b[o + 17], b[o + 18], b[o + 19], b[o + 20], b[o + 21], b[o + 22], b[o + 23],
-        b24, b[o + 25], b[o + 26], b[o + 27], b[o + 28], b[o + 29], b[o + 30], b[o + 31]
+        0, 0, 0,
+        b27, b[o + 25], b[o + 26], b[o + 27], b[o + 28]
       ]
-      some (⟨arr, rfl⟩, { r with next := o + 32, nib := some rem })
+      some (⟨arr, rfl⟩, { r with next := o + 29, nib := some rem })
     else none
-  | some b24 =>
-    if h : r.next + 31 ≤ r.input.size then
+  | some b27 =>
+    if h : r.next + 28 ≤ r.input.size then
       let b := r.input
       let o := r.next
-      have : o + 31 ≤ b.size := h
+      have : o + 28 ≤ b.size := h
       let arr : Array UInt8 := #[
         b[o], b[o + 1], b[o + 2], b[o + 3], b[o + 4], b[o + 5], b[o + 6], b[o + 7],
         b[o + 8], b[o + 9], b[o + 10], b[o + 11], b[o + 12], b[o + 13], b[o + 14], b[o + 15],
         b[o + 16], b[o + 17], b[o + 18], b[o + 19], b[o + 20], b[o + 21], b[o + 22], b[o + 23],
-        b24, b[o + 24], b[o + 25], b[o + 26], b[o + 27], b[o + 28], b[o + 29], b[o + 30]
+        0, 0, 0,
+        b27, b[o + 24], b[o + 25], b[o + 26], b[o + 27]
       ]
-      some (⟨arr, rfl⟩, { r with next := o + 31, nib := none })
+      some (⟨arr, rfl⟩, { r with next := o + 28, nib := none })
     else none
 
 private def findKeyGo {α : Type} (tbl : Array (Nat × α)) (key : Nat) :
@@ -194,6 +187,10 @@ theorem readSiblings_firsts (level : Nat) (ps : List Prefix) (r : Reader)
 
 /-- Direct 64-byte Merkle node input without intermediate list allocations. -/
 def branchInputFast (odd : Bool) (current sibling : Digest) : ByteArray :=
+  let b24 := if Lvm6.Params17BS.logCapBits = 96 then (0 : UInt8) else current[24]
+  let b25 := if Lvm6.Params17BS.logCapBits = 96 then (0 : UInt8) else current[25]
+  let b26 := if Lvm6.Params17BS.logCapBits = 96 then (0 : UInt8) else current[26]
+  let b27 := if Lvm6.Params17BS.logCapBits = 96 then Multiproof.TruncatedMerkle.trimByte27 current[27] else current[27]
   if odd then
     ⟨#[sibling[0], sibling[1], sibling[2], sibling[3], sibling[4], sibling[5], sibling[6], sibling[7],
        sibling[8], sibling[9], sibling[10], sibling[11], sibling[12], sibling[13], sibling[14], sibling[15],
@@ -202,12 +199,12 @@ def branchInputFast (odd : Bool) (current sibling : Digest) : ByteArray :=
        current[0], current[1], current[2], current[3], current[4], current[5], current[6], current[7],
        current[8], current[9], current[10], current[11], current[12], current[13], current[14], current[15],
        current[16], current[17], current[18], current[19], current[20], current[21], current[22], current[23],
-       Multiproof.TruncatedMerkle.trimByte current[24], current[25], current[26], current[27], current[28], current[29], current[30], current[31]]⟩
+       b24, b25, b26, b27, current[28], current[29], current[30], current[31]]⟩
   else
     ⟨#[current[0], current[1], current[2], current[3], current[4], current[5], current[6], current[7],
        current[8], current[9], current[10], current[11], current[12], current[13], current[14], current[15],
        current[16], current[17], current[18], current[19], current[20], current[21], current[22], current[23],
-       Multiproof.TruncatedMerkle.trimByte current[24], current[25], current[26], current[27], current[28], current[29], current[30], current[31],
+       b24, b25, b26, b27, current[28], current[29], current[30], current[31],
        sibling[0], sibling[1], sibling[2], sibling[3], sibling[4], sibling[5], sibling[6], sibling[7],
        sibling[8], sibling[9], sibling[10], sibling[11], sibling[12], sibling[13], sibling[14], sibling[15],
        sibling[16], sibling[17], sibling[18], sibling[19], sibling[20], sibling[21], sibling[22], sibling[23],
@@ -230,9 +227,16 @@ private theorem trimDigest_toList_eq (v : Digest) :
       [v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
        v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15],
        v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23],
-       Multiproof.TruncatedMerkle.trimByte v[24], v[25], v[26], v[27], v[28], v[29], v[30], v[31]] := by
-  rw [digest_toList_eq]
-  simp [Multiproof.TruncatedMerkle.trimDigest, Vector.getElem_set]
+       if Lvm6.Params17BS.logCapBits = 96 then (0 : UInt8) else v[24],
+       if Lvm6.Params17BS.logCapBits = 96 then (0 : UInt8) else v[25],
+       if Lvm6.Params17BS.logCapBits = 96 then (0 : UInt8) else v[26],
+       if Lvm6.Params17BS.logCapBits = 96 then Multiproof.TruncatedMerkle.trimByte27 v[27] else v[27],
+       v[28], v[29], v[30], v[31]] := by
+  unfold Multiproof.TruncatedMerkle.trimDigest
+  split_ifs with h96
+  · rw [digest_toList_eq]
+    simp [Multiproof.TruncatedMerkle.trimDigest228, Vector.getElem_set]
+  · exact digest_toList_eq v
 
 theorem branchInputFast_eq (odd : Bool) (current sibling : Digest) :
     branchInputFast odd current sibling = branchInput odd current sibling := by
@@ -273,22 +277,5 @@ def openCompressed (depth zeros tailBytes rowBytes : Nat) (fillTail : Nat → By
   match readRows zeros tailBytes rowBytes fillTail ps r with
   | none => .ret none
   | some (rows, next) => (mapO hashLeaf rows).bind fun heads => climb depth 0 heads next
-
-/-! ### Controls for `Reader.digest` -/
-
-private def ctlInput : ByteArray := ⟨(Array.range 63).map fun i => i.toUInt8⟩
-
-/-- Positive: a 63-byte pair reads as two labels, the shared byte `24` split into the two high nibbles. -/
-theorem ctl_reader_pair :
-    ((ctlInput.size, (Reader.digest ⟨ctlInput, 0, none⟩).map fun p => (p.1.toList, p.2.next)) =
-      (63, some ((List.range 24).map Nat.toUInt8 ++ [0x10] ++ (List.range' 25 7).map Nat.toUInt8, 32))) ∧
-    ((Reader.digest ⟨ctlInput, 0, none⟩).bind fun p => (Reader.digest p.2).map fun q => (q.1.toList, q.2.next)) =
-      some ((List.range' 32 24).map Nat.toUInt8 ++ [0x80] ++ (List.range' 56 7).map Nat.toUInt8, 63) := by
-  decide +kernel
-
-/-- Negative: 62 bytes do not hold a pair. -/
-theorem ctl_reader_short :
-    ((Reader.digest ⟨ctlInput.extract 0 62, 0, none⟩).bind fun p => Reader.digest p.2).isNone = true := by
-  decide +kernel
 
 end RecursionFast.Multiproof

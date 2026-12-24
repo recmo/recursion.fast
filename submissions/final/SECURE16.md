@@ -96,6 +96,21 @@ The prior secure timeout and missing verifier result supplied no point
 estimates. The first completed run puts secure step 16 just over the 15 s
 Yukon goal and verification 3.882 ms over its 48 ms goal.
 
+### Current packed prover calibration
+
+For the portable i5-14500 runs, multiply local durations by the recommended
+**Yukon/local** factors in [ratios.csv](packed674/ratios.csv). The certificate
+and verifier factors use #946 and #964. Native factors use #946. The #901
+measurements below remain historical. Replace column L with timings for the
+current machine before using the sheet for a new candidate.
+
+Column AC contains the recommended multiplier and AD retains the measured
+#901 ratio. G uses the reciprocal of AC where available, keeping the local
+limit and target formulas in their original units. Rows without a recommendation
+keep the historical calibration. Use the total factor once on a complete
+stream, and the corresponding step factor for each request cap. The two
+estimates are calibrated independently.
+
 ### How to use the calibration
 
 The [calibration sheet](calibration.csv) covers all 64 request and startup

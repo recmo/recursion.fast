@@ -1,0 +1,11 @@
+--- a/PackedBEEPFactors.lean
++++ b/PackedBEEPFactors.lean
+@@ -9,7 +9,7 @@
+   (st.1.sq + st.1.mulK r,st.2.push (st.1.mulK r⁻¹))
+ 
+ theorem factors_eq (z : FE2) : factors z = (roots16.toList.foldl factorStep (z,#[])).2 := by
+-  simp only [factors,Id.run,← Array.forIn_toList,List.forIn_pure_yield_eq_foldl,pure_bind]
++  simp only [factors,rootsAndInv,Array.toList_map,List.foldl_map,Id.run,← Array.forIn_toList,List.forIn_pure_yield_eq_foldl,pure_bind]
+   rfl
+ 
+ noncomputable def factorVal (z : E2) (i : Nat) : E2 :=

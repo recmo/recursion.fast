@@ -1,37 +1,42 @@
--- Compact front for the four-checkpoint terminal. Logical words 545–548 and 710–713
--- restore the zero linear and quadratic coefficients of the last selector in layers 2 and 3.
+-- Packed front layout (`DIET-Wire v2`, `no-fold`) for compact Shape B (`P17B`, Wave 5 `A3b`,
+-- `26x26x25-TIGHT-b224`, `M = 21` / `M_32 = 22`, 3-level `ht=[26,26,25]`, `D=4, S=6`, `080` 9-rd, zero `pB`).
+-- Compresses the 14,744-byte logical front (1,843 8-byte words) down to 12,976 physical bytes with an 8-byte
+-- prefix (`0x53` + 48 tail nonce bits + `0x03`), 1,604 kept 8-byte aligned data words (`12,832 B`, omitting
+-- header constants `magic`, `b=1`, `n=2^17` and the three grind-0 OOD nonces), and 1,088 trailing main nonce
+-- bits (`136 B`, 0 padding bits).
+-- Total: 236 nonce words, 233 of them in 1,136 bits (the three grind-0 OOD nonces are zero words).
 import Init.Data.ByteArray.Lemmas
 
 set_option autoImplicit false
 
 namespace Lvm6.CompactB
 
-/-- Logical uncompressed front length (`12,088 B = 1,511` 8-byte words). -/
-abbrev logicalFrontB : Nat := 12088
+/-- Logical uncompressed front length (`20,776 B = 2,597` 8-byte words). -/
+abbrev logicalFrontB : Nat := 20776
 
-/-- Physical compressed front length (`9,955 B = 8 B prefix + 9,808 B data + 139 B trailing nonces`). -/
-abbrev shortFrontBytes : Nat := 9955
+/-- Physical compressed front length (`19,622 B = 8 B prefix + 19,440 B data + 174 B trailing nonces`). -/
+abbrev shortFrontBytes : Nat := 19622
 
-/-- Number of 8-byte logical words in the Shape-B front (`12,088 / 8 = 1,511`). -/
-abbrev denseWordsB : Nat := 1511
+/-- Number of 8-byte logical words in the Shape-B front (`20,776 / 8 = 2,597`). -/
+abbrev denseWordsB : Nat := 2597
 
 /-- Leading prefix bytes before the aligned kept data words (`0x53` + 48 tail nonce bits + `0x03`). -/
 abbrev wirePrefixBytesB : Nat := 8
 
-/-- Number of kept 8-byte data words in the physical prefix (`1,226 * 8 = 9,808 B`). -/
-abbrev wireDataWordsB : Nat := 1226
+/-- Number of kept 8-byte data words in the physical prefix (`2,430 * 8 = 19,440 B`). -/
+abbrev wireDataWordsB : Nat := 2430
 
-/-- Byte length of the kept data-word region (`9,808 B`). -/
-abbrev wireDataBytesB : Nat := 9808
+/-- Byte length of the kept data-word region (`19,440 B`). -/
+abbrev wireDataBytesB : Nat := 19440
 
-/-- Byte offset where the trailing main nonce bit stream starts (`8 + 9,808 = 9,816`). -/
-abbrev wireDataEndB : Nat := 9816
+/-- Byte offset where the trailing main nonce bit stream starts (`8 + 19,440 = 19,448`). -/
+abbrev wireDataEndB : Nat := 19448
 
-/-- Nonce bits in the trailing stream (`1,112` bits in `139 B`, 0 padding bits; remaining 48 bits sit in bytes `1..7`). -/
-abbrev wireMainNonceBitsB : Nat := 1112
+/-- Nonce bits in the trailing stream (`1,392` bits in `174 B`, 0 padding bits; remaining 48 bits sit in bytes `1..7`). -/
+abbrev wireMainNonceBitsB : Nat := 1392
 
-/-- Total nonce bits packed across trailing stream and header bytes `1..7` (`1,160` bits). -/
-abbrev wireNonceBitsB : Nat := 1160
+/-- Total nonce bits packed across trailing stream and header bytes `1..7` (`1,440` bits). -/
+abbrev wireNonceBitsB : Nat := 1440
 
 /-- Zero padding bits at the end of the trailing nonce stream (`8·shortFrontBytes − 8·wireDataEndB −
 wireMainNonceBitsB`: `0` with this ladder). The expansion rejects a nonzero padding bit, the top
@@ -43,47 +48,44 @@ theorem wirePad_eq : 8 * shortFrontBytes = 8 * wireDataEndB + wireMainNonceBitsB
     0 ≤ wirePadBitsB ∧ wirePadBitsB < 8 := by
   decide
 
-/-- Compact `(tag, arg)` specification of all 1,511 logical words (`331` entries, Rank 2 pure bit-width GW):
+/-- Compact `(tag, arg)` specification of all 2,597 logical words (`310` entries, zero-backtrack GW):
   - `(0, count)`: `count` consecutive kept 8-byte data words at `8 + 8 * dWord`,
-  - `(1, count)`: `count` reconstructed zero words,
+  - `(1, count)`: `count` guaranteed-zero words (the nonces of the three grind-0 OOD groups),
   - `(2, srcDataWord)`: copy of kept data word `srcDataWord` at `8 + 8 * srcDataWord`,
-  - `(3, bitWidth)`: little-endian nonce of `bitWidth` bits (`nBit < 1112` in trailing stream, else bytes `1..7`),
+  - `(3, bitWidth)`: little-endian nonce of `bitWidth` bits (`nBit < 1392` in trailing stream, else bytes `1..7`),
   - `(4, constVal)`: constant 64-bit header word (`MAGIC_B`, `b=1`, `n=2^17`). -/
 def frontSpec : Array (Nat × Nat) := #[
-  (4, 216173015878495315), (4, 1), (4, 131072), (0, 12), (1, 86), (0, 8), (1, 1), (0, 4), (3, 6), (3, 2),
-  (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2),
-  (3, 2), (3, 5), (3, 6), (3, 2), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 14), (3, 8), (3, 2), (3, 2), (3, 2), (3, 2),
-  (3, 2), (3, 2), (3, 2), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4),
-  (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4),
-  (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4),
-  (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 6), (3, 6), (0, 6), (3, 6), (0, 16),
-  (3, 6), (3, 5), (0, 6), (3, 6), (0, 6), (3, 6), (0, 6), (3, 6), (0, 6), (3, 7),
-  (3, 2), (0, 4), (3, 6), (3, 2), (0, 6), (3, 6), (0, 6), (3, 6), (0, 6), (3, 6),
-  (0, 6), (3, 6), (0, 10), (3, 7), (0, 4), (3, 6), (3, 2), (3, 2), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (1, 4), (3, 6),
-  (0, 6), (3, 6), (0, 6), (3, 6), (0, 6), (3, 6), (0, 6), (3, 6), (0, 6), (3, 6),
-  (0, 4), (3, 6), (3, 2), (0, 6), (3, 6), (0, 6), (3, 6), (0, 6), (3, 6), (0, 6),
-  (3, 6), (0, 14), (3, 8), (3, 2), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (1, 4), (3, 6), (0, 6), (3, 6), (0, 6), (3, 6),
-  (0, 4), (3, 5), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6), (0, 4), (3, 6),
-  (0, 4), (3, 6), (0, 4), (3, 6), (0, 6), (3, 6), (0, 8), (3, 8), (3, 2), (3, 2),
-  (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2),
-  (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (3, 2), (0, 2), (3, 5), (0, 2), (3, 5),
-  (0, 2), (3, 5), (0, 2), (3, 5), (0, 2), (3, 5), (0, 2), (3, 5), (0, 2), (3, 5),
-  (3, 19), (0, 8), (3, 17), (0, 8), (3, 17), (0, 8), (3, 17), (0, 8), (3, 17), (0, 8),
-  (3, 17), (0, 8), (3, 17), (0, 10), (1, 2), (0, 4), (1, 1), (0, 4), (3, 30), (0, 10),
-  (3, 17), (0, 8), (3, 17), (0, 8), (3, 17), (0, 8), (3, 17), (0, 12), (1, 1), (0, 4),
-  (3, 30), (0, 10), (3, 17), (0, 8), (3, 17), (0, 8), (3, 17), (0, 8), (3, 18), (0, 520),
-  (3, 30)
+  (4, 216173015878495315), (4, 1), (4, 131072), (0, 106), (1, 1), (0, 4), (3, 11), (0, 6), (3, 7), (0, 6),
+  (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6),
+  (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6),
+  (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 8), (3, 8), (0, 8),
+  (3, 8), (0, 8), (3, 8), (0, 8), (3, 8), (0, 8), (3, 8), (0, 8), (3, 8), (0, 8),
+  (3, 8), (0, 8), (3, 8), (0, 8), (3, 8), (0, 18), (3, 8), (0, 4), (3, 7), (0, 4),
+  (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4),
+  (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4),
+  (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 6), (3, 7), (0, 6),
+  (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6),
+  (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 8), (3, 8), (0, 4), (3, 7), (0, 4),
+  (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4),
+  (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4),
+  (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 6), (3, 7), (0, 6),
+  (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 6),
+  (3, 7), (0, 6), (3, 7), (0, 6), (3, 7), (0, 8), (3, 8), (3, 6), (3, 6), (3, 6),
+  (3, 6), (3, 6), (3, 6), (3, 6), (3, 6), (3, 6), (3, 6), (3, 6), (3, 6), (3, 6),
+  (3, 6), (3, 6), (3, 6), (3, 6), (3, 6), (3, 6), (3, 6), (3, 6), (0, 4), (3, 7),
+  (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7),
+  (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7),
+  (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7),
+  (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7),
+  (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7),
+  (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7),
+  (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7),
+  (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7), (0, 4), (3, 7),
+  (0, 4), (3, 7), (0, 4), (3, 7), (0, 2), (3, 7), (0, 62), (3, 20), (0, 8), (3, 22),
+  (0, 8), (3, 22), (0, 8), (3, 22), (0, 8), (3, 22), (0, 8), (3, 22), (0, 8), (3, 22),
+  (0, 16), (1, 1), (0, 4), (3, 30), (0, 704), (3, 22), (0, 8), (3, 22), (0, 8), (3, 22),
+  (0, 8), (3, 22), (0, 8), (3, 22), (0, 12), (1, 1), (0, 4), (3, 30), (0, 544), (3, 22),
+  (0, 8), (3, 22), (0, 8), (3, 22), (0, 8), (3, 22), (0, 8), (3, 21), (0, 264), (3, 27)
 ]
 
 /-- Static 8-byte zero buffer for single-buffer `copySlice` expansion. -/
@@ -441,7 +443,7 @@ theorem inflateWord_zero (p : ByteArray) : inflateWord p (0, 0) = zeroPad8 := by
 theorem inflateWord_const (p : ByteArray) (v : Nat) : inflateWord p (v, 65) = putLE64 v := by
   simp [inflateWord]
 
-/-- Bit offset of nonce stream bit `nBit`: trailing stream for `nBit < 1112`, header bytes `1..7` for `1112 ≤ nBit < 1160`. -/
+/-- Bit offset of nonce stream bit `nBit`: trailing stream for `nBit < 1472`, header bytes `1..7` for `1472..1520`. -/
 @[inline] def nonceBitOff (nBit : Nat) : Nat :=
   if nBit < wireMainNonceBitsB then 8 * wireDataEndB + nBit else 8 + (nBit - wireMainNonceBitsB)
 
@@ -461,7 +463,7 @@ def specSlots : List (Nat × Nat) → Nat → Nat → List (Nat × Nat)
     else
       (arg, 65) :: specSlots rest dWord nBit
 
-/-- The 1,511 `(arg, width)` slots of the DIET-Wire v2 Shape-B front. -/
+/-- The 1,867 `(arg, width)` slots of the DIET-Wire v2 Shape-B front. -/
 def frontSlots : List (Nat × Nat) := specSlots frontSpec.toList 0 0
 
 /-- Concatenate a list of byte arrays. -/
@@ -479,8 +481,8 @@ theorem concatBytes_append (a b : List ByteArray) :
 /-- Logical front word index of each Shape-B Merkle cap (`mapRawOff / 8`). -/
 def capFrontWord : Nat → Nat
   | 0 => 105
-  | 1 => 886
-  | _ => 942
+  | 1 => 982
+  | _ => 1741
 
 set_option maxRecDepth 24000 in
 theorem frontSlots_length : frontSlots.length = denseWordsB := by
@@ -511,12 +513,12 @@ theorem caps_width8B : (List.range 3).all (fun i => (List.range 4).all fun k =>
   decide +kernel
 
 set_option maxRecDepth 24000 in
-/-- Check header words 0..2 are constants (`MAGIC_B`, `b=1`, `n=2^17`) and words 3..102 sit at physical words 1..100. -/
+/-- Check header words 0..2 are constants (`MAGIC_B`, `b=1`, `n=2^17`) and words 3..104 sit at physical words 1..102. -/
 theorem hdr_specB :
     frontSlots.getD 0 (0, 0) == (216173015878495315, 65) &&
     frontSlots.getD 1 (0, 0) == (1, 65) &&
     frontSlots.getD 2 (0, 0) == (131072, 65) &&
-    (List.range 12).all (fun k =>
+    (List.range 102).all (fun k =>
       let s := frontSlots.getD (k + 3) (0, 0)
       s.2 == 64 && s.1 == 64 * (k + 1)) = true := by
   decide +kernel
@@ -851,7 +853,7 @@ private theorem hdr_specB_parts :
     frontSlots.getD 0 (0, 0) = (216173015878495315, 65) ∧
     frontSlots.getD 1 (0, 0) = (1, 65) ∧
     frontSlots.getD 2 (0, 0) = (131072, 65) ∧
-    ∀ k < 12, (frontSlots.getD (k + 3) (0, 0)).2 = 64 ∧ (frontSlots.getD (k + 3) (0, 0)).1 = 64 * (k + 1) := by
+    ∀ k < 102, (frontSlots.getD (k + 3) (0, 0)).2 = 64 ∧ (frontSlots.getD (k + 3) (0, 0)).1 = 64 * (k + 1) := by
   have hs := hdr_specB
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range, decide_eq_true_eq] at hs
   exact ⟨hs.1.1.1, hs.1.1.2, hs.1.2, fun k hk => hs.2 k hk⟩
@@ -868,7 +870,7 @@ theorem hdrSlotConstB :
          (hget 1 (by decide)).trans (congrArg some hp.2.1),
          (hget 2 (by decide)).trans (congrArg some hp.2.2.1)⟩
 
-theorem hdrSlotTailB {k : Nat} (hk : k < 12) :
+theorem hdrSlotTailB {k : Nat} (hk : k < 102) :
     frontSlots[k + 3]? = some (64 * (k + 1), 64) := by
   have hit := hdr_specB_parts.2.2.2 k hk
   have bound : k + 3 < frontSlots.length := by rw [frontSlots_length]; unfold denseWordsB; omega
@@ -896,23 +898,23 @@ theorem expandedFront_hdrWord2 {p front : ByteArray} (h : expandFront p = some f
   subst hfEq
   simpa [inflateWord_const] using hword
 
-/-- Logical header bytes `24..120` (`h`, `c'`, `vk`) match physical bytes `8..104`. -/
+/-- Logical header bytes `24..840` (`h`, `c'`, `vk`, `accIn`) match physical bytes `8..824`. -/
 theorem expandedFront_hdrTail {p front : ByteArray} (h : expandFront p = some front) :
-    front.extract 24 120 = p.extract 8 104 := by
+    front.extract 24 840 = p.extract 8 824 := by
   have ⟨hfSz, hpGe⟩ := expandFront_size h
-  have hfSz' : front.data.size = 12088 := hfSz
-  have hpGe' : 9955 ≤ p.data.size := hpGe
+  have hfSz' : front.data.size = 20776 := hfSz
+  have hpGe' : 19622 ≤ p.data.size := hpGe
   apply ByteArray.ext
   apply Array.ext
   · simp only [ByteArray.data_extract, Array.size_extract, hfSz']
     omega
   · intro idx h1 h2
-    have hidx : idx < 96 := by
+    have hidx : idx < 816 := by
       simp only [ByteArray.data_extract, Array.size_extract, hfSz'] at h1
       omega
     let k := idx / 8
     let b := idx % 8
-    have hk : k < 12 := by omega
+    have hk : k < 102 := by omega
     have hb : b < 8 := Nat.mod_lt idx (by decide)
     obtain ⟨f, hslot, hword⟩ := expanded_read h (j := k + 3) (by unfold denseWordsB; omega)
     have hfEq : f = (64 * (k + 1), 64) := Option.some.inj (hslot.symm.trans (hdrSlotTailB hk))
@@ -920,7 +922,7 @@ theorem expandedFront_hdrTail {p front : ByteArray} (h : expandFront p = some fr
     rw [inflateWord_aligned64 p (k + 1) (by change 8 * (k + 1) + 8 ≤ p.data.size; omega)] at hword
     have hget := congrArg (fun ba : ByteArray => ba.data[b]?) hword
     have hbF : b < (front.data.extract (8 * (k + 3)) (8 * (k + 3) + 8)).size := by
-      rw [Array.size_extract, hfSz', Nat.min_eq_left (by omega : 8 * (k + 3) + 8 ≤ 12088)]
+      rw [Array.size_extract, hfSz', Nat.min_eq_left (by omega : 8 * (k + 3) + 8 ≤ 20776)]
       omega
     have hbP : b < (p.data.extract (8 * (k + 1)) (8 * (k + 1) + 8)).size := by
       rw [Array.size_extract, Nat.min_eq_left (by omega : 8 * (k + 1) + 8 ≤ p.data.size)]

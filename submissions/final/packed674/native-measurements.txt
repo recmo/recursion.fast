@@ -1,0 +1,26 @@
+Development run with the #674 test-16steps public fixture oracle
+matched B stack and header
+front pending 496 body 6408 trace 169 typed 1
+native batched terms 95 points 1468 lanes 0 rings 15 bits, 183 trace
+213 front and seed queries replayed, 7256 logical bytes
+Matched 213 oracle queries through the native recursive front and the next batch request
+native batch equals direct evaluation F128 { c0: 17382060576980603265, c1: 14324350578250518836 }
+L0 encode 3.708215288s leaves 364.607668ms nodes 116.668606ms
+L1 encode 1.254125893s leaves 239.596035ms nodes 71.791562ms
+L0 search 14000000 trials, 11030 sibling bytes
+L0 search+open 337.749744ms payload 16406
+L2 encode 672.367922ms leaves 172.655223ms nodes 51.901778ms
+L1 search 10000000 trials, 7279 sibling bytes
+L1 search+open 187.697937ms payload 10863
+L2 search 6000000 trials, 5007 sibling bytes
+L2 search+open 113.067579ms payload 7407
+native proof 46092 bytes and 1230 verifier queries
+Front.verify runSeq
+accepted 46092 native proof bytes, 1230 transcript queries
+Packed674.verifier runSeq
+accepted 46092 native proof bytes, 1230 transcript queries
+dd74bb767502853efeb1037f94e51d7cb8c3adea359989cd4e25b5f9fb920845  native.pi
+ee95204a4167180fab59f4cc233323465f2b10e3dac6fa72f3f0efc9dc6ec54a  native.trace
+7531dde3274ec09502e15c8654c1d37b888492c8377a4d8c8f64535201f0ebc7  header.bin
+2cd25a2e30e64510ad5ac12d2f545baf85cc310f9c10a611da38c25c99b2a768  statements
+00bc5a8762e211b49d4f0b52b92d24bd450d63dc23f188586020f0d78cdeeff0  leaf

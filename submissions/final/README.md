@@ -1,3 +1,14 @@
+# Unified WHIR and BEEP, accepted #1053
+
+The current final submission is the [accepted 40,337-byte release](packed674/unified/Release1053.md).
+Its evaluated inputs are claim.json, lean/*.lean and prover/*.s. The
+[staging guide](packed674/unified/README.md#release-staging-and-badge-checks)
+uses the development sources at commit 67d86e8, including the original
+Compact43 inputs. The previous build scripts and notes below describe
+that older baseline. Do not regenerate the #1053 assembly with them.
+
+---
+
 # Compact43 Fast with a shorter secure final step
 
 See [measurements and local/Yukon ratios](SECURE16.md). The revised final

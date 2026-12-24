@@ -1,0 +1,31 @@
+--- a/Lvm6Inner4Out.lean
++++ b/Lvm6Inner4Out.lean
+@@ -184,8 +184,8 @@
+ private theorem wordsBytes_sib4Words (W : ℕ → Word) (qBase slot : ℕ) :
+     wordsBytes (sib4Words W qBase (slot % 4)) =
+       sibs4Of (bArr (wordsBytes (wsAt W qBase 16))) slot := by
+-  have hbl : bl (bArr (wordsBytes (wsAt W qBase 16))) = wordsBytes (wsAt W qBase 16) := by
+-    simp [bl, bArr]
++  have hbl : Lvm.Replay.bl (bArr (wordsBytes (wsAt W qBase 16))) = wordsBytes (wsAt W qBase 16) := by
++    simp [Lvm.Replay.bl, bArr]
+   have hChunk : ∀ c, c + 4 ≤ 16 →
+       ((wordsBytes (wsAt W qBase 16)).drop (8 * c)).take 32 = wordsBytes (wsAt W (qBase + c) 4) := by
+     intro c hc
+@@ -1605,7 +1605,7 @@
+     cases hpe : P.getD (lo + m) default with
+     | mk pk plen =>
+       rw [hpe] at hfsM; dsimp only at hfsM; subst hfsM
+-      simp only [contrib4, qOf, htr, entAt, bl, bArr, fsPieceSeg, segOut, Nat.zero_add, List.toList_toArray]
++      simp only [contrib4, qOf, htr, entAt, Lvm.Replay.bl, bArr, fsPieceSeg, segOut, Nat.zero_add, List.toList_toArray]
+       rw [show (32 : ℕ) = 8 * 4 from rfl, Lvm.X.wordsBytes_drop, wsAt_drop]
+       have hlen8 : (blkLens bs)[m] / 8 - 4 = ((blkLens bs)[m] - 32) / 8 := by omega
+       rw [hlen8, Nat.add_assoc]; rfl
+@@ -1711,7 +1711,7 @@
+         (hLensAt (i0 + j * (1 + nLvls)) (i0 - 1 + j * (1 + nLvls)) (by omega) (by omega) (by omega)).trans hLfLen
+       rw [show i0 + j * (1 + nLvls) = (i0 - 1 + j * (1 + nLvls)) + 1 by omega,
+         getD_readTrace6 lens W _ (by omega) dflt, hOffJ j (by omega), hlenJ]
+-      simp [entAt, bl, bArr, Nat.mul_div_cancel_left leafW (by decide : 0 < 8)]
++      simp [entAt, Lvm.Replay.bl, bArr, Nat.mul_div_cancel_left leafW (by decide : 0 < 8)]
+   rw [hLeaf]
+   congr 1
+   refine List.flatMap_congr fun k hk => ?_

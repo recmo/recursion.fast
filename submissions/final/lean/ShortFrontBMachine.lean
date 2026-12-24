@@ -2,8 +2,8 @@
 -- Adapted from `ShortFrontMachine` / `ShortFrontDenseIO` / `ShortFrontChain` / `SmallCapsVirtualTape`
 -- for Shape B's 16,520-byte logical front (2,065 words) packed into 14,767 physical bytes.
 import ShortFrontBDef
-import Lvm6XTop
-import LvmXDecCost
+import Lvm6XFront
+import PackedBundle0092Part1
 
 set_option autoImplicit false
 
@@ -258,7 +258,7 @@ def recoverSlot (logical : Nat) (item : Nat × Nat) : XIR :=
 def recoverList (fields : List ((Nat × Nat) × Nat)) : XIR :=
   fields.foldr (fun (item, i) k => .seq (recoverSlot i item) k) (.blk [])
 
-/-- Restore all 1,857 logical Shape-B front words into `[denseBase, denseBase + 1857)`. -/
+/-- Restore all 1,867 logical Shape-B front words into `[denseBase, denseBase + 1867)`. -/
 def recoverPrefixB : XIR := recoverList frontSlots.zipIdx
 
 /-- Zero the 3 dense-input scratch registers before running `denseChain`. -/
@@ -446,10 +446,21 @@ theorem size_recoverList_le (xs : List ((Nat × Nat) × Nat)) :
     rw [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]
     omega
 
-theorem sizeIR_recoverPrefixB : sizeIR recoverPrefixB ≤ 30 * denseWordsB + 1 := by
-  have h := size_recoverList_le frontSlots.zipIdx
-  rw [List.length_zipIdx, frontSlots_length] at h
-  exact h
+private theorem map_fst_zipIdx_eq {α : Type} (xs : List α) (k : Nat) :
+    (xs.zipIdx k).map Prod.fst = xs := by
+  induction xs generalizing k with
+  | nil => rfl
+  | cons x xs ih => simp [List.zipIdx_cons, ih]
+
+set_option maxRecDepth 24000 in
+theorem sizeIR_recoverPrefixB : sizeIR recoverPrefixB ≤ 41000 := by
+  rw [recoverPrefixB, size_recoverList]
+  have hmap : (frontSlots.zipIdx.map fun x => recoveryCount x.1) = frontSlots.map recoveryCount := by
+    change (frontSlots.zipIdx.map (recoveryCount ∘ Prod.fst)) = _
+    rw [← List.map_map, map_fst_zipIdx_eq]
+  rw [hmap]
+  have hsum : (frontSlots.map recoveryCount).sum + 1 ≤ 41000 := by decide +kernel
+  exact hsum
 
 theorem wf_resetDenseB : WF resetDenseB := by
   simp +decide [resetDenseB, WF, Prim.dst, rDensePos, rDenseTmp, rDenseAux]
@@ -1415,7 +1426,7 @@ theorem recoverPrefixB_other (I : Array Word) (s : St) (inv : Inv s.M)
   rw [frontSlots_length] at hi
   omega
 
-/-- After `recoverPrefixB`, RAM `[denseBase, denseBase + 1857)` holds every 8-byte word of `front`. -/
+/-- After `recoverPrefixB`, RAM `[denseBase, denseBase + 1867)` holds every 8-byte word of `front`. -/
 theorem recoveredPrefix_front (c : Digest) (p front : Proof) (L : Log) (s : St)
     (hsz : shortFrontBytes + 16 ≤ p.size) (expanded : expandFront p = some front)
     (inv : Inv s.M) (room : denseBase + denseWordsB ≤ s.M.size)

@@ -1,9 +1,9 @@
 -- New for lvm6 (WP-V1, part 1): the executable `V_S` front (`Lvm6VDrive`) is the specified compiled
 -- verifier (`Lvm6VSpec`, season 1's `Scheme.V`): equality of the two query programs, for every decision
 -- whose executable form agrees with its specification on the transcript.
-import Lvm6VDrive
+import LvmWhirWeights
 import LvmVEqCodec
-import LvmReplayBase
+import LvmXLayout
 import RecursionFast.Library.Oracle
 
 /-!

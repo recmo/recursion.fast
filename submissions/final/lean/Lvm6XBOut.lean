@@ -1,17 +1,23 @@
--- Shape B extractor output (`M = 22`, half-slots 30 and 31 for STREAM_A/STREAM_B, sharing ONE copy
--- of `SmallCaps.emitLeftChild` inside a 2-iteration `loopK` to save ~120k ops in `progCap`).
-import SmallCapsNodeOutput
-import SmallCapsResource
+-- Shape B extractor output (`T0-3L-S6D4-Mid`, `M_32 = 21`, `1-SP`):
+-- Copy 0 (`Pure4` via `Lvm6Inner4Out.child4OutIR pure4OutSpec`) unpacked from `q32` lanes `58, 59`
+-- (`tBA = colB6 + 58 * 2^15`) into `tB6`, and
+-- Copy 1 (`Leaf4` via `Lvm6Inner4Out.child4OutIR leaf4OutSpec`) unpacked from `q32` lanes `60, 61`
+-- (`tBB = colB6 + 60 * 2^15`) into `tB6`. Zero legacy 3L / SmallCaps / LeafQ imports!
+import Lvm6Inner4Out
+import Lvm6NodeBThm
+import PackedBundle0208
+import Lvm6TowerBridge
 
 /-!
-# The node witness of shape B (`M = 22`, physical-order `fallback` children)
+# The node witness of Step-16 `1-SP` (`T0-3L-S6D4-Mid`, `M_32 = 21`)
 
-* **`tBA`, `sBA`, `tBB`, `sBB`**: trace and signature bases in half-slots `30` and `31` (`2^16` words each,
-  disjoint from `tB6 = colB6 + 45·2^16`).
-* **`childB q k`**: `SmallCaps.storedLeft` on half-slot `k` (`= childFromPhysical (trOfS (viewB t q)) (σOfS (viewB t q))`).
-* **`witOfB x q`**: `.node x.c' (leafStmt x.h x.n) (childB q 30) (childB q 31)`.
-* **`nodeOutIRB`**: emits `1`, `c'`, `leafStmt h n`, then runs a 2-iteration `loopK` copying half-slot `30`
-  (iter 0) or `31` (iter 1) into `tB6` (`scpIR 65536`) and running `SmallCaps.emitLeftChild` ONCE (`sizeIR ≤ 140,000`!).
+* **`halfStrideB = 32768 = 2^15`**, **`tBA = colB6 + 58 * 2^15 = 69,009,408`**,
+  **`tBB = colB6 + 60 * 2^15 = 69,074,944`**, **`sBInner4 = tB6 + 15 * 2^11 = 70,088,704`**.
+* **`unpackIR src dst`**: unpacks `32,768` `K`-words from `65,536` `GF(2^32)` words (`q0 + g * q1`).
+* **`childB0`, `childB1`, `witOfB`**: directly aliased to `Lvm6.NodeB.{childB0, childB1, witOfB}`.
+* **`HeapHoldsB M q32`**: heap holds lanes `58..61` of `q32` at `colB6 + w`.
+* **`nodeOutIRB`**: emits `1`, `c'`, `leafStmt h n`, unpacks `tBA → tB6` + `child4OutIR pure4OutSpec`,
+  unpacks `tBB → tB6` + `child4OutIR leaf4OutSpec`.
 -/
 
 set_option autoImplicit false
@@ -19,434 +25,472 @@ set_option maxRecDepth 25000
 
 namespace Lvm6.XB
 
-open RecursionFast Lvm Lvm.X Lvm6.X
-open Multiproof.SmallCaps
+open RecursionFast Lvm Lvm.X Lvm6.X Lvm6.Tower32
+open Lvm6.Inner4Ary (planPure4_t7 planLeaf4_t8)
+open Lvm6.Inner4Ary.Link4 (reassemble4 bodyTo4 contrib4 sibs4Of)
+open Lvm6.Inner4Ary.Out
 
-/-! ## The layout (`M = 22`, half-slots 30 and 31) -/
+/-! ## The layout (`T0-3L-S6D4-Mid`, `M_32 = 21`: `q32` lanes `58..61` hold `STREAM_0` and `STREAM_1`) -/
 
-/-- Half-slot stride `2^16` for Shape B (`M = 22, c = 6`). -/
-def halfStrideB : ℕ := 65536
+/-- Half-slot stride `2^15` (`32,768` words). -/
+def halfStrideB : ℕ := 32768
 
-/-- `STREAM A` (half-slot 30): `colB6 + 30·2^16`. -/
-def tBA : ℕ := 69074944
-/-- `σ_A` at `tBA + 31·2^11`. -/
-def sBA : ℕ := 69138432
-/-- `STREAM B` (half-slot 31): `colB6 + 31·2^16`. -/
-def tBB : ℕ := 69140480
-/-- `σ_B` at `tBB + 31·2^11`. -/
-def sBB : ℕ := 69203968
+/-- `STREAM_0` (`Pure4`) in `q32` (lanes `58, 59`): `colB6 + 58 * 2^15 = 69,009,408`. -/
+def tBA : ℕ := 69009408
 
-theorem tBA_eq : tBA = colB6 + 30 * halfStrideB := rfl
-theorem sBA_eq : sBA = tBA + 31 * 2 ^ 11 := rfl
-theorem tBB_eq : tBB = colB6 + 31 * halfStrideB := rfl
-theorem sBB_eq : sBB = tBB + 31 * 2 ^ 11 := rfl
+/-- `STREAM_1` (`Leaf4`) in `q32` (lanes `60, 61`): `colB6 + 60 * 2^15 = 69,074,944`. -/
+def tBB : ℕ := 69074944
 
-/-- **The signed child in half-slot `k`** of a shape-B stack (`storedLeft` = `childFromPhysical`). -/
-def childB (q : Stack) (k : ℕ) : Signed :=
-  storedLeft
-    (fun j => stW q (k * halfStrideB + physicalWord j))
-    (fun j => stW q (k * halfStrideB + j))
-    (sigOf (stW q) (k * halfStrideB + 31 * 2 ^ 11))
+/-- Signature offset inside unpacked `tB6`: `tB6 + 15 * 2^11 = 70,088,704` (same for both copies). -/
+def sBInner4 : ℕ := 70088704
 
-/-- **The shape-B witness of a stack**: `c'` (child A, half-slot 30) and `leafStmt h n` (child B, half-slot 31). -/
-def witOfB (x : Hdr) (q : Stack) : Wit :=
-  .node x.c' (leafStmt x.h x.n.toNat) (childB q 30) (childB q 31)
+theorem tBA_eq : tBA = colB6 + 58 * halfStrideB := rfl
+theorem tBB_eq : tBB = colB6 + 60 * halfStrideB := rfl
+theorem sBInner4_eq : sBInner4 = tB6 + 15 * 2 ^ 11 := rfl
 
-/-- Any `storedLeft` with a `sigOf` signature fits the output format. -/
-theorem storedLeft_fits (raw physical : ℕ → Word) (M : ℕ → Word) (b : ℕ) :
-    (storedLeft raw physical (sigOf M b)).Fits := by
-  let tr := readTrace6 lensD raw
-  have hraw : (Lvm6.X.reassemble6 leafLsD tr).size = 175096 := by
-    have hb := rawChildProof_bytes raw
-    have hc := congrArg List.length hb
-    rw [Array.length_toList, wordsBytes_length, segOut_length] at hc
-    rw [signed_segments.2.2.2.2.1] at hc
-    exact hc
-  have hcanon : tr.length = 3340 := by
-    change (readTrace6 lensD raw).length = _
-    rw [readTrace6, List.length_cons, List.length_map, length_walk, lensD_blocks]
-    decide +kernel
-  have eqSize := (encodeFallback_shape hraw hcanon).1
-  have hplen : (readTrace6 physicalLens physical).length = 3340 := by
-    rw [readTrace6, List.length_cons, List.length_map, length_walk]
-    decide +kernel
-  have hplb : physicalLens.all (fun n => decide (8 * (n / 8) < 2 ^ 64)) = true := by decide +kernel
-  have sigEq : (sigOf M b).idx < 2 ^ 64 ∧ (sigOf M b).ots.length = wotsLen ∧
-      (sigOf M b).path.length = sigHeight := by
-    simp only [sigOf, List.length_map, List.length_range]
-    exact ⟨BitVec.isLt _, trivial, trivial⟩
-  unfold storedLeft Signed.Fits
-  refine ⟨?_, ?_, ?_, sigEq.1, sigEq.2.1, sigEq.2.2⟩
-  · change (encodeFallback (Lvm6.X.reassemble6 leafLsD tr) tr).size < _
-    rw [eqSize]; decide
-  · change (readTrace6 physicalLens physical).length < _
-    rw [hplen]; decide
-  · intro e he
-    simp only [readTrace6, List.mem_cons, List.mem_map] at he
-    rcases he with rfl | ⟨x, hx, rfl⟩
-    · simp only [q0Ent, bArr_size, List.length_drop, wordBytes, enc64_length]; norm_num
-    · have hmem : x.2 ∈ physicalLens := walk_snd_mem _ _ x hx
-      have hlt := of_decide_eq_true (List.all_eq_true.mp hplb x.2 hmem)
-      simp only [entAt, bArr_size, wordsBytes_length, length_wsAt]
-      exact hlt
+/-! ## `unpackIR`: reconstruct `32,768` `K`-words (`q0 + g * q1`) from `65,536` `GF(2^32)` words -/
 
-theorem childFitsB (q : Stack) (k : ℕ) : (childB q k).Fits := storedLeft_fits _ _ _ _
+/-- Registers for `unpackIR` (`10..16`, disjoint from `cOne = 0`, `cTmp = 4`, `mulKC` scratch `5..8`). -/
+def uSr : ℕ := 10
+def uDs : ℕ := 11
+def uV0 : ℕ := 12
+def uV1 : ℕ := 13
+def uG  : ℕ := 14
+def uC  : ℕ := 15
+def uN  : ℕ := 16
 
-/-- **The shape-B witness fits the output format.** -/
-theorem fits_witOfB (x : Hdr) (q : Stack) : (witOfB x q).Fits := ⟨childFitsB q 30, childFitsB q 31⟩
+/-- One unpacked `K`-word: `q0 := M[uSr]`, `uSr += 1`, `q1 := M[uSr]`, `uSr += 1`,
+`M[uDs] := q0 + g * q1`, `uDs += 1`. -/
+def unpackBody : XIR :=
+  .seq (.load uV0 uSr)
+  (.seq (.blk [.op .add uSr uSr cOne])
+  (.seq (.load uV1 uSr)
+  (.seq (.blk (mulKC uV1 uG uV1 ++ [.op .xor uV0 uV0 uV1, .op .add uSr uSr cOne]))
+  (.seq (.store uDs uV0)
+        (.blk [.op .add uDs uDs cOne])))))
 
-/-! ## The program (one shared `emitLeftChild` inside a 2-iteration `loopK`) -/
+/-- Unpack `32,768` `K`-words from `65,536` `GF(2^32)` words at `src` into `dst`. -/
+def unpackIR (src dst : ℕ) : XIR :=
+  .seq (.blk [.const uSr (toWord src), .const uDs (toWord dst), .const uG (toWord 2),
+              .const uN (toWord halfStrideB)])
+       (.loopK uC uN (toWord halfStrideB) unpackBody)
 
-/-- Dedicated loop registers `< 64`, disjoint from `cTmp = 4`, `scpIR` (`64..73`), `segIR` (`200..255`), `outCpIR` (`232..235`). -/
-def bOutC : ℕ := 5
-def bOutN : ℕ := 6
-def bOutSel : ℕ := 7
+theorem wf_unpackBody : WF unpackBody := by
+  simp +decide [unpackBody, mulKC, redC, WF, uSr, uDs, uV0, uV1, uG, cOne]
 
-/-- One child iteration: if `bOutC = 2` (`bOutSel = 1`), copy `tBA` -> `tB6`, else copy `tBB` -> `tB6`; then `emitLeftChild`. -/
-def childIterB : XIR :=
-  .seq (.blk [.op .sub bOutSel bOutC cOne])
-    (.seq (.ite bOutSel (scpIR halfStrideB tBA 1 tB6) (scpIR halfStrideB tBB 1 tB6)) emitLeftChild)
+theorem wf_unpackIR (src dst : ℕ) : WF (unpackIR src dst) := by
+  refine ⟨by simp +decide [WF, Prim.dst, uSr, uDs, uG, uN],
+    ⟨by decide, by decide, by decide⟩, by decide, ?_, wf_unpackBody⟩
+  simp +decide [unpackBody, mulKC, redC, Writes, uSr, uDs, uV0, uV1, uG, uC, cOne]
 
-/-- Emit both children using ONE copy of `emitLeftChild`. -/
-def bothChildrenB : XIR :=
-  .seq (.blk [.const bOutN (toWord 2)]) (.loopK bOutC bOutN (toWord 2) childIterB)
+theorem noLoopT_unpackIR (src dst : ℕ) : NoLoopT (unpackIR src dst) := by
+  simp [unpackIR, unpackBody, NoLoopT]
 
-/-- **The shape-B node witness's output**: tag `1`, `c'`, `leafStmt h n`, child A & child B via `bothChildrenB`. -/
-def nodeOutIRB : XIR :=
-  .seq (emit6IR (toWord 1)) (.seq (tcp6IR 12 4) (.seq (leafStmtIR 8 7) bothChildrenB))
+theorem hasOut_unpackIR (src dst : ℕ) : hasOut (unpackIR src dst) = false := by
+  simp [unpackIR, unpackBody, hasOut]
 
-/-! ## Disjointness of register `bOutC = 5` from `emitLeftChild` and `scpIR` -/
+theorem outs_unpackIR (src dst t : ℕ) : outs (unpackIR src dst) t = 0 := by
+  simp [unpackIR, unpackBody, outs]
 
-private theorem not_writes_scpIR_lo (n src str dst : ℕ) {r : ℕ} (h1 : 5 ≤ r) (h2 : r < 64) :
-    ¬ Writes (scpIR n src str dst) r := by
-  simp only [scpIR, scpLoop, scpBody, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-    ySr, yDs, yStr, yV, yC, yN, cTmp, exists_eq_or_imp, exists_eq_left, not_or]
-  omega
+theorem sizeIR_unpackIR (src dst : ℕ) : sizeIR (unpackIR src dst) = 50 := by
+  simp only [unpackIR, unpackBody, mulKC, redC, sizeIR, blkSteps, List.length_append, List.length_cons,
+    List.length_nil]
+  norm_num
 
-private theorem not_writes_copySpans_lo (cs : List CopySpan) {r : ℕ} (h1 : 5 ≤ r) (h2 : r < 64) :
-    ¬ Writes (copySpans cs) r := by
-  induction cs with
-  | nil => simp [copySpans, Writes]
-  | cons c cs ih =>
-    simp only [copySpans, Writes, not_or]
-    exact ⟨not_writes_scpIR_lo c.len c.src 1 c.dst h1 h2, ih⟩
+theorem cost_unpackIR (src dst t : ℕ) : cost (unpackIR src dst) t = 16 + 33 * halfStrideB := by
+  simp only [unpackIR, unpackBody, mulKC, redC, cost, blkSteps, List.length_append, List.length_cons,
+    List.length_nil, toNat_toWord (show halfStrideB < 2 ^ 64 by decide)]
+  norm_num
+  ring
 
-private theorem not_writes_ldw_lo (ap : AP) {r : ℕ} (h1 : 5 ≤ r) (h2 : r < 64) :
-    ¬ Writes (ldw ap) r := by
-  simp only [ldw, ldPs, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-    oK, oT1, oT2, oT3, oAd, oX, exists_eq_or_imp, exists_eq_left, not_or]
-  omega
+private theorem wK_two_eq_g : wK (toWord 2) = LeanVM.Parameters.g := by
+  decide
 
-private theorem not_writes_cpIR_lo (ap : AP) (rb o n : ℕ) {r : ℕ} (h1 : 5 ≤ r) (h2 : r < 64) :
-    ¬ Writes (cpIR ap rb o n) r := by
-  simp only [cpIR, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-    oK, oU, oNp, oCp, cTmp, exists_eq_or_imp, exists_eq_left, not_or]
-  refine ⟨⟨by omega, by omega, by omega⟩, by omega, by omega, not_writes_ldw_lo ap h1 h2, by simp, by omega⟩
+/-- Semantics of `unpackIR`: `M'[dst + j] = (wK M[src + 2j] + g * wK M[src + 2j + 1]).toBitVec`
+for `j < 32,768`, preserving the heap outside `[dst, dst + 32,768)`. -/
+theorem unpackIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {src dst : ℕ}
+    (hsrcr : regs ≤ src) (hsrc64 : src + 2 * halfStrideB < 2 ^ 64)
+    (hdstr : regs ≤ dst) (hdst64 : dst + halfStrideB < 2 ^ 64) (hdsz : dst + halfStrideB ≤ s.M.size)
+    (hdis : dst + halfStrideB ≤ src ∨ src + 2 * halfStrideB ≤ dst) :
+    let s' := semXIR I (unpackIR src dst) s
+    (∀ j < halfStrideB, rd s'.M (dst + j) = (wK (rd s.M (src + 2 * j)) + LeanVM.Parameters.g * wK (rd s.M (src + 2 * j + 1))).toBitVec) ∧
+    (∀ x, regs ≤ x → (x < dst ∨ dst + halfStrideB ≤ x) → rd s'.M x = rd s.M x) ∧
+    Inv s'.M ∧ s'.o = s.o := by
+  intro s'
+  have ho : s'.o = s.o := sem_o I _ s (hasOut_unpackIR src dst)
+  suffices H :
+      (∀ j < halfStrideB, rd s'.M (dst + j) = (wK (rd s.M (src + 2 * j)) + LeanVM.Parameters.g * wK (rd s.M (src + 2 * j + 1))).toBitVec) ∧
+      (∀ x, regs ≤ x → (x < dst ∨ dst + halfStrideB ≤ x) → rd s'.M x = rd s.M x) ∧
+      Inv s'.M by
+    exact ⟨H.1, H.2.1, H.2.2, ho⟩
+  have hs := hM.1
+  simp only [regs] at hs hsrcr hdstr
+  simp only [s', unpackIR, semXIR_seq]
+  set pre : XIR := .blk [.const uSr (toWord src), .const uDs (toWord dst), .const uG (toWord 2),
+                          .const uN (toWord halfStrideB)]
+  have wpre : WF pre := by simp +decide [pre, WF, Prim.dst, uSr, uDs, uG, uN]
+  have hM0 : Inv (semXIR I pre s).M := inv_sem I wpre hM
+  have z0 : (semXIR I pre s).M.size = s.M.size := size_sem I pre s
+  have hpre : rd (semXIR I pre s).M uSr = toWord src ∧ rd (semXIR I pre s).M uDs = toWord dst ∧
+      rd (semXIR I pre s).M uG = toWord 2 ∧ rd (semXIR I pre s).M uN = toWord halfStrideB ∧
+      ∀ x, regs ≤ x → rd (semXIR I pre s).M x = rd s.M x := by
+    simp only [pre, semXIR, runPrims, List.foldl, Prim.run]
+    refine ⟨?_, ?_, ?_, ?_, fun x hx => ?_⟩
+    · simp (disch := first | decide | (simp only [Array.size_setIfInBounds, uSr, uDs, uG, uN]; omega))
+        only [rd_set_self, rd_set_ne]
+    · simp (disch := first | decide | (simp only [Array.size_setIfInBounds, uSr, uDs, uG, uN]; omega))
+        only [rd_set_self, rd_set_ne]
+    · simp (disch := first | decide | (simp only [Array.size_setIfInBounds, uSr, uDs, uG, uN]; omega))
+        only [rd_set_self, rd_set_ne]
+    · simp (disch := first | decide | (simp only [Array.size_setIfInBounds, uSr, uDs, uG, uN]; omega))
+        only [rd_set_self]
+    · simp only [regs] at hx
+      simp (disch := first | decide | (simp only [uSr, uDs, uG, uN]; omega)) only [rd_set_ne]
+  obtain ⟨rSr0, rDs0, rG0, rN0, hH0⟩ := hpre
+  generalize semXIR I pre s = s0 at hM0 z0 rSr0 rDs0 rG0 rN0 hH0
+  let P : ℕ → St → Prop := fun j t =>
+    Inv t.M ∧ t.M.size = s.M.size ∧ rd t.M uSr = toWord (src + 2 * j) ∧
+    rd t.M uDs = toWord (dst + j) ∧ rd t.M uG = toWord 2 ∧
+    (∀ k < j, rd t.M (dst + k) =
+      (wK (rd s.M (src + 2 * k)) + LeanVM.Parameters.g * wK (rd s.M (src + 2 * k + 1))).toBitVec) ∧
+    (∀ x, regs ≤ x → (x < dst ∨ dst + j ≤ x) → rd t.M x = rd s.M x)
+  have hE : ∀ i, i ≠ uC → i ≠ cTmp → rd (entryK uC uN (toWord halfStrideB) s0.M) i = rd s0.M i :=
+    fun i h1 h2 => entryK_frame _ (Ne.symm h1) (Ne.symm h2)
+  have h0 : P 0 ⟨entryK uC uN (toWord halfStrideB) s0.M, s0.o⟩ := by
+    refine ⟨inv_entryK hM0 (by decide), by rw [size_entryK, z0], ?_, ?_, ?_,
+      fun k hk => absurd hk (Nat.not_lt_zero _), fun x hx _ => ?_⟩ <;> dsimp only
+    · rw [hE _ (by decide) (by decide), rSr0, Nat.mul_zero, Nat.add_zero]
+    · rw [hE _ (by decide) (by decide), rDs0, Nat.add_zero]
+    · rw [hE _ (by decide) (by decide), rG0]
+    · simp only [regs] at hx
+      rw [hE _ (by simp only [uC]; omega) (by simp only [cTmp]; omega), hH0 x (by simp only [regs]; omega)]
+  have hstep : ∀ j t, j < halfStrideB → P j t → P (j + 1) (decS uC (semXIR I unpackBody t)) := by
+    rintro j t hj ⟨i1, i2, i3, i4, i5, i6, i7⟩
+    have ht := i1.1
+    have h1 : rd t.M cOne = 1 := i1.2 0 (by decide)
+    simp only [regs] at ht
+    rw [unpackBody, semXIR_seq]
+    obtain ⟨l0a, l0b, l0i⟩ := load_sem I t i1 (d := uV0) (p := uSr) (x := src + 2 * j) (by decide) (by decide) i3
+      (by omega)
+    have z1 : (semXIR I (.load uV0 uSr) t).M.size = s.M.size := (size_sem ..).trans i2
+    generalize semXIR I (.load uV0 uSr) t = t1 at l0a l0b l0i z1
+    rw [semXIR_seq]
+    have w2 : WF (.blk [.op .add uSr uSr cOne]) := by simp +decide [WF]
+    have i2' : Inv (semXIR I (.blk [.op .add uSr uSr cOne]) t1).M := inv_sem I w2 l0i
+    have z2 : (semXIR I (.blk [.op .add uSr uSr cOne]) t1).M.size = s.M.size := (size_sem ..).trans z1
+    have h2Sr : rd (semXIR I (.blk [.op .add uSr uSr cOne]) t1).M uSr = toWord (src + 2 * j + 1) := by
+      rw [sem_blk']; simp only [runPrims, List.foldl, Prim.run]
+      rw [rd_set_self (by have := l0i.1; simp only [uSr, regs] at *; omega),
+        l0b uSr (by decide), i3, l0b cOne (by decide), h1, add_one_toWord]
+    have h2fr : ∀ y, y ≠ uSr → rd (semXIR I (.blk [.op .add uSr uSr cOne]) t1).M y = rd t1.M y := fun y hy =>
+      rd_blk_of_not_dst I _ t1 (by simp only [List.mem_singleton, forall_eq, Prim.dst]; exact hy.symm)
+    generalize semXIR I (.blk [.op .add uSr uSr cOne]) t1 = t2 at i2' z2 h2Sr h2fr
+    rw [semXIR_seq]
+    obtain ⟨l1a, l1b, l1i⟩ := load_sem I t2 i2' (d := uV1) (p := uSr) (x := src + 2 * j + 1) (by decide) (by decide)
+      h2Sr (by omega)
+    have z3 : (semXIR I (.load uV1 uSr) t2).M.size = s.M.size := (size_sem ..).trans z2
+    generalize semXIR I (.load uV1 uSr) t2 = t3 at l1a l1b l1i z3
+    have h3V0 : rd t3.M uV0 = rd s.M (src + 2 * j) := by
+      rw [l1b uV0 (by decide), h2fr uV0 (by decide), l0a, i7 _ (by simp only [regs]; omega) (by omega)]
+    have h3V1 : rd t3.M uV1 = rd s.M (src + 2 * j + 1) := by
+      rw [l1a, h2fr _ (by simp only [uSr]; omega), l0b _ (by simp only [uV0]; omega),
+        i7 _ (by simp only [regs]; omega) (by omega)]
+    have h3G : rd t3.M uG = toWord 2 := by
+      rw [l1b uG (by decide), h2fr uG (by decide), l0b uG (by decide), i5]
+    have h3Ds : rd t3.M uDs = toWord (dst + j) := by
+      rw [l1b uDs (by decide), h2fr uDs (by decide), l0b uDs (by decide), i4]
+    have h3Sr : rd t3.M uSr = toWord (src + 2 * j + 1) := by
+      rw [l1b uSr (by decide), h2Sr]
+    have h3H : ∀ x, regs ≤ x → rd t3.M x = rd t.M x := fun x hx => by
+      simp only [regs] at hx
+      rw [l1b x (by simp only [uV1]; omega), h2fr x (by simp only [uSr]; omega), l0b x (by simp only [uV0]; omega)]
+    rw [semXIR_seq]
+    set blk4 : List Prim := mulKC uV1 uG uV1 ++ [.op .xor uV0 uV0 uV1, .op .add uSr uSr cOne]
+    have w4 : WF (.blk blk4) := by
+      simp +decide [blk4, mulKC, redC, WF, Prim.dst, uV1, uG, uV0, uSr, cOne]
+    have i4' : Inv (semXIR I (.blk blk4) t3).M := inv_sem I w4 l1i
+    have z4 : (semXIR I (.blk blk4) t3).M.size = s.M.size := (size_sem ..).trans z3
+    have h4step : semXIR I (.blk blk4) t3 =
+        ⟨runPrims [.op .xor uV0 uV0 uV1, .op .add uSr uSr cOne] (runPrims (mulKC uV1 uG uV1) t3.M), t3.o⟩ := by
+      simp only [blk4, semXIR, runPrims_append]
+    have hmInv : Inv (runPrims (mulKC uV1 uG uV1) t3.M) := mulKC_inv uV1 uG uV1 (by decide) l1i
+    have hmV1 : rdK (runPrims (mulKC uV1 uG uV1) t3.M) uV1 = LeanVM.Parameters.g * wK (rd s.M (src + 2 * j + 1)) := by
+      rw [mulKC_spec l1i (by decide) (by decide) (by decide) (by decide), rdK, rdK, h3G, h3V1, wK_two_eq_g]
+    have hmFr : ∀ y, (y < 5 ∨ 9 ≤ y) → y ≠ uV1 → rd (runPrims (mulKC uV1 uG uV1) t3.M) y = rd t3.M y :=
+      fun y hy1 hy2 => mulKC_frame uV1 uG uV1 hy1 hy2 t3.M
+    generalize semXIR I (.blk blk4) t3 = t4 at i4' z4 h4step
+    generalize runPrims (mulKC uV1 uG uV1) t3.M = M1 at h4step hmInv hmV1 hmFr
+    have h4V0 : rd t4.M uV0 =
+        (wK (rd s.M (src + 2 * j)) + LeanVM.Parameters.g * wK (rd s.M (src + 2 * j + 1))).toBitVec := by
+      rw [h4step]; dsimp only [runPrims, List.foldl, Prim.run]
+      have hszm : regs ≤ M1.size := hmInv.1
+      rw [rd_set_ne (by decide), rd_set_self (by simp only [regs, uV0] at *; omega)]
+      simp only [XOp.eval]
+      rw [hmFr uV0 (by decide) (by decide), h3V0]
+      rw [← BF64.toBitVec_ofBitVec (rd s.M (src + 2 * j) ^^^ rd M1 uV1)]
+      exact congrArg BF64.toBitVec (by
+        show wK (rd s.M (src + 2 * j) ^^^ rd M1 uV1) = _
+        rw [wK_xor]
+        exact congrArg (wK (rd s.M (src + 2 * j)) + ·) hmV1)
+    have h4Sr : rd t4.M uSr = toWord (src + 2 * (j + 1)) := by
+      rw [h4step]; dsimp only [runPrims, List.foldl, Prim.run]
+      have hszm : regs ≤ M1.size := hmInv.1
+      have h1t3 : rd t3.M cOne = 1 := l1i.2 0 (by decide)
+      rw [rd_set_self (by simp only [Array.size_setIfInBounds, regs, uSr] at *; omega),
+        rd_set_ne (by decide), rd_set_ne (by decide),
+        hmFr uSr (by decide) (by decide), hmFr cOne (by decide) (by decide),
+        h3Sr, h1t3, add_one_toWord, show src + 2 * j + 1 + 1 = src + 2 * (j + 1) by omega]
+    have h4Ds : rd t4.M uDs = toWord (dst + j) := by
+      rw [h4step]; dsimp only [runPrims, List.foldl, Prim.run]
+      rw [rd_set_ne (by decide), rd_set_ne (by decide), hmFr uDs (by decide) (by decide), h3Ds]
+    have h4G : rd t4.M uG = toWord 2 := by
+      rw [h4step]; dsimp only [runPrims, List.foldl, Prim.run]
+      rw [rd_set_ne (by decide), rd_set_ne (by decide), hmFr uG (by decide) (by decide), h3G]
+    have h4H : ∀ x, regs ≤ x → rd t4.M x = rd t.M x := fun x hx => by
+      rw [h4step]; dsimp only [runPrims, List.foldl, Prim.run]
+      simp only [regs] at hx
+      rw [rd_set_ne (by simp only [uSr]; omega), rd_set_ne (by simp only [uV0]; omega),
+        hmFr x (Or.inr (by omega)) (by simp only [uV1]; omega), h3H x (by simp only [regs]; omega)]
+    rw [semXIR_seq]
+    obtain ⟨st1, st2, sti⟩ := store_sem I t4 i4' (p := uDs) (v := uV0) (x := dst + j) (by decide) (by decide) h4Ds
+      (by simp only [regs]; omega) (by omega) (by rw [z4]; omega)
+    have z5 : (semXIR I (.store uDs uV0) t4).M.size = s.M.size := (size_sem ..).trans z4
+    generalize semXIR I (.store uDs uV0) t4 = t5 at st1 st2 sti z5
+    have w6 : WF (.blk [.op .add uDs uDs cOne]) := by simp +decide [WF]
+    have i6' : Inv (semXIR I (.blk [.op .add uDs uDs cOne]) t5).M := inv_sem I w6 sti
+    have z6 : (semXIR I (.blk [.op .add uDs uDs cOne]) t5).M.size = s.M.size := (size_sem ..).trans z5
+    have h6Ds : rd (semXIR I (.blk [.op .add uDs uDs cOne]) t5).M uDs = toWord (dst + (j + 1)) := by
+      have h1t5 : rd t5.M cOne = 1 := sti.2 0 (by decide)
+      rw [sem_blk']; simp only [runPrims, List.foldl, Prim.run]
+      rw [rd_set_self (by have := sti.1; simp only [uDs, regs] at *; omega),
+        st2 uDs (by simp only [uDs]; omega) (by decide), h4Ds,
+        h1t5, add_one_toWord, Nat.add_assoc]
+    have h6fr : ∀ y, y ≠ uDs → rd (semXIR I (.blk [.op .add uDs uDs cOne]) t5).M y = rd t5.M y := fun y hy =>
+      rd_blk_of_not_dst I _ t5 (by simp only [List.mem_singleton, forall_eq, Prim.dst]; exact hy.symm)
+    generalize semXIR I (.blk [.op .add uDs uDs cOne]) t5 = t6 at i6' z6 h6Ds h6fr
+    have hd : ∀ x, x ≠ uC → rd (decS uC t6).M x = rd t6.M x := fun x hx => rd_decS (Ne.symm hx) _
+    refine ⟨inv_decS i6' (by decide), by rw [size_decS, z6], ?_, ?_, ?_, fun k hk => ?_, fun x hx hxo => ?_⟩
+    · rw [hd _ (by decide), h6fr _ (by decide), st2 uSr (by simp only [uSr]; omega) (by decide), h4Sr]
+    · rw [hd _ (by decide), h6Ds]
+    · rw [hd _ (by decide), h6fr _ (by decide), st2 uG (by simp only [uG]; omega) (by decide), h4G]
+    · rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hk | rfl
+      · rw [hd _ (by simp only [uC]; omega), h6fr _ (by simp only [uDs]; omega),
+          st2 _ (by omega) (by simp only [cTmp]; omega), h4H _ (by simp only [regs]; omega), i6 k hk]
+      · rw [hd _ (by simp only [uC]; omega), h6fr _ (by simp only [uDs]; omega), st1, h4V0]
+    · simp only [regs] at hx
+      rw [hd _ (by simp only [uC]; omega), h6fr _ (by simp only [uDs]; omega),
+        st2 _ (by omega) (by simp only [cTmp]; omega), h4H _ (by simp only [regs]; omega),
+        i7 x (by simp only [regs]; omega) (by omega)]
+  obtain ⟨f1, -, -, -, -, f6, f7⟩ := loopK_run I unpackBody P s0 hM0 (c := uC) (n := uN) (K := halfStrideB)
+    (by decide) (by decide) (by decide) rN0 (by decide) h0 hstep
+  exact ⟨f6, f7, f1⟩
 
-private theorem not_writes_cmpW_lo (ap : AP) (rb oa ob : ℕ) (pr : Bool) {r : ℕ} (h1 : 5 ≤ r) (h2 : r < 64) :
-    ¬ Writes (cmpW ap rb oa ob pr) r := by
-  have hm : ¬ Writes (.blk (cmpMask pr ++ [.op .eq oB2 oX oY, .op .and oFl oFl oB2])) r := by
-    cases pr <;> (simp [cmpMask, Writes, Prim.dst, oK, oX, oY, oB2, oFl]; omega)
-  simp only [cmpW, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-    oK, oU, oY, exists_eq_or_imp, exists_eq_left, not_or]
-  exact ⟨⟨by omega, by omega⟩, not_writes_ldw_lo ap h1 h2, ⟨by omega, by omega, by omega⟩,
-    not_writes_ldw_lo ap h1 h2, hm⟩
+/-! ## The two children and the shape-B witness (`Lvm6.NodeB`) -/
 
-private theorem not_writes_segIR_lo (ap : AP) : ∀ (d : ℕ) (sg : Seg) {r : ℕ}, 5 ≤ r → r < 64 →
-    ¬ Writes (segIR ap d sg) r
-  | _, .nil, _, _, _ => by simp [segIR, Writes]
-  | d, .cat x y, _, h1, h2 => by
-    simp only [segIR, Writes, not_or]
-    exact ⟨not_writes_segIR_lo ap d x h1 h2, not_writes_segIR_lo ap d y h1 h2⟩
-  | _, .wd _, _, h1, h2 => by
-    simp only [segIR, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false, oX,
-      exists_eq_left, or_false]
+/-- **Copy 0 (`Pure4`)** of a `GF(2^32)` Step-16 stack `q32`. -/
+abbrev childB0 (q32 : Stack) : Signed := Lvm6.NodeB.childB0 q32
+
+/-- **Copy 1 (`Leaf4`)** of a `GF(2^32)` Step-16 stack `q32`. -/
+abbrev childB1 (q32 : Stack) : Signed := Lvm6.NodeB.childB1 q32
+
+/-- **The Step-16 witness of a `GF(2^32)` stack `q32`**: `c'` (`Pure4`) and `leafStmt h n` (`Leaf4`). -/
+abbrev witOfB (x : Hdr) (q32 : Stack) : Wit := Lvm6.NodeB.witOfB x q32
+
+private theorem readEntries_len_and_bound (B : List UInt8) :
+    ∀ (o : ℕ) (ls : List ℕ),
+      (Lvm.QLink.readEntries B o ls).length = ls.length ∧
+      ∀ e ∈ Lvm.QLink.readEntries B o ls, ∃ len ∈ ls, e.1.size ≤ len
+  | _, [] => ⟨rfl, fun _ h => by simp [Lvm.QLink.readEntries] at h⟩
+  | o, len :: ls => by
+    obtain ⟨hl, hb⟩ := readEntries_len_and_bound B (o + 40 + len) ls
+    refine ⟨by simp [Lvm.QLink.readEntries, hl], fun e he => ?_⟩
+    simp only [Lvm.QLink.readEntries, List.mem_cons] at he
+    rcases he with rfl | he
+    · refine ⟨len, by simp, ?_⟩
+      show (((B.drop (o + 8)).take len).toArray).size ≤ len
+      rw [List.size_toArray, List.length_take]
+      exact Nat.min_le_left _ _
+    · obtain ⟨l', hl', hsz⟩ := hb e he
+      exact ⟨l', by simp [hl'], hsz⟩
+
+private theorem sibs4Of_length_le (q : ByteArray) (slot : ℕ) : (sibs4Of q slot).length ≤ 96 := by
+  unfold sibs4Of
+  dsimp only
+  split <;>
+    simp only [List.length_append, List.length_take] <;>
     omega
-  | d, .cp o n, _, h1, h2 => not_writes_cpIR_lo ap (oBd d) o n h1 h2
-  | d, .rep c s x, _, h1, h2 => by
-    simp only [segIR, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-      oBd, oNd, oCd, oK, cTmp, exists_eq_or_imp, exists_eq_left, not_or]
-    refine ⟨⟨by omega, by omega⟩, by omega, by omega, not_writes_segIR_lo ap (d + 1) x h1 h2, by omega, by omega⟩
-  | d, .shw o, _, h1, h2 => by
-    simp only [segIR, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-      oK, oU, oY, oX, exists_eq_or_imp, exists_eq_left, not_or, or_false]
-    exact ⟨⟨by omega, by omega⟩, not_writes_ldw_lo ap h1 h2, ⟨by omega, by omega⟩, not_writes_ldw_lo ap h1 h2,
-      by omega, by omega, by omega, by omega, by omega⟩
-  | d, .sh8 o, _, h1, h2 => by
-    simp only [segIR, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-      oK, oU, oX, exists_eq_or_imp, exists_eq_left, not_or, or_false]
-    exact ⟨⟨by omega, by omega⟩, not_writes_ldw_lo ap h1 h2, by omega, by omega⟩
-  | d, .kite x y, _, h1, h2 => by
-    simp only [segIR, Writes, not_or]
-    exact ⟨not_writes_segIR_lo ap d x h1 h2, not_writes_segIR_lo ap d y h1 h2⟩
-  | d, .sibc o, _, h1, h2 => by
-    simp only [segIR, sibcIR, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-      oFl, exists_eq_left, not_or]
-    exact ⟨by omega, not_writes_cmpW_lo ap _ _ _ false h1 h2, not_writes_cmpW_lo ap _ _ _ false h1 h2,
-      not_writes_cmpW_lo ap _ _ _ false h1 h2, not_writes_cmpW_lo ap _ _ _ true h1 h2,
-      not_writes_cpIR_lo ap _ _ _ h1 h2, not_writes_cpIR_lo ap _ _ _ h1 h2⟩
 
-private theorem not_writes_outCpIR_lo (src n : ℕ) {r : ℕ} (h1 : 5 ≤ r) (h2 : r < 64) :
-    ¬ Writes (outCpIR src n) r := by
-  intro hw
-  simp only [outCpIR, cpBody, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-    Lvm6.X.rCP, Lvm6.X.rCN, Lvm6.X.rCC, Lvm6.X.rCV, cTmp, exists_eq_or_imp, exists_eq_left,
-    or_false, false_or] at hw
-  omega
+private theorem contrib4_length_le (tr : Trace) (i : ℕ) (e : Lvm6.Q.PE6)
+    (hBound : ∀ x ∈ tr, x.1.size < 2 ^ 32) :
+    (contrib4 tr i e).length ≤ 2 ^ 32 := by
+  have hq : (Lvm.Replay.bl (Lvm.Replay.qOf tr i)).length < 2 ^ 32 := by
+    change (Lvm.Replay.qOf tr i).size < 2 ^ 32
+    unfold Lvm.Replay.qOf
+    by_cases hi : i < tr.length
+    · rw [List.getD_eq_getElem _ _ hi]
+      exact hBound _ (List.getElem_mem hi)
+    · rw [List.getD_eq_default _ _ (by omega)]
+      decide
+  cases e with
+  | mk k len =>
+    cases k with
+    | q0 => simp [contrib4]
+    | fs _ _ => simp only [contrib4, List.length_drop]; omega
+    | seed => simp only [contrib4, List.length_drop]; omega
+    | leaf => simp only [contrib4]; omega
+    | node pd sh h lvl _ =>
+      have hs := sibs4Of_length_le (Lvm.Replay.qOf tr i) (Lvm6.Q.posOf tr pd sh h / 2 ^ lvl)
+      simpa only [contrib4] using hs.trans (by decide)
 
-private theorem not_writes_emitLeft_5 : ¬ Writes emitLeftChild bOutC := by
-  simp only [emitLeftChild, emitSegment, leftPre, Writes, Prim.dst,
-    List.mem_cons, List.not_mem_nil, or_false, oR, oBd, oKF, cTmp, bOutC,
-    exists_eq_or_imp, exists_eq_left, not_or]
-  refine ⟨not_writes_copySpans_lo childCopies (by norm_num) (by norm_num),
-    ⟨⟨by omega, by omega, by omega⟩, not_writes_segIR_lo apC 0 proofSegment (by norm_num) (by norm_num)⟩,
-    ⟨⟨by omega, by omega, by omega⟩, not_writes_segIR_lo apC 0 traceSegment (by norm_num) (by norm_num)⟩,
-    not_writes_outCpIR_lo sB6 597 (by norm_num) (by norm_num)⟩
+private theorem bodyTo4_length_le (tr : Trace) (P : List Lvm6.Q.PE6)
+    (hBound : ∀ x ∈ tr, x.1.size < 2 ^ 32) :
+    (bodyTo4 tr P P.length).length ≤ P.length * 2 ^ 32 := by
+  unfold bodyTo4
+  rw [List.length_flatMap]
+  have hle : ∀ l : List ℕ, (l.map fun i => (contrib4 tr i (P.getD i default)).length).sum ≤ l.length * 2 ^ 32 := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons a l ih =>
+      have hc := contrib4_length_le tr a (P.getD a default) hBound
+      simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
+      omega
+  simpa using hle (List.range P.length)
 
-private theorem not_writes_childIterB_5 : ¬ Writes childIterB bOutC := by
-  simp only [childIterB, Writes, Prim.dst, List.mem_cons, List.not_mem_nil, or_false,
-    bOutSel, bOutC, exists_eq_left, not_or]
-  exact ⟨by omega, ⟨not_writes_scpIR_lo _ _ _ _ (by norm_num) (by norm_num),
-    not_writes_scpIR_lo _ _ _ _ (by norm_num) (by norm_num)⟩, not_writes_emitLeft_5⟩
+private theorem sigAt'_fits (f : ℕ → Lvm.FK) (b : ℕ) :
+    (Lvm.QSig.sigAt' f b).idx < 2 ^ 64 ∧
+    (Lvm.QSig.sigAt' f b).ots.length = wotsLen ∧
+    (Lvm.QSig.sigAt' f b).path.length = sigHeight := by
+  refine ⟨?_, by simp [Lvm.QSig.sigAt'], by simp [Lvm.QSig.sigAt']⟩
+  exact BitVec.isLt _
 
-theorem wf_childIterB : WF childIterB :=
-  ⟨by simp +decide [WF, Prim.dst, bOutSel],
-    ⟨wf_scpIR _ _ _ _, wf_scpIR _ _ _ _⟩, wf_emitLeft⟩
+private theorem child4_fits_of_plan {P : List Lvm6.Q.PE6} (hLen : P.length < 2 ^ 16)
+    (hMax : P.all (fun e => decide (e.len < 2 ^ 32)) = true)
+    (ws : List Word) (f : ℕ → Lvm.FK) (b : ℕ) :
+    let tr := Lvm6.Q.decode6 P ws
+    Signed.Fits ⟨reassemble4 P tr, tr, Lvm.QSig.sigAt' f b⟩ := by
+  intro tr
+  obtain ⟨hTrLen, hTrB⟩ := readEntries_len_and_bound (wordsBytes ws) 1 (P.map Lvm6.Q.PE6.len)
+  have hTrSize : ∀ e ∈ tr, e.1.size < 2 ^ 32 := fun e he => by
+    obtain ⟨len, hmem, hle⟩ := hTrB e he
+    obtain ⟨pe, hpe, rfl⟩ := List.mem_map.mp hmem
+    have hlt := of_decide_eq_true (List.all_eq_true.mp hMax pe hpe)
+    omega
+  have hBody := bodyTo4_length_le tr P hTrSize
+  obtain ⟨s1, s2, s3⟩ := sigAt'_fits f b
+  refine ⟨?_, ?_, fun e he => (hTrSize e he).trans (by decide), s1, s2, s3⟩
+  · change (bodyTo4 tr P P.length).length < 2 ^ 64
+    have hmul : P.length * 2 ^ 32 < 2 ^ 16 * 2 ^ 32 := Nat.mul_lt_mul_of_pos_right hLen (by decide)
+    omega
+  · change tr.length < 2 ^ 64
+    rw [show tr.length = P.length by simpa [tr, Lvm6.Q.decode6] using hTrLen]
+    omega
 
-theorem wf_bothChildrenB : WF bothChildrenB :=
-  ⟨by simp +decide [WF, Prim.dst, bOutN],
-    ⟨by decide, by decide, not_writes_childIterB_5, wf_childIterB⟩⟩
+private theorem planPure4_bounds :
+    planPure4_t7.length < 2 ^ 16 ∧ planPure4_t7.all (fun e => decide (e.len < 2 ^ 32)) = true := by
+  decide +kernel
+
+private theorem planLeaf4_bounds :
+    planLeaf4_t8.length < 2 ^ 16 ∧ planLeaf4_t8.all (fun e => decide (e.len < 2 ^ 32)) = true := by
+  decide +kernel
+
+theorem childB0_fits (q32 : Stack) : (childB0 q32).Fits :=
+  child4_fits_of_plan planPure4_bounds.1 planPure4_bounds.2 _ _ _
+
+theorem childB1_fits (q32 : Stack) : (childB1 q32).Fits :=
+  child4_fits_of_plan planLeaf4_bounds.1 planLeaf4_bounds.2 _ _ _
+
+/-- **The Step-16 witness fits the output format.** -/
+theorem fits_witOfB (x : Hdr) (q32 : Stack) : (witOfB x q32).Fits := ⟨childB0_fits q32, childB1_fits q32⟩
+
+/-! ## The program (`nodeOutIRB`) -/
+
+/-- **The Step-16 node witness's output**: tag `1`, `c'`, `leafStmt h n`,
+unpack Copy 0 (`tBA → tB6`) + `child4OutIR pure4OutSpec`,
+unpack Copy 1 (`tBB → tB6`) + `child4OutIR leaf4OutSpec`. -/
+def nodeOutIRB : XIR :=
+  .seq (emit6IR (toWord 1))
+  (.seq (tcp6IR 12 4)
+  (.seq (leafStmtIR 8 7)
+  (.seq (unpackIR tBA tB6)
+  (.seq (child4OutIR pure4OutSpec tB6 sBInner4)
+  (.seq (unpackIR tBB tB6)
+        (child4OutIR leaf4OutSpec tB6 sBInner4))))))
 
 theorem wf_nodeOutIRB : WF nodeOutIRB :=
-  ⟨wf_emit6IR _, wf_tcp6IR _ _, wf_leafStmtIR _ _, wf_bothChildrenB⟩
-
-theorem noLoopT_bothChildrenB : NoLoopT bothChildrenB :=
-  ⟨trivial, ⟨trivial, ⟨noLoopT_scpIR _ _ _ _, noLoopT_scpIR _ _ _ _⟩, noLoop_emitLeft⟩⟩
+  ⟨wf_emit6IR _, wf_tcp6IR _ _, wf_leafStmtIR _ _, wf_unpackIR _ _,
+    wf_child4OutIR plan4OutOk_pure4 tB6 sBInner4, wf_unpackIR _ _,
+    wf_child4OutIR plan4OutOk_leaf4 tB6 sBInner4⟩
 
 theorem noLoopT_nodeOutIRB : NoLoopT nodeOutIRB :=
   ⟨by simp [emit6IR, NoLoopT], by simp [tcp6IR, tcp6Body, NoLoopT], noLoopT_leafStmtIR _ _,
-    noLoopT_bothChildrenB⟩
+    noLoopT_unpackIR _ _, noLoopT_child4OutIR _ _ _, noLoopT_unpackIR _ _,
+    noLoopT_child4OutIR _ _ _⟩
 
-theorem cost_nodeOutIRB_le (t : ℕ) : cost nodeOutIRB t ≤ 27000000 := by
-  have he := cost_emitLeft_le t
-  have hs1 := cost_scpIR halfStrideB tBA 1 tB6 t (by decide)
-  have hs2 := cost_scpIR halfStrideB tBB 1 tB6 t (by decide)
+theorem cost_nodeOutIRB_le (t : ℕ) : cost nodeOutIRB t ≤ 20000000 := by
+  have hp := (pure4Out_caps tB6 sBInner4 t).2.2
+  have hl := (leaf4Out_caps tB6 sBInner4 t).2.2
+  have hu1 := cost_unpackIR tBA tB6 t
+  have hu2 := cost_unpackIR tBB tB6 t
   have et : cost (tcp6IR 12 4) t ≤ 100 := by
-    rw [noLoop_cost _ (by simp [tcp6IR, tcp6Body, NoLoopT]) t]; decide
+    simp only [tcp6IR, tcp6Body, cost, blkSteps, List.length_cons, List.length_nil]
+    decide
   have ea : cost (leafStmtIR 8 7) t ≤ 1000000 := by
-    rw [noLoop_cost _ (noLoopT_leafStmtIR ..) t]; decide
+    rw [cost_leafStmtIR]; decide
   have e1 : cost (emit6IR (toWord 1)) t ≤ 10 := by
-    rw [noLoop_cost _ (by simp [emit6IR, NoLoopT]) t]; decide
-  have hIter : cost childIterB t ≤ 12000000 + (16 + 13 * halfStrideB) + 20 := by
-    simp only [childIterB, cost, hs1, hs2, max_self, blkSteps, List.length_cons, List.length_nil]
-    norm_num; omega
-  have hBoth : cost bothChildrenB t ≤ 20 + 2 * (cost childIterB t + 10) := by
-    simp only [bothChildrenB, cost, blkSteps, List.length_cons, List.length_nil,
-      toNat_toWord (show 2 < 2 ^ 64 by norm_num)]
-    norm_num; omega
-  simp only [nodeOutIRB, cost]
-  simp only [halfStrideB] at hIter
+    simp only [emit6IR, cost, blkSteps, List.length_cons, List.length_nil]; decide
+  simp only [nodeOutIRB, cost, hu1, hu2, halfStrideB]
   omega
 
-theorem outs_nodeOutIRB (t : ℕ) : outs nodeOutIRB t ≤ 204240 := by
-  have ho := outs_emitLeft_le t
+theorem outs_nodeOutIRB (t : ℕ) : outs nodeOutIRB t ≤ 210000 := by
+  have hp := (pure4Out_caps tB6 sBInner4 t).2.1
+  have hl := (leaf4Out_caps tB6 sBInner4 t).2.1
   have ot : outs (tcp6IR 12 4) t = 4 := by
-    rw [noLoop_outs _ (by simp [tcp6IR, tcp6Body, NoLoopT]) t]; decide
-  have oh : outs (leafStmtIR 8 7) t = 4 := by
-    rw [noLoop_outs _ (noLoopT_leafStmtIR ..) t]; decide
-  simp only [nodeOutIRB, bothChildrenB, childIterB, outs, emit6IR, outs_scpIR, ot, oh,
-    toNat_toWord (show 2 < 2 ^ 64 by norm_num), max_self, Nat.zero_add]
+    simp only [tcp6IR, tcp6Body, outs]; decide
+  have oh : outs (leafStmtIR 8 7) t = 4 := outs_leafStmtIR 8 7 t
+  simp only [nodeOutIRB, outs, emit6IR, outs_unpackIR, ot, oh, Nat.zero_add]
   omega
 
-theorem sizeIR_nodeOutIRB_le : sizeIR nodeOutIRB ≤ 133000 := by
-  have hl := size_emitLeft
+theorem sizeIR_nodeOutIRB_le : sizeIR nodeOutIRB ≤ 55000 := by
+  have hp := (pure4Out_caps tB6 sBInner4 0).1
+  have hl := (leaf4Out_caps tB6 sBInner4 0).1
   have h1 : sizeIR (emit6IR (toWord 1)) ≤ 5 := by decide
   have h2 : sizeIR (tcp6IR 12 4) ≤ 100 := by decide
   have h3 : sizeIR (leafStmtIR 8 7) ≤ 12000 := by rw [sizeIR_leafStmtIR]; decide
-  have h4 : sizeIR childIterB ≤ sizeIR emitLeftChild + 100 := by
-    simp only [childIterB, sizeIR, sizeIR_scpIR, blkSteps, List.length_cons, List.length_nil]
-    norm_num; omega
-  have h5 : sizeIR bothChildrenB ≤ sizeIR childIterB + 20 := by
-    simp only [bothChildrenB, sizeIR, blkSteps, List.length_cons, List.length_nil]
-    norm_num; omega
-  simp only [nodeOutIRB, sizeIR]
+  have hu1 := sizeIR_unpackIR tBA tB6
+  have hu2 := sizeIR_unpackIR tBB tB6
+  simp only [nodeOutIRB, sizeIR, hu1, hu2]
   omega
 
 /-! ## Semantics -/
 
 attribute [local irreducible] semXIR
 
-private theorem hasOut_scpIR (n src str dst : ℕ) : hasOut (scpIR n src str dst) = false := by
-  simp [scpIR, scpLoop, scpBody, hasOut]
-
-private theorem childIterB_sem_at (I : Array Word) (s : St) (hM : Inv s.M)
-    (hroom : canonicalBase + streamWords ≤ s.M.size)
-    (src sB_src : ℕ) (k : ℕ) (hk : k = 2 ∨ k = 1)
-    (hsrc : (k = 2 → src = tBA ∧ sB_src = sBA) ∧ (k = 1 → src = tBB ∧ sB_src = sBB))
-    (hc : rd s.M bOutC = toWord k) :
-    let st := semXIR I childIterB s
-    st.o.toList = s.o.toList ++ signedWords (storedLeft
-      (fun j => rd s.M (src + physicalWord j))
-      (fun j => rd s.M (src + j))
-      (sigOf (rd s.M) sB_src)) ∧
-    (∀ x, regs ≤ x → (x < tB6 ∨ tB6 + halfStrideB ≤ x) → x < canonicalBase → rd st.M x = rd s.M x) ∧
-    rd st.M bOutC = toWord k ∧ Inv st.M := by
-  have hs := hM.1
-  simp only [childIterB, semXIR_seq]
-  -- Step 1: `bOutSel := bOutC - 1`
-  have w1 : WF (.blk [.op .sub bOutSel bOutC cOne]) := by simp +decide [WF, Prim.dst, bOutSel]
-  have i1 := inv_sem I w1 hM
-  have z1 := size_sem I (.blk [.op .sub bOutSel bOutC cOne]) s
-  have h1o : (semXIR I (.blk [.op .sub bOutSel bOutC cOne]) s).o = s.o := by
-    rw [sem_blk']
-  have h1c : rd (semXIR I (.blk [.op .sub bOutSel bOutC cOne]) s).M bOutC = toWord k := by
-    rw [rd_blk_of_not_dst I _ s (by simp [Prim.dst, bOutSel, bOutC]), hc]
-  have h1s : rd (semXIR I (.blk [.op .sub bOutSel bOutC cOne]) s).M bOutSel = toWord (k - 1) := by
-    rw [sem_blk']; simp only [runPrims, List.foldl, Prim.run]
-    have hOne : rd s.M cOne = 1 := hM.2 0 (by decide)
-    rw [rd_set_self (by simp only [bOutSel, regs] at *; omega), hc, hOne,
-      show (1 : Word) = toWord 1 from rfl, sub_toWord (by omega) (by omega)]
-  have h1m : ∀ x, regs ≤ x → rd (semXIR I (.blk [.op .sub bOutSel bOutC cOne]) s).M x = rd s.M x :=
-    fun x hx => rd_blk_of_not_dst I _ s (by simp only [List.mem_singleton, forall_eq, Prim.dst, bOutSel, regs] at hx ⊢; omega)
-  generalize semXIR I (.blk [.op .sub bOutSel bOutC cOne]) s = s1 at i1 z1 h1o h1c h1s h1m
-  -- Step 2: branch `ite bOutSel (scpIR ... tBA 1 tB6) (scpIR ... tBB 1 tB6)`
-  have h2eq : semXIR I (.ite bOutSel (scpIR halfStrideB tBA 1 tB6) (scpIR halfStrideB tBB 1 tB6)) s1 =
-      semXIR I (scpIR halfStrideB src 1 tB6) s1 := by
-    simp only [semXIR_ite, h1s]
-    rcases hk with rfl | rfl
-    · rw [if_neg (by decide : toWord (2 - 1) ≠ 0), (hsrc.1 rfl).1]
-    · rw [if_pos (by rfl : toWord (1 - 1) = 0), (hsrc.2 rfl).1]
-  have hsrcBounds : regs ≤ src ∧ src + halfStrideB ≤ tB6 ∧ sB_src = src + 31 * 2 ^ 11 := by
-    rcases hk with rfl | rfl
-    · obtain ⟨rfl, rfl⟩ := hsrc.1 rfl; decide
-    · obtain ⟨rfl, rfl⟩ := hsrc.2 rfl; decide
-  obtain ⟨cp1, cp2, i2⟩ := scpIR_sem I s1 i1 (n := halfStrideB) (src := src) (str := 1) (dst := tB6)
-    (by norm_num) (by decide) (by simp only [tB6, halfStrideB] at *; omega) hsrcBounds.1 (by decide)
-    (by decide) (fun i hi => by rw [z1]; simp only [tB6, halfStrideB, canonicalBase, streamWords] at *; omega)
-    (fun i hi i' hi' => by omega)
-  have h2o : (semXIR I (scpIR halfStrideB src 1 tB6) s1).o = s1.o := sem_o I _ s1 (hasOut_scpIR _ _ _ _)
-  have h2c : rd (semXIR I (scpIR halfStrideB src 1 tB6) s1).M bOutC = toWord k := by
-    rw [frame I _ s1 (wf_scpIR _ _ _ _) i1 bOutC (show bOutC < regs by decide)
-      (not_writes_scpIR_lo _ _ _ _ (show 5 ≤ bOutC by decide) (show bOutC < 64 by decide)), h1c]
-  have z2 := size_sem I (scpIR halfStrideB src 1 tB6) s1
-  rw [h2eq]
-  generalize semXIR I (scpIR halfStrideB src 1 tB6) s1 = s2 at cp1 cp2 i2 h2o h2c z2
-  -- Step 3: `emitLeftChild`
-  obtain ⟨e3, g3, i3⟩ := emitLeftChild_sem I s2 i2 (by rw [z2, z1]; exact hroom)
-  have h3c : rd (semXIR I emitLeftChild s2).M bOutC = toWord k := by
-    rw [frame I _ s2 wf_emitLeft i2 bOutC (show bOutC < regs by decide) not_writes_emitLeft_5, h2c]
-  have hraw : ∀ j < 51352, rd s2.M (tB6 + physicalWord j) = rd s.M (src + physicalWord j) := by
-    intro j hj
-    have hp : physicalWord j < halfStrideB :=
-      physicalWord_bounds (show 51352 ≤ halfStrideB by decide) (by simp only [halfStrideB]; omega)
-    have e := cp1 (physicalWord j) hp
-    rw [one_mul] at e
-    rw [e, h1m _ (by omega)]
-  have hphys : ∀ j < 51352, rd s2.M (tB6 + j) = rd s.M (src + j) := by
-    intro j hj
-    have e := cp1 j (by simp only [halfStrideB]; omega)
-    rw [one_mul] at e
-    rw [e, h1m _ (by omega)]
-  have hsig : sigOf (rd s2.M) sB6 = sigOf (rd s.M) sB_src := by
-    refine sigOf_congr fun j hj => ?_
-    have e := cp1 (31 * 2 ^ 11 + j) (by simp only [halfStrideB]; omega)
-    rw [one_mul] at e
-    have e1 : sB6 + j = tB6 + (31 * 2 ^ 11 + j) := by simp only [sB6, tB6]; omega
-    have e2 : sB_src + j = src + (31 * 2 ^ 11 + j) := by omega
-    rw [e1, e2, e, h1m _ (by omega)]
-  have hleft : storedLeft (fun j => rd s2.M (tB6 + physicalWord j)) (fun j => rd s2.M (tB6 + j)) (sigOf (rd s2.M) sB6) =
-      storedLeft (fun j => rd s.M (src + physicalWord j)) (fun j => rd s.M (src + j)) (sigOf (rd s.M) sB_src) := by
-    unfold storedLeft
-    rw [hsig, readTrace6_congr lensD (fun j hj => hraw j (by rw [lanesD] at hj; omega)),
-      readTrace6_congr physicalLens (fun j hj => hphys j (by rw [physicalLens_size] at hj; omega))]
-  refine ⟨?_, fun x hx hnot hcan => ?_, h3c, i3⟩
-  · rw [e3, h2o, h1o, hleft]
-  · rw [g3 x hx hcan, cp2 x hx (fun i hi => by rw [one_mul]; omega), h1m x hx]
-
-/-- **`bothChildrenB_sem`**: appends `signedWords` of child A (`tBA/sBA`) and child B (`tBB/sBB`). -/
-theorem bothChildrenB_sem (I : Array Word) (s : St) (hM : Inv s.M)
-    (hroom : canonicalBase + streamWords ≤ s.M.size) :
-    (semXIR I bothChildrenB s).o.toList = s.o.toList ++
-      signedWords (storedLeft (fun j => rd s.M (tBA + physicalWord j)) (fun j => rd s.M (tBA + j)) (sigOf (rd s.M) sBA)) ++
-      signedWords (storedLeft (fun j => rd s.M (tBB + physicalWord j)) (fun j => rd s.M (tBB + j)) (sigOf (rd s.M) sBB)) := by
-  simp only [bothChildrenB, semXIR_seq]
-  have wN : WF (.blk [.const bOutN (toWord 2)]) := by simp +decide [WF, Prim.dst, bOutN]
-  have iN := inv_sem I wN hM
-  have zN := size_sem I (.blk [.const bOutN (toWord 2)]) s
-  have hNo : (semXIR I (.blk [.const bOutN (toWord 2)]) s).o = s.o := by rw [sem_blk']
-  have hNn : rd (semXIR I (.blk [.const bOutN (toWord 2)]) s).M bOutN = toWord 2 := by
-    rw [sem_blk']; simp only [runPrims, List.foldl, Prim.run]
-    exact rd_set_self (by have := hM.1; simp only [bOutN, regs] at *; omega)
-  have gN : ∀ x, regs ≤ x → rd (semXIR I (.blk [.const bOutN (toWord 2)]) s).M x = rd s.M x :=
-    fun x hx => rd_blk_of_not_dst I _ s (by simp only [List.mem_singleton, forall_eq, Prim.dst, bOutN, regs] at hx ⊢; omega)
-  generalize semXIR I (.blk [.const bOutN (toWord 2)]) s = sN at iN zN hNo hNn gN
-  rw [loopK_eq I childIterB sN iN (by decide) (by decide) (by decide) hNn,
-    toNat_toWord (show 2 < 2 ^ 64 by norm_num)]
-  let sE : St := ⟨entryK bOutC bOutN (toWord 2) sN.M, sN.o⟩
-  have iE : Inv sE.M := inv_entryK iN (by decide)
-  have zE : sE.M.size = sN.M.size := size_entryK ..
-  have hEc : rd sE.M bOutC = toWord 2 := entryK_count iN (by decide) (by decide) (by decide) hNn
-  have gE : ∀ x, regs ≤ x → rd sE.M x = rd s.M x := fun x hx =>
-    (entryK_frame _ (by simp only [bOutC, regs] at *; omega) (by simp only [cTmp, regs] at *; omega)).trans (gN x hx)
-  obtain ⟨eA, gA, cA, iA⟩ := childIterB_sem_at I sE iE (by rw [zE, zN]; exact hroom) tBA sBA 2
-    (Or.inl rfl) ⟨fun _ => ⟨rfl, rfl⟩, fun h => absurd h (by decide)⟩ hEc
-  let sA' := decS bOutC (semXIR I childIterB sE)
-  have iA' : Inv sA'.M := inv_decS iA (by decide)
-  have zA' : sA'.M.size = s.M.size := by rw [size_decS, size_sem, zE, zN]
-  have cA' : rd sA'.M bOutC = toWord 1 := rd_decS_self iA (by decide) cA (by norm_num)
-  have gA' : ∀ x, regs ≤ x → (x < tB6 ∨ tB6 + halfStrideB ≤ x) → x < canonicalBase → rd sA'.M x = rd s.M x :=
-    fun x hx hn hc' => (rd_decS (by simp only [bOutC, regs] at *; omega) _).trans ((gA x hx hn hc').trans (gE x hx))
-  obtain ⟨eB, -, -, -⟩ := childIterB_sem_at I sA' iA' (by rw [zA']; exact hroom) tBB sBB 1
-    (Or.inr rfl) ⟨fun h => absurd h (by decide), fun _ => ⟨rfl, rfl⟩⟩ cA'
-  have hAeq : storedLeft (fun j => rd sE.M (tBA + physicalWord j)) (fun j => rd sE.M (tBA + j)) (sigOf (rd sE.M) sBA) =
-      storedLeft (fun j => rd s.M (tBA + physicalWord j)) (fun j => rd s.M (tBA + j)) (sigOf (rd s.M) sBA) := by
-    unfold storedLeft
-    rw [sigOf_congr (fun j _ => gE _ (by simp only [regs, sBA]; omega)),
-      readTrace6_congr lensD (fun j _ => gE _ (by simp only [regs, tBA]; omega)),
-      readTrace6_congr physicalLens (fun j _ => gE _ (by simp only [regs, tBA]; omega))]
-  have hBeq : storedLeft (fun j => rd sA'.M (tBB + physicalWord j)) (fun j => rd sA'.M (tBB + j)) (sigOf (rd sA'.M) sBB) =
-      storedLeft (fun j => rd s.M (tBB + physicalWord j)) (fun j => rd s.M (tBB + j)) (sigOf (rd s.M) sBB) := by
-    unfold storedLeft
-    rw [sigOf_congr (fun j hj => gA' _ (by simp only [regs, sBB]; omega) (Or.inl (by simp only [sBB, tB6]; omega))
-        (by simp only [sBB, canonicalBase]; omega)),
-      readTrace6_congr lensD (fun j hj => gA' _ (by simp only [regs, tBB]; omega)
-        (Or.inl (by
-          have hp := physicalWord_bounds (size := halfStrideB) (j := j) (by decide) (by rw [lanesD] at hj; simp only [halfStrideB]; omega)
-          simp only [tBB, tB6, halfStrideB] at hp ⊢; omega))
-        (by
-          have hp := physicalWord_bounds (size := halfStrideB) (j := j) (by decide) (by rw [lanesD] at hj; simp only [halfStrideB]; omega)
-          simp only [tBB, canonicalBase, halfStrideB] at hp ⊢; omega)),
-      readTrace6_congr physicalLens (fun j hj => gA' _ (by simp only [regs, tBB]; omega)
-        (Or.inl (by rw [physicalLens_size] at hj; simp only [tBB, tB6]; omega))
-        (by rw [physicalLens_size] at hj; simp only [tBB, canonicalBase]; omega))]
-  -- F-p2: the two iterations and the outputs by generic equations, so that each `change` below is syntactic.
-  have it2 : ∀ (f : St → St) (c : ℕ) (x : St), iterL f c 2 x = decS c (f (decS c (f x))) := fun _ _ _ => rfl
-  have dO : ∀ (c : ℕ) (x : St), (decS c x).o = x.o := fun _ _ => rfl
-  rw [it2, dO]
-  change (semXIR I childIterB sA').o.toList = _
-  rw [eB]
-  change (decS bOutC (semXIR I childIterB sE)).o.toList ++ _ = _
-  rw [dO, eA]
-  change sN.o.toList ++ _ ++ _ = _
-  rw [hNo, hAeq, hBeq]
+/-- Helper: unpacked word `j` from `rd M` at base `src`. -/
+def unpackRd (M : Mem) (src j : ℕ) : Word :=
+  (wK (rd M (src + 2 * j)) + LeanVM.Parameters.g * wK (rd M (src + 2 * j + 1))).toBitVec
 
 /-- **`nodeOutIRB_sem`**: on a tape with `n` at word 7, `h` at words 8–11 and `c'` at words 12–15, appends
-the node witness's words (both `storedLeft` children from `tBA/sBA` and `tBB/sBB`). -/
+the node witness's words (`Pure4` Copy 0 from `tBA` and `Leaf4` Copy 1 from `tBB`). -/
 theorem nodeOutIRB_sem (I : Array Word) (s : St) (hM : Inv s.M)
-    (hroom : canonicalBase + streamWords ≤ s.M.size) (c' h : Digest) (n : ℕ)
+    (hroom : tB6 + halfStrideB ≤ s.M.size) (c' h : Digest) (n : ℕ)
     (hc : (List.range 4).map (fun j => I.getD (12 + j) 0) = packBytes c'.toList)
     (hh : ∀ i < 4, I.getD (8 + i) 0 = (packBytes h.toList).getD i 0) (hn : I.getD 7 0 = toWord n)
     (hn64 : n < 2 ^ 64) :
     (semXIR I nodeOutIRB s).o.toList = s.o.toList ++ witWords (.node c' (leafStmt h n)
-      (storedLeft (fun j => rd s.M (tBA + physicalWord j)) (fun j => rd s.M (tBA + j)) (sigOf (rd s.M) sBA))
-      (storedLeft (fun j => rd s.M (tBB + physicalWord j)) (fun j => rd s.M (tBB + j)) (sigOf (rd s.M) sBB))) := by
+      (let tr0 := readTrace6 (blkLens pure4OutSpec.trBlks) (unpackRd s.M tBA)
+       ⟨reassemble4 planPure4_t7 tr0, tr0, sigOf (unpackRd s.M tBA) (15 * 2 ^ 11)⟩)
+      (let tr1 := readTrace6 (blkLens leaf4OutSpec.trBlks) (unpackRd s.M tBB)
+       ⟨reassemble4 planLeaf4_t8 tr1, tr1, sigOf (unpackRd s.M tBB) (15 * 2 ^ 11)⟩)) := by
   simp only [nodeOutIRB, semXIR_seq]
+  -- 1. Tag `1`
   obtain ⟨e1, f1⟩ := emit6IR_sem I s hM (toWord 1)
   have i1 := inv_sem I (wf_emit6IR (toWord 1)) hM
   have z1 := size_sem I (emit6IR (toWord 1)) s
   have g1 : ∀ x, regs ≤ x → rd (semXIR I (emit6IR (toWord 1)) s).M x = rd s.M x :=
     fun x hx => f1 x (by simp only [oW6, regs] at hx ⊢; omega)
   generalize semXIR I (emit6IR (toWord 1)) s = s1 at e1 i1 z1 g1
+  -- 2. `c'`
   obtain ⟨e2, f2, i2, -⟩ := tcp6IR_sem I s1 i1 (a := 12) (n := 4) (by norm_num)
   have z2 := size_sem I (tcp6IR 12 4) s1
   have g2 : ∀ x, regs ≤ x → rd (semXIR I (tcp6IR 12 4) s1).M x = rd s1.M x :=
@@ -454,63 +498,177 @@ theorem nodeOutIRB_sem (I : Array Word) (s : St) (hM : Inv s.M)
       (by simp only [oN6, regs] at hx ⊢; omega) (by simp only [oC6, regs] at hx ⊢; omega)
       (by simp only [cTmp, regs] at hx ⊢; omega)
   generalize semXIR I (tcp6IR 12 4) s1 = s2 at e2 i2 z2 g2
+  -- 3. `leafStmt h n`
   obtain ⟨e3, g3⟩ := leafStmtIR_sem I s2 i2 h n hh hn hn64 (by norm_num) (by norm_num)
   have i3 := inv_sem I (wf_leafStmtIR 8 7) i2
   have z3 := size_sem I (leafStmtIR 8 7) s2
   generalize semXIR I (leafStmtIR 8 7) s2 = s3 at e3 i3 z3 g3
   have G3 : ∀ x, regs ≤ x → rd s3.M x = rd s.M x := fun x hx => (g3 x hx).trans ((g2 x hx).trans (g1 x hx))
-  rw [bothChildrenB_sem I s3 i3 (by rw [z3, z2, z1]; exact hroom), e3, e2, e1, hc]
-  have hAeq : storedLeft (fun j => rd s3.M (tBA + physicalWord j)) (fun j => rd s3.M (tBA + j)) (sigOf (rd s3.M) sBA) =
-      storedLeft (fun j => rd s.M (tBA + physicalWord j)) (fun j => rd s.M (tBA + j)) (sigOf (rd s.M) sBA) := by
-    unfold storedLeft
-    rw [sigOf_congr (fun j _ => G3 _ (by simp only [regs, sBA]; omega)),
-      readTrace6_congr lensD (fun j _ => G3 _ (by simp only [regs, tBA]; omega)),
-      readTrace6_congr physicalLens (fun j _ => G3 _ (by simp only [regs, tBA]; omega))]
-  have hBeq : storedLeft (fun j => rd s3.M (tBB + physicalWord j)) (fun j => rd s3.M (tBB + j)) (sigOf (rd s3.M) sBB) =
-      storedLeft (fun j => rd s.M (tBB + physicalWord j)) (fun j => rd s.M (tBB + j)) (sigOf (rd s.M) sBB) := by
-    unfold storedLeft
-    rw [sigOf_congr (fun j _ => G3 _ (by simp only [regs, sBB]; omega)),
-      readTrace6_congr lensD (fun j _ => G3 _ (by simp only [regs, tBB]; omega)),
-      readTrace6_congr physicalLens (fun j _ => G3 _ (by simp only [regs, tBB]; omega))]
-  rw [hAeq, hBeq]
+  have hsz3 : tB6 + halfStrideB ≤ s3.M.size := by rw [z3, z2, z1]; exact hroom
+  -- 4. Unpack Copy 0 (`tBA → tB6`)
+  obtain ⟨u4a, u4b, i4, o4⟩ := unpackIR_sem I s3 i3 (src := tBA) (dst := tB6)
+    (by decide) (by decide) (by decide) (by decide) hsz3 (Or.inr (by decide))
+  have z4 := size_sem I (unpackIR tBA tB6) s3
+  generalize semXIR I (unpackIR tBA tB6) s3 = s4 at u4a u4b i4 o4 z4
+  -- 5. Emit Copy 0 (`child4OutIR pure4OutSpec tB6 sBInner4`)
+  obtain ⟨e5, g5, i5⟩ := child4OutIR_sem I plan4OutOk_pure4 s4 i4 (tB := tB6) (sB := sBInner4)
+    (by decide) (by decide) (by decide) (by decide)
+  have z5 := size_sem I (child4OutIR pure4OutSpec tB6 sBInner4) s4
+  generalize semXIR I (child4OutIR pure4OutSpec tB6 sBInner4) s4 = s5 at e5 g5 i5 z5
+  have hAeq :
+      let tr4 := readTrace6 (blkLens pure4OutSpec.trBlks) (fun u => rd s4.M (tB6 + u))
+      (⟨reassemble4 planPure4_t7 tr4, tr4, sigOf (rd s4.M) sBInner4⟩ : Signed) =
+      let tr0 := readTrace6 (blkLens pure4OutSpec.trBlks) (unpackRd s.M tBA)
+      ⟨reassemble4 planPure4_t7 tr0, tr0, sigOf (unpackRd s.M tBA) (15 * 2 ^ 11)⟩ := by
+    have hrw : ∀ j < halfStrideB, rd s4.M (tB6 + j) = unpackRd s.M tBA j := fun j hj => by
+      rw [u4a j hj]; unfold unpackRd
+      rw [G3 _ (by simp only [regs, tBA]; omega), G3 _ (by simp only [regs, tBA]; omega)]
+    have htrEq : readTrace6 (blkLens pure4OutSpec.trBlks) (fun u => rd s4.M (tB6 + u)) =
+        readTrace6 (blkLens pure4OutSpec.trBlks) (unpackRd s.M tBA) :=
+      readTrace6_congr _ fun j hj => hrw j (by
+        have hTot : 6 + lanesOf (blkLens pure4OutSpec.trBlks) = 19758 :=
+          (plan4OutFacts_of_ok plan4OutOk_pure4).hTot
+        simp only [halfStrideB] at hj ⊢; omega)
+    have hsigEq : sigOf (rd s4.M) sBInner4 = sigOf (unpackRd s.M tBA) (15 * 2 ^ 11) :=
+      sigOf_congr fun j hj => by
+        rw [show sBInner4 + j = tB6 + (15 * 2 ^ 11 + j) by simp only [sBInner4, tB6]; omega]
+        exact hrw _ (by simp only [halfStrideB]; omega)
+    dsimp only
+    rw [htrEq, hsigEq]
+  -- 6. Unpack Copy 1 (`tBB → tB6`)
+  obtain ⟨u6a, -, i6, o6⟩ := unpackIR_sem I s5 i5 (src := tBB) (dst := tB6)
+    (by decide) (by decide) (by decide) (by decide) (by rw [z5, z4]; exact hsz3) (Or.inr (by decide))
+  have z6 := size_sem I (unpackIR tBB tB6) s5
+  generalize semXIR I (unpackIR tBB tB6) s5 = s6 at u6a i6 o6 z6
+  -- 7. Emit Copy 1 (`child4OutIR leaf4OutSpec tB6 sBInner4`)
+  obtain ⟨e7, -, -⟩ := child4OutIR_sem I plan4OutOk_leaf4 s6 i6 (tB := tB6) (sB := sBInner4)
+    (by decide) (by decide) (by decide) (by decide)
+  have hBeq :
+      let tr6 := readTrace6 (blkLens leaf4OutSpec.trBlks) (fun u => rd s6.M (tB6 + u))
+      (⟨reassemble4 planLeaf4_t8 tr6, tr6, sigOf (rd s6.M) sBInner4⟩ : Signed) =
+      let tr1 := readTrace6 (blkLens leaf4OutSpec.trBlks) (unpackRd s.M tBB)
+      ⟨reassemble4 planLeaf4_t8 tr1, tr1, sigOf (unpackRd s.M tBB) (15 * 2 ^ 11)⟩ := by
+    have G5B : ∀ k < 2 * halfStrideB, rd s5.M (tBB + k) = rd s.M (tBB + k) := fun k hk => by
+      rw [g5 _ (by simp only [regs, tBB]; omega),
+        u4b _ (by simp only [regs, tBB]; omega) (Or.inl (by simp only [tBB, tB6, halfStrideB] at hk ⊢; omega)),
+        G3 _ (by simp only [regs, tBB]; omega)]
+    have hrw : ∀ j < halfStrideB, rd s6.M (tB6 + j) = unpackRd s.M tBB j := fun j hj => by
+      rw [u6a j hj]; unfold unpackRd
+      rw [G5B (2 * j) (by simp only [halfStrideB] at hj ⊢; omega),
+          Nat.add_assoc, G5B (2 * j + 1) (by simp only [halfStrideB] at hj ⊢; omega), ← Nat.add_assoc]
+    have htrEq : readTrace6 (blkLens leaf4OutSpec.trBlks) (fun u => rd s6.M (tB6 + u)) =
+        readTrace6 (blkLens leaf4OutSpec.trBlks) (unpackRd s.M tBB) :=
+      readTrace6_congr _ fun j hj => hrw j (by
+        have hTot : 6 + lanesOf (blkLens leaf4OutSpec.trBlks) = 27024 :=
+          (plan4OutFacts_of_ok plan4OutOk_leaf4).hTot
+        simp only [halfStrideB] at hj ⊢; omega)
+    have hsigEq : sigOf (rd s6.M) sBInner4 = sigOf (unpackRd s.M tBB) (15 * 2 ^ 11) :=
+      sigOf_congr fun j hj => by
+        rw [show sBInner4 + j = tB6 + (15 * 2 ^ 11 + j) by simp only [sBInner4, tB6]; omega]
+        exact hrw _ (by simp only [halfStrideB]; omega)
+    dsimp only
+    rw [htrEq, hsigEq]
+  rw [e7, o6, e5, o4, e3, e2, e1, hc, hAeq, hBeq]
   simp only [witWords, List.append_assoc, List.cons_append, List.nil_append]
 
-/-! ## From the heap to the witness (`M = 22`) -/
+/-! ## From the heap to the witness (`T0-3L-S6D4-Mid`, lanes `58..61` of `q32`) -/
 
-/-- **The heap holds the stack `q`'s half-slots `0..42`** from `colB6` (in particular half-slots 30 and 31). -/
-def HeapHoldsB (M : Mem) (q : Stack) : Prop := ∀ w < 43 * halfStrideB, rd M (colB6 + w) = stW q w
+/-- **The heap holds lanes `58..61` of `q32`** (`STREAM_0` and `STREAM_1`) at `colB6 + w`. -/
+def HeapHoldsB (M : Mem) (q32 : Stack) : Prop :=
+  ∀ w, 58 * halfStrideB ≤ w → w < 62 * halfStrideB → rd M (colB6 + w) = stW q32 w
 
-/-- **The output's witness is the stack's.** -/
-theorem out_witOfB {M : Mem} {q : Stack} (hH : HeapHoldsB M q) (x : Hdr) :
+private theorem unpackRd_eq_stW_unpack {M : Mem} {q32 : Stack} (hH : HeapHoldsB M q32)
+    {slot src : ℕ} (hslot : slot = 29 ∨ slot = 30) (hsrc : src = colB6 + 2 * slot * halfStrideB)
+    {j : ℕ} (hj : j < halfStrideB) :
+    unpackRd M src j = stW (unpackStack32 q32) (slot * halfStrideB + j) := by
+  subst hsrc
+  unfold unpackRd
+  have h0 : rd M (colB6 + 2 * slot * halfStrideB + 2 * j) = stW q32 (2 * (slot * halfStrideB + j)) := by
+    rw [Nat.add_assoc, show 2 * slot * halfStrideB + 2 * j = 2 * (slot * halfStrideB + j) by ring]
+    exact hH _ (by rcases hslot with rfl | rfl <;> simp only [halfStrideB] at hj ⊢ <;> omega)
+      (by rcases hslot with rfl | rfl <;> simp only [halfStrideB] at hj ⊢ <;> omega)
+  have h1 : rd M (colB6 + 2 * slot * halfStrideB + 2 * j + 1) = stW q32 (2 * (slot * halfStrideB + j) + 1) := by
+    rw [Nat.add_assoc, Nat.add_assoc,
+      show 2 * slot * halfStrideB + (2 * j + 1) = 2 * (slot * halfStrideB + j) + 1 by ring]
+    exact hH _ (by rcases hslot with rfl | rfl <;> simp only [halfStrideB] at hj ⊢ <;> omega)
+      (by rcases hslot with rfl | rfl <;> simp only [halfStrideB] at hj ⊢ <;> omega)
+  rw [h0, h1]
+  simp only [stW, wK, unpackStack32]
+  have hlane : ∀ a : LeanVM.Parameters.K, BF64.ofBitVec a.lane.toBitVec = a := fun a => by
+    change BF64.ofBitVec a.toBitVec = a
+    exact BF64.ofBitVec_toBitVec a
+  rw [hlane, hlane]
+  rfl
+
+/-- **The output's witness is the stack's (`Lvm6.NodeB.witOfB`).** -/
+theorem out_witOfB {M : Mem} {q32 : Stack} (hH : HeapHoldsB M q32) (x : Hdr) :
     Wit.node x.c' (leafStmt x.h x.n.toNat)
-      (storedLeft (fun j => rd M (tBA + physicalWord j)) (fun j => rd M (tBA + j)) (sigOf (rd M) sBA))
-      (storedLeft (fun j => rd M (tBB + physicalWord j)) (fun j => rd M (tBB + j)) (sigOf (rd M) sBB)) =
-    witOfB x q := by
-  have hl : ∀ k, k < 43 → ∀ tB sB, tB = colB6 + k * halfStrideB → sB = tB + 31 * 2 ^ 11 →
-      storedLeft (fun j => rd M (tB + physicalWord j)) (fun j => rd M (tB + j)) (sigOf (rd M) sB) = childB q k := by
-    intro k hk tB sB htB hsB
-    subst htB hsB
-    unfold childB storedLeft
-    have hraw : readTrace6 lensD (fun j => rd M (colB6 + k * halfStrideB + physicalWord j)) =
-        readTrace6 lensD (fun j => stW q (k * halfStrideB + physicalWord j)) := by
-      refine readTrace6_congr lensD fun j hj => ?_
-      have hp := physicalWord_bounds (size := halfStrideB) (j := j) (by decide)
-        (by rw [lanesD] at hj; simp only [halfStrideB]; omega)
-      rw [Nat.add_assoc, hH _ (by simp only [halfStrideB] at hp ⊢; omega)]
-    have hphys : readTrace6 physicalLens (fun j => rd M (colB6 + k * halfStrideB + j)) =
-        readTrace6 physicalLens (fun j => stW q (k * halfStrideB + j)) := by
-      refine readTrace6_congr physicalLens fun j hj => ?_
-      rw [physicalLens_size] at hj
-      rw [Nat.add_assoc, hH _ (by simp only [halfStrideB] at *; omega)]
-    have hsig : sigOf (rd M) (colB6 + k * halfStrideB + 31 * 2 ^ 11) =
-        sigOf (stW q) (k * halfStrideB + 31 * 2 ^ 11) := by
-      refine sigOf_congr fun j hj => ?_
-      rw [Nat.add_assoc, Nat.add_assoc, hH _ (by simp only [halfStrideB] at *; omega), ← Nat.add_assoc]
-    simp only [hraw, hphys, hsig]
-  rw [witOfB, hl 30 (by norm_num) tBA sBA rfl rfl, hl 31 (by norm_num) tBB sBB rfl rfl]
+      (let tr0 := readTrace6 (blkLens pure4OutSpec.trBlks) (unpackRd M tBA)
+       ⟨reassemble4 planPure4_t7 tr0, tr0, sigOf (unpackRd M tBA) (15 * 2 ^ 11)⟩)
+      (let tr1 := readTrace6 (blkLens leaf4OutSpec.trBlks) (unpackRd M tBB)
+       ⟨reassemble4 planLeaf4_t8 tr1, tr1, sigOf (unpackRd M tBB) (15 * 2 ^ 11)⟩) =
+    witOfB x q32 := by
+  have hA :
+      (let tr0 := readTrace6 (blkLens pure4OutSpec.trBlks) (unpackRd M tBA)
+       (⟨reassemble4 planPure4_t7 tr0, tr0, sigOf (unpackRd M tBA) (15 * 2 ^ 11)⟩ : Signed)) = childB0 q32 := by
+    let W0 : ℕ → Word := fun j =>
+      if j < 19771 then BF64.toBitVec (unpackStack32 q32 (29 * 2 ^ 15 + j)) else BF64.toBitVec 0
+    have htr : readTrace6 (blkLens pure4OutSpec.trBlks) (unpackRd M tBA) =
+        Lvm6.Q.decode6 planPure4_t7 (Lvm6.NodeB.wsB0 q32) := by
+      have hW0 : Lvm6.NodeB.wsB0 q32 = (List.range (2 ^ 15)).map W0 := rfl
+      rw [hW0, decode6_pure4_eq W0]
+      refine readTrace6_congr _ fun j hj => ?_
+      have hTot : 6 + lanesOf (blkLens pure4OutSpec.trBlks) = 19758 :=
+        (plan4OutFacts_of_ok plan4OutOk_pure4).hTot
+      have hj1 : j < 19771 := by omega
+      have hj2 : j < halfStrideB := by simp only [halfStrideB]; omega
+      rw [show tBA = colB6 + 2 * 29 * halfStrideB by decide, unpackRd_eq_stW_unpack hH (Or.inl rfl) rfl hj2]
+      simp only [W0, hj1, ↓reduceIte, stW, halfStrideB]
+      rfl
+    have hsig : sigOf (unpackRd M tBA) (15 * 2 ^ 11) = Lvm6.NodeB.sigB0 q32 := by
+      refine sigOf_eq_sigAt4 (v := fun a => Lvm.FK.ofBF64 (unpackStack32 q32 (479 * 2 ^ 11 + (a - Lvm6.Inner4Ary.sigI4.sg))))
+        (W := unpackRd M tBA) (a := Lvm6.Inner4Ary.sigI4.sg) (b := 15 * 2 ^ 11) fun t ht => ?_
+      have h1 : 15 * 2 ^ 11 + t < halfStrideB := by simp only [halfStrideB]; omega
+      rw [show tBA = colB6 + 2 * 29 * halfStrideB by decide, unpackRd_eq_stW_unpack hH (Or.inl rfl) rfl h1, Nat.add_sub_cancel_left]
+      have hidx : 479 * 2 ^ 11 + t = 29 * halfStrideB + (15 * 2 ^ 11 + t) := by simp only [halfStrideB]; omega
+      rw [hidx]
+      rfl
+    dsimp only
+    rw [htr, hsig]
+    rfl
+  have hB :
+      (let tr1 := readTrace6 (blkLens leaf4OutSpec.trBlks) (unpackRd M tBB)
+       (⟨reassemble4 planLeaf4_t8 tr1, tr1, sigOf (unpackRd M tBB) (15 * 2 ^ 11)⟩ : Signed)) = childB1 q32 := by
+    let W1 : ℕ → Word := fun j =>
+      if j < 27072 then BF64.toBitVec (unpackStack32 q32 (30 * 2 ^ 15 + j)) else BF64.toBitVec 0
+    have htr : readTrace6 (blkLens leaf4OutSpec.trBlks) (unpackRd M tBB) =
+        Lvm6.Q.decode6 planLeaf4_t8 (Lvm6.NodeB.wsB1 q32) := by
+      have hW1 : Lvm6.NodeB.wsB1 q32 = (List.range (2 ^ 15)).map W1 := rfl
+      rw [hW1, decode6_leaf4_eq W1]
+      refine readTrace6_congr _ fun j hj => ?_
+      have hTot : 6 + lanesOf (blkLens leaf4OutSpec.trBlks) = 27024 :=
+        (plan4OutFacts_of_ok plan4OutOk_leaf4).hTot
+      have hj1 : j < 27072 := by omega
+      have hj2 : j < halfStrideB := by simp only [halfStrideB]; omega
+      rw [show tBB = colB6 + 2 * 30 * halfStrideB by decide, unpackRd_eq_stW_unpack hH (Or.inr rfl) rfl hj2]
+      simp only [W1, hj1, ↓reduceIte, stW, halfStrideB]
+      rfl
+    have hsig : sigOf (unpackRd M tBB) (15 * 2 ^ 11) = Lvm6.NodeB.sigB1 q32 := by
+      refine sigOf_eq_sigAt4 (v := fun a => Lvm.FK.ofBF64 (unpackStack32 q32 (495 * 2 ^ 11 + (a - Lvm6.Inner4Ary.sigI4.sg))))
+        (W := unpackRd M tBB) (a := Lvm6.Inner4Ary.sigI4.sg) (b := 15 * 2 ^ 11) fun t ht => ?_
+      have h1 : 15 * 2 ^ 11 + t < halfStrideB := by simp only [halfStrideB]; omega
+      rw [show tBB = colB6 + 2 * 30 * halfStrideB by decide, unpackRd_eq_stW_unpack hH (Or.inr rfl) rfl h1, Nat.add_sub_cancel_left]
+      have hidx : 495 * 2 ^ 11 + t = 30 * halfStrideB + (15 * 2 ^ 11 + t) := by simp only [halfStrideB]; omega
+      rw [hidx]
+      rfl
+    dsimp only
+    rw [htr, hsig]
+    rfl
+  rw [hA, hB]
+  rfl
 
 /-- The shape-B witness's words (`decodeWit` reads it back). -/
-theorem decodeWit_witOfB (x : Hdr) (q : Stack) : decodeWit (witWords (witOfB x q)) = some (witOfB x q) :=
-  decodeWit_witWords _ (fits_witOfB x q)
+theorem decodeWit_witOfB (x : Hdr) (q32 : Stack) : decodeWit (witWords (witOfB x q32)) = some (witOfB x q32) :=
+  decodeWit_witWords _ (fits_witOfB x q32)
 
 end Lvm6.XB

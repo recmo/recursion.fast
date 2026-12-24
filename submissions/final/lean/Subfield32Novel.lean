@@ -6,9 +6,9 @@
   encoder `Enc_{κ,R}` of leanVM's binary Reed-Solomon code, with its range: exactly the
   Reed-Solomon code of degree `2^κ` on `D_{κ,R}`.
 -/
-import Subfield32Domain
+import LvmLog
 import LvmRS
-import LvmFieldFacts
+import LvmKeccakRmfeLit
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.MvPolynomial.Basic

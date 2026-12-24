@@ -1,0 +1,212 @@
+--- a/Subfield32TwinVTwBFast.lean
++++ b/Subfield32TwinVTwBFast.lean
+@@ -2745,6 +2745,190 @@
+   rw [hwMap, hXMap, eqPtFB_eq]
+   ring
+ 
++/- Split the 7-bit equality kernel at bit 3. For each of eight possible
++   starting offsets, the 17 consecutive coefficients meet three blocks.
++   The same 24 low-bit sums serve every one of the 128 rows. -/
++private def streamCell (low enc : Array FE2) (i : ℕ) : FE2 :=
++  let r := i / 3
++  let t := i % 3
++  sumRangeFE2 17 fun j =>
++    if (r + j) / 8 = t then m2B (enc.getD j 0) (low.getD ((r + j) % 8) 0) else 0
++
++private def streamDot (cells high : Array GatherFactor) (H : Array FE2) (base : ℕ) : FE2 :=
++  let a := 3 * (base % 8)
++  let b := base / 8
++  let q := b / 16
++  let r := b % 16
++  if r + 3 ≤ 16 then
++    m2B (H.getD q 0) (dotGFArr cells high a r 3)
++  else
++    let cut := 16 - r
++    m2B (H.getD q 0) (dotGFArr cells high a r cut) +
++      m2B (H.getD (q + 1) 0) (dotGFArr cells high (a + cut) 0 (3 - cut))
++
++private theorem streamDot_eq (low enc hi H : Array FE2) (base : ℕ) :
++    streamDot (prepareGather 24 (streamCell low enc))
++      (prepareGather 16 fun i => hi.getD i 0) H base =
++    ∑ t ∈ range 3, streamCell low enc (3 * (base % 8) + t) *
++      (hi.getD ((base / 8 + t) % 16) 0 * H.getD ((base / 8 + t) / 16) 0) := by
++  unfold streamDot
++  dsimp only
++  set a := 3 * (base % 8)
++  set b := base / 8
++  set q := b / 16
++  set r := b % 16
++  split_ifs with h
++  · rw [m2B_mul, dotGFArr_eq, sumU_range_finset, Nat.sub_zero, Finset.mul_sum]
++    refine Finset.sum_congr rfl fun t ht => ?_
++    have ht' := Finset.mem_range.mp ht
++    rw [gf0_eq_defaultGF, Nat.zero_add, prepareGather_getD 24 _ (a+t) (by omega),
++      prepareGather_getD 16 _ (r+t) (by omega), multiplyGatherFactors_eq, fin_m2U_eq,
++      show (b+t) % 16 = r+t by omega, show (b+t) / 16 = q by omega]
++    ring
++  · set cut := 16 - r
++    have hc : range 3 = range (cut + (3 - cut)) := congrArg range (by omega)
++    rw [m2B_mul, m2B_mul, dotGFArr_eq, dotGFArr_eq, sumU_range_finset,
++      sumU_range_finset, Nat.sub_zero, Nat.sub_zero, Finset.mul_sum, Finset.mul_sum]
++    conv_rhs => rw [hc, Finset.sum_range_add]
++    refine congrArg₂ (· + ·) ?_ ?_
++    · refine Finset.sum_congr rfl fun t ht => ?_
++      have ht' := Finset.mem_range.mp ht
++      rw [gf0_eq_defaultGF, Nat.zero_add, prepareGather_getD 24 _ (a+t) (by omega),
++        prepareGather_getD 16 _ (r+t) (by omega), multiplyGatherFactors_eq, fin_m2U_eq,
++        show (b+t) % 16 = r+t by omega, show (b+t) / 16 = q by omega]
++      ring
++    · refine Finset.sum_congr rfl fun t ht => ?_
++      have ht' := Finset.mem_range.mp ht
++      rw [gf0_eq_defaultGF, Nat.zero_add, Nat.zero_add, prepareGather_getD 24 _ (a+cut+t) (by omega),
++        prepareGather_getD 16 _ t (by omega), multiplyGatherFactors_eq, fin_m2U_eq,
++        show (b+(cut+t)) % 16 = t by omega, show (b+(cut+t)) / 16 = q+1 by omega,
++        Nat.add_assoc a cut t]
++      ring
++
++private theorem streamKernel_eq (lo : List FE2) (hlen : lo.length = 7) (base j : ℕ) :
++    (eqKernelAFB lo).getD ((base+j) % 128) 0 =
++      (eqKernelAFB (lo.take 3)).getD ((base%8+j)%8) 0 *
++      (eqKernelAFB (lo.drop 3)).getD ((base/8 + (base%8+j)/8)%16) 0 := by
++  have ht : (lo.take 3).length = 3 := by simp [hlen]
++  have hd : (lo.drop 3).length = 4 := by simp [hlen]
++  rw [eqKernelAFB_getD_lt0 _ _ (by rw [hlen]; exact Nat.mod_lt _ (by decide : 0 < 128)),
++    eqKernelAFB_getD_lt0 _ _ (by rw [ht]; exact Nat.mod_lt _ (by decide : 0 < 8)),
++    eqKernelAFB_getD_lt0 _ _ (by rw [hd]; exact Nat.mod_lt _ (by decide : 0 < 16))]
++  have e := eqAtF_append (lo.take 3) (lo.drop 3) ((base+j)%128)
++  rw [List.take_append_drop, ht, eqAtF_mod (lo.take 3), ht, show (2:ℕ)^3 = 8 by rfl] at e
++  rw [e, show (base+j)%128%8 = (base%8+j)%8 by omega,
++    show (base+j)%128/8 = (base/8+(base%8+j)/8)%16 by omega]
++
++private theorem streamRow_eq (lo : List FE2) (hlen : lo.length = 7)
++    (enc H : Array FE2) (base : ℕ) :
++    streamDot (prepareGather 24 (streamCell (eqKernelAFB (lo.take 3)) enc))
++      (prepareGather 16 fun i => (eqKernelAFB (lo.drop 3)).getD i 0) H base =
++    ∑ j ∈ range 17, enc.getD j 0 *
++      ((eqKernelAFB lo).getD ((base+j)%128) 0 * H.getD ((base+j)/128) 0) := by
++  rw [streamDot_eq]
++  have cell (t : ℕ) (ht : t < 3) :
++      streamCell (eqKernelAFB (lo.take 3)) enc (3*(base%8)+t) =
++        ∑ j ∈ range 17, if (base%8+j)/8 = t then
++          enc.getD j 0 * (eqKernelAFB (lo.take 3)).getD ((base%8+j)%8) 0 else 0 := by
++    unfold streamCell
++    dsimp only
++    rw [show (3*(base%8)+t)/3 = base%8 by omega, show (3*(base%8)+t)%3 = t by omega,
++      sumRangeFE2_eq]
++    simp only [m2B_mul]
++  calc
++    _ = ∑ t ∈ range 3, ∑ j ∈ range 17,
++        (if (base%8+j)/8 = t then
++          enc.getD j 0 * (eqKernelAFB (lo.take 3)).getD ((base%8+j)%8) 0 else 0) *
++        ((eqKernelAFB (lo.drop 3)).getD ((base/8+t)%16) 0 * H.getD ((base/8+t)/16) 0) := by
++      refine Finset.sum_congr rfl fun t ht => ?_
++      rw [cell t (mem_range.mp ht), Finset.sum_mul]
++    _ = _ := by
++      rw [Finset.sum_comm]
++      refine Finset.sum_congr rfl fun j hj => ?_
++      have hj' := mem_range.mp hj
++      rw [Finset.sum_eq_single_of_mem ((base%8+j)/8) (mem_range.mpr (by omega))
++        (by intro t _ ht; rw [ite_eq_right (Ne.symm ht), zero_mul]), ite_eq_left rfl,
++        streamKernel_eq lo hlen, show (base+j)/128 = (base/8+(base%8+j)/8)/16 by omega]
++      simp only [mul_assoc]
++
++private def streamRows (rLo7 hA hB hC : Array FE2) (lo : List FE2) (enc : Array FE2) : FE2 :=
++  let cells := prepareGather 24 (streamCell (eqKernelAFB (lo.take 3)) enc)
++  let hi := eqKernelAFB (lo.drop 3)
++  let high := prepareGather 16 fun i => hi.getD i 0
++  sumRangeFE2 128 fun xl =>
++    let H := if xl < 11 then hC else if xl < 54 then hB else hA
++    m2B (rLo7.getD xl 0) (streamDot cells high H (17 * xl))
++
++private theorem streamRows_eq (rLo7 hA hB hC : Array FE2) (lo : List FE2)
++    (enc : Array FE2) (hlen : lo.length = 7) :
++    streamRows rLo7 hA hB hC lo enc =
++      spBotStreamsGo rLo7 (prepareGather 128 fun a => rLo7.getD a 0)
++        (prepareGather 18 fun q => hA.getD q 0) (prepareGather 18 fun q => hB.getD q 0)
++        (prepareGather 18 fun q => hC.getD q 0) hA hB hC
++        (prepareGather 128 fun a => (eqKernelAFB lo).getD a 0)
++        (prepareGather 17 fun l => enc.getD l 0) 0 0 := by
++  have h := spBotStreamsGo_eq rLo7 hA hB hC (eqKernelAFB lo) enc 128 0 0 rfl (by decide)
++  simp only [zero_add, Nat.sub_zero] at h
++  unfold streamRows
++  dsimp only
++  rw [h, sumRangeFE2_eq]
++  refine Finset.sum_congr rfl fun xl _ => ?_
++  rw [m2B_mul, streamRow_eq lo hlen]
++
++private def spBotStreamsSplit (m0 r12b0 r12b1 : FE2) (rLo7 rHi4 : Array FE2)
++    (lo : List FE2) (enc : Array FE2) (sKA : Array FE2) (hiK : List FE2) : FE2 :=
++  let hi0 := hiK.headD 0
++  let hi0P := prepareField hi0
++  let hi0S := Array.ofFn (n := 128) fun c => m2Prepared hi0P (sKA.getD c.1 0)
++  let sFull := Array.ofFn (n := 256) fun c =>
++    if c.1 < 128 then sKA.getD c.1 0 + hi0S.getD c.1 0 else hi0S.getD (c.1 - 128) 0
++  let cS1 := m2B (m2B m0 r12b0) (eqPtFB (bitsF 30 5) hiK.tail)
++  let cS0 := m2B (m2B m0 r12b1) (eqPtFB (bitsF 29 5) hiK.tail)
++  let cS1S0 := cS1 + cS0
++  let wHiP := prepareGather 12 fun xh =>
++    m2B (if xh < 9 then cS1S0 else cS1) (rHi4.getD xh 0)
++  let sFullP := prepareGather 222 fun c => sFull.getD c 0
++  let hA := Array.ofFn (n := 18) fun q =>
++    sumU (fun xh => multiplyGatherFactors (wHiP.getD xh defaultGF) (sFullP.getD (17 * xh + q.1) defaultGF)) 0 12
++  let c12 := m2B cS1 (rHi4.getD 12 0)
++  let c9 := m2B cS0 (rHi4.getD 9 0)
++  let hB := Array.ofFn (n := 18) fun q => hA.getD q.1 0 + m2B c12 (sFull.getD (204 + q.1) 0)
++  let hC := Array.ofFn (n := 18) fun q => hB.getD q.1 0 + m2B c9 (sFull.getD (153 + q.1) 0)
++  streamRows rLo7 hA hB hC lo enc
++
++private theorem spBotStreamsSplit_eq (m0 r12b0 r12b1 : FE2) (rLo7 rHi4 : Array FE2)
++    (lo : List FE2) (enc sKA : Array FE2) (hiK : List FE2) (hlen : lo.length = 7) :
++    spBotStreamsSplit m0 r12b0 r12b1 rLo7 rHi4 lo enc sKA hiK =
++      spBotStreams m0 r12b0 r12b1 rLo7 rHi4 (prepareGather 128 fun a => rLo7.getD a 0)
++        (prepareGather 128 fun a => (eqKernelAFB lo).getD a 0)
++        (prepareGather 17 fun l => enc.getD l 0) sKA hiK := by
++  unfold spBotStreamsSplit spBotStreams
++  dsimp only
++  exact streamRows_eq _ _ _ _ _ _ hlen
++
++private def spBotDot7Split (r12 ptLo7 : List FE2) (m0 r12b0 r12b1 : FE2)
++    (eqXHi eqSeg rLo7 rHi4 rHi5 : Array FE2) (rLo7P wt1P : Array GatherFactor)
++    (loK hiK : List FE2) (eqLo7K hiTabK sKA : Array FE2) (sigKP : Array GatherFactor) : FE2 :=
++  let encArr := mkEncArrGo wt1P sigKP 0 (Array.mkEmpty 25)
++  let eqLo7P := prepareGather 128 fun a => eqLo7K.getD a 0
++  let sKAP := prepareGather 128 fun i => sKA.getD i 0
++  spBotHi5 ptLo7 eqXHi eqSeg loK hiTabK sKA encArr +
++  spBotYCont m0 rLo7P rHi5 eqLo7P hiTabK sKA encArr +
++  spBotStreamsSplit m0 r12b0 r12b1 rLo7 rHi4 loK.tail encArr sKA hiK +
++  spBotX10 r12 m0 loK hiTabK sKAP encArr
++
++private theorem spBotDot7Split_eq (r12 ptLo7 : List FE2) (m0 r12b0 r12b1 : FE2)
++    (eqXHi eqSeg rLo7 rHi4 rHi5 : Array FE2) (wt1P : Array GatherFactor)
++    (loK hiK : List FE2) (hiTabK sKA : Array FE2) (sigKP : Array GatherFactor)
++    (hlen : loK.length = 8) :
++    spBotDot7Split r12 ptLo7 m0 r12b0 r12b1 eqXHi eqSeg rLo7 rHi4 rHi5
++        (prepareGather 128 fun a => rLo7.getD a 0) wt1P loK hiK (eqKernelAFB loK.tail) hiTabK sKA sigKP =
++      spBotDot7U6 r12 ptLo7 m0 r12b0 r12b1 eqXHi eqSeg rLo7 rHi4 rHi5
++        (prepareGather 128 fun a => rLo7.getD a 0) wt1P loK hiK (eqKernelAFB loK.tail) hiTabK sKA sigKP := by
++  unfold spBotDot7Split spBotDot7U6
++  dsimp only
++  rw [spBotStreamsSplit_eq _ _ _ _ _ _ _ _ _ (show loK.tail.length = 7 by simp [hlen])]
++
+ /-- Horner-accumulated 32-conjugate `frobDot7GoFact`: squares `loK, hiK, eqLo7K, hiTabK, sKA, sigK, tauK, fK, gK, acc`
+ once per conjugate and applies a single `frobFE2 97` at the end. -/
+ def frobDot7GoFact (r12 pt1Lo7 pt2Lo7 wPt : List FE2) (m0 r12b0 r12b1 μ μSq : FE2)
+@@ -2755,7 +2939,7 @@
+   | fuel + 1, k, loK, hiK, eqLo7K, hiTabK, sKA, sigK, tauK, fK, gK, acc =>
+     let hiTabKP := prepareGather 64 fun q => hiTabK.getD q 0
+     let sigKP := prepareGather 64 fun z => sigK.getD z 0
+-    let spBotK := spBotDot7U6 r12 pt1Lo7 m0 r12b0 r12b1 eqXHi1 eqSeg1 rLo7 rHi4 rHi5 rLo7P wt1P loK hiK eqLo7K hiTabK sKA sigKP
++    let spBotK := spBotDot7Split r12 pt1Lo7 m0 r12b0 r12b1 eqXHi1 eqSeg1 rLo7 rHi4 rHi5 rLo7P wt1P loK hiK eqLo7K hiTabK sKA sigKP
+     let spTopK := spTopDot7Fact pt2Lo7 eqXHi2 eqSeg2 eqZ2P lA2P loK hiTabKP sKA sigKP
+     let wAlphaK := sumRangeFE2 24 fun b => m2B (tauK.getD b 0) (wWtArr.getD b 0)
+     let wK := m2B wAlphaK (pcDot7 wPt loK hiK sKA)
+@@ -2802,7 +2986,8 @@
+     have htop := spTopDot7Fact_eq spF.sp2 spF.eqZ2 spF.lA2 spF.h2 k hk32 lo hi s hsp2 hlo hhi
+     have hw := wStepDot7_eq o k hk32 lo hi s hlo hhi
+     dsimp only at hbot hw
+-    rw [hbot, htop, hw]
++    rw [spBotDot7Split_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
++      (show (lo.map (frobFE2 k)).length = 8 by simpa using hlo), hbot, htop, hw]
+     set combK := frobFE2 k (dot7 (spFrobWtB_botF spF.sp1 ⟨k, hk32⟩) lo hi s) +
+       m2B μ (frobFE2 k (dot7 (spFrobWtBF 0 spF.sp2 ⟨k, hk32⟩) lo hi s)) +
+       m2B (m2B μ μ) (frobFE2 k (dot7 (wFrobWtBF o ⟨k, hk32⟩) lo hi s))

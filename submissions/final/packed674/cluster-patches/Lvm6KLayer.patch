@@ -1,0 +1,38 @@
+--- a/Lvm6KLayer.lean
++++ b/Lvm6KLayer.lean
+@@ -22,7 +22,7 @@
+ open scoped ENNReal
+ 
+ /-- `layer6` at the GKR shape `sh`. -/
+-def layer6Sh (sh : Shape) (logSteps step : ℕ) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
++def layer6Sh (sh : LeanVM.Protocol.KeccakGkr.Shape) (logSteps step : ℕ) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
+   e2Reads productBits >>= fun product ↦
+   VerifierProgram.require (projectedF claim product + iotaSF sh logSteps step claim *
+     sumF claim.mu = claim.value) >>= fun _ ↦
+@@ -32,7 +32,7 @@
+   layerTailE2N claim s vp.2 lv
+ 
+ /-- The layers at `sh`. -/
+-def layers6Sh (sh : Shape) (logSteps : ℕ) : List ℕ → KClaim E2 → VerifierProgram (KClaim E2)
++def layers6Sh (sh : LeanVM.Protocol.KeccakGkr.Shape) (logSteps : ℕ) : List ℕ → KClaim E2 → VerifierProgram (KClaim E2)
+   | [], claim => pure claim
+   | step :: steps, claim => layer6Sh sh logSteps step claim >>= fun c ↦ layers6Sh sh logSteps steps c
+ 
+@@ -49,7 +49,7 @@
+ /-- **One normalized `16:1` packed RMFE layer of the GKR at `E2`**: from doom of "the claim holds
+ of the states after the round" to doom of "the next claim holds of the states before it". Lead `0`;
+ groups `(46, 6)`, `(3, 2)` per round, `(2, 2)` for `β` with the follower's `T`. -/
+-noncomputable def layerSpec6 {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
++noncomputable def layerSpec6 {sh : LeanVM.Protocol.KeccakGkr.Shape} (hsh : sh.Ok) (hst : Stable C)
+     (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+     (Tq : β → States) (step P : ℕ) (claim : KClaim E2) (hshape : ClaimShapeF P claim)
+     (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC2 2 + T ≤ εS) :
+@@ -101,7 +101,7 @@
+ open Classical in
+ /-- **The normalized layers at a shape at `E2`, from depth `d`**: lead `0`;
+ each layer's groups `(46, 6)`, `(3, 2)`, `(2, 2)` at one candidate, the last one's follower lead `T`. -/
+-noncomputable def layersSpec6 {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
++noncomputable def layersSpec6 {sh : LeanVM.Protocol.KeccakGkr.Shape} (hsh : sh.Ok) (hst : Stable C)
+     (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop) (Iq : β → ℕ → ℕ → KeccakState) (P : ℕ)
+     (hβ : errG gC2 2 + T ≤ εS) :
+     (n d : ℕ) → d + n + 1 = sh.depth → (claim : KClaim E2) → ClaimShapeF P claim →

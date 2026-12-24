@@ -1,0 +1,15 @@
+--- a/Lvm6AffJohnson.lean
++++ b/Lvm6AffJohnson.lean
+@@ -12,7 +12,11 @@
+ 
+ import Mathlib.Algebra.Order.Chebyshev
+ import Mathlib.Algebra.BigOperators.Ring.Finset
+-import Mathlib.Tactic
++import Mathlib.Tactic.IntervalCases
++import Mathlib.Tactic.FinCases
++import Mathlib.Tactic.LinearCombination
++import Mathlib.Tactic.Linarith
++import Mathlib.Tactic.Ring
+ 
+ /-!
+ # The Johnson count

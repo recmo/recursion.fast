@@ -1,0 +1,31 @@
+--- a/Lvm6AffChart.lean
++++ b/Lvm6AffChart.lean
+@@ -12,7 +12,6 @@
+ -/
+ 
+ 
+-import Mathlib.FieldTheory.RatFunc.AsPolynomial
+ import Lvm6AffHensel
+ import Mathlib.FieldTheory.RatFunc.Basic
+ import Mathlib.Algebra.MvPolynomial.PDeriv
+@@ -39,6 +38,20 @@
+ 
+ open Finset Polynomial
+ 
++-- The affine chart uses only the canonical maps from constants and from polynomials.
++namespace RatFunc
++
++variable {K : Type*} [Field K]
++
++noncomputable def C : K →+* RatFunc K := algebraMap K (RatFunc K)
++noncomputable def X : RatFunc K := algebraMap K[X] (RatFunc K) Polynomial.X
++
++theorem algebraMap_eq_C : algebraMap K (RatFunc K) = C := rfl
++theorem algebraMap_C (a : K) : algebraMap K[X] (RatFunc K) (Polynomial.C a) = C a := rfl
++theorem algebraMap_X : algebraMap K[X] (RatFunc K) Polynomial.X = X := rfl
++
++end RatFunc
++
+ section
+ 
+ variable {L : Type*} [Field L]

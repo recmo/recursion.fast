@@ -1,0 +1,12 @@
+component,unit,946,964,1053,recommended,cap,basis_1053
+build,s,0.813,0.783,0.723674,0.82,1200,1043 local proxy
+kernel,s,1.276,1.244,1.385382,1.39,600,1043 local proxy
+gate,s,1.035,1.081,1.111409,1.12,120,1043 local proxy
+badge,s,1.221,1.220,1.235988,1.24,180,1043 local proxy
+verifier,ms,1.423,1.397,1.651569,1.66,64,short signed median
+timed_total,s,0.005153,,0.011159,0.0112,,1043 local prefix plus 1053 short final
+secure_total,s,0.016181,,0.033792,0.0340,,1043 local prefix plus 1053 short final
+timed_intermediate,s,0.004007,,0.007690,0.0077,20,max paired step ratio vs 1043 prefix
+secure_intermediate,s,0.014858,,0.029466,0.0295,20,max paired step ratio vs 1043 prefix
+timed_final,s,0.020587,,0.546923,0.55,20,short final with different nonce work
+secure_final,s,0.034399,,0.729462,0.73,20,short final with different nonce work

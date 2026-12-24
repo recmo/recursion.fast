@@ -1,0 +1,33 @@
+--- a/PackedExtCascadeRun.lean
++++ b/PackedExtCascadeRun.lean
+@@ -36,6 +36,7 @@
+     (valid : a.Valid L π) (cut : r.cutoff = L.length-1) (hp : π.size < 2^64)
+     (s : St) (inv : X.Inv s.M) (ready : Start 2 r a.exec s.M) :
+     Obtained d 0 a.start a.exec.first.block a.weight (semXIR (crTape c π L) layers s) := by
++  rw [layers,semXIR_seq,semXIR_seq]
+   let I := crTape c π L
+   let t₂ := semXIR I (body 2) s
+   let t₁ := semXIR I (nextLayer 1) t₂
+@@ -48,14 +49,18 @@
+   · intro settled
+     exact Cascade.last valid.layout.root₂ valid.layout.high₂ sched.entry₂
+       (bound _ sched.entry₂.successor) sched.last settled s inv ready
+-  · rintro ⟨got,carry⟩ settled
++  · intro step settled
++    unfold t₁
++    generalize t₂ = state at step ⊢
+     exact early (l := 2) (k := 1) (v := a.exec.a) rfl a.exec.middle (d.message 2 a.exec.last)
+       valid.layout.root₁ valid.layout.high₁ sched.entry₁ (bound _ sched.entry₁.successor)
+-      (fun _ x => x.middle) sched.middle settled t₂ got.1 carry got.2.1 got.2.2.2 hp
+-  · rintro ⟨got,carry⟩ settled
++      (fun _ x => x.middle) sched.middle settled state step.1.1 step.2 step.1.2.1 step.1.2.2.2 hp
++  · intro step settled
++    unfold t₀
++    generalize t₁ = state at step ⊢
+     exact (early (l := 1) (k := 0) (v := a.start) rfl a.exec.first (d.message 1 a.exec.middle.block)
+       valid.layout.root₀ valid.layout.high₀ sched.entry₀ (bound _ sched.entry₀.successor)
+-      (fun _ x => x.first) sched.first settled t₁ got.1 carry got.2.1 got.2.2.2 hp).1
++      (fun _ x => x.first) sched.first settled state step.1.1 step.2 step.1.2.1 step.1.2.2.2 hp).1
+ 
+ end
+ end Packed674.Machine.Cascade

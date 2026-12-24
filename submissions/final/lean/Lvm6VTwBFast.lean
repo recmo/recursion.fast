@@ -1,20 +1,9 @@
--- Fast M2 twins of the shape-B phases (`M = 22`, `κ_s = 13`, zero Hotwire, zero mini-bus, the Frobenius switch).
+-- Fast M2 twins of the Step-16 `1-SP` phases (`M_K = 20` / `M_32 = 21` `GF(2^32)` direct stack,
+-- `T0-3L-S6D4-Mid` `[25, 24, 24]`, `SP-NO-SEG0` `D = 4, S = 6` `080` `9`-rd sponge,
+-- `Phi_two` (`tiPure4` + `tiLeaf4Copy1`), `O(1)` dyadic `ksConstSumF`, `fFrobEndB` (`G(2) E(31)`),
+-- `4×8` `frobCombine` 13 draws, zero legacy 3L imports).
 import Lvm6VTwBReg
-import Lvm6Cert
-import Lvm6VTwBProg
-
-/-!
-# Fast M2 twins for Shape B (`M = 22`, `κ_s = 13`)
-
-* Sponge: `contShiftIvB`/`ivRows_contIvsB`, `cMBFB`, Y1's `yVirtIvs`, `yStoreIvs`, `lwFB`, `laneXYFB`, `halfSelFB`,
-  `d2`'s `cOutPFB`, `cOutMFB`, `cOutDFB`, `cLinkPFB`, `cLinkMFB`, `cLinkDFB`, `spSDFB`, `fSpongeBodyRB` (`rf7`).
-* Commitment: `fCommitBB`.
-* Typed end (zero Hotwire, zero mini-bus; `rf7`): `fAccProgBB`, `PwFn`, `pubDotB`, `virtBFSB`, `fTypedEndBBS`,
-  `fTypedEndBBD`, `claimsBFFB`.
-* Frobenius switch and batch (`rf6`): `frobClaimBFB`, `fFrobEndBB`, `fRingPhaseBB`.
-* Opening helpers: `novFoldB`, `novFoldN`, `fpolyEvalB`, `mleFoldB`.
-* Instance & flags: `iBfast`, `pwSdep`, `tyFfastB`, `flagB`.
--/
+import Lvm6NodeBThm
 
 set_option autoImplicit false
 
@@ -23,397 +12,507 @@ namespace Lvm6.V
 open RecursionFast LeanVM.Parameters Lvm.FS Lvm.Replay Lvm Lvm.E2V Lvm.Typed Lvm.Loop Lvm.M3
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm6.Ty (TInst6 phiVarsE gTau gZero gGamma gWire gKappa selBitsE)
+open Lvm6.Tower32 (FrobBundleF32 liftTowerF frobCombineF)
+open Lvm6.Inner4Ary.Asm (tiPure4 tiLeaf4Copy1 guardInner4All)
+open Lvm6.Inner4Ary.Node (ksRegAffInner4B)
 open Finset
 
-/-! ## Sponge link shift sum over 64-row blocks -/
+/-! ## Sponge body & commitment (no `.B` separator, `SP-NO-SEG0`) -/
 
-theorem foldl_add_sumF {α : Type} (F : α → FE2) : ∀ (rows : List α) (acc : FE2),
-    rows.foldl (fun acc i => acc + F i) acc = acc + (rows.map F).sum
-  | [], acc => by simp
-  | i :: rows, acc => by rw [List.foldl_cons, foldl_add_sumF F rows, List.map_cons, List.sum_cons, add_assoc]
+def fSpongeBodyBB : VF (KClaimF × KClaimF) := VBMulti.fSpCaller6MultiB 12
 
-/-- The interval walk: whole 64-row blocks by `blk` where `fast` allows, single rows by `F` elsewhere. -/
-def ivGo (F : ℕ → FE2) (blk : ℕ → FE2) (fast : ℕ → Bool) : ℕ → ℕ → ℕ → FE2
-  | 0, _, _ => 0
-  | fuel + 1, s, n =>
-    if n = 0 then 0
-    else if s % 64 = 0 ∧ 64 ≤ n ∧ fast s = true then blk (s / 64) + ivGo F blk fast fuel (s + 64) (n - 64)
-    else F s + ivGo F blk fast fuel (s + 1) (n - 1)
-
-theorem ivGo_eq (F : ℕ → FE2) (blk : ℕ → FE2) (fast : ℕ → Bool)
-    (hblk : ∀ s, s % 64 = 0 → fast s = true → blk (s / 64) = ((List.range' s 64).map F).sum) :
-    ∀ fuel s n, n ≤ fuel → ivGo F blk fast fuel s n = ((List.range' s n).map F).sum
-  | 0, s, n, h => by
-    rw [Nat.le_zero.mp h]; rfl
-  | fuel + 1, s, n, h => by
-    rw [ivGo]
-    by_cases hn : n = 0
-    · rw [if_pos hn, hn]; rfl
-    rw [if_neg hn]
-    by_cases hb : s % 64 = 0 ∧ 64 ≤ n ∧ fast s = true
-    · rw [if_pos hb, ivGo_eq F blk fast hblk fuel (s + 64) (n - 64) (by omega), hblk s hb.1 hb.2.2]
-      have : n = 64 + (n - 64) := by omega
-      conv => rhs; rw [this, ← List.range'_append_1, List.map_append, List.sum_append]
-    · rw [if_neg hb, ivGo_eq F blk fast hblk fuel (s + 1) (n - 1) (by omega)]
-      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-      rw [List.range'_succ, List.map_cons, List.sum_cons, Nat.add_sub_cancel]
-
-/-- `contShiftHB` over intervals `(start, length)`. -/
-def contShiftIvB (ivs : List (ℕ × ℕ)) (ρ ρ' : List FE2) : FE2 :=
-  let lo := eqKernelAFB (ρ.take 6)
-  let hi := eqKernelAFB (ρ.drop 6)
-  let lo' := eqKernelAFB (ρ'.take 6)
-  let hi' := eqKernelAFB (ρ'.drop 6)
-  let ok := decide (6 ≤ ρ.length)
-  let ok' := decide (6 ≤ ρ'.length)
-  let N := 2 ^ ρ.length
-  let N' := 2 ^ ρ'.length
-  let F : ℕ → FE2 := fun i => m2B (eqSpHB ρ ok N lo hi i) (eqSpHB ρ' ok' N' lo' hi' (i - 1))
-  let A : FE2 := ((List.range' 1 63).map fun r => m2B (lo.getD r 0) (lo'.getD (r - 1) 0)).sum
-  let B : FE2 := m2B (lo.getD 0 0) (lo'.getD 63 0)
-  let blk : ℕ → FE2 := fun q =>
-    m2B (hi.getD q 0) (m2B (hi'.getD q 0) A + m2B (hi'.getD (q - 1) 0) B)
-  let fast : ℕ → Bool := fun s => ok && ok' && decide (0 < s ∧ s + 64 ≤ N ∧ s + 64 ≤ N' + 1)
-  ivs.foldl (fun acc p => acc + ivGo F blk fast p.2 p.1 p.2) 0
-
-/-- The rows of a list of intervals. -/
-def ivRows (ivs : List (ℕ × ℕ)) : List ℕ := ivs.flatMap fun p => List.range' p.1 p.2
-
-theorem eqSpHB_tab (ρ : List FE2) (ok : Bool) (N : ℕ) (lo hi : Array FE2) (i : ℕ) (hok : ok = true) (hi' : i < N) :
-    eqSpHB ρ ok N lo hi i = lo.getD (i % 64) 0 * hi.getD (i / 64) 0 := by
-  rw [eqSpHB, if_pos (by simp [hok, hi']), m2B_mul]
-
-theorem contShiftIvB_eq (ivs : List (ℕ × ℕ)) (ρ ρ' : List FE2) :
-    contShiftIvB ivs ρ ρ' = contShiftHB (ivRows ivs) ρ ρ' := by
-  simp only [contShiftIvB, contShiftHB]
-  generalize eqKernelAFB (ρ.take 6) = lo
-  generalize eqKernelAFB (ρ.drop 6) = hi
-  generalize eqKernelAFB (ρ'.take 6) = lo'
-  generalize eqKernelAFB (ρ'.drop 6) = hi'
-  generalize hok : decide (6 ≤ ρ.length) = ok
-  generalize hok' : decide (6 ≤ ρ'.length) = ok'
-  generalize 2 ^ ρ.length = N
-  generalize 2 ^ ρ'.length = N'
-  set F : ℕ → FE2 := fun i => m2B (eqSpHB ρ ok N lo hi i) (eqSpHB ρ' ok' N' lo' hi' (i - 1)) with hF
-  rw [foldl_add_sumF F, ivRows, foldl_add_sumF (fun p : ℕ × ℕ => ivGo F _ _ p.2 p.1 p.2)]
-  congr 1
-  rw [List.flatMap, List.map_flatten, List.sum_flatten, List.map_map, List.map_map]
-  congr 1
-  refine List.map_congr_left fun p _ => ?_
-  refine ivGo_eq F _ _ (fun s hs hf => ?_) p.2 p.1 p.2 le_rfl
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hf
-  obtain ⟨⟨hk, hk'⟩, hs0, hN, hN'⟩ := hf
-  obtain ⟨q, rfl⟩ : ∃ q, s = 64 * q := ⟨s / 64, by omega⟩
-  have hq : 1 ≤ q := by omega
-  rw [Nat.mul_div_cancel_left q (by norm_num),
-    show List.range' (64 * q) 64 = [64 * q] ++ List.range' (64 * q + 1) 63 by
-      rw [List.range'_succ]; rfl,
-    List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
-  have e0 : F (64 * q) = lo.getD 0 0 * hi.getD q 0 * (lo'.getD 63 0 * hi'.getD (q - 1) 0) := by
-    simp only [hF, m2B_mul]
-    rw [eqSpHB_tab ρ ok N lo hi _ hk (by omega), eqSpHB_tab ρ' ok' N' lo' hi' _ hk' (by omega)]
-    congr 3 <;> omega
-  have e1 : ((List.range' (64 * q + 1) 63).map F) =
-      (List.range' 1 63).map fun r => hi.getD q 0 * hi'.getD q 0 * (lo.getD r 0 * lo'.getD (r - 1) 0) := by
-    rw [show List.range' (64 * q + 1) 63 = (List.range' 1 63).map (64 * q + ·) by rw [List.map_add_range'],
-      List.map_map]
-    refine List.map_congr_left fun r hr => ?_
-    rw [List.mem_range'_1] at hr
-    simp only [Function.comp, hF, m2B_mul]
-    rw [eqSpHB_tab ρ ok N lo hi _ hk (by omega), eqSpHB_tab ρ' ok' N' lo' hi' _ hk' (by omega)]
-    have h1 : (64 * q + r) % 64 = r := by omega
-    have h2 : (64 * q + r) / 64 = q := by omega
-    have h3 : (64 * q + r - 1) % 64 = r - 1 := by omega
-    have h4 : (64 * q + r - 1) / 64 = q := by omega
-    rw [h1, h2, h3, h4]
-    ring
-  rw [e0, e1, List.sum_map_mul_left]
-  simp only [m2B_mul]
-  ring
-
-/-- Continuation rows of `SPB.contRowsB = rowsH 12 SP.contRows6` (`B = 3021`, `K1 = 3471`, `K2 = 3936`, `2^12 = 4096`). -/
-def contIvsB : List (ℕ × ℕ) := [(1, 3020), (3472, 31), (3937, 31), (4097, 3020), (7568, 31), (8033, 31)]
-
-theorem range_map_add' (s n : ℕ) : (List.range n).map (s + ·) = List.range' s n := by
-  rw [List.range'_eq_map_range]
-
-theorem range'_map_add (s n k : ℕ) : (List.range' s n).map (· + k) = List.range' (s + k) n := by
-  rw [List.range'_eq_map_range, List.range'_eq_map_range, List.map_map]
-  exact List.map_congr_left fun i _ => by simp only [Function.comp]; omega
-
-theorem ivRows_contIvsB : ivRows contIvsB = SPB.contRowsB := by
-  have h1 : (List.range (3021 - 1)).map (· + 1) = List.range' 1 3020 := by
-    rw [List.range'_eq_map_range]; exact List.map_congr_left fun i _ => by omega
-  have h2 : (List.range 31).map (3471 + 1 + ·) = List.range' 3472 31 := range_map_add' _ _
-  have h3 : (List.range 31).map (3936 + 1 + ·) = List.range' 3937 31 := range_map_add' _ _
-  rw [SPB.contRowsB, KsH.rowsH, SP.contRows6, h1, h2, h3, List.map_append, List.map_append,
-    range'_map_add, range'_map_add, range'_map_add]
-  simp only [ivRows, contIvsB, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc]
-  rfl
-
-/-! ## Sponge body on M2 twins (`M = 22`, `h = 13`, `hh = 12`) -/
-
-def cMBFB (ρ' lam : List FE2) (v : FE2) : FClaim :=
-  ⟨fun x =>
-    let xhi := (x.take 22).drop 16
-    let r12 := [ρ'.getD 12 0]
-    m2B (m2B (eqAtFB r12 0) (eqAtFB xhi (SPB.streamSlotB 0)) +
-         m2B (eqAtFB r12 1) (eqAtFB xhi (SPB.streamSlotB 1)))
-      ((cmTabFB (ρ'.take 12) lam ((x.take 22).take 16) 3072 17).getD 0 0), v⟩
-
-theorem cMBFB_eq : cMBFB = cMBF := by
-  funext ρ' lam v
-  simp only [cMBFB, cMBF, eqAtFB_eq, cmTabFB_eq, m2B_mul,
-    Finset.sum_range_succ, Finset.sum_range_zero, zero_add]
-
-/-! ### Y1 (virtual `Y` rows): the mirrors of `Lvm6VTwBSp`'s closed forms on `m2B` -/
-
-/-- `yVirtRows` as intervals `(start, length)`. -/
-def yVirtIvs : List (ℕ × ℕ) := [(1, 3008), (4097, 3008)]
-
-/-- `yStoreRows` as intervals `(start, length)`. -/
-def yStoreIvs : List (ℕ × ℕ) := [(3009, 12), (3472, 31), (3937, 31), (7105, 12), (7568, 31), (8033, 31)]
-
-theorem ivRows_yVirtIvs : ivRows yVirtIvs = yVirtRows := by
-  simp only [ivRows, yVirtIvs, yVirtRows, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-
-theorem ivRows_yStoreIvs : ivRows yStoreIvs = yStoreRows := by
-  simp only [ivRows, yStoreIvs, yStoreRows, List.flatMap_cons, List.flatMap_nil, List.append_nil]
-
-/-- `lwF` on `m2B`. -/
-def lwFB (rxy : List FE2) (l : ℕ) : FE2 := m2B (eqAtFB (rxy.take 3) (l % 5)) (eqAtFB (rxy.drop 3) (l / 5))
-
-theorem lwFB_eq : lwFB = lwF := by
-  funext rxy l
-  simp only [lwFB, lwF, eqAtFB_eq, m2B_mul]
-
-/-- `laneXYF` on `m2B`, `eqPtFB`. -/
-def laneXYFB (rxy p : List FE2) (base n w : ℕ) (x : List FE2) : FE2 :=
-  sumRangeFE2 n fun l => m2B (lwFB rxy l) (eqPtFB (p ++ bitsF (base + l) w) x)
-
-theorem laneXYFB_eq : laneXYFB = laneXYF := by
-  funext rxy p base n w x
-  simp only [laneXYFB, laneXYF, sumRangeFE2_eq, lwFB_eq, eqPtFB_eq, m2B_mul]
-
-/-- `halfSelF` on `m2B` (the two halves written out). -/
-def halfSelFB (a x : List FE2) : FE2 :=
-  let xhi := (x.take 22).drop 16
-  let r12 := [a.getD 12 0]
-  m2B (eqAtFB r12 0) (eqAtFB xhi (SPB.streamSlotB 0)) + m2B (eqAtFB r12 1) (eqAtFB xhi (SPB.streamSlotB 1))
-
-theorem halfSelFB_eq : halfSelFB = halfSelF := by
-  funext a x
-  simp only [halfSelFB, halfSelF, eqAtFB_eq, m2B_mul, Finset.sum_range_succ, Finset.sum_range_zero, zero_add]
-
-/-- `cOutPF` on `m2B` (Y1, `d2`): T1 the old weight on the prebuilt slot table (`VBMulti.midWt9FB`), T2 the stored
-rows of `Y` (blocks `[3008, 3072)` and `[3072, 4096)` of each half) against all its rows, T3 `S0` of the next row
-(`contShiftIvB yVirtIvs`, the stack point first). -/
-def cOutPFB (r sl : List FE2) : List FE2 → FE2 := fun x =>
-  m2B (eqPtFB r (x.take r.length)) (VBMulti.midWt9FB (sl.take 3) (sl.drop 3) ((x.drop r.length).take 9)) +
-  m2B (eqAtFB (sl.take 3) 7) (laneXYFB (sl.drop 3) r 200 25 9 x +
-    (m2B (eqAtFB (r.drop 6) 47) (laneXYFB (sl.drop 3) (blkPtF r 47 6) 200 25 9 x) +
-      m2B (eqAtFB (r.drop 10) 3) (laneXYFB (sl.drop 3) (blkPtF r 3 10) 200 25 9 x) +
-     (m2B (eqAtFB (r.drop 6) 111) (laneXYFB (sl.drop 3) (blkPtF r 111 6) 200 25 9 x) +
-      m2B (eqAtFB (r.drop 10) 7) (laneXYFB (sl.drop 3) (blkPtF r 7 10) 200 25 9 x)))) +
-  m2B (eqAtFB (sl.take 3) 7)
-    (m2B (contShiftIvB yVirtIvs (x.take 13) r) (laneXYFB (sl.drop 3) [] 0 25 9 (x.drop 13)))
-
-theorem cOutPFB_eq : cOutPFB = cOutPF := by
-  funext r sl x
-  simp only [cOutPFB, cOutPF, eqPtFB_eq, VBMulti.midWt9FB_eq, m2B_mul, eqAtFB_eq, laneXYFB_eq, lwFB_eq,
-    contShiftIvB_eq, contShiftHB_eq, contShiftH_eq, ivRows_yVirtIvs,
-    Finset.sum_range_succ, Finset.sum_range_zero, zero_add, Nat.mul_zero, Nat.mul_one, Nat.add_zero,
-    Nat.reduceAdd]
-
-/-- `cOutMF` on `m2B`: T4, the next row's message words. -/
-def cOutMFB (r sl : List FE2) : List FE2 → FE2 := fun x =>
-  m2B (eqAtFB (sl.take 3) 7) (m2B (halfSelFB r x) (sumRangeFE2 17 fun l => m2B (lwFB (sl.drop 3) l)
-    ((cmTabFB (r.take 12) (bitsF (17 + l) 6) ((x.take 22).take 16) 3008 64).getD 0 0)))
-
-theorem cOutMFB_eq : cOutMFB = cOutMF := by
-  funext r sl x
-  simp only [cOutMFB, cOutMF, m2B_mul, eqAtFB_eq, lwFB_eq, halfSelFB_eq, cmTabFB_eq, sumRangeFE2_eq]
-
-/-- Claim 2 on the committed stack (`d2`) on `m2B`: the `SP`/`Y` part pushed, the message part as it is. -/
-def cOutDFB (r sl : List FE2) (v : FE2) : FClaim :=
-  ⟨fun x => pushF (cOutPFB r sl) x + cOutMFB r sl x, v⟩
-
-theorem cOutDFB_eq : cOutDFB = cOutDF := by
-  funext r sl v
-  simp only [cOutDFB, cOutDF, cOutPFB_eq, cOutMFB_eq]
-
-/-- `cLinkPF` on `m2B` (Y1, `d2`): A' the stored `Y` shifted (`contShiftIvB yStoreIvs`), B' `S0` on the tested rows
-(`linkBlocks`). -/
-def cLinkPFB (kc : List FE2) : List FE2 → FE2 := fun x =>
-  m2B (contShiftIvB yStoreIvs (kc.take 13) (x.take 13)) ((laneSFB (kc.drop 13) [] 200 25 9 0).f (x.drop 13)) +
-  (linkBlocks.map fun b => m2B (eqAtFB ((kc.take 13).drop b.2) b.1)
-    ((laneSFB (kc.drop 13) (blkPtF (kc.take 13) b.1 b.2) 0 25 9 0).f x)).sum
-
-theorem cLinkPFB_eq : cLinkPFB = cLinkPF := by
-  funext kc x
-  simp only [cLinkPFB, cLinkPF, laneSFB_eq, eqAtFB_eq, m2B_mul, contShiftIvB_eq,
-    contShiftHB_eq, contShiftH_eq, ivRows_yStoreIvs]
-
-/-- `cLinkMF` on `m2B`: C' the message on the rows `{0} ∪ [3009, 3072)`, D `X`. -/
-def cLinkMFB (kc : List FE2) : List FE2 → FE2 := fun x =>
-  m2B (halfSelFB (kc.take 13) x)
-    ((cmTabFB ((kc.take 13).take 12) (kc.drop 13) ((x.take 22).take 16) 3072 17).getD 0 0 +
-      (cmTabFB ((kc.take 13).take 12) (kc.drop 13) ((x.take 22).take 16) 3009 17).getD 0 0 +
-      (cmTabFB ((kc.take 13).take 12) (kc.drop 13) ((x.take 22).take 16) 1 17).getD 0 0) +
-  m2B (selXF 10 ((kc.take 13).take 12))
-    ((laneSFB (kc.drop 13) ((kc.take 13).take 10 ++ [(kc.take 13).getD 12 0]) 928 17 11 0).f x)
-
-theorem cLinkMFB_eq : cLinkMFB = cLinkMF := by
-  funext kc x
-  simp only [cLinkMFB, cLinkMF, laneSFB_eq, halfSelFB_eq, cmTabFB_eq, m2B_mul]
-
-/-- Claim 4 on the committed stack (`d2`) on `m2B`. -/
-def cLinkDFB (kc : List FE2) : FClaim :=
-  ⟨fun x => pushF (cLinkPFB kc) x + cLinkMFB kc x, 0⟩
-
-theorem cLinkDFB_eq : cLinkDFB = cLinkDF := by
-  funext kc
-  simp only [cLinkDFB, cLinkDF, cLinkPFB_eq, cLinkMFB_eq]
-
-def spSDFB (o : List FE2 × List FE2 × (HeadOutF × VBMulti.EndOutBF)) (kc : List FE2) : SpOutDF :=
-  (spBitF o, cOutDFB o.1 o.2.2.1.sl o.2.2.1.cout :: [cLinkDFB kc])
-
-theorem spSDFB_eq : spSDFB = spSDF := by
-  funext o kc
-  simp only [spSDFB, spSDF, cLinkDFB_eq, cOutDFB_eq]
-
-/-- `fSpongeBodyR` (`rf7`: the typed rounds ride the sponge core) on the M2 kernels. -/
-def fSpongeBodyRB : VF (SpOutDF × VBMulti.RideOutF) :=
-  VF.bind (VBMulti.fSpCaller6MultiRB 13) fun o => VF.bind (fE2Samples gC1 (12 + 1 + 5)) fun kc =>
-    VF.pure (spSDFB o.1 kc, o.2)
-
-theorem fSpongeBodyRB_eq : fSpongeBodyRB = fSpongeBodyR := by
-  simp only [fSpongeBodyRB, fSpongeBodyR, VBMulti.fSpCaller6MultiRB_eq, spSDFB_eq]
-
-/-! ## Commitment -/
+theorem fSpongeBodyBB_eq : fSpongeBodyBB = fSpongeBodyB := congrFun VBMulti.fSpCaller6MultiB_eq 12
 
 def fCommitBB : VF (FClaim × FClaim) :=
   VF.bind (fCommit ((levsB P17B).getD 0 default).ht ((levsB P17B).getD 0 default).wd) fun _ =>
-  VF.bind (VF.bind fSample fun _ => VF.pure ()) fun _ =>
   VF.bind (fGrp (P17B.lvl 0).gOod (2 * P17B.M - 1)) fun z =>
   VF.bind fReadF fun y => VF.bind fReadF fun y' => VF.pure (pcFB (z.take P17B.M, y), pcFB (z.drop P17B.M, y'))
 
 theorem fCommitBB_eq : fCommitBB = fCommitB := by
   simp only [fCommitBB, fCommitB, pcFB_eq]
 
-/-! ## Typed phase (zero Hotwire, zero mini-bus) -/
+/-! ## Typed phase (`Pure4` + `Leaf4`, folded 21-rd wiring, 44-var `Φ_both`, `O(1)` `ksConstSumF`) -/
 
-/-- `fAccProgB` (one-fold). -/
-abbrev fAccProgBB := fAccProgB
+def fZeroQ2B : VF (List FE2 × List FE2) :=
+  VF.bind (fE2Samples gTau PhB.xVars2) fun τ => VF.bind (fSumcheckB gZero 0 3 (τ.map some)) fun rf =>
+  VF.bind (fE2Reads 2) fun v2 =>
+  let v : List FE2 := [v2.getD 0 0, v2.getD 1 0, rf.2 + v2.getD 0 0 * v2.getD 1 0]
+  VF.guard (decide (rf.2 = v.getD 0 0 * v.getD 1 0 + v.getD 2 0)) (VF.pure (rf.1, v))
 
-theorem fAccProgBB_eq : fAccProgBB = fAccProgB := rfl
+theorem fZeroQ2B_eq : fZeroQ2B = fZeroQ2 := by
+  simp only [fZeroQ2B, fZeroQ2, fSumcheckB_eq]
 
-/-- A word function held in a structure: a value built once. -/
-structure PwFn where
-  /-- The public words. -/
-  f : ℕ → FK
+def fWireSumQ2BB (v : List FE2) : VF WireOutF :=
+  VF.bind (fE2Sample gGamma) fun γ =>
+  VF.bind (fSumcheckB gWire (wBatchF γ v) 3 (List.replicate yVars none)) fun rf =>
+  VF.bind fReadF fun wEval =>
+  VF.pure (γ, rf, wEval)
+
+theorem fWireSumQ2BB_eq : fWireSumQ2BB = fWireSumQ2B := by
+  funext v
+  simp only [fWireSumQ2BB, fWireSumQ2B, fSumcheckB_eq]
+
+abbrev fAccProgBB := fAccProgBoth
+
+theorem fAccProgBB_eq : fAccProgBB = fAccProgBoth := rfl
 
 section VirtB
 open Lvm.E2V
 open Lvm6.QD (pubBase onesOf)
 
-/-- Sum a public-word column without allocating the 1024 products. -/
+theorem fe2MulK_eq (a : FE2) (k : FK) : FE2.mulK a k = a * FE2.ofK k :=
+  FE2.toE2_injective (by rw [FE2.toE2_mulK, FE2.fe2_mul_eq, FE2.toE2_ofK])
+
+@[inline] def mKU (c : UInt64) (x : FE2) : U6 :=
+  let xr := x.re.val; let xi := x.im.val; let rc := rev64 c; let rxr := rev64 xr; let rxi := rev64 xi
+  ⟨bmul64 c xr, 0, bmul64 c (xr ^^^ xi), bmul64 rc rxr, 0, bmul64 rc (rxr ^^^ rxi)⟩
+
+private theorem bmul64_zero_left (y : UInt64) : bmul64 0 y = 0 := by simp [bmul64]
+
+private theorem mKU_eq (c : UInt64) (x : FE2) : mKU c x = m2U ⟨⟨c⟩, ⟨0⟩⟩ x := by
+  simp only [mKU, m2U, rev64_zero, bmul64_zero_left, UInt64.xor_zero]
+
+private theorem fin_mKU (c : UInt64) (x : FE2) : (mKU c x).fin = ⟨⟨c⟩, ⟨0⟩⟩ * x := by
+  rw [mKU_eq, fin_m2U_eq]
+
 @[inline] def pubDotB (t : Array FE2) (pw : ℕ → FK) (pb : ℕ) : FE2 :=
   sumU (fun j => mKU (pw (pb + j)).val (t.getD j 0)) 0 1024
+
+private theorem list_range_sum_eq_finset' {f : ℕ → FE2} :
+    ∀ n, ((List.range n).map f).sum = ∑ z ∈ Finset.range n, f z
+  | 0 => by simp
+  | n + 1 => by
+    rw [List.range_succ, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton,
+      list_range_sum_eq_finset' n, Finset.sum_range_succ]
+
+private theorem sumU_finset (f : ℕ → U6) (n : ℕ) : sumU f 0 n = ∑ j ∈ Finset.range n, (f j).fin := by
+  rw [sumU_eq, Nat.sub_zero, ← List.range_eq_range', list_range_sum_eq_finset']
+
+private theorem mKU_zero (x : FE2) : (mKU (0 : FK).val x).fin = 0 := by
+  rw [fin_mKU]
+  change (⟨⟨0⟩, ⟨0⟩⟩ : FE2) * x = 0
+  rw [show (⟨⟨0⟩, ⟨0⟩⟩ : FE2) = 0 from rfl, zero_mul]
+
+private theorem mKU_one (x : FE2) : (mKU (1 : FK).val x).fin = x := by
+  rw [fin_mKU]
+  change (⟨⟨1⟩, ⟨0⟩⟩ : FE2) * x = x
+  rw [show (⟨⟨1⟩, ⟨0⟩⟩ : FE2) = 1 from rfl, one_mul]
+
+/-- Sparse O(98)-term `pubDotB` specialized for Copy 0 (`pwCopy0 true c' vk accW pb`). -/
+@[inline] def pubDotHdr0 (t : Array FE2) (c' vk : Digest) (accW : Array FK) : FE2 :=
+  t.getD 1 0 +
+    sumU (fun k => mKU (Lvm6.Inner4Ary.Ty2.digWordK c' k).val (t.getD (7 + k) 0)) 0 4 +
+    sumU (fun k => mKU (Lvm6.Inner4Ary.Ty2.digWordK vk k).val (t.getD (11 + k) 0)) 0 4 +
+    sumU (fun k => mKU (accW.getD k 0).val (t.getD (15 + k) 0)) 0 90
+
+/-- Sparse O(8)-term `pubDotB` specialized for Copy 1 (`pwCopy1 h vk pb`). -/
+@[inline] def pubDotHdr1 (t : Array FE2) (h vk : Digest) : FE2 :=
+  t.getD 1 0 +
+    sumU (fun k => mKU (Lvm6.Inner4Ary.Ty2.digWordK h k).val (t.getD (7 + k) 0)) 0 4 +
+    sumU (fun k => mKU (Lvm6.Inner4Ary.Ty2.digWordK vk k).val (t.getD (11 + k) 0)) 0 4
+
+theorem pubDotHdr0_eq (t : Array FE2) (c' vk : Digest) (accWList : List FK) (pb : ℕ) :
+    pubDotHdr0 t c' vk accWList.toArray =
+      pubDotB t (Lvm6.Inner4Ary.Ty2.pwCopy0 true c' vk accWList pb) pb := by
+  unfold pubDotHdr0 pubDotB
+  simp only [sumU_finset]
+  let g : ℕ → FE2 := fun j =>
+    (mKU (Lvm6.Inner4Ary.Ty2.pwCopy0 true c' vk accWList pb (pb + j)).val (t.getD j 0)).fin
+  change t.getD 1 0 + _ + _ + _ = ∑ j ∈ Finset.range 1024, g j
+  have h0 : g 0 = 0 := by simp [g, Lvm6.Inner4Ary.Ty2.pwCopy0, mKU_zero]
+  have h1 : g 1 = t.getD 1 0 := by simp [g, Lvm6.Inner4Ary.Ty2.pwCopy0, mKU_one]
+  have h26 : ∀ j ∈ ({2, 3, 4, 5, 6} : Finset ℕ), g j = 0 := fun j hj => by
+    rcases Finset.mem_insert.mp hj with rfl | hj
+    · simp [g, Lvm6.Inner4Ary.Ty2.pwCopy0, mKU_zero]
+    · rcases Finset.mem_insert.mp hj with rfl | hj
+      · simp [g, Lvm6.Inner4Ary.Ty2.pwCopy0, mKU_zero]
+      · rcases Finset.mem_insert.mp hj with rfl | hj
+        · simp [g, Lvm6.Inner4Ary.Ty2.pwCopy0, mKU_zero]
+        · rcases Finset.mem_insert.mp hj with rfl | hj
+          · simp [g, Lvm6.Inner4Ary.Ty2.pwCopy0, mKU_zero]
+          · rw [Finset.mem_singleton] at hj; subst hj
+            simp [g, Lvm6.Inner4Ary.Ty2.pwCopy0, mKU_zero]
+  have hlo7 : ∑ j ∈ Finset.range 7, g j = t.getD 1 0 := by
+    simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add]
+    rw [h0, h1, h26 2 (by simp), h26 3 (by simp), h26 4 (by simp), h26 5 (by simp), h26 6 (by simp)]
+    simp only [zero_add, add_zero]
+  have hc' : ∀ k ∈ Finset.range 4,
+      (mKU (Lvm6.Inner4Ary.Ty2.digWordK c' k).val (t.getD (7 + k) 0)).fin = g (7 + k) := by
+    intro k hk
+    have hk4 := Finset.mem_range.mp hk
+    have hp : Lvm6.Inner4Ary.Ty2.pwCopy0 true c' vk accWList pb (pb + (7 + k)) =
+        Lvm6.Inner4Ary.Ty2.digWordK c' k := by
+      unfold Lvm6.Inner4Ary.Ty2.pwCopy0
+      rw [ite_eq_right (by omega), ite_eq_left (by omega)]
+      congr 1; omega
+    simp [g, hp]
+  have hvk : ∀ k ∈ Finset.range 4,
+      (mKU (Lvm6.Inner4Ary.Ty2.digWordK vk k).val (t.getD (11 + k) 0)).fin = g (11 + k) := by
+    intro k hk
+    have hk4 := Finset.mem_range.mp hk
+    have hp : Lvm6.Inner4Ary.Ty2.pwCopy0 true c' vk accWList pb (pb + (11 + k)) =
+        Lvm6.Inner4Ary.Ty2.digWordK vk k := by
+      unfold Lvm6.Inner4Ary.Ty2.pwCopy0
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
+      congr 1; omega
+    simp [g, hp]
+  have hacc : ∀ k ∈ Finset.range 90,
+      (mKU (accWList.toArray.getD k 0).val (t.getD (15 + k) 0)).fin = g (15 + k) := by
+    intro k hk
+    have hk90 := Finset.mem_range.mp hk
+    have hp : Lvm6.Inner4Ary.Ty2.pwCopy0 true c' vk accWList pb (pb + (15 + k)) =
+        accWList.getD k 0 := by
+      unfold Lvm6.Inner4Ary.Ty2.pwCopy0
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+        ite_eq_left (by simp only [true_and]; omega)]
+      congr 1; omega
+    have ha : accWList.toArray.getD k 0 = accWList.getD k 0 := by
+      rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray, List.getD_eq_getElem?_getD]
+    simp [g, hp, ha]
+  have htail : ∑ k ∈ Finset.range 919, g (105 + k) = 0 :=
+    Finset.sum_eq_zero fun k _ => by
+      have hp : Lvm6.Inner4Ary.Ty2.pwCopy0 true c' vk accWList pb (pb + (105 + k)) = 0 := by
+        unfold Lvm6.Inner4Ary.Ty2.pwCopy0
+        rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+      simp [g, hp, mKU_zero]
+  rw [Finset.sum_congr rfl hc', Finset.sum_congr rfl hvk, Finset.sum_congr rfl hacc]
+  rw [show (1024 : ℕ) = 105 + 919 from rfl, Finset.sum_range_add, htail, add_zero]
+  rw [show (105 : ℕ) = 7 + 98 from rfl, Finset.sum_range_add, hlo7]
+  rw [show (98 : ℕ) = 4 + 94 from rfl, Finset.sum_range_add]
+  simp_rw [show ∀ k, 7 + (4 + k) = 11 + k from fun k => by omega]
+  rw [show (94 : ℕ) = 4 + 90 from rfl, Finset.sum_range_add]
+  simp_rw [show ∀ k, 11 + (4 + k) = 15 + k from fun k => by omega]
+  simp only [add_assoc]
+
+theorem pubDotHdr1_eq (t : Array FE2) (h vk : Digest) (pb : ℕ) :
+    pubDotHdr1 t h vk =
+      pubDotB t (Lvm6.Inner4Ary.Ty2.pwCopy1 h vk pb) pb := by
+  unfold pubDotHdr1 pubDotB
+  simp only [sumU_finset]
+  let g : ℕ → FE2 := fun j =>
+    (mKU (Lvm6.Inner4Ary.Ty2.pwCopy1 h vk pb (pb + j)).val (t.getD j 0)).fin
+  change t.getD 1 0 + _ + _ = ∑ j ∈ Finset.range 1024, g j
+  have h0 : g 0 = 0 := by simp [g, Lvm6.Inner4Ary.Ty2.pwCopy1, mKU_zero]
+  have h1 : g 1 = t.getD 1 0 := by simp [g, Lvm6.Inner4Ary.Ty2.pwCopy1, mKU_one]
+  have h26 : ∀ j ∈ ({2, 3, 4, 5, 6} : Finset ℕ), g j = 0 := fun j hj => by
+    rcases Finset.mem_insert.mp hj with rfl | hj
+    · simp [g, Lvm6.Inner4Ary.Ty2.pwCopy1, mKU_zero]
+    · rcases Finset.mem_insert.mp hj with rfl | hj
+      · simp [g, Lvm6.Inner4Ary.Ty2.pwCopy1, mKU_zero]
+      · rcases Finset.mem_insert.mp hj with rfl | hj
+        · simp [g, Lvm6.Inner4Ary.Ty2.pwCopy1, mKU_zero]
+        · rcases Finset.mem_insert.mp hj with rfl | hj
+          · simp [g, Lvm6.Inner4Ary.Ty2.pwCopy1, mKU_zero]
+          · rw [Finset.mem_singleton] at hj; subst hj
+            simp [g, Lvm6.Inner4Ary.Ty2.pwCopy1, mKU_zero]
+  have hlo7 : ∑ j ∈ Finset.range 7, g j = t.getD 1 0 := by
+    simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add]
+    rw [h0, h1, h26 2 (by simp), h26 3 (by simp), h26 4 (by simp), h26 5 (by simp), h26 6 (by simp)]
+    simp only [zero_add, add_zero]
+  have hh : ∀ k ∈ Finset.range 4,
+      (mKU (Lvm6.Inner4Ary.Ty2.digWordK h k).val (t.getD (7 + k) 0)).fin = g (7 + k) := by
+    intro k hk
+    have hk4 := Finset.mem_range.mp hk
+    have hp : Lvm6.Inner4Ary.Ty2.pwCopy1 h vk pb (pb + (7 + k)) =
+        Lvm6.Inner4Ary.Ty2.digWordK h k := by
+      unfold Lvm6.Inner4Ary.Ty2.pwCopy1
+      rw [ite_eq_right (by omega), ite_eq_left (by omega)]
+      congr 1; omega
+    simp [g, hp]
+  have hvk : ∀ k ∈ Finset.range 4,
+      (mKU (Lvm6.Inner4Ary.Ty2.digWordK vk k).val (t.getD (11 + k) 0)).fin = g (11 + k) := by
+    intro k hk
+    have hk4 := Finset.mem_range.mp hk
+    have hp : Lvm6.Inner4Ary.Ty2.pwCopy1 h vk pb (pb + (11 + k)) =
+        Lvm6.Inner4Ary.Ty2.digWordK vk k := by
+      unfold Lvm6.Inner4Ary.Ty2.pwCopy1
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
+      congr 1; omega
+    simp [g, hp]
+  have htail : ∑ k ∈ Finset.range 1009, g (15 + k) = 0 :=
+    Finset.sum_eq_zero fun k _ => by
+      have hp : Lvm6.Inner4Ary.Ty2.pwCopy1 h vk pb (pb + (15 + k)) = 0 := by
+        unfold Lvm6.Inner4Ary.Ty2.pwCopy1
+        rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+      simp [g, hp, mKU_zero]
+  rw [Finset.sum_congr rfl hh, Finset.sum_congr rfl hvk]
+  rw [show (1024 : ℕ) = 15 + 1009 from rfl, Finset.sum_range_add, htail, add_zero]
+  rw [show (15 : ℕ) = 7 + 8 from rfl, Finset.sum_range_add, hlo7]
+  rw [show (8 : ℕ) = 4 + 4 from rfl, Finset.sum_range_add]
+  simp_rw [show ∀ k, 7 + (4 + k) = 11 + k from fun k => by omega]
+  simp only [add_assoc]
 
 theorem pubDotB_eq (t : Array FE2) (pw : ℕ → FK) (pb : ℕ) :
     pubDotB t pw pb = sumF ((List.range (2 ^ 10)).map fun j => FE2.mulK (t.getD j 0) (pw (pb + j))) := by
   have hm : ∀ (a : FE2) (k : FK), (mKU k.val a).fin = FE2.mulK a k := by
-    intro a k
-    rw [fin_mKU, fe2MulK_eq, mul_comm]
-    rfl
+    intro a k; rw [fin_mKU, fe2MulK_eq, mul_comm]; rfl
   simp only [pubDotB, sumU_eq, Nat.sub_zero, ← List.range_eq_range', hm, sumF_eq_sum]
   rfl
 
-/-- `virtBF` with the shared parts built once for both copies, on `m2B`. -/
-def virtBFSB (Ti : TInst6) (pwA : ℕ → FK) (pwBS : FE2 → PwFn) (ry : List FE2) (ty y : FE2) : FE2 :=
-  let pb := pubBase Ti
+/-- `virtBF` for two circuits (`Ti0`, `Ti1`) sharing `kerF (ry.take 10)`, including `ksConstSumF`, on `m2B`. -/
+def virtBFSB (Ti0 Ti1 : TInst6) (pwA pwB : ℕ → FK) (ry : List FE2) (c0 c1 : FE2) : FE2 :=
   let t := kerF (ry.take 10)
-  let E := eqAtFB (ry.drop 10) (pb / 2 ^ 10)
-  let O := sumF ((onesOf Ti).map fun R => eqAtFB (ry.drop R.log) (R.base / 2 ^ R.log))
-  let SA := pubDotB t pwA pb
-  let pwB := (pwBS y).f
-  let SB := pubDotB t pwB pb
-  m2B (eqAtF [ty] 0) (m2B E SA + O) + m2B (eqAtF [ty] 1) (m2B E SB + O)
+  let pb0 := pubBase Ti0
+  let pb1 := pubBase Ti1
+  let E0 := eqAtFB (ry.drop 10) (pb0 / 2 ^ 10)
+  let E1 := eqAtFB (ry.drop 10) (pb1 / 2 ^ 10)
+  let O0 := sumF ((onesOf Ti0).map fun R => eqAtFB (ry.drop R.log) (R.base / 2 ^ R.log))
+  let O1 := sumF ((onesOf Ti1).map fun R => eqAtFB (ry.drop R.log) (R.base / 2 ^ R.log))
+  m2B c0 (m2B E0 (pubDotB t pwA pb0) + O0 + ksConstSumF Ti0 ry) +
+  m2B c1 (m2B E1 (pubDotB t pwB pb1) + O1 + ksConstSumF Ti1 ry)
 
-theorem virtBFSB_eq (Ti : TInst6) (pwA : ℕ → FK) (pwBS : FE2 → PwFn) (ry : List FE2) (ty y : FE2) :
-    virtBFSB Ti pwA pwBS ry ty y = virtBF Ti pwA (fun y => (pwBS y).f) ry ty y := by
+theorem virtBFSB_eq (Ti0 Ti1 : TInst6) (pwA pwB : ℕ → FK) (ry : List FE2) (c0 c1 : FE2) :
+    virtBFSB Ti0 Ti1 pwA pwB ry c0 c1 = virtBF Ti0 Ti1 pwA pwB ry c0 c1 := by
   simp only [virtBFSB, virtBF, virtF, pubDotB_eq, kerF_eq, eqAtFB_eq, m2B_mul]
+
+/-- Precomputed `(p.log, p.base / 2^p.log, c0)` pieces for all nonzero `.ks` constant regions of `Ti`. -/
+def ksConstPiecesOf (Ti : TInst6) : List (ℕ × ℕ × FE2) :=
+  (Ti.lay.yregs.filter fun reg => reg.src == .ks).flatMap fun reg =>
+    (splitKsConstB Ti 12 reg).filterMap fun p =>
+      let c0 := NodeB.jointConst (Ti.ksW p.base)
+      if c0 == 0 then none else some (p.log, p.base / 2 ^ p.log, FE2.ofK (FK.ofBF64 c0))
+
+/-- Evaluate `ksConstSumF` directly from precomputed `(log, idx, c0)` pieces. -/
+def ksConstSumPre (ps : List (ℕ × ℕ × FE2)) (ry : List FE2) : FE2 :=
+  ps.foldl (fun acc e => acc + m2B (eqAtFB (ry.drop e.1) e.2.1) e.2.2) 0
+
+private theorem foldl_add_list {α : Type} (f : α → FE2) :
+    ∀ (l : List α) (acc0 : FE2), l.foldl (fun acc x => acc + f x) acc0 = acc0 + (l.map f).sum
+  | [], acc0 => by simp
+  | x :: xs, acc0 => by simp [List.foldl_cons, foldl_add_list f xs, add_assoc]
+
+private theorem sum_filterMap_ks (Ti : TInst6) (ry : List FE2) :
+    ∀ (l : List YReg),
+      ((l.filterMap fun p =>
+          let c0 := NodeB.jointConst (Ti.ksW p.base)
+          if c0 == 0 then none else some (p.log, p.base / 2 ^ p.log, FE2.ofK (FK.ofBF64 c0))).map
+        fun e => m2B (eqAtFB (ry.drop e.1) e.2.1) e.2.2).sum =
+      (l.map (ksConstPieceF Ti ry)).sum
+  | [] => rfl
+  | p :: ps => by
+    have ih := sum_filterMap_ks Ti ry ps
+    by_cases hc : NodeB.jointConst (Ti.ksW p.base) = 0
+    · have hbt : (NodeB.jointConst (Ti.ksW p.base) == 0) = true := beq_iff_eq.mpr hc
+      rw [List.filterMap_cons]
+      dsimp only
+      rw [if_pos hbt]
+      dsimp only
+      rw [ih, List.map_cons, List.sum_cons]
+      simp [ksConstPieceF, hbt]
+    · have hbn : (NodeB.jointConst (Ti.ksW p.base) == 0) = false := beq_false_of_ne hc
+      rw [List.filterMap_cons]
+      dsimp only
+      rw [if_neg (by simp [hbn])]
+      dsimp only
+      rw [List.map_cons, List.sum_cons, ih, List.map_cons, List.sum_cons, m2B_mul, eqAtFB_eq]
+      simp [ksConstPieceF, hbn]
+
+private theorem sum_flatMap_fe2 {α : Type} (f : α → List FE2) :
+    ∀ (xs : List α), (xs.flatMap f).sum = (xs.map fun x => (f x).sum).sum
+  | [] => rfl
+  | x :: xs => by simp [List.flatMap_cons, sum_flatMap_fe2 f xs]
+
+private theorem sum_filter_map_fe2 {α : Type} (p : α → Bool) (f : α → FE2) :
+    ∀ (xs : List α), ((xs.filter p).map f).sum = (xs.map fun x => if p x = true then f x else 0).sum
+  | [] => rfl
+  | x :: xs => by
+    by_cases hx : p x = true
+    · simp [hx, sum_filter_map_fe2 p f xs]
+    · simp [hx, sum_filter_map_fe2 p f xs]
+
+theorem ksConstSumPre_eq (Ti : TInst6) (ry : List FE2) :
+    ksConstSumPre (ksConstPiecesOf Ti) ry = ksConstSumF Ti ry := by
+  unfold ksConstSumPre ksConstPiecesOf ksConstSumF
+  rw [foldl_add_list, zero_add, List.map_flatMap, sum_flatMap_fe2]
+  rw [congrArg List.sum (List.map_congr_left fun reg _ => sum_filterMap_ks Ti ry (splitKsConstB Ti 12 reg))]
+  exact sum_filter_map_fe2 (fun reg : YReg => reg.src == .ks)
+    (fun reg => ((splitKsConstB Ti 12 reg).map (ksConstPieceF Ti ry)).sum) Ti.lay.yregs
+
+/-- Cached `.ks` constant pieces, `.one` regions, and `pubBase` for `tiPure4` and `tiLeaf4Copy1`. -/
+def ksConstPiecesPure4 : List (ℕ × ℕ × FE2) := ksConstPiecesOf tiPure4
+def ksConstPiecesLeaf4 : List (ℕ × ℕ × FE2) := ksConstPiecesOf tiLeaf4Copy1
+def onesPure4 : List (ℕ × ℕ) := (onesOf tiPure4).map fun R => (R.log, R.base / 2 ^ R.log)
+def onesLeaf4 : List (ℕ × ℕ) := (onesOf tiLeaf4Copy1).map fun R => (R.log, R.base / 2 ^ R.log)
+def pbPure4 : ℕ := pubBase tiPure4
+def pbLeaf4 : ℕ := pubBase tiLeaf4Copy1
+
+/-- `virtBFSB` using precomputed `pubBase`, `onesOf`, and `ksConstPiecesOf` tables. -/
+def virtBFSBPre (pb0 pb1 : ℕ) (os0 os1 : List (ℕ × ℕ)) (ks0 ks1 : List (ℕ × ℕ × FE2))
+    (pwA pwB : ℕ → FK) (ry : List FE2) (c0 c1 : FE2) : FE2 :=
+  let t := kerF (ry.take 10)
+  let E0 := eqAtFB (ry.drop 10) (pb0 / 2 ^ 10)
+  let E1 := eqAtFB (ry.drop 10) (pb1 / 2 ^ 10)
+  let O0 := os0.foldl (fun acc r => acc + eqAtFB (ry.drop r.1) r.2) 0
+  let O1 := os1.foldl (fun acc r => acc + eqAtFB (ry.drop r.1) r.2) 0
+  m2B c0 (m2B E0 (pubDotB t pwA pb0) + O0 + ksConstSumPre ks0 ry) +
+  m2B c1 (m2B E1 (pubDotB t pwB pb1) + O1 + ksConstSumPre ks1 ry)
+
+theorem virtBFSBPre_eq (Ti0 Ti1 : TInst6) (pwA pwB : ℕ → FK) (ry : List FE2) (c0 c1 : FE2) :
+    virtBFSBPre (pubBase Ti0) (pubBase Ti1)
+      ((onesOf Ti0).map fun R => (R.log, R.base / 2 ^ R.log))
+      ((onesOf Ti1).map fun R => (R.log, R.base / 2 ^ R.log))
+      (ksConstPiecesOf Ti0) (ksConstPiecesOf Ti1) pwA pwB ry c0 c1 =
+    virtBFSB Ti0 Ti1 pwA pwB ry c0 c1 := by
+  unfold virtBFSBPre virtBFSB
+  simp only [foldl_add_list, zero_add, List.map_map, sumF_eq_sum, ksConstSumPre_eq]
+  rfl
+
+/-- Sparse header-specialized `virtBFSBPre` avoiding 2,048 `pwA`/`pwB` evaluations. -/
+def virtBFSBHdr (pb0 pb1 : ℕ) (os0 os1 : List (ℕ × ℕ)) (ks0 ks1 : List (ℕ × ℕ × FE2))
+    (x : Hdr) (accW : Array FK) (ry : List FE2) (c0 c1 : FE2) : FE2 :=
+  let t := kerF (ry.take 10)
+  let E0 := eqAtFB (ry.drop 10) (pb0 / 2 ^ 10)
+  let E1 := eqAtFB (ry.drop 10) (pb1 / 2 ^ 10)
+  let O0 := os0.foldl (fun acc r => acc + eqAtFB (ry.drop r.1) r.2) 0
+  let O1 := os1.foldl (fun acc r => acc + eqAtFB (ry.drop r.1) r.2) 0
+  m2B c0 (m2B E0 (pubDotHdr0 t x.c' x.vk accW) + O0 + ksConstSumPre ks0 ry) +
+  m2B c1 (m2B E1 (pubDotHdr1 t (leafStmtF x.h x.n.toNat) x.vk) + O1 + ksConstSumPre ks1 ry)
+
+theorem virtBFSBHdr_eq (Ti0 Ti1 : TInst6) (x : Hdr) (ry : List FE2) (c0 c1 : FE2) :
+    virtBFSBHdr (pubBase Ti0) (pubBase Ti1)
+      ((onesOf Ti0).map fun R => (R.log, R.base / 2 ^ R.log))
+      ((onesOf Ti1).map fun R => (R.log, R.base / 2 ^ R.log))
+      (ksConstPiecesOf Ti0) (ksConstPiecesOf Ti1) x (Lvm6.PhB.accWordsOf44 x.accIn).toArray ry c0 c1 =
+    virtBFSB Ti0 Ti1 (Lvm6.PhB.pwAOf Ti0 x) (Lvm6.PhB.pwBOf Ti1 x) ry c0 c1 := by
+  unfold virtBFSBHdr virtBFSB
+  simp only [pubDotHdr0_eq _ _ _ _ (pubBase Ti0), pubDotHdr1_eq _ _ _ (pubBase Ti1),
+    foldl_add_list, zero_add, List.map_map, sumF_eq_sum, ksConstSumPre_eq]
+  rfl
 
 end VirtB
 
-/-! ### `rf7`: the typed end -/
+def fTypedProgBB (Ti0 Ti1 : TInst6) (ev0 ev1 : List FE2 → FE2) (pwA pwB : ℕ → FK)
+    (acc : List FE2 × FE2) : VF OutBF :=
+  VF.bind fZeroQ2B fun z =>
+  VF.bind (fWireSumQ2BB z.2) fun w =>
+  VF.bind (fAccProgBB ev0 ev1 acc) fun _ =>
+  let rx := z.1.take xVars
+  let tx := z.1.getD xVars 0
+  let ry := w.2.1.1
+  let c0 := eqAtF [tx] 0 * phiG4F ev0 w.1 (rx ++ ry)
+  let c1 := eqAtF [tx] 1 * phiG4F ev1 w.1 (rx ++ ry)
+  let virt := virtBFSB Ti0 Ti1 pwA pwB ry c0 c1
+  let wEval := w.2.2
+  let rv0 := w.2.1.2 + virt + wEval
+  VF.pure ⟨ry, c0, c1, [rv0], wEval⟩
 
-/-- `fTypedEndB` with copy B's words as `PwFn` values (`virtBFSB`). -/
-def fTypedEndBBS (Ti : TInst6) (ev : List FE2 → FE2) (pwA : ℕ → FK) (pwBS : FE2 → PwFn)
-    (acc : List FE2 × FE2) (pB : List FE2) (ro : VBMulti.RideOutF) : VF OutBF :=
-  VF.bind fReadF fun vW =>
-  VF.bind (fAccProgBB ev acc.2 acc.1 pB) fun yB =>
-  let rx := ro.xpt.take xVars
-  let tx := ro.xpt.getD xVars 0
-  let ry := ro.ry
-  let d := phiG4F ev ro.γ (rx ++ ry)
-  let virt := virtBFSB Ti pwA pwBS ry tx yB
-  let rv0 := ro.wfin * d⁻¹ + virt + vW
-  VF.guard (decide (ro.wfin = d * (rv0 + vW + virt)))
-    (VF.pure ⟨ry ++ [tx], [rv0], vW⟩)
+theorem fTypedProgBB_eq : fTypedProgBB = fTypedProgB := by
+  funext Ti0 Ti1 ev0 ev1 pwA pwB acc
+  simp only [fTypedProgBB, fTypedProgB, fZeroQ2B_eq, fWireSumQ2BB_eq, fAccProgBB_eq, virtBFSB_eq]
 
-theorem fTypedEndBBS_eq (Ti : TInst6) (ev : List FE2 → FE2) (pwA : ℕ → FK) (pwBS : FE2 → PwFn)
-    (acc : List FE2 × FE2) (pB : List FE2) (ro : VBMulti.RideOutF) :
-    fTypedEndBBS Ti ev pwA pwBS acc pB ro = fTypedEndB Ti ev pwA (fun y => (pwBS y).f) acc pB ro := by
-  unfold fTypedEndBBS fTypedEndB
-  simp only [virtBFSB_eq, fAccProgBB_eq]
+/-- Deployed `fTypedProgBB` with single-pass `γ`-weighted `Φ_{Pure4}`/`Φ_{Leaf4}` evaluators
+(`phiFastPure4G`, `phiFastLeaf4G`). -/
+def fTypedProgBBD (Ti0 Ti1 : TInst6) (ev0 ev1 : List FE2 → FE2)
+    (ev0G ev1G : FE2 → List FE2 → FE2) (pwA pwB : ℕ → FK)
+    (acc : List FE2 × FE2) : VF OutBF :=
+  VF.bind fZeroQ2B fun z =>
+  VF.bind (fWireSumQ2BB z.2) fun w =>
+  VF.bind (fAccProgBB ev0 ev1 acc) fun _ =>
+  let rx := z.1.take xVars
+  let tx := z.1.getD xVars 0
+  let ry := w.2.1.1
+  let c0 := eqAtF [tx] 0 * ev0G w.1 (rx ++ ry)
+  let c1 := eqAtF [tx] 1 * ev1G w.1 (rx ++ ry)
+  let virt := virtBFSB Ti0 Ti1 pwA pwB ry c0 c1
+  let wEval := w.2.2
+  let rv0 := w.2.1.2 + virt + wEval
+  VF.pure ⟨ry, c0, c1, [rv0], wEval⟩
 
-/-- Deployed `fTypedEndBBS` with the single-pass `γ`-weighted `Φ_Q` evaluator `evG` (`phiFast6G`). -/
-def fTypedEndBBD (Ti : TInst6) (ev : List FE2 → FE2) (evG : FE2 → List FE2 → FE2)
-    (pwA : ℕ → FK) (pwBS : FE2 → PwFn) (acc : List FE2 × FE2) (pB : List FE2) (ro : VBMulti.RideOutF) : VF OutBF :=
-  VF.bind fReadF fun vW =>
-  VF.bind (fAccProgBB ev acc.2 acc.1 pB) fun yB =>
-  let rx := ro.xpt.take xVars
-  let tx := ro.xpt.getD xVars 0
-  let ry := ro.ry
-  let d := evG ro.γ (rx ++ ry)
-  let virt := virtBFSB Ti pwA pwBS ry tx yB
-  let rv0 := ro.wfin * d⁻¹ + virt + vW
-  VF.guard (decide (ro.wfin = d * (rv0 + vW + virt)))
-    (VF.pure ⟨ry ++ [tx], [rv0], vW⟩)
+theorem fTypedProgBBD_eq (Ti0 Ti1 : TInst6) (ev0 ev1 : List FE2 → FE2)
+    (ev0G ev1G : FE2 → List FE2 → FE2)
+    (hG0 : ∀ γ rxy, ev0G γ rxy = phiG4F ev0 γ rxy)
+    (hG1 : ∀ γ rxy, ev1G γ rxy = phiG4F ev1 γ rxy)
+    (pwA pwB : ℕ → FK) (acc : List FE2 × FE2) :
+    fTypedProgBBD Ti0 Ti1 ev0 ev1 ev0G ev1G pwA pwB acc =
+      fTypedProgBB Ti0 Ti1 ev0 ev1 pwA pwB acc := by
+  unfold fTypedProgBBD fTypedProgBB
+  simp only [hG0, hG1]
 
-theorem fTypedEndBBD_eq (Ti : TInst6) (ev : List FE2 → FE2) (evG : FE2 → List FE2 → FE2)
-    (hG : ∀ γ rxy, evG γ rxy = phiG4F ev γ rxy)
-    (pwA : ℕ → FK) (pwBS : FE2 → PwFn) (acc : List FE2 × FE2) (pB : List FE2) (ro : VBMulti.RideOutF) :
-    fTypedEndBBD Ti ev evG pwA pwBS acc pB ro = fTypedEndBBS Ti ev pwA pwBS acc pB ro := by
-  unfold fTypedEndBBD fTypedEndBBS
-  simp only [hG]
+/-- Paired `fAccProgBoth` evaluating both circuits together in one pass. -/
+def fAccProgBothPair (evPair : List FE2 → FE2 × FE2) (acc : List FE2 × FE2) : VF Unit :=
+  let s := acc.1.getD 0 0
+  let p := evPair (acc.1.drop 1)
+  VF.guard (decide ((1 + s) * p.1 + s * p.2 = acc.2)) (VF.pure ())
 
-def claimsBFFB (Ti : TInst6) (o : OutBF) : List FClaim := claimsBFF Ti o
+theorem fAccProgBothPair_eq (ev0 ev1 : List FE2 → FE2) (evPair : List FE2 → FE2 × FE2)
+    (hP : ∀ r, evPair r = (ev0 r, ev1 r)) :
+    fAccProgBothPair evPair = fAccProgBoth ev0 ev1 := by
+  funext acc
+  simp only [fAccProgBothPair, fAccProgBoth, hP]
+
+/-- Deployed `fTypedProgBB` with precomputed `virtBFSBPre` and paired `Pure4 + Leaf4` evaluators
+(`phiFastInner4Pair`, `phiFastInner4PairG`). -/
+def fTypedProgBBDPre (pb0 pb1 : ℕ) (os0 os1 : List (ℕ × ℕ)) (ks0 ks1 : List (ℕ × ℕ × FE2))
+    (evPair : List FE2 → FE2 × FE2) (evPairG : FE2 → List FE2 → FE2 × FE2)
+    (pwA pwB : ℕ → FK) (acc : List FE2 × FE2) : VF OutBF :=
+  VF.bind fZeroQ2B fun z =>
+  VF.bind (fWireSumQ2BB z.2) fun w =>
+  VF.bind (fAccProgBothPair evPair acc) fun _ =>
+  let rx := z.1.take xVars
+  let tx := z.1.getD xVars 0
+  let ry := w.2.1.1
+  let pG := evPairG w.1 (rx ++ ry)
+  let c0 := eqAtF [tx] 0 * pG.1
+  let c1 := eqAtF [tx] 1 * pG.2
+  let virt := virtBFSBPre pb0 pb1 os0 os1 ks0 ks1 pwA pwB ry c0 c1
+  let wEval := w.2.2
+  let rv0 := w.2.1.2 + virt + wEval
+  VF.pure ⟨ry, c0, c1, [rv0], wEval⟩
+
+theorem fTypedProgBBDPre_eq (Ti0 Ti1 : TInst6) (ev0 ev1 : List FE2 → FE2)
+    (evPair : List FE2 → FE2 × FE2) (evPairG : FE2 → List FE2 → FE2 × FE2)
+    (hP : ∀ r, evPair r = (ev0 r, ev1 r))
+    (hG : ∀ γ rxy, evPairG γ rxy = (phiG4F ev0 γ rxy, phiG4F ev1 γ rxy))
+    (pwA pwB : ℕ → FK) (acc : List FE2 × FE2) :
+    fTypedProgBBDPre (Lvm6.QD.pubBase Ti0) (Lvm6.QD.pubBase Ti1)
+        ((Lvm6.QD.onesOf Ti0).map fun R => (R.log, R.base / 2 ^ R.log))
+        ((Lvm6.QD.onesOf Ti1).map fun R => (R.log, R.base / 2 ^ R.log))
+        (ksConstPiecesOf Ti0) (ksConstPiecesOf Ti1)
+        evPair evPairG pwA pwB acc =
+      fTypedProgBB Ti0 Ti1 ev0 ev1 pwA pwB acc := by
+  unfold fTypedProgBBDPre fTypedProgBB
+  simp only [fAccProgBothPair_eq ev0 ev1 evPair hP, fAccProgBB_eq, hG, virtBFSBPre_eq]
+
+/-- Deployed `fTypedProgBB` with precomputed `virtBFSBHdr` (sparse `pubDotHdr0`/`pubDotHdr1`) and
+paired `Pure4 + Leaf4` evaluators (`phiFastInner4Pair`, `phiFastInner4PairG`). -/
+def fTypedProgBBDHdr (pb0 pb1 : ℕ) (os0 os1 : List (ℕ × ℕ)) (ks0 ks1 : List (ℕ × ℕ × FE2))
+    (evPair : List FE2 → FE2 × FE2) (evPairG : FE2 → List FE2 → FE2 × FE2)
+    (x : Hdr) : VF OutBF :=
+  let accW := (Lvm6.PhB.accWordsOf44 x.accIn).toArray
+  let acc := (x.accIn.1.map FE2.ofE2, FE2.ofE2 x.accIn.2)
+  VF.bind fZeroQ2B fun z =>
+  VF.bind (fWireSumQ2BB z.2) fun w =>
+  VF.bind (fAccProgBothPair evPair acc) fun _ =>
+  let rx := z.1.take xVars
+  let tx := z.1.getD xVars 0
+  let ry := w.2.1.1
+  let pG := evPairG w.1 (rx ++ ry)
+  let c0 := eqAtF [tx] 0 * pG.1
+  let c1 := eqAtF [tx] 1 * pG.2
+  let virt := virtBFSBHdr pb0 pb1 os0 os1 ks0 ks1 x accW ry c0 c1
+  let wEval := w.2.2
+  let rv0 := w.2.1.2 + virt + wEval
+  VF.pure ⟨ry, c0, c1, [rv0], wEval⟩
+
+theorem fTypedProgBBDHdr_eq (Ti0 Ti1 : TInst6) (ev0 ev1 : List FE2 → FE2)
+    (evPair : List FE2 → FE2 × FE2) (evPairG : FE2 → List FE2 → FE2 × FE2)
+    (hP : ∀ r, evPair r = (ev0 r, ev1 r))
+    (hG : ∀ γ rxy, evPairG γ rxy = (phiG4F ev0 γ rxy, phiG4F ev1 γ rxy))
+    (x : Hdr) :
+    fTypedProgBBDHdr (Lvm6.QD.pubBase Ti0) (Lvm6.QD.pubBase Ti1)
+        ((Lvm6.QD.onesOf Ti0).map fun R => (R.log, R.base / 2 ^ R.log))
+        ((Lvm6.QD.onesOf Ti1).map fun R => (R.log, R.base / 2 ^ R.log))
+        (ksConstPiecesOf Ti0) (ksConstPiecesOf Ti1)
+        evPair evPairG x =
+      fTypedProgBB Ti0 Ti1 ev0 ev1 (Lvm6.PhB.pwAOf Ti0 x) (Lvm6.PhB.pwBOf Ti1 x)
+        (x.accIn.1.map FE2.ofE2, FE2.ofE2 x.accIn.2) := by
+  unfold fTypedProgBBDHdr fTypedProgBB
+  simp only [fAccProgBothPair_eq ev0 ev1 evPair hP, fAccProgBB_eq, hG, virtBFSBHdr_eq]
+
+def claimsBFFB (Ti0 Ti1 : TInst6) (o : OutBF) : List FClaim := claimsBFF Ti0 Ti1 o
 
 theorem claimsBFFB_eq : claimsBFFB = claimsBFF := rfl
 
-/-! ## The Frobenius switch and the batch (`rf6`) -/
-
-/-- `frobClaimBF` with the coefficient lists on `m2B`/`mKU` (`frobCoefsB`). -/
-def frobClaimBFB (sp w : BitClaimF) (μ : FE2) (rl : List (FE2 × FE2)) : FClaim :=
-  let cf := frobCoefsB sp.om w.om μ rl
-  ⟨fun x => pushRF (ringWFn sp.pt cf.1) x + ringWFn w.pt cf.2 x, FrobK.valFoldF 64 rl (sp.v + μ * w.v)⟩
-
-theorem frobClaimBFB_eq : frobClaimBFB = frobClaimBF := by
-  funext sp w μ rl
-  simp only [frobClaimBFB, frobClaimBF, frobClaimF, frobCoefsB_eq]
-
-/-- `fFrobEndB` on `frobClaimBFB`. -/
-def fFrobEndBB (sp w : BitClaimF) : VF FClaim :=
-  VF.bind (fE2Sample gC1) fun μ => VF.bind (fFrobRounds 6) fun rl => VF.pure (frobClaimBFB sp w μ rl)
-
-theorem fFrobEndBB_eq : fFrobEndBB = fFrobEndB := by
-  funext sp w
-  simp only [fFrobEndBB, fFrobEndB, frobClaimBFB_eq]
-
-/-- `fRingPhaseB` (the batch group alone: nothing to mirror). -/
 abbrev fRingPhaseBB := fRingPhaseB
 
 theorem fRingPhaseBB_eq : fRingPhaseBB = fRingPhaseB := rfl
@@ -433,7 +532,6 @@ theorem sumR_mul' (f : ℕ → FE2) (c : FE2) : ∀ n, sumR f n * c = sumR (fun 
   | 0 => by simp [sumR]
   | n + 1 => by rw [sumR, sumR, add_mul, sumR_mul' f c n]
 
-/-- `Σ_{j<2^k} s_j ∏_{bit i of j} W_i` by halving on the top bit. -/
 def novFoldB (W : List FK) : ℕ → List FE2 → FE2
   | 0, s => s.headD 0
   | k + 1, s => novFoldB W k s + FE2.mulK (novFoldB W k (s.drop (1 <<< k))) (W.getD k 0)
@@ -470,20 +568,18 @@ theorem novFoldB_eq (W : List FK) : ∀ (k : ℕ) (s : List FE2),
     rw [novFoldB, Nat.one_shiftLeft, novFoldB_eq W k s, novFoldB_eq W k (s.drop (2 ^ k)), h2, sumR_add', e1, e2,
       fe2MulK_eq, sumR_mul']
 
-/-- `novFoldB` with the size `n = 2^k` carried along (halved per level, no power or shift per call). -/
 def novFoldN (W : List FK) : ℕ → ℕ → List FE2 → FE2
   | 0, _, s => s.headD 0
   | k + 1, n, s =>
     let h := n / 2
-    novFoldN W k h s + FE2.mulK (novFoldN W k h (s.drop h)) (W.getD k 0)
+    novFoldN W k h s + fe2MulKB (novFoldN W k h (s.drop h)) (W.getD k 0)
 
 theorem novFoldN_eq (W : List FK) : ∀ (k : ℕ) (s : List FE2), novFoldN W k (2 ^ k) s = novFoldB W k s
   | 0, _ => rfl
   | k + 1, s => by
     have h : 2 ^ (k + 1) / 2 = 2 ^ k := by rw [pow_succ, Nat.mul_div_cancel _ (by norm_num)]
-    rw [novFoldN, novFoldB, h, novFoldN_eq W k s, novFoldN_eq W k, Nat.one_shiftLeft]
+    rw [novFoldN, novFoldB, h, fe2MulKB_eq, novFoldN_eq W k s, novFoldN_eq W k, Nat.one_shiftLeft]
 
-/-- `fpolyEvalF` on `novFoldB`. -/
 def fpolyEvalB (τ ℓ : ℕ) (s : List FE2) (W : List FK) : FE2 :=
   let n := 2 ^ τ
   novFoldN W τ n s + highEvalF τ ℓ (s.drop n) W
@@ -512,7 +608,6 @@ theorem prodLF_snoc' : ∀ (n : ℕ) (a : ℕ → FE2 → FE2) (y : List FE2),
     rw [prodLF, prodLF_snoc' n (fun i => a (i + 1)) y.tail, prodLF, mul_assoc]
     cases y <;> rfl
 
-/-- The cube weight of index `j`: `∏_{i<κ} (bit i of j ? y_i : 1 - y_i)`. -/
 def eqBitsF (κ j : ℕ) (y : List FE2) : FE2 := prodLF (fun i X => if j.testBit i then X else 1 - X) κ y
 
 theorem mleLF_sumR (κ : ℕ) (s y : List FE2) :
@@ -524,7 +619,6 @@ theorem mleLF_sumR (κ : ℕ) (s y : List FE2) :
   refine prodLF_congr' κ _ _ (fun i hi X => ?_) y
   rw [dif_pos hi, LeanVM.Protocol.Whir.testBit_bitsToNat c ⟨i, hi⟩]
 
-/-- `mleLF` by halving on the top variable: `a + y_k (b - a)` for the halves' values `a`, `b`. -/
 def mleFoldB (y : List FE2) : ℕ → List FE2 → FE2
   | 0, s => s.headD 0
   | k + 1, s =>
@@ -564,34 +658,22 @@ theorem mleFoldB_mleLF (κ : ℕ) (s y : List FE2) : mleFoldB y κ s = mleLF κ 
 theorem mleFoldB_fun (κ : ℕ) (s : List FE2) : (fun y => mleFoldB y κ s) = mleLF κ s :=
   funext fun y => mleFoldB_mleLF κ s y
 
-/-! ## The instance with array-backed public words -/
+/-! ## Deployed Step-16 `1-SP` instance and start-up guard (`flagB`) -/
 
-/-- `iBdep` with the public words read off the header's byte arrays (`Cert.pwOfW`, as `inst6F`). -/
-def iBfast (x : Hdr) : ProgB.InstB :=
-  ⟨base6.Ti, Cert.pwOfW (QD.pubBase base6.Ti) (Lvm6.hdrBytes x).toArray,
-    fun pB y => let a := (Lvm6.hdrBytes (PhB.hdrBOf x pB y)).toArray; Cert.pwOfW (QD.pubBase base6.Ti) a,
-    accFix x⟩
+abbrev iBfast : Hdr → ProgB.InstB := iBdep
 
-theorem iBfast_eq : iBfast = iBdep := by
-  funext x
-  simp only [iBfast, iBdep, PhB.pwAOf, Cert.pwOfW_eq, Cert.pwOfA_toArray]
-  rfl
+theorem iBfast_eq : iBfast = iBdep := rfl
 
-/-- **Copy B's public words at the deployed base**, built once per `(p_B, y_B)`. -/
-def pwSdep (x : Hdr) (pB : List FE2) (y : FE2) : PwFn :=
-  let a := (Lvm6.hdrBytes (PhB.hdrBOf x (pB.map FE2.toE2) (FE2.toE2 y))).toArray
-  ⟨Cert.pwOfW (QD.pubBase base6.Ti) a⟩
-
-theorem pwSdep_f (x : Hdr) (pB : List FE2) (y : FE2) :
-    (pwSdep x pB y).f = (iBdep x).pwB (pB.map FE2.toE2) (FE2.toE2 y) := by
-  simp only [pwSdep, iBdep, PhB.pwBOf, Cert.pwOfW_eq, Cert.pwOfA_toArray]
-
-/-- The fast typed claims on the M2 twins. -/
-def tyFfastB (_x : Hdr) (o : OutBF) : List FClaim := claimsBFF base6.Ti o
+def tyFfastB (_x : Hdr) (o : OutBF) : List FClaim := claimsBFF tiPure4 tiLeaf4Copy1 o
 
 theorem tyFfastB_eq : tyFfastB = tyFfast := rfl
 
-/-- The run-time flag as one constant (evaluated once per process, as `guard6`). -/
-def flagB : Bool := guard6 && regChkB base6.Ti
+/-- The run-time flag as one constant (evaluated once per process):
+`guardInner4All && ksRegAffInner4B && regChkB && ksConstChkB (both) && regBoundsChkB (both)`. -/
+def flagB : Bool :=
+  guardInner4All && ksRegAffInner4B &&
+  regChkB tiPure4 tiLeaf4Copy1 &&
+  ksConstChkB tiPure4 && ksConstChkB tiLeaf4Copy1 &&
+  regBoundsChkB 0 tiPure4 && regBoundsChkB 1 tiLeaf4Copy1
 
 end Lvm6.V

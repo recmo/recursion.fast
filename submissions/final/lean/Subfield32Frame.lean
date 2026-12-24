@@ -1,6 +1,6 @@
 import Subfield32FDLane
-import Lvm6FDNw
-import Lvm6XDescSb
+import Lvm6FDCost
+import PackedBundle0231
 set_option autoImplicit false
 set_option maxRecDepth 6000
 namespace Lvm6.Subfield32.Frame
@@ -67,7 +67,7 @@ theorem allBelow_bflyRange (N ℓ k cnt : ℕ) : AllBelow 187 (NTT.bflyRange N �
   · simp [AllBelow]
   · refine ⟨by simp +decide [AllBelow, Prim.dst, rN3], by decide, by decide, ?_⟩
     unfold NTT.lvlStepK; split
-    · exact (allBelow_bflyNIR N ℓ 0).2.2.2
+    · exact ⟨(allBelow_bflyNIR ℓ ℓ 0).2.2.2.1, by simp +decide [AllBelow, Prim.dst, rLv, uT1, rTr]⟩
     · simp (disch := decide) only [NTT.levelBlockNIR, NTT.blockNBody, NTT.pairStepBody, pairPs,
         alphaNIR, alphaScanBit, arithIR, addK, AllBelow, allBelow_mulK_iff (show 9 ≤ 187 by decide),
         List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp, forall_eq, Prim.dst,
@@ -80,7 +80,8 @@ theorem allBelow_fwdRange (N ℓ k cnt : ℕ) : AllBelow 187 (NTT.fwdRange N ℓ
   · simp [AllBelow]
   · refine ⟨by simp +decide [AllBelow, Prim.dst, rN3], by decide, by decide, ?_⟩
     unfold NTT.fStepK; split
-    · exact (allBelow_fwdNIR N ℓ 0).2.2.2
+    · exact ⟨by simp +decide [fPreN, AllBelow, Prim.dst, rLv, uT1, rTr], (allBelow_fwdNIR ℓ ℓ 0).2.2.2.2.1,
+        by simp +decide [AllBelow, Prim.dst, rKf]⟩
     · simp (disch := decide) only [fPreN, NTT.flevelBlockNIR, NTT.fblockNBody, NTT.fpairStepBody, pairPs,
         alphaNIR, alphaScanBit, farithIR, addK, AllBelow, allBelow_mulK_iff (show 9 ≤ 187 by decide),
         List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp, forall_eq, Prim.dst,
@@ -90,11 +91,11 @@ theorem allBelow_fwdRange (N ℓ k cnt : ℕ) : AllBelow 187 (NTT.fwdRange N ℓ
 
 theorem allBelow_bfly2NIR (N ℓ tb : ℕ) : AllBelow 187 (NTT.bfly2NIR N ℓ tb) :=
   ⟨by simp +decide [AllBelow, Prim.dst, rLv, rTr], allBelow_bflyRange .., allBelow_bflyRange ..,
-    allBelow_bflyRange ..⟩
+    allBelow_bflyRange .., allBelow_bflyRange .., allBelow_bflyRange ..⟩
 
 theorem allBelow_fwd2NIR (N ℓ tb : ℕ) : AllBelow 187 (NTT.fwd2NIR N ℓ tb) :=
   ⟨by simp +decide [AllBelow, Prim.dst, rKf, rTbf], allBelow_fwdRange .., allBelow_fwdRange ..,
-    allBelow_fwdRange ..⟩
+    allBelow_fwdRange .., allBelow_fwdRange .., allBelow_fwdRange ..⟩
 
 theorem allBelow_bfly16NIR (N ℓ tb : ℕ) : AllBelow 187 (NTT.bfly16NIR N ℓ tb) :=
   ⟨by simp +decide [AllBelow, Prim.dst, rLv, rTr], allBelow_bflyRange .., allBelow_bflyRange ..⟩
@@ -102,15 +103,21 @@ theorem allBelow_bfly16NIR (N ℓ tb : ℕ) : AllBelow 187 (NTT.bfly16NIR N ℓ 
 theorem allBelow_fwd16NIR (N ℓ tb : ℕ) : AllBelow 187 (NTT.fwd16NIR N ℓ tb) :=
   ⟨by simp +decide [AllBelow, Prim.dst, rKf, rTbf], allBelow_fwdRange .., allBelow_fwdRange ..⟩
 
+theorem allBelow_bflyTightNIR (N ℓ tb : ℕ) : AllBelow 187 (NTT.bflyTightNIR N ℓ tb) :=
+  ⟨by simp +decide [AllBelow, Prim.dst, rLv, rTr], allBelow_bflyRange ..⟩
+
+theorem allBelow_fwdTightNIR (N ℓ tb : ℕ) : AllBelow 187 (NTT.fwdTightNIR N ℓ tb) :=
+  ⟨by simp +decide [AllBelow, Prim.dst, rKf, rTbf], allBelow_fwdRange ..⟩
+
 private theorem allBelow_parentBfly (N h tb : ℕ) : AllBelow 187 (Lvm6.Subfield32.FD.parentBfly N h tb) := by
   unfold Lvm6.Subfield32.FD.parentBfly; split
   · exact allBelow_bfly16NIR ..
-  · exact allBelow_bflyNIR ..
+  · exact allBelow_bflyTightNIR ..
 
 private theorem allBelow_parentFwd (N h tb : ℕ) : AllBelow 187 (Lvm6.Subfield32.FD.parentFwd N h tb) := by
   unfold Lvm6.Subfield32.FD.parentFwd; split
   · exact allBelow_fwd16NIR ..
-  · exact allBelow_fwdNIR ..
+  · exact allBelow_fwdTightNIR ..
 
 theorem allBelow_treeIRS (N ℓ B : ℕ) : ∀ h, AllBelow 208 (Lvm6.Subfield32.FD.treeIRS N ℓ B h)
   | 0 => by simp [Lvm6.Subfield32.FD.treeIRS, AllBelow]
@@ -132,11 +139,11 @@ theorem wf_treeIRS (N ℓ B : ℕ) : ∀ h, WF (Lvm6.Subfield32.FD.treeIRS N ℓ
     have hb : WF (Lvm6.Subfield32.FD.parentBfly N h (tbA B)) := by
       unfold Lvm6.Subfield32.FD.parentBfly; split
       · exact NTT.wf_bfly16NIR ..
-      · exact wf_bflyNIR ..
+      · exact NTT.wf_bflyTightNIR ..
     have hf : WF (Lvm6.Subfield32.FD.parentFwd N h (tbA B)) := by
       unfold Lvm6.Subfield32.FD.parentFwd; split
       · exact NTT.wf_fwd16NIR ..
-      · exact wf_fwdNIR ..
+      · exact NTT.wf_fwdTightNIR ..
     have nbc1 : ¬ Writes (Lvm6.Subfield32.FD.parentBfly N h (tbA B)) zC1 :=
       nw_of_allBelow (by decide) (allBelow_parentBfly ..)
     have nfc1 : ¬ Writes (Lvm6.Subfield32.FD.parentFwd N h (tbA B)) zC1 :=
@@ -253,7 +260,7 @@ theorem hasOut_fwdRange' (N ℓ k cnt : ℕ) : hasOut (NTT.fwdRange N ℓ k cnt)
   unfold NTT.fwdRange; split
   · rfl
   · unfold NTT.fStepK; split <;>
-      simp [hasOut, fStepN, flevelNIR, fpairNBody, alphaNIR, alphaScanBit, farithIR, addK, Lvm.X.mulK,
+      simp [hasOut, fPreN, fStepN, flevelNIR, fpairNBody, alphaNIR, alphaScanBit, farithIR, addK, Lvm.X.mulK,
         NTT.flevelBlockNIR, NTT.fblockNBody, NTT.fpairStepBody]
 
 theorem hasOut_fwd2NIR' (N ℓ tb : ℕ) : hasOut (NTT.fwd2NIR N ℓ tb) = false := by

@@ -1,597 +1,956 @@
-import Lvm6SpPhase
-import LvmE2VKS
-import LvmKeccakCaller
-import Lvm6Place
-import Lvm6FormatP17B
-import Lvm6KMultiSpongeB
-import Lvm6DupB
+import Lvm6KMultiLayerB
+import PackedBundle0204
+import Lvm6TowerBridge
+import Lvm6Q2Factor
+import PackedBundle0178Part1
+import Lvm6KMultiShapeB
+import Lvm6PhBTyCheck
 
-section
--- Lvm6KsHHalf
-section
--- Lvm6KsHLink
--- New for H6 (shape B): the sponge link at κ_s = hh + 1 over two halves of `2^hh` rows (H6-LOG G2; SPEC-B §3.2).
--- Half `t` (row bit `hh`) carries child `t`: its rows below the split `2^hh − 2^xl` take their message lanes from
--- child `t`'s stream `M t`, the rows from the split from `X` at `j' + 2^xl·t`. V's selector of the rows from the
--- split is `Π_{xl ≤ j < hh} ρ_j` (bit `hh` free). At shape B, `hh = 13`, `xl = 10`. `b1-link`: no shift sumcheck;
--- the zero test at the coordinates `(ρ, λ)` is left as one linear claim on the stack (`ksLinkProgB`, `LinkSumB`).
+section BroadLvm6KMultiSpongeB
+-- Unpacked multi-segment (D = 4, S = 6, slotBits = 8, packBits = 0, 29/32 active rows) Keccak sponge batch
+-- (`spCaller6Multi`) with `MITM-TOP` 2-round top layer + 2 standard `080` layers (`3` layers total) and
+-- Direct-Frobenius opening (`spFrobWtB slotOff` + `frob32_encodeTW_sum` for `SP-NO-SEG0`),
+-- plus its schedule `Follows` and `Stmt.noCommit` proofs. Purely Shape-B-local.
 
-/-!
-# The two-half `KS` link (`ksLinkProgB`, `ksLinkSpecB`)
 
-* `msgH hh xl M X`: the message table of the two halves (`M t x l`: child `t`'s stream, row `x < split`;
-  `X j l`: `X`'s row `j = j' + 2^xl·t`, `2^(xl+1)` rows).
-* `selXHF hh xl pt = Π_{xl ≤ j < hh} pt_j`.
-* `ksLinkProgB hh`: the `hh + 6` coordinates `ρ ‖ λ` (`c = 1`), nothing else (`b1-link`).
-* `LinkSumB`: the zero test's value at `(ρ, λ)` as one linear form on the tables: the shifted `Y` (kernel `scKF`),
-  `in`, `M`'s closed form over the halves, the selector times `X` at `ρ_{<xl} ‖ ρ_hh`; it is 0.
-* **`msgH_mle`**: the message table's extension at a point is `M`'s closed form plus the selector times `X`'s.
-* **`zero_of_linkSum`**: `LinkSumB` is the table's extension at `ρ ‖ λ` (`ZeroOnF`), split into the four parts.
-* **`ksLinkSpecB`**: from doom of the sponge link (messages `msgH`) and `R` to doom of `LinkSumB` and `R`; lead 0,
-  the coordinates `c = 1` (`zeroSpecE2`). The stack claim of `LinkSumB` (value 0, weight evaluated by V at the
-  opening's point) replaces `ksLinkSpecE2`'s shift sumcheck and its four values.
--/
+
+
 
 set_option autoImplicit false
 
-namespace Lvm6.KsH
+namespace Lvm6.KBB
 
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
-open LeanVM.Protocol.EndToEnd.Front (Doomed Stable)
-open Lvm.E2V
-open Lvm.KG (SpongeLink ksMsg ksSplitN)
+open LeanVM.Protocol.EndToEnd.Front
+open LeanVM.Protocol.KeccakGkr (States Lb thetaB colB rhoPiSrc rhoPiSrc_lt chiB iotaB roundB
+  laneWord inState lane_inState laneWord_inState roundsFrom sbit sbit_lane sbit_round keccakAlong_lt)
+open Lvm.E2V Lvm6.K Lvm6.KPack Lvm6.QK Lvm6.Ring Lvm6.Ring32 Lvm6.Tower32
+open Lvm6 (Item rep rnd Op Follows opsOf opsOf_append)
 open Lvm.ASM (εS)
 open Finset
 open scoped ENNReal
 
-/-! ## Definitions -/
+/-! ## Generic `GF(2^32)` Direct-Frobenius `encodeTW` master theorem -/
 
-/-- **The two halves' message table**: row `k = x + 2^hh·t`, lane `l`: `M t x l` below the split, else `X`'s row
-`x − split + 2^xl·t`. -/
-def msgH (hh xl : ℕ) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (k l : ℕ) : K :=
-  if k % 2 ^ hh < ksSplitN hh xl then M (k / 2 ^ hh) (k % 2 ^ hh) l
-  else X (k % 2 ^ hh - ksSplitN hh xl + 2 ^ xl * (k / 2 ^ hh)) l
+theorem invFrobE2_encodeTW (k : ℕ) (W : ℕ → E2) (c b : ℕ) :
+    invFrobE2 k (encodeTW W c b) = encodeTW (fun z ↦ invFrobE2 k (W z)) c b := by
+  unfold encodeTW
+  rw [invFrobE2_sum]
+  refine Finset.sum_congr rfl fun z _ ↦ ?_
+  split_ifs
+  · rfl
+  · exact invFrobE2_zero k
 
-/-- **The two-half selector** `Π_{xl ≤ j < hh} pt_j` (bit `hh` free). -/
-def selXHF {F : Type} [Field F] (hh xl : ℕ) (pt : List F) : F := selXF xl (pt.take hh)
+/-- **Master Direct-Frobenius `encodeTW` identity**: for any `K`-word bit-weight table `A : ℕ → ℕ → E2`
+on `w < 2^n`, the 32-conjugate Frobenius trace of the `encodeTW` weights on `q32 : Fin (2^(n+1))`
+equals `∑_{w < 2^n} ∑_{z < 64} A w z · bitF ((unpackStack32 q32 w).toBitVec.getLsbD z)`! -/
+theorem frob32_encodeTW_sum (n : ℕ) (q32 : ℕ → K)
+    (hlow : ∀ idx < 2 ^ (n + 1), q32 idx ∈ Lvm6.Subfield32.low)
+    (A : ℕ → ℕ → E2) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ (n + 1)),
+        (∑ b : Fin 32, tau32E2 b * invFrobE2 k.1 (encodeTW (A (idx.1 / 2)) (idx.1 % 2) b.1)) *
+          ofK2 (q32 idx)) =
+    ∑ w ∈ range (2 ^ n), ∑ z ∈ range 64, A w z * bitF ((unpackStack32 q32 w).toBitVec.getLsbD z) := by
+  let W : Fin 32 → ℕ → E2 := fun b idx ↦ encodeTW (A (idx / 2)) (idx % 2) b.1
+  rw [← sum_bitOf32_eq_frob32 (n + 1) q32 (fun x ↦ hlow x.1 x.2) W]
+  rw [Fin.sum_univ_eq_sum_range (fun idx ↦ ∑ b : Fin 32, W b idx * bitOf32 (q32 idx) b),
+    pow_succ, sum_range_mulK (2 ^ n) 2]
+  refine Finset.sum_congr rfl fun w hw ↦ ?_
+  have hw' := Finset.mem_range.1 hw
+  have hlt0 : 2 * w < 2 ^ (n + 1) := by rw [pow_succ]; omega
+  have hlt1 : 2 * w + 1 < 2 ^ (n + 1) := by rw [pow_succ]; omega
+  unfold unpackStack32
+  rw [sum_bitF_unpack_eq_encodeTW (A w) (hlow _ hlt0) (hlow _ hlt1)]
+  refine Finset.sum_congr rfl fun c hc ↦ Finset.sum_congr rfl fun b _ ↦ ?_
+  have hc' := Finset.mem_range.1 hc
+  dsimp only [W]
+  rw [show (2 * w + c) / 2 = w by omega, show (2 * w + c) % 2 = c by omega]
+  rcases (show c = 0 ∨ c = 1 by omega) with rfl | rfl <;> simp
 
-/-- **`b1-link`: the two-half `KS` link with no shift rounds**: the coordinates `ρ ‖ λ` (`c = 1`) only; the zero
-test at `(ρ, λ)` is left as one linear claim on the stack (`LinkSumB`, value 0), whose weight V evaluates at the
-opening's point (`contShiftF` there). -/
-def ksLinkProgB (hh : ℕ) : VerifierProgram (List E2) := e2Samples gC1 (hh + 1 + 5)
+theorem statesB_4 (h : ℕ) (col : ℕ → K) (m x : ℕ) {j : ℕ} (hj : j < 1600) :
+    statesOfB (inState h col) 4 m x j =
+      (col (x + 2 ^ h * (25 * m + j / 64))).toBitVec.getLsbD (j % 64) := by
+  show sbit (inState h col m x) j = _
+  rw [sbit, lane_inState _ _ _ _ (by omega)]
+  rfl
 
-/-- **The link's zero test at `(ρ, λ)`** (`ρ = kc_{<hh+1}`, `λ = kc_{≥hh+1}`) as one linear form on the tables:
-the shifted `Y` (kernel `scKF`), `in`, `M`'s closed form over the halves, the selector times `X`'s extension. -/
-def LinkSumB (hh xl : ℕ) (rows : List ℕ) (ks : ℕ → K) (Y : ℕ → ℕ → K) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K)
-    (kc : List E2) : Prop :=
-  (∑ l ∈ range 25, eqAtF (kc.drop (hh + 1)) l *
-      ∑ k ∈ range (2 ^ (hh + 1)), scKF rows (kc.take (hh + 1)) k * kF (Y k l)) +
-    (∑ l ∈ range 25, eqAtF (kc.drop (hh + 1)) l *
-      stepMleF (hh + 1) (kc.take (hh + 1)) (fun x ↦ ks (x + 2 ^ (hh + 1) * l))) +
-    (∑ l ∈ range 17, eqAtF (kc.drop (hh + 1)) l * ∑ t ∈ range 2, eqAtF [(kc.take (hh + 1)).getD hh 0] t *
-      ∑ x ∈ range (ksSplitN hh xl), eqAtF ((kc.take (hh + 1)).take hh) x * kF (M t x l)) +
-    selXHF hh xl (kc.take (hh + 1)) * ∑ l ∈ range 17, eqAtF (kc.drop (hh + 1)) l *
-      stepMleF (xl + 1) ((kc.take (hh + 1)).take xl ++ [(kc.take (hh + 1)).getD hh 0]) (fun j ↦ X j l) = 0
+/-! ## Direct-Frobenius sponge stack weight (`spFrobWtB slotOff`, 29/32 active rows `u < 29`) -/
 
-/-! ## The split of the message table -/
+/-- Raw unpacked bit state at slot offset `slotOff` (`0` for `spTop` under `SP-NO-SEG0`). -/
+def spStateOff (slotOff h : ℕ) (col : ℕ → K) : States :=
+  fun m x j ↦ (col (x + 2 ^ h * (slotOff + 25 * m + j / 64))).toBitVec.getLsbD (j % 64)
 
-section Alg
+/-- Top committed state across all 6 segments: `inState (m+1)` for `m < 5`, and `Y` at `m = 5`. -/
+def topStateOf (h : ℕ) (col : ℕ → K) (Y : ℕ → ℕ → K) : States :=
+  fun m x j ↦
+    if m < 5 then sbit (inState h col (m + 1) x) j
+    else (Y (j / 64) x).toBitVec.getLsbD (j % 64)
 
-variable {F : Type} [Field F] [Algebra K F]
+/-- Direct-Frobenius conjugate `k : Fin 32` stack weight on `M_32 = h + 9` (`21` at `h = 12`) vars at slot offset
+`slotOff` (`29/32` active rows `u < 29`, `6` segments `m < 6`, `25` lanes `l < 25`, `2` limbs `c < 2`). -/
+noncomputable def spFrobWtB (slotOff h : ℕ) (claim : KClaim E2) (k : Fin 32) (pt : List E2) : E2 :=
+  let ptK := claim.point.map (invFrobE2 k.1)
+  let wtK := claim.weights.map (invFrobE2 k.1)
+  ∑ c ∈ range 2, ∑ u ∈ range 29, ∑ m ∈ range 6, ∑ l ∈ range 25,
+    (eqAtF ((ptK.take h).drop (h - 5)) u * eqAtF (ptK.drop h) m *
+      ∑ b : Fin 32, tau32E2 b * encodeTW (fun z ↦ wtK.getD (64 * l + z) 0) c b.1) *
+    eqPt (bitsF c 1 ++ ptK.take (h - 5) ++ bitsF u 5 ++ bitsF (slotOff + 25 * m + l) 8) pt
 
-omit [Algebra K F] in
-theorem eqAtF_cat (a b : List F) {u : ℕ} (hu : u < 2 ^ a.length) (v : ℕ) :
-    eqAtF (a ++ b) (u + 2 ^ a.length * v) = eqAtF a u * eqAtF b v := by
-  rw [eqAtF_append, eqAtF_mod a (u + _), Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hu,
-    Nat.add_mul_div_left _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt hu, zero_add]
+theorem eqPt_spFrob29_boolPt (h : ℕ) (hh : 5 ≤ h) (ptLo : List E2) (hLo : ptLo.length = h - 5)
+    (c u o : ℕ) (hc : c < 2) (hu : u < 32) (ho : o < 256) (idx : ℕ) (hidx : idx < 2 ^ (h + 9)) :
+    eqPt (bitsF c 1 ++ ptLo ++ bitsF u 5 ++ bitsF o 8) (boolPt (h + 9) idx) =
+      if idx % 2 = c ∧ ((idx / 2) % 2 ^ h) / 2 ^ (h - 5) = u ∧ (idx / 2) / 2 ^ h = o then
+        eqAtF ptLo (((idx / 2) % 2 ^ h) % 2 ^ (h - 5))
+      else 0 := by
+  have hpow : 2 ^ h = 32 * 2 ^ (h - 5) := two_pow_eq_32_mul hh
+  have hlen : (bitsF c 1 ++ ptLo ++ bitsF u 5 ++ bitsF o 8).length = h + 9 := by
+    simp [hLo]; omega
+  rw [show h + 9 = (bitsF c 1 ++ ptLo ++ bitsF u 5 ++ bitsF o 8).length from hlen.symm, eqPt_boolPt]
+  have hc1 : (bitsF c 1 : List E2).length = 1 := bitsF_length c 1
+  have h1 : (bitsF c 1 ++ ptLo ++ bitsF u 5).length = h + 1 := by simp [hLo]; omega
+  have h2 : (bitsF c 1 ++ ptLo).length = h - 4 := by simp [hLo]; omega
+  rw [eqAtF_append, h1, eqAtF_mod (bitsF c 1 ++ ptLo ++ bitsF u 5), h1,
+    eqAtF_append, h2, eqAtF_mod (bitsF c 1 ++ ptLo), h2,
+    eqAtF_append, hc1, eqAtF_mod (bitsF c 1), hc1]
+  have hd0 : idx / 2 ^ (h + 1) = (idx / 2) / 2 ^ h := by
+    rw [pow_succ', ← Nat.div_div_eq_div_mul]
+  have hm0 : idx % 2 ^ (h + 1) = 2 * ((idx / 2) % 2 ^ h) + idx % 2 := by
+    have hdiv := Nat.div_add_mod idx 2
+    have hdiv2 := Nat.div_add_mod (idx / 2) (2 ^ h)
+    have hlt := Nat.mod_lt (idx / 2) (Nat.two_pow_pos h)
+    have hEq : idx = (2 * 2 ^ h) * ((idx / 2) / 2 ^ h) + (2 * ((idx / 2) % 2 ^ h) + idx % 2) := by
+      conv_lhs => rw [← hdiv, ← hdiv2]
+      ring
+    conv_lhs => rw [pow_succ', hEq]
+    rw [Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+  have h2e : 2 ^ (h - 4) = 2 * 2 ^ (h - 5) := by
+    rw [← pow_succ']; congr 1; omega
+  have hd1 : (idx % 2 ^ (h + 1)) / 2 ^ (h - 4) = ((idx / 2) % 2 ^ h) / 2 ^ (h - 5) := by
+    rw [hm0, h2e, ← Nat.div_div_eq_div_mul, Nat.mul_add_div (by norm_num),
+      show idx % 2 / 2 = 0 by omega, add_zero]
+  have hm1 : (idx % 2 ^ (h + 1)) % 2 ^ (h - 4) = 2 * (((idx / 2) % 2 ^ h) % 2 ^ (h - 5)) + idx % 2 := by
+    have hdiv := Nat.div_add_mod ((idx / 2) % 2 ^ h) (2 ^ (h - 5))
+    have hlt := Nat.mod_lt ((idx / 2) % 2 ^ h) (Nat.two_pow_pos (h - 5))
+    rw [hm0, h2e]
+    have hEq : 2 * ((idx / 2) % 2 ^ h) + idx % 2 =
+        (2 * 2 ^ (h - 5)) * (((idx / 2) % 2 ^ h) / 2 ^ (h - 5)) +
+        (2 * (((idx / 2) % 2 ^ h) % 2 ^ (h - 5)) + idx % 2) := by
+      conv_lhs => rw [← hdiv]
+      ring
+    rw [hEq, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+  have hd2 : ((idx % 2 ^ (h + 1)) % 2 ^ (h - 4)) / 2 ^ 1 = ((idx / 2) % 2 ^ h) % 2 ^ (h - 5) := by
+    rw [hm1, pow_one, Nat.mul_add_div (by norm_num), show idx % 2 / 2 = 0 by omega, add_zero]
+  have hm2 : ((idx % 2 ^ (h + 1)) % 2 ^ (h - 4)) % 2 ^ 1 = idx % 2 := by
+    rw [hm1, pow_one, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+  have ho_lt : (idx / 2) / 2 ^ h < 2 ^ 8 := by
+    rw [← hd0]
+    have : 2 ^ (h + 9) = 2 ^ (h + 1) * 2 ^ 8 := by rw [← pow_add]
+    rw [this] at hidx
+    exact Nat.div_lt_of_lt_mul hidx
+  have hu_lt : ((idx / 2) % 2 ^ h) / 2 ^ (h - 5) < 2 ^ 5 := by
+    have hmod : (idx / 2) % 2 ^ h < 2 ^ (h - 5) * 2 ^ 5 :=
+      (Nat.mod_lt (idx / 2) (Nat.two_pow_pos h)).trans_eq (by rw [hpow, show (32 : ℕ) = 2 ^ 5 from rfl, mul_comm])
+    exact Nat.div_lt_of_lt_mul hmod
+  rw [hd0, hd1, hd2, hm2,
+    eqAtF_bitsF_lt (by omega : c < 2 ^ 1) (by omega : idx % 2 < 2 ^ 1),
+    eqAtF_bitsF_lt (by omega : u < 2 ^ 5) hu_lt,
+    eqAtF_bitsF_lt (by omega : o < 2 ^ 8) ho_lt]
+  split_ifs <;> simp_all
 
-/-- Half `t`'s rows: `M t` below the split, the selector times `X` from it. -/
-theorem half_mle (hh xl : ℕ) (hxl : xl ≤ hh) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (l t : ℕ)
-    {a : List F} (ha : a.length = hh) :
-    ∑ x ∈ range (2 ^ hh), eqAtF a x * kF (msgH hh xl M X (x + 2 ^ hh * t) l) =
-      ∑ x ∈ range (ksSplitN hh xl), eqAtF a x * kF (M t x l) +
-        selXF xl a * ∑ j ∈ range (2 ^ xl), eqAtF (a.take xl) j * kF (X (j + 2 ^ xl * t) l) := by
-  rw [show range (2 ^ hh) = range (ksSplitN hh xl + 2 ^ xl) by rw [Lvm.KG.ksSplitN_add hxl],
-    Finset.sum_range_add, Finset.mul_sum]
-  have hp : 0 < 2 ^ hh := Nat.two_pow_pos hh
-  have hs := Lvm.KG.ksSplitN_add hxl
-  refine congrArg₂ (· + ·) ?_ ?_
-  · refine Finset.sum_congr rfl fun x hx ↦ ?_
+/-- **Exact Direct-Frobenius sponge soundness identity (29/32 rows)** at arbitrary slot offset `slotOff` (`slotOff + 150 ≤ 256`). -/
+theorem spFrobWtB_sum_off (slotOff h : ℕ) (hh : 5 ≤ h) (hoff : slotOff + 150 ≤ 256)
+    (q32 : ℕ → K) (claim : KClaim E2) (hshape : ClaimShapeB h claim)
+    (hlow : ∀ idx < 2 ^ (h + 9), q32 idx ∈ Lvm6.Subfield32.low) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ (h + 9)), spFrobWtB slotOff h claim k (boolPt (h + 9) idx) * ofK2 (q32 idx)) =
+    claimSumB (spStateOff slotOff h (unpackStack32 q32)) h claim.point claim.weights := by
+  have hpow : 2 ^ h = 32 * 2 ^ (h - 5) := two_pow_eq_32_mul hh
+  have h29 : 2 ^ h = 29 * 2 ^ (h - 5) + 3 * 2 ^ (h - 5) := two_pow_eq_29_add hh
+  have ha : (claim.point.take h).length = h := by simp [hshape.1]
+  have haLo : (claim.point.take (h - 5)).length = h - 5 := by simp [hshape.1]; omega
+  have htake : claim.point.take (h - 5) = (claim.point.take h).take (h - 5) := by
+    rw [List.take_take, Nat.min_eq_left (by omega)]
+  let A : ℕ → ℕ → E2 := fun w z ↦
+    let x := w % 2 ^ h
+    let o := w / 2 ^ h
+    if x < 29 * 2 ^ (h - 5) ∧ slotOff ≤ o ∧ o < slotOff + 150 then
+      eqAtF (claim.point.take h) x * eqAtF (claim.point.drop h) ((o - slotOff) / 25) *
+        claim.weights.getD (64 * ((o - slotOff) % 25) + z) 0
+    else 0
+  have hwt : ∀ (k : Fin 32) (idx : Fin (2 ^ (h + 9))),
+      spFrobWtB slotOff h claim k (boolPt (h + 9) idx) =
+        ∑ b : Fin 32, tau32E2 b * invFrobE2 k.1 (encodeTW (A (idx.1 / 2)) (idx.1 % 2) b.1) := by
+    intro k idx
+    unfold spFrobWtB
+    dsimp only
+    set c₀ := idx.1 % 2
+    set w₀ := idx.1 / 2
+    set x₀ := w₀ % 2 ^ h
+    set xLo₀ := x₀ % 2 ^ (h - 5)
+    set xHi₀ := x₀ / 2 ^ (h - 5)
+    set o₀ := w₀ / 2 ^ h
+    have hLoK : ((claim.point.map (invFrobE2 k.1)).take (h - 5)).length = h - 5 := by
+      simp [hshape.1]; omega
+    have hsp : ∀ c ∈ range 2, ∀ u ∈ range 29, ∀ m ∈ range 6, ∀ l ∈ range 25,
+        eqPt (bitsF c 1 ++ (claim.point.map (invFrobE2 k.1)).take (h - 5) ++ bitsF u 5 ++ bitsF (slotOff + 25 * m + l) 8)
+          (boolPt (h + 9) idx.1) =
+        if c₀ = c ∧ xHi₀ = u ∧ o₀ = slotOff + 25 * m + l then
+          eqAtF ((claim.point.map (invFrobE2 k.1)).take (h - 5)) xLo₀
+        else 0 := fun c hc u hu m hm l hl ↦
+      eqPt_spFrob29_boolPt h hh _ hLoK c u (slotOff + 25 * m + l) (Finset.mem_range.1 hc)
+        (by have := Finset.mem_range.1 hu; omega)
+        (by have := Finset.mem_range.1 hm; have := Finset.mem_range.1 hl; omega)
+        idx.1 idx.2
+    have hrew : ∑ c ∈ range 2, ∑ u ∈ range 29, ∑ m ∈ range 6, ∑ l ∈ range 25,
+          (eqAtF (((claim.point.map (invFrobE2 k.1)).take h).drop (h - 5)) u *
+            eqAtF ((claim.point.map (invFrobE2 k.1)).drop h) m *
+            ∑ b : Fin 32, tau32E2 b * encodeTW (fun z ↦ (claim.weights.map (invFrobE2 k.1)).getD (64 * l + z) 0) c b.1) *
+          eqPt (bitsF c 1 ++ (claim.point.map (invFrobE2 k.1)).take (h - 5) ++ bitsF u 5 ++ bitsF (slotOff + 25 * m + l) 8)
+            (boolPt (h + 9) idx.1) =
+        if xHi₀ < 29 ∧ slotOff ≤ o₀ ∧ o₀ < slotOff + 150 then
+          (eqAtF (((claim.point.map (invFrobE2 k.1)).take h).drop (h - 5)) xHi₀ *
+            eqAtF ((claim.point.map (invFrobE2 k.1)).drop h) ((o₀ - slotOff) / 25) *
+            ∑ b : Fin 32, tau32E2 b *
+              encodeTW (fun z ↦ (claim.weights.map (invFrobE2 k.1)).getD (64 * ((o₀ - slotOff) % 25) + z) 0) c₀ b.1) *
+          eqAtF ((claim.point.map (invFrobE2 k.1)).take (h - 5)) xLo₀
+        else 0 := by
+      rw [Finset.sum_congr rfl fun c hc ↦ Finset.sum_congr rfl fun u hu ↦
+        Finset.sum_congr rfl fun m hm ↦ Finset.sum_congr rfl fun l hl ↦ by rw [hsp c hc u hu m hm l hl]]
+      split_ifs with hact
+      · rw [Finset.sum_eq_single c₀]
+        · rw [Finset.sum_eq_single xHi₀]
+          · rw [Finset.sum_eq_single ((o₀ - slotOff) / 25)]
+            · rw [Finset.sum_eq_single ((o₀ - slotOff) % 25)]
+              · rw [ite_eq_left ⟨rfl, rfl, by omega⟩]
+              · intro l hl hne; rw [ite_eq_right (fun h3 ↦ hne (by have := Finset.mem_range.1 hl; omega)), mul_zero]
+              · intro hna; exact absurd (Finset.mem_range.2 (Nat.mod_lt _ (by norm_num))) hna
+            · intro m hm hne
+              refine Finset.sum_eq_zero fun l hl ↦ ?_
+              rw [ite_eq_right (fun h3 ↦ hne (by have := Finset.mem_range.1 hl; omega)), mul_zero]
+            · intro hna; exact absurd (Finset.mem_range.2 (by omega)) hna
+          · intro u _ hne
+            refine Finset.sum_eq_zero fun m _ ↦ Finset.sum_eq_zero fun l _ ↦ ?_
+            rw [ite_eq_right (fun h3 ↦ hne h3.2.1.symm), mul_zero]
+          · intro hna; exact absurd (Finset.mem_range.2 hact.1) hna
+        · intro c _ hne
+          refine Finset.sum_eq_zero fun u _ ↦ Finset.sum_eq_zero fun m _ ↦ Finset.sum_eq_zero fun l _ ↦ ?_
+          rw [ite_eq_right (fun h3 ↦ hne h3.1.symm), mul_zero]
+        · intro hna; exact absurd (Finset.mem_range.2 (Nat.mod_lt _ (by norm_num))) hna
+      · refine Finset.sum_eq_zero fun c _ ↦ Finset.sum_eq_zero fun u hu ↦
+          Finset.sum_eq_zero fun m hm ↦ Finset.sum_eq_zero fun l hl ↦ ?_
+        have hu' := Finset.mem_range.1 hu
+        have hm' := Finset.mem_range.1 hm
+        have hl' := Finset.mem_range.1 hl
+        rw [ite_eq_right (fun h3 ↦ hact ⟨by omega, by omega, by omega⟩), mul_zero]
+    rw [hrew]
+    have hxIff : xHi₀ < 29 ↔ x₀ < 29 * 2 ^ (h - 5) := by
+      dsimp only [xHi₀]
+      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos (h - 5))]
+    have heqX : eqAtF (claim.point.take h) x₀ =
+        eqAtF (claim.point.take (h - 5)) xLo₀ * eqAtF ((claim.point.take h).drop (h - 5)) xHi₀ := by
+      conv_lhs => rw [← List.take_append_drop (h - 5) (claim.point.take h), ← htake]
+      rw [eqAtF_append, haLo, eqAtF_mod (claim.point.take (h - 5)), haLo]
+    split_ifs with hact
+    · have hactA : x₀ < 29 * 2 ^ (h - 5) ∧ slotOff ≤ o₀ ∧ o₀ < slotOff + 150 := ⟨hxIff.1 hact.1, hact.2⟩
+      rw [Finset.mul_sum, Finset.sum_mul]
+      refine Finset.sum_congr rfl fun b _ ↦ ?_
+      rw [invFrobE2_encodeTW]
+      have hA : (fun z ↦ invFrobE2 k.1 (A w₀ z)) = fun z ↦
+          invFrobE2 k.1 (eqAtF (claim.point.take (h - 5)) xLo₀) *
+          invFrobE2 k.1 (eqAtF ((claim.point.take h).drop (h - 5)) xHi₀) *
+          invFrobE2 k.1 (eqAtF (claim.point.drop h) ((o₀ - slotOff) / 25)) *
+          (claim.weights.map (invFrobE2 k.1)).getD (64 * ((o₀ - slotOff) % 25) + z) 0 := by
+        funext z
+        dsimp only [A]
+        rw [if_pos hactA, heqX, invFrobE2_mul, invFrobE2_mul, invFrobE2_mul]
+        have hgd : (claim.weights.map (invFrobE2 k.1)).getD (64 * ((o₀ - slotOff) % 25) + z) 0 =
+            invFrobE2 k.1 (claim.weights.getD (64 * ((o₀ - slotOff) % 25) + z) 0) := by
+          rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map]
+          cases claim.weights[64 * ((o₀ - slotOff) % 25) + z]? <;> simp [invFrobE2_zero]
+        rw [hgd]
+      rw [hA]
+      simp only [encodeTW, Finset.mul_sum, Finset.sum_mul, mul_assoc, invFrobE2_eqAtF, List.map_take, List.map_drop]
+      refine Finset.sum_congr rfl fun z _ ↦ ?_
+      split_ifs <;> ring
+    · have hna : ¬ (x₀ < 29 * 2 ^ (h - 5) ∧ slotOff ≤ o₀ ∧ o₀ < slotOff + 150) := fun h3 ↦ hact ⟨hxIff.2 h3.1, h3.2⟩
+      symm
+      refine Finset.sum_eq_zero fun b _ ↦ ?_
+      have hA0 : encodeTW (A w₀) c₀ b.1 = 0 := by
+        unfold encodeTW
+        refine Finset.sum_eq_zero fun z _ ↦ ?_
+        split_ifs
+        · dsimp only [A]; exact if_neg hna
+        · rfl
+      rw [hA0, invFrobE2_zero, mul_zero]
+  have hL := frob32_encodeTW_sum (h + 8) q32 hlow A
+  rw [Finset.sum_congr rfl fun k _ ↦ congrArg (frobE2 k.1)
+    (Finset.sum_congr rfl fun idx _ ↦ by rw [hwt k idx]), hL]
+  rw [show 2 ^ (h + 8) = 256 * 2 ^ h by rw [pow_add]; ring, sum_range_mulK 256 (2 ^ h)]
+  have hoTerm : ∀ o ∈ range 256,
+      ∑ x ∈ range (2 ^ h), ∑ z ∈ range 64, A (2 ^ h * o + x) z *
+        bitF ((unpackStack32 q32 (2 ^ h * o + x)).toBitVec.getLsbD z) =
+      if slotOff ≤ o ∧ o < slotOff + 150 then
+        eqAtF (claim.point.drop h) ((o - slotOff) / 25) *
+          ∑ x ∈ range (29 * 2 ^ (h - 5)), eqAtF (claim.point.take h) x *
+            ∑ z ∈ range 64, claim.weights.getD (64 * ((o - slotOff) % 25) + z) 0 *
+              bitF ((unpackStack32 q32 (x + 2 ^ h * o)).toBitVec.getLsbD z)
+      else 0 := by
+    intro o _
+    rw [show range (2 ^ h) = range (29 * 2 ^ (h - 5) + 3 * 2 ^ (h - 5)) from congrArg range h29,
+      Finset.sum_range_add]
+    have hhi : ∑ x ∈ range (3 * 2 ^ (h - 5)), ∑ z ∈ range 64,
+        A (2 ^ h * o + (29 * 2 ^ (h - 5) + x)) z *
+          bitF ((unpackStack32 q32 (2 ^ h * o + (29 * 2 ^ (h - 5) + x))).toBitVec.getLsbD z) = 0 := by
+      refine Finset.sum_eq_zero fun x hx ↦ Finset.sum_eq_zero fun z _ ↦ ?_
+      have hx' := Finset.mem_range.1 hx
+      have hm : (2 ^ h * o + (29 * 2 ^ (h - 5) + x)) % 2 ^ h = 29 * 2 ^ (h - 5) + x := by
+        rw [Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+      dsimp only [A]
+      rw [hm, if_neg (by omega), zero_mul]
+    rw [hhi, add_zero]
+    split_ifs with hact
+    · rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun x hx ↦ ?_
+      have hx' := Finset.mem_range.1 hx
+      have hxlt : x < 2 ^ h := by omega
+      have hm : (2 ^ h * o + x) % 2 ^ h = x := by rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hxlt]
+      have hd : (2 ^ h * o + x) / 2 ^ h = o := by
+        rw [Nat.mul_add_div (Nat.two_pow_pos h), Nat.div_eq_of_lt hxlt, add_zero]
+      rw [Finset.mul_sum, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun z _ ↦ ?_
+      dsimp only [A]
+      rw [hm, hd, if_pos ⟨hx', hact⟩, Nat.add_comm (2 ^ h * o) x]
+      ring
+    · refine Finset.sum_eq_zero fun x hx ↦ Finset.sum_eq_zero fun z _ ↦ ?_
+      have hx' := Finset.mem_range.1 hx
+      have hxlt : x < 2 ^ h := by omega
+      have hd : (2 ^ h * o + x) / 2 ^ h = o := by
+        rw [Nat.mul_add_div (Nat.two_pow_pos h), Nat.div_eq_of_lt hxlt, add_zero]
+      dsimp only [A]
+      rw [hd, if_neg (fun h3 ↦ hact h3.2), zero_mul]
+  rw [Finset.sum_congr rfl hoTerm,
+    show (256 : ℕ) = slotOff + (150 + (256 - (slotOff + 150))) by omega,
+    Finset.sum_range_add, Finset.sum_range_add]
+  have hzPre : ∑ o ∈ range slotOff,
+      (if slotOff ≤ o ∧ o < slotOff + 150 then
+        eqAtF (claim.point.drop h) ((o - slotOff) / 25) *
+          ∑ x ∈ range (29 * 2 ^ (h - 5)), eqAtF (claim.point.take h) x *
+            ∑ z ∈ range 64, claim.weights.getD (64 * ((o - slotOff) % 25) + z) 0 *
+              bitF ((unpackStack32 q32 (x + 2 ^ h * o)).toBitVec.getLsbD z)
+      else 0) = 0 :=
+    Finset.sum_eq_zero fun o ho ↦ by have := Finset.mem_range.1 ho; rw [if_neg (by omega)]
+  have hzPost : ∑ o ∈ range (256 - (slotOff + 150)),
+      (if slotOff ≤ slotOff + (150 + o) ∧ slotOff + (150 + o) < slotOff + 150 then
+        eqAtF (claim.point.drop h) ((slotOff + (150 + o) - slotOff) / 25) *
+          ∑ x ∈ range (29 * 2 ^ (h - 5)), eqAtF (claim.point.take h) x *
+            ∑ z ∈ range 64, claim.weights.getD (64 * ((slotOff + (150 + o) - slotOff) % 25) + z) 0 *
+              bitF ((unpackStack32 q32 (x + 2 ^ h * (slotOff + (150 + o)))).toBitVec.getLsbD z)
+      else 0) = 0 :=
+    Finset.sum_eq_zero fun o _ ↦ by rw [ite_eq_right (by omega)]
+  rw [hzPre, hzPost, zero_add, add_zero, show (150 : ℕ) = 6 * 25 from rfl, sum_range_mulK 6 25]
+  rw [claimSumB, show 2 ^ (h + 3) = 8 * 2 ^ h by rw [pow_add]; ring,
+    sum_range_mulK 8 (2 ^ h), show (8 : ℕ) = 6 + 2 from rfl, Finset.sum_range_add]
+  have hzeroM : ∑ m ∈ range 2, ∑ x ∈ range (2 ^ h),
+      (if activeZB h (2 ^ h * (6 + m) + x) then
+        eqAtF claim.point (2 ^ h * (6 + m) + x) *
+          ∑ j ∈ range 1600, claim.weights.getD j 0 *
+            bitF (spStateOff slotOff h (unpackStack32 q32)
+              ((2 ^ h * (6 + m) + x) / 2 ^ h) ((2 ^ h * (6 + m) + x) % 2 ^ h) j)
+      else 0) = 0 := by
+    refine Finset.sum_eq_zero fun m _ ↦ Finset.sum_eq_zero fun x hx ↦ ?_
     have hx' := Finset.mem_range.1 hx
-    have hle : ksSplitN hh xl ≤ 2 ^ hh := by rw [← hs]; exact Nat.le_add_right _ _
-    have hlt : x < 2 ^ hh := lt_of_lt_of_le hx' hle
-    simp only [msgH, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt, Nat.add_mul_div_left _ _ hp,
-      Nat.div_eq_of_lt hlt, zero_add, if_pos hx']
-  · refine Finset.sum_congr rfl fun j hj ↦ ?_
-    have hj' := Finset.mem_range.1 hj
-    have hlt : ksSplitN hh xl + j < 2 ^ hh := by rw [← hs]; exact Nat.add_lt_add_left hj' _
-    simp only [msgH, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt, Nat.add_mul_div_left _ _ hp,
-      Nat.div_eq_of_lt hlt, zero_add, if_neg (show ¬ ksSplitN hh xl + j < ksSplitN hh xl by omega),
-      Nat.add_sub_cancel_left, eqAtF_split hxl ha hj']
-    ring
-
-/-- `X`'s two halves on `xl + 1` variables. -/
-theorem xhalves_mle (xl : ℕ) (X : ℕ → K) {b : List F} (hb : b.length = xl) (c : F) :
-    ∑ t ∈ range 2, eqAtF [c] t * ∑ j ∈ range (2 ^ xl), eqAtF b j * kF (X (j + 2 ^ xl * t)) =
-      stepMleF (xl + 1) (b ++ [c]) X := by
-  unfold stepMleF
-  rw [pow_succ, mul_two, Finset.sum_range_add, Finset.sum_range_succ, Finset.sum_range_succ,
-    Finset.sum_range_zero, zero_add, Finset.mul_sum, Finset.mul_sum]
-  refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun j hj ↦ ?_) (Finset.sum_congr rfl fun j hj ↦ ?_)
-  · have hj' : j < 2 ^ b.length := by rw [hb]; exact Finset.mem_range.1 hj
-    have h := eqAtF_cat b [c] hj' 0
-    rw [mul_zero, add_zero] at h
-    rw [h]; ring
-  · have hj' : j < 2 ^ b.length := by rw [hb]; exact Finset.mem_range.1 hj
-    have h := eqAtF_cat b [c] hj' 1
-    rw [mul_one, hb] at h
-    rw [add_comm (2 ^ xl) j, h, mul_one]; ring
-
-/-- **The two halves' message table at `ρ'`** (lane `l`): `M`'s closed form over the halves, plus the selector
-times `X`'s extension at `ρ'_{<xl} ‖ ρ'_hh`. -/
-theorem msgH_mle (hh xl : ℕ) (hxl : xl ≤ hh) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K) (l : ℕ)
-    {pt : List F} (hpt : pt.length = hh + 1) :
-    stepMleF (hh + 1) pt (fun k ↦ msgH hh xl M X k l) =
-      ∑ t ∈ range 2, eqAtF [pt.getD hh 0] t *
-          ∑ x ∈ range (ksSplitN hh xl), eqAtF (pt.take hh) x * kF (M t x l) +
-        selXHF hh xl pt * stepMleF (xl + 1) (pt.take xl ++ [pt.getD hh 0]) (fun j ↦ X j l) := by
-  have ha : (pt.take hh).length = hh := by simp [hpt]
-  have hsplit : pt = pt.take hh ++ [pt.getD hh 0] := by
-    conv_lhs => rw [← List.take_append_drop hh pt]
-    rw [List.drop_eq_getElem_cons (by omega), List.drop_of_length_le (by omega),
-      List.getD_eq_getElem _ _ (by omega)]
-  have htk : pt.take xl = (pt.take hh).take xl := by rw [List.take_take, min_eq_left hxl]
-  rw [← xhalves_mle xl (fun j ↦ X j l) (by simp [hpt]; omega) (pt.getD hh 0), selXHF, Finset.mul_sum]
-  unfold stepMleF
-  rw [pow_succ, mul_two, Finset.sum_range_add, Finset.sum_range_succ, Finset.sum_range_succ,
-    Finset.sum_range_zero, zero_add]
-  have e0 : ∀ x ∈ range (2 ^ hh), eqAtF pt x * kF (msgH hh xl M X x l) =
-      eqAtF [pt.getD hh 0] 0 * (eqAtF (pt.take hh) x * kF (msgH hh xl M X (x + 2 ^ hh * 0) l)) := by
+    have hd : (2 ^ h * (6 + m) + x) / 2 ^ h = 6 + m := by
+      rw [Nat.add_comm, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hx', zero_add]
+    exact if_neg (fun hc ↦ by have := hc.1; omega)
+  rw [hzeroM, add_zero]
+  refine Finset.sum_congr rfl fun m hm ↦ ?_
+  have hm' := Finset.mem_range.1 hm
+  have hsplitM : ∑ x ∈ range (2 ^ h),
+      (if activeZB h (2 ^ h * m + x) then
+        eqAtF claim.point (2 ^ h * m + x) *
+          ∑ j ∈ range 1600, claim.weights.getD j 0 *
+            bitF (spStateOff slotOff h (unpackStack32 q32)
+              ((2 ^ h * m + x) / 2 ^ h) ((2 ^ h * m + x) % 2 ^ h) j)
+      else 0) =
+      (∑ x ∈ range (29 * 2 ^ (h - 5)),
+        if activeZB h (2 ^ h * m + x) then
+          eqAtF claim.point (2 ^ h * m + x) *
+            ∑ j ∈ range 1600, claim.weights.getD j 0 *
+              bitF (spStateOff slotOff h (unpackStack32 q32)
+                ((2 ^ h * m + x) / 2 ^ h) ((2 ^ h * m + x) % 2 ^ h) j)
+        else 0) +
+      (∑ x ∈ range (3 * 2 ^ (h - 5)),
+        if activeZB h (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) then
+          eqAtF claim.point (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) *
+            ∑ j ∈ range 1600, claim.weights.getD j 0 *
+              bitF (spStateOff slotOff h (unpackStack32 q32)
+                ((2 ^ h * m + (29 * 2 ^ (h - 5) + x)) / 2 ^ h)
+                ((2 ^ h * m + (29 * 2 ^ (h - 5) + x)) % 2 ^ h) j)
+        else 0) :=
+    (congrArg (fun n ↦ ∑ x ∈ range n,
+      if activeZB h (2 ^ h * m + x) then
+        eqAtF claim.point (2 ^ h * m + x) *
+          ∑ j ∈ range 1600, claim.weights.getD j 0 *
+            bitF (spStateOff slotOff h (unpackStack32 q32)
+              ((2 ^ h * m + x) / 2 ^ h) ((2 ^ h * m + x) % 2 ^ h) j)
+      else 0) h29).trans (Finset.sum_range_add _ _ _)
+  rw [hsplitM]
+  have hhiM : ∑ x ∈ range (3 * 2 ^ (h - 5)),
+      (if activeZB h (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) then
+        eqAtF claim.point (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) *
+          ∑ j ∈ range 1600, claim.weights.getD j 0 *
+            bitF (spStateOff slotOff h (unpackStack32 q32)
+              ((2 ^ h * m + (29 * 2 ^ (h - 5) + x)) / 2 ^ h)
+              ((2 ^ h * m + (29 * 2 ^ (h - 5) + x)) % 2 ^ h) j)
+      else 0) = 0 := by
+    refine Finset.sum_eq_zero fun x hx ↦ ?_
+    have hx' := Finset.mem_range.1 hx
+    have hmod : (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) % 2 ^ h = 29 * 2 ^ (h - 5) + x := by
+      rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
+    exact if_neg (fun hc ↦ by have := hc.2; omega)
+  rw [hhiM, add_zero]
+  have hR : ∀ x ∈ range (29 * 2 ^ (h - 5)),
+      (if activeZB h (2 ^ h * m + x) then
+        eqAtF claim.point (2 ^ h * m + x) *
+          ∑ j ∈ range 1600, claim.weights.getD j 0 *
+            bitF (spStateOff slotOff h (unpackStack32 q32)
+              ((2 ^ h * m + x) / 2 ^ h) ((2 ^ h * m + x) % 2 ^ h) j)
+      else 0) =
+      eqAtF (claim.point.drop h) m * (eqAtF (claim.point.take h) x *
+        ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((unpackStack32 q32 (x + 2 ^ h * (slotOff + 25 * m + l))).toBitVec.getLsbD z)) := by
     intro x hx
-    have hx' : x < 2 ^ (pt.take hh).length := by rw [ha]; exact Finset.mem_range.1 hx
-    conv_lhs => rw [hsplit]
-    have h := eqAtF_cat (pt.take hh) [pt.getD hh 0] hx' 0
-    rw [mul_zero, add_zero] at h
-    rw [h, mul_zero, add_zero]; ring
-  have e1 : ∀ x ∈ range (2 ^ hh), eqAtF pt (2 ^ hh + x) * kF (msgH hh xl M X (2 ^ hh + x) l) =
-      eqAtF [pt.getD hh 0] 1 * (eqAtF (pt.take hh) x * kF (msgH hh xl M X (x + 2 ^ hh * 1) l)) := by
-    intro x hx
-    have hx' : x < 2 ^ (pt.take hh).length := by rw [ha]; exact Finset.mem_range.1 hx
-    conv_lhs => rw [hsplit]
-    have h := eqAtF_cat (pt.take hh) [pt.getD hh 0] hx' 1
-    rw [mul_one, ha] at h
-    rw [add_comm (2 ^ hh) x, h, mul_one]; ring
-  rw [Finset.sum_congr rfl e0, Finset.sum_congr rfl e1, ← Finset.mul_sum, ← Finset.mul_sum,
-    half_mle hh xl hxl M X l 0 ha, half_mle hh xl hxl M X l 1 ha, htk]
-  simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, mul_zero, add_zero, mul_one]
-  ring
+    have hx' := Finset.mem_range.1 hx
+    have hxlt : x < 2 ^ h := by omega
+    have hd : (2 ^ h * m + x) / 2 ^ h = m := by
+      rw [Nat.add_comm, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hxlt, zero_add]
+    have hmod : (2 ^ h * m + x) % 2 ^ h = x := by
+      rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hxlt]
+    rw [if_pos (show activeZB h (2 ^ h * m + x) from ⟨by omega, by omega⟩), hd, hmod]
+    conv_lhs => rw [← List.take_append_drop h claim.point]
+    rw [eqAtF_append, ha, hd, eqAtF_mod (claim.point.take h), ha, hmod,
+      show (1600 : ℕ) = 25 * 64 from rfl, sum_range_mulK 25 64]
+    have h1600 : ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF (spStateOff slotOff h (unpackStack32 q32) m x (64 * l + z)) =
+        ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((unpackStack32 q32 (x + 2 ^ h * (slotOff + 25 * m + l))).toBitVec.getLsbD z) :=
+      Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun z hz ↦ by
+        have hz' := Finset.mem_range.1 hz
+        simp only [spStateOff, show (64 * l + z) / 64 = l by omega, show (64 * l + z) % 64 = z by omega]
+    rw [h1600]; ring
+  symm
+  rw [Finset.sum_congr rfl hR]
+  simp only [Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun l hl ↦ ?_
+  have hl' := Finset.mem_range.1 hl
+  rw [ite_eq_left (by omega : slotOff ≤ slotOff + (25 * m + l) ∧ slotOff + (25 * m + l) < slotOff + 150),
+    show (slotOff + (25 * m + l) - slotOff) / 25 = m by omega,
+    show (slotOff + (25 * m + l) - slotOff) % 25 = l by omega]
+  refine Finset.sum_congr rfl fun x _ ↦ Finset.sum_congr rfl fun z _ ↦ ?_
+  rw [Nat.add_assoc slotOff (25 * m) l]
 
-end Alg
+/-! ## `MITM-TOP` unpacked multi-segment sponge program (`3` layers, single `(h+15)`-coord start, Direct-Frobenius) -/
 
-/-! ## The no-split instance of `ksMsg` -/
+/-- Shape-B sponge caller output: `(spBot, spTop)` depth-4 & top-state `KClaim`s. -/
+abbrev SpOutB : Type := KClaim E2 × KClaim E2
 
-theorem ksSplitN_self (hk : ℕ) : ksSplitN hk hk = 0 := by simp [ksSplitN]
+/-- The caller draws `h + 15` coords `r = rxm(h+3) ++ rzy(9) ++ rc(3)` in ONE group (`G(6) D(h+14)`),
+then runs `layersMitmMulti h rxm rzy rc` (`mitmTopLayer` + 2 standard `080` layers). -/
+def spCaller6Multi (h : ℕ) : VerifierProgram SpOutB :=
+  gPoint gMitmStartB (h + 14) >>= fun r ↦
+  layersMitmMulti h (r.take (h + 3)) ((r.drop (h + 3)).take 9) (r.drop (h + 12))
 
-theorem ksMsg_self (hk : ℕ) (M T : ℕ → ℕ → K) : ksMsg (ksSplitN hk hk) M T = T := by
-  funext i l; simp [ksMsg, ksSplitN_self]
+/-! ## The single `(h + 15)`-bit `MITM-TOP` zero test (`mitmDeltaB`) -/
 
-/-! ## The specification -/
+section MitmCallerB
 
-/-- **`LinkSumB` is the zero test at `(ρ, λ)`** (no shift sumcheck): the table's extension at `kc` is the row sum
-`Σ_x eq(ρ, x)·(in + [x ∈ rows]·Y(x − 1) + Msg)`, split into the four parts. -/
-theorem zero_of_linkSum (hh xl : ℕ) (hxl : xl ≤ hh) (rows : List ℕ) (h0 : 0 ∉ rows)
-    (hrows : ∀ i ∈ rows, i < 2 ^ (hh + 1)) (ks : ℕ → K) (Y : ℕ → ℕ → K) (M : ℕ → ℕ → ℕ → K)
-    (X : ℕ → ℕ → K) {kc : List E2} (hc : kc.length = hh + 1 + 5)
-    (hs : LinkSumB hh xl rows ks Y M X kc) :
-    ZeroOnF (ksDeltaF (hh + 1) (hh + 1) rows ks Y (fun _ _ ↦ 0) (msgH hh xl M X)) kc (hh + 1 + 5) := by
-  have hr : (kc.take (hh + 1)).length = hh + 1 := by simp [hc]
-  have hl : (kc.drop (hh + 1)).length = 5 := by simp [hc]
-  unfold LinkSumB at hs
-  set ρ := kc.take (hh + 1) with hρ
-  set lm := kc.drop (hh + 1) with hlm
-  rw [zeroOnF_full _ hc]
-  have hsplit : kc = ρ ++ lm := (List.take_append_drop (hh + 1) kc).symm
-  have e1 : ∑ w ∈ range (2 ^ (hh + 1 + 5)), eqAtF kc w *
-      ksDeltaF (hh + 1) (hh + 1) rows ks Y (fun _ _ ↦ 0) (msgH hh xl M X) w =
-      ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x * (inOmF (hh + 1) ks lm x +
-        (if x ∈ rows then yOmF Y lm (x - 1) else 0) +
-        msgOmF (hh + 1) (hh + 1) (fun _ _ ↦ 0) (msgH hh xl M X) lm x) := by
-    conv_lhs => rw [hsplit]
-    rw [show hh + 1 + 5 = hh + 1 + lm.length by rw [hl], col_splitF hr]
-    simp only [Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun x hx ↦ ?_
-    rw [← ksDeltaF_row (hh + 1) (hh + 1) rows ks Y _ _ lm hl (Finset.mem_range.1 hx), Finset.mul_sum]
-    exact Finset.sum_congr rfl fun o _ ↦ by ring
-  rw [e1]
-  have hp := Nat.two_pow_pos (hh + 1)
-  obtain ⟨Mk, hMk⟩ : ∃ Mk, 2 ^ (hh + 1) = Mk + 1 := ⟨2 ^ (hh + 1) - 1, by omega⟩
-  have hsc : ∑ u ∈ range (2 ^ (hh + 1)), scKF rows ρ u * yOmF Y lm u =
-      ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x * (if x ∈ rows then yOmF Y lm (x - 1) else 0) := by
-    rw [hMk, Finset.sum_range_succ, Finset.sum_range_succ']
-    have hlast : Mk + 1 ∉ rows := fun hm ↦ by have := hrows _ hm; omega
-    simp only [scKF, hlast, ite_false, zero_mul, add_zero, h0, mul_zero, Nat.add_sub_cancel]
-    refine Finset.sum_congr rfl fun x _ ↦ ?_
-    split_ifs <;> simp
-  have hY : ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x * (if x ∈ rows then yOmF Y lm (x - 1) else 0) =
-      ∑ l ∈ range 25, eqAtF lm l * ∑ k ∈ range (2 ^ (hh + 1)), scKF rows ρ k * kF (Y k l) := by
-    rw [← hsc]
-    simp only [yOmF, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun k _ ↦ by ring
-  have hin : ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x * inOmF (hh + 1) ks lm x =
-      ∑ l ∈ range 25, eqAtF lm l * stepMleF (hh + 1) ρ (fun x ↦ ks (x + 2 ^ (hh + 1) * l)) := by
-    simp only [inOmF, stepMleF, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun k _ ↦ by ring
-  have hmsg : ∑ x ∈ range (2 ^ (hh + 1)), eqAtF ρ x *
-      msgOmF (hh + 1) (hh + 1) (fun _ _ ↦ 0) (msgH hh xl M X) lm x =
-      ∑ l ∈ range 17, eqAtF lm l * stepMleF (hh + 1) ρ (fun x ↦ msgH hh xl M X x l) := by
-    simp only [msgOmF, ksMsg_self, stepMleF, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun k _ ↦ by ring
-  have key : ∑ l ∈ range 17, eqAtF lm l * stepMleF (hh + 1) ρ (fun x ↦ msgH hh xl M X x l) =
-      (∑ l ∈ range 17, eqAtF lm l * ∑ t ∈ range 2, eqAtF [ρ.getD hh 0] t *
-        ∑ x ∈ range (ksSplitN hh xl), eqAtF (ρ.take hh) x * kF (M t x l)) +
-      selXHF hh xl ρ * ∑ l ∈ range 17, eqAtF lm l *
-        stepMleF (xl + 1) (ρ.take xl ++ [ρ.getD hh 0]) (fun j ↦ X j l) := by
-    rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun l _ ↦ ?_
-    rw [msgH_mle hh xl hxl M X l hr]; ring
-  simp only [mul_add, Finset.sum_add_distrib]
-  rw [hin, hY, hmsg, key]
-  linear_combination hs
+private theorem Lb_congr {f g : ℕ → Bool} (hfg : ∀ j < 1600, f j = g j) (j : ℕ) :
+    Lb f j = Lb g j := by
+  have hcol : ∀ x < 5, ∀ z < 64, colB f x z = colB g x z := fun x hx z hz ↦ by
+    unfold colB
+    rw [hfg _ (by omega), hfg _ (by omega), hfg _ (by omega), hfg _ (by omega), hfg _ (by omega)]
+  unfold Lb thetaB
+  rw [hfg _ rhoPiSrc_lt,
+    hcol _ (Nat.mod_lt _ (by norm_num)) _ (Nat.mod_lt _ (by norm_num)),
+    hcol _ (Nat.mod_lt _ (by norm_num)) _ (Nat.mod_lt _ (by norm_num))]
+
+private theorem keccakState_eq_of_sbit {a b : KeccakState} (h : ∀ j < 1600, sbit a j = sbit b j) :
+    a = b := by
+  refine Vector.ext fun l hl ↦ ?_
+  rw [← LeanVM.Protocol.KeccakGkr.lane_eq _ hl, ← LeanVM.Protocol.KeccakGkr.lane_eq _ hl]
+  apply UInt64.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro z hz
+  have := h (64 * l + z) (by omega)
+  rwa [sbit_lane a l hz, sbit_lane b l hz] at this
+
+private theorem laneWord_eq_of_bits {a : KeccakState} {w : K} {l : ℕ} (hl : l < 25)
+    (h : ∀ z < 64, sbit a (64 * l + z) = w.toBitVec.getLsbD z) :
+    w = laneWord a l := by
+  unfold laneWord
+  show K.ofLane w.lane = K.ofLane (Keccak.lane a l)
+  refine congrArg K.ofLane (UInt64.eq_of_toBitVec_eq (BitVec.eq_of_getLsbD_eq fun z hz ↦ ?_))
+  have := h z hz
+  rw [sbit_lane a l hz] at this
+  exact this.symm
+
+/-- Single `(h + 15)`-bit `MITM-TOP` mismatch table (`rxm: h+3`, `rzy: 9`, `rc: 3`). -/
+def mitmDeltaB (h : ℕ) (col : ℕ → K) (Y : ℕ → ℕ → K) (w : ℕ) : E2 :=
+  let z := w % 2 ^ (h + 3)
+  let u := (w / 2 ^ (h + 3)) % 2 ^ 9
+  let cx := w / 2 ^ (h + 12)
+  if activeZB h z ∧ u < 320 ∧ cx < 5 then
+    let m := z / 2 ^ h
+    let x := z % 2 ^ h
+    let j := 64 * (cx + 5 * (u / 64)) + u % 64
+    bitF (Lb (afterRoundB (statesOfB (inState h col) 2) 1 m x) j) +
+      bitF (chiInvB (topXorRc (topStateOf h col Y) m x) j)
+  else 0
+
+theorem valid_of_mitmDeltaB_zero (h nt : ℕ) (col : ℕ → K) (Y : ℕ → ℕ → K) (hh : 5 ≤ h) (hnt : nt ≤ 25)
+    (hz : ZeroOnF (mitmDeltaB h col Y) [] (h + 15)) :
+    RegionValidB h col ∧ OutRel29 h nt col Y := by
+  rw [zeroOnF_nil] at hz
+  have h29lt : 29 * 2 ^ (h - 5) < 2 ^ h := by
+    have h32 := two_pow_eq_32_mul hh
+    have hpos := Nat.two_pow_pos (h - 5); omega
+  have hbitEq : ∀ m < 6, ∀ x < 29 * 2 ^ (h - 5), ∀ j < 1600,
+      Lb (afterRoundB (statesOfB (inState h col) 2) 1 m x) j =
+        chiInvB (topXorRc (topStateOf h col Y) m x) j := by
+    intro m hm x hx j hj
+    set z := 2 ^ h * m + x
+    set u := 64 * (j / 64 / 5) + j % 64
+    set cx := j / 64 % 5
+    have hzlt : z < 2 ^ (h + 3) := by dsimp only [z]; rw [pow_add]; nlinarith [Nat.two_pow_pos h]
+    have hult : u < 320 := by omega
+    have hu9 : u < 2 ^ 9 := by omega
+    have hcx : cx < 5 := Nat.mod_lt _ (by norm_num)
+    set w := z + 2 ^ (h + 3) * (u + 2 ^ 9 * cx)
+    have hwlt : w < 2 ^ (h + 15) := by
+      dsimp only [w]
+      have h1 : 2 ^ (h + 15) = 2 ^ (h + 3) * (2 ^ 9 * 8) := by
+        rw [show h + 15 = (h + 3) + (9 + 3) by omega, pow_add, pow_add]; norm_num
+      rw [h1]
+      have : u + 2 ^ 9 * cx < 2 ^ 9 * 8 := by nlinarith
+      nlinarith [Nat.two_pow_pos (h + 3)]
+    have hzw : w % 2 ^ (h + 3) = z := by
+      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hzlt]
+    have huw : (w / 2 ^ (h + 3)) % 2 ^ 9 = u := by
+      rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos (h + 3)), Nat.div_eq_of_lt hzlt, zero_add,
+        Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hu9]
+    have hcxw : w / 2 ^ (h + 12) = cx := by
+      rw [show h + 12 = (h + 3) + 9 by omega, pow_add, ← Nat.div_div_eq_div_mul,
+        Nat.add_mul_div_left _ _ (Nat.two_pow_pos (h + 3)), Nat.div_eq_of_lt hzlt, zero_add,
+        Nat.add_mul_div_left _ _ (Nat.two_pow_pos 9), Nat.div_eq_of_lt hu9, zero_add]
+    have hmEq : z / 2 ^ h = m := by
+      rw [Nat.mul_add_div (Nat.two_pow_pos h), Nat.div_eq_of_lt (by omega : x < 2 ^ h), add_zero]
+    have hxEq : z % 2 ^ h = x := by
+      rw [Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega : x < 2 ^ h)]
+    have hjEq : 64 * (cx + 5 * (u / 64)) + u % 64 = j := by omega
+    have hw0 := hz w hwlt
+    simp only [mitmDeltaB, hzw, huw, hcxw, activeZB, hmEq, hxEq, hm, hx, hult, hcx, and_self,
+      ↓reduceIte, hjEq] at hw0
+    have heq := addF_eq_zero_iff.1 hw0
+    cases h1 : Lb (afterRoundB (statesOfB (inState h col) 2) 1 m x) j <;>
+      cases h2 : chiInvB (topXorRc (topStateOf h col Y) m x) j <;>
+      simp [h1, h2, bitF] at heq ⊢
+  have houtEq : ∀ m < 6, ∀ x < 29 * 2 ^ (h - 5), ∀ j < 1600,
+      sbit (roundsFrom (4 * m) 4 (inState h col m x)) j = topStateOf h col Y m x j := by
+    intro m hm x hx j hj
+    have hchi : chiB (Lb (afterRoundB (statesOfB (inState h col) 2) 1 m x)) j =
+        chiB (chiInvB (topXorRc (topStateOf h col Y) m x)) j := by
+      unfold chiB
+      rw [hbitEq m hm x hx j hj, hbitEq m hm x hx _ (keccakAlong_lt 1 hj), hbitEq m hm x hx _ (keccakAlong_lt 2 hj)]
+    rw [chiB_chiInvB] at hchi
+    have hL1 : ∀ j' < 1600, Lb (afterRoundB (statesOfB (inState h col) 2) 1 m x) j' =
+        Lb (statesOfB (inState h col) 1 m x) j' := fun j' _ ↦
+      Lb_congr (fun k hk ↦ (statesOfB_round (inState h col) (by omega) m x k hm hk).symm) j'
+    have hchi1 : chiB (Lb (statesOfB (inState h col) 1 m x)) j = topXorRc (topStateOf h col Y) m x j := by
+      rw [← hchi]; unfold chiB
+      rw [hL1 j hj, hL1 _ (keccakAlong_lt 1 hj), hL1 _ (keccakAlong_lt 2 hj)]
+    have h0 : sbit (roundsFrom (4 * m) 4 (inState h col m x)) j =
+        afterRoundB (statesOfB (inState h col) 1) 0 m x j :=
+      statesOfB_round (inState h col) (d := 0) (by omega) m x j hm hj
+    rw [h0, afterRoundB, roundB, hchi1, topXorRc]
+    cases topStateOf h col Y m x j <;> cases iotaB (layerRCB 0 m) j <;> decide
+  have hv : RegionValidB h col := by
+    intro m hm x hx
+    apply keccakState_eq_of_sbit
+    intro j hj
+    have h1 := houtEq m (by omega) x hx j hj
+    simp only [topStateOf, hm, ↓reduceIte] at h1
+    exact h1.symm
+  refine ⟨hv, fun l hl x hx ↦ ?_⟩
+  rw [← RegionValidB_out hv hx]
+  apply laneWord_eq_of_bits (by omega : l < 25)
+  intro z hz
+  have h1 := houtEq 5 (by norm_num) x hx (64 * l + z) (by omega)
+  simp only [topStateOf, show ¬ (5 : ℕ) < 5 by omega, ↓reduceIte,
+    show (64 * l + z) / 64 = l by omega, show (64 * l + z) % 64 = z by omega] at h1
+  exact h1
+
+private theorem mitm_fwd_term (w : List E2) (T : ℕ → Bool) (rc : UInt64) :
+    ∑ j ∈ range 1600, w.getD j 0 * bitF (Lb (roundB rc T) j) =
+      iotaWF rc (linearTransposeF w) +
+        ∑ j ∈ range 1600, (linearTransposeF w).getD j 0 * bitF (chiB (Lb T) j) := by
+  rw [transpose_bitsF]
+  have har : ∀ j ∈ range 1600, (linearTransposeF w).getD j 0 * bitF (roundB rc T j) =
+      (linearTransposeF w).getD j 0 * bitF (iotaB rc j) +
+        (linearTransposeF w).getD j 0 * bitF (chiB (Lb T) j) := fun j _ ↦ by
+    rw [roundB, bitF_xor, mul_add, add_comm]
+  rw [Finset.sum_congr rfl har, Finset.sum_add_distrib, ← sum_iotaBF]
+
+theorem foldTF_mitmDeltaB (h : ℕ) (hh : 5 ≤ h) (col : ℕ → K) (Y : ℕ → ℕ → K)
+    {r : List E2} (hr : r.length = h + 15) :
+    let rxm := r.take (h + 3)
+    let rzy := (r.drop (h + 3)).take 9
+    let rc := r.drop (h + 12)
+    let wFwd := linearTransposeF (mitmOutWt rzy rc)
+    foldTF (mitmDeltaB h col Y) r 0 =
+      iotaSB h 1 ⟨0, [], rxm, wFwd⟩ +
+        FPMitm (statesOfB (inState h col) 2) (topXorRc (topStateOf h col Y)) h wFwd rzy rc rxm [] := by
+  dsimp only
+  set rxm := r.take (h + 3)
+  set rzy := (r.drop (h + 3)).take 9
+  set rc := r.drop (h + 12)
+  set wFwd := linearTransposeF (mitmOutWt rzy rc) with hwFwd
+  have hrxm : rxm.length = h + 3 := by simp [rxm, hr]
+  have hrzy : rzy.length = 9 := by simp [rzy, hr]
+  have hsplit : r = rxm ++ (rzy ++ rc) := by
+    simp only [rxm, rzy, rc]
+    rw [show r.drop (h + 12) = (r.drop (h + 3)).drop 9 by rw [List.drop_drop, show h + 3 + 9 = h + 12 by omega],
+      List.take_append_drop, List.take_append_drop]
+  unfold foldTF
+  rw [hr, mul_zero]
+  simp only [Nat.add_zero]
+  rw [show 2 ^ (h + 15) = (8 * 512) * 2 ^ (h + 3) by
+        rw [show h + 15 = (h + 3) + 12 by omega, pow_add]; ring,
+    sum_range_mulK (8 * 512) (2 ^ (h + 3)), Finset.sum_comm]
+  have hinner : ∀ z ∈ range (2 ^ (h + 3)),
+      ∑ v ∈ range (8 * 512), eqAtF r (2 ^ (h + 3) * v + z) * mitmDeltaB h col Y (2 ^ (h + 3) * v + z) =
+      if activeZB h z then
+        eqAtF rxm z * (
+          iotaWF (layerRCB 1 (z / 2 ^ h)) wFwd +
+          (∑ j ∈ range 1600, wFwd.getD j 0 * bitF (chiB (Lb (statesOfB (inState h col) 2 (z / 2 ^ h) (z % 2 ^ h))) j)) +
+          (∑ j ∈ range 1600, (mitmOutWt rzy rc).getD j 0 * bitF (chiInvB (topXorRc (topStateOf h col Y) (z / 2 ^ h) (z % 2 ^ h)) j)))
+      else 0 := by
+    intro z hz
+    have hz' := Finset.mem_range.1 hz
+    rw [sum_range_mulK 8 512]
+    split_ifs with hact
+    · rw [show (8 : ℕ) = 5 + 3 from rfl, Finset.sum_range_add]
+      have hcxHi : ∑ k ∈ range 3, ∑ u ∈ range 512,
+          eqAtF r (2 ^ (h + 3) * (512 * (5 + k) + u) + z) *
+            mitmDeltaB h col Y (2 ^ (h + 3) * (512 * (5 + k) + u) + z) = 0 := by
+        refine Finset.sum_eq_zero fun k _ ↦ Finset.sum_eq_zero fun u hu ↦ ?_
+        have hu' := Finset.mem_range.1 hu
+        have hcx : (2 ^ (h + 3) * (512 * (5 + k) + u) + z) / 2 ^ (h + 12) = 5 + k := by
+          rw [show 2 ^ (h + 12) = 2 ^ (h + 3) * 2 ^ 9 by rw [← pow_add], ← Nat.div_div_eq_div_mul,
+            Nat.mul_add_div (Nat.two_pow_pos (h + 3)), Nat.div_eq_of_lt hz', add_zero,
+            show (2 : ℕ) ^ 9 = 512 from rfl, Nat.mul_add_div (by norm_num), Nat.div_eq_of_lt hu', add_zero]
+        rw [mitmDeltaB, hcx, if_neg (by omega), mul_zero]
+      rw [hcxHi, add_zero]
+      have h5 : ∀ cx ∈ range 5, ∑ u ∈ range 512,
+          eqAtF r (2 ^ (h + 3) * (512 * cx + u) + z) *
+            mitmDeltaB h col Y (2 ^ (h + 3) * (512 * cx + u) + z) =
+          eqAtF rxm z * ∑ u ∈ range 320,
+            (mitmOutWt rzy rc).getD (64 * (cx + 5 * (u / 64)) + u % 64) 0 *
+              (bitF (Lb (afterRoundB (statesOfB (inState h col) 2) 1 (z / 2 ^ h) (z % 2 ^ h)) (64 * (cx + 5 * (u / 64)) + u % 64)) +
+               bitF (chiInvB (topXorRc (topStateOf h col Y) (z / 2 ^ h) (z % 2 ^ h)) (64 * (cx + 5 * (u / 64)) + u % 64))) := by
+        intro cx hcx
+        have hcx' := Finset.mem_range.1 hcx
+        rw [show (512 : ℕ) = 320 + 192 from rfl, Finset.sum_range_add]
+        have huHi : ∑ k ∈ range 192,
+            eqAtF r (2 ^ (h + 3) * (512 * cx + (320 + k)) + z) *
+              mitmDeltaB h col Y (2 ^ (h + 3) * (512 * cx + (320 + k)) + z) = 0 := by
+          refine Finset.sum_eq_zero fun k hk ↦ ?_
+          have hk' := Finset.mem_range.1 hk
+          have huw : ((2 ^ (h + 3) * (512 * cx + (320 + k)) + z) / 2 ^ (h + 3)) % 2 ^ 9 = 320 + k := by
+            rw [Nat.mul_add_div (Nat.two_pow_pos (h + 3)), Nat.div_eq_of_lt hz', add_zero,
+              show (2 : ℕ) ^ 9 = 512 from rfl, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+          rw [mitmDeltaB, huw, if_neg (by omega), mul_zero]
+        rw [huHi, add_zero, Finset.mul_sum]
+        refine Finset.sum_congr rfl fun u hu ↦ ?_
+        have hu' := Finset.mem_range.1 hu
+        have hzw : (2 ^ (h + 3) * (512 * cx + u) + z) % 2 ^ (h + 3) = z := by
+          rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hz']
+        have hdv : (2 ^ (h + 3) * (512 * cx + u) + z) / 2 ^ (h + 3) = 512 * cx + u := by
+          rw [Nat.mul_add_div (Nat.two_pow_pos (h + 3)), Nat.div_eq_of_lt hz', add_zero]
+        have huw : ((2 ^ (h + 3) * (512 * cx + u) + z) / 2 ^ (h + 3)) % 2 ^ 9 = u := by
+          rw [hdv, show (2 : ℕ) ^ 9 = 512 from rfl, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+        have hcxw : (2 ^ (h + 3) * (512 * cx + u) + z) / 2 ^ (h + 12) = cx := by
+          rw [show 2 ^ (h + 12) = 2 ^ (h + 3) * 2 ^ 9 by rw [← pow_add], ← Nat.div_div_eq_div_mul, hdv,
+            show (2 : ℕ) ^ 9 = 512 from rfl, Nat.mul_add_div (by norm_num), Nat.div_eq_of_lt (by omega), add_zero]
+        have heqR : eqAtF r (2 ^ (h + 3) * (512 * cx + u) + z) = eqAtF rxm z * (eqAtF rzy u * eqAtF rc cx) := by
+          conv_lhs => rw [hsplit]
+          rw [eqAtF_append, hrxm, eqAtF_mod rxm, hrxm, hzw, hdv,
+            eqAtF_append, hrzy, eqAtF_mod rzy, hrzy,
+            show (2 : ℕ) ^ 9 = 512 from rfl, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega),
+            Nat.mul_add_div (by norm_num), Nat.div_eq_of_lt (by omega), add_zero]
+        have hjlt : 64 * (cx + 5 * (u / 64)) + u % 64 < 1600 := by omega
+        have hmwt : (mitmOutWt rzy rc).getD (64 * (cx + 5 * (u / 64)) + u % 64) 0 = eqAtF rzy u * eqAtF rc cx := by
+          rw [mitmOutWt_getD rzy rc hjlt,
+            show (64 * (cx + 5 * (u / 64)) + u % 64) / 64 = cx + 5 * (u / 64) by omega,
+            show (64 * (cx + 5 * (u / 64)) + u % 64) % 64 = u % 64 by omega,
+            show (cx + 5 * (u / 64)) / 5 = u / 64 by omega,
+            show (cx + 5 * (u / 64)) % 5 = cx by omega,
+            show 64 * (u / 64) + u % 64 = u by omega]
+        rw [mitmDeltaB, hzw, huw, hcxw, if_pos ⟨hact, hu', hcx'⟩, heqR, hmwt, mul_assoc]
+      rw [Finset.sum_congr rfl h5, ← Finset.mul_sum]
+      refine congrArg (HMul.hMul _) ?_
+      have h1600 : ∑ cx ∈ range 5, ∑ u ∈ range 320,
+            (mitmOutWt rzy rc).getD (64 * (cx + 5 * (u / 64)) + u % 64) 0 *
+              (bitF (Lb (afterRoundB (statesOfB (inState h col) 2) 1 (z / 2 ^ h) (z % 2 ^ h)) (64 * (cx + 5 * (u / 64)) + u % 64)) +
+               bitF (chiInvB (topXorRc (topStateOf h col Y) (z / 2 ^ h) (z % 2 ^ h)) (64 * (cx + 5 * (u / 64)) + u % 64))) =
+          ∑ j ∈ range 1600, (mitmOutWt rzy rc).getD j 0 *
+            (bitF (Lb (afterRoundB (statesOfB (inState h col) 2) 1 (z / 2 ^ h) (z % 2 ^ h)) j) +
+             bitF (chiInvB (topXorRc (topStateOf h col Y) (z / 2 ^ h) (z % 2 ^ h)) j)) := by
+        symm
+        rw [show (1600 : ℕ) = 25 * 64 from rfl, sum_range_mulK 25 64,
+          show (25 : ℕ) = 5 * 5 from rfl, sum_range_mulK 5 5,
+          show (320 : ℕ) = 5 * 64 from rfl]
+        conv_rhs => arg 2; ext cx; rw [sum_range_mulK 5 64]
+        conv_rhs => rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun y hy ↦ ?_
+        have hy' := Finset.mem_range.1 hy
+        rw [Finset.sum_comm]
+        conv_lhs => rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun cx _ ↦ Finset.sum_congr rfl fun b hb ↦ ?_
+        have hb' := Finset.mem_range.1 hb
+        simp only [show (64 * y + b) / 64 = y by omega, show (64 * y + b) % 64 = b by omega, Nat.add_comm cx (5 * y)]
+      rw [h1600]
+      simp only [mul_add, Finset.sum_add_distrib]
+      rw [hwFwd]
+      generalize mitmOutWt rzy rc = w0
+      have harg : afterRoundB (statesOfB (inState h col) 2) 1 (z / 2 ^ h) (z % 2 ^ h) =
+          roundB (layerRCB 1 (z / 2 ^ h)) (statesOfB (inState h col) 2 (z / 2 ^ h) (z % 2 ^ h)) := rfl
+      rw [harg, mitm_fwd_term]
+    · refine Finset.sum_eq_zero fun cx _ ↦ Finset.sum_eq_zero fun u _ ↦ ?_
+      have hzw : (2 ^ (h + 3) * (512 * cx + u) + z) % 2 ^ (h + 3) = z := by
+        rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hz']
+      rw [mitmDeltaB, hzw, if_neg (fun h3 ↦ hact h3.1), mul_zero]
+  rw [Finset.sum_congr rfl hinner, FPMitm_nil, iota_eqSB h 1 ⟨0, [], rxm, wFwd⟩ hrxm,
+    ← sum_segmentB hh hrxm (fun m ↦ iotaWF (layerRCB 1 m) wFwd), ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun z _ ↦ ?_
+  split_ifs
+  · ring
+  · simp
+
+theorem mitmDeltaB_zeroOn (h : ℕ) (hh : 5 ≤ h) (col : ℕ → K) (Y : ℕ → ℕ → K)
+    {r : List E2} (hr : r.length = h + 15)
+    (heq : iotaSB h 1 ⟨0, [], r.take (h + 3), linearTransposeF (mitmOutWt ((r.drop (h + 3)).take 9) (r.drop (h + 12)))⟩ =
+      FPMitm (statesOfB (inState h col) 2) (topXorRc (topStateOf h col Y)) h
+        (linearTransposeF (mitmOutWt ((r.drop (h + 3)).take 9) (r.drop (h + 12))))
+        ((r.drop (h + 3)).take 9) (r.drop (h + 12)) (r.take (h + 3)) []) :
+    ZeroOnF (mitmDeltaB h col Y) r (h + 15) := by
+  intro y hy
+  have hy0 : y = 0 := by rw [hr, Nat.sub_self, pow_zero] at hy; omega
+  subst hy0
+  rw [foldTF_mitmDeltaB h hh col Y hr, heq, CharTwo.add_self_eq_zero]
+
+end MitmCallerB
+
+/-! ## Doom-calculus specs (`spongeSpecMultiW`, `spongeSpecMulti`) -/
+
+/-- Claims left by `spCaller6Multi h` on an arbitrary input column `col` (including `SP-NO-SEG0` `colOfB`) and `Y`:
+depth-4 `spBot` + top-state `spTop`. -/
+def SpongeClaimsB (h _nt : ℕ) (col : ℕ → K) (Y : ℕ → ℕ → K) (out : SpOutB) : Prop :=
+  ClaimTrueB (statesOfB (inState h col) 4) h out.1 ∧
+    ClaimTrueB (topStateOf h col Y) h out.2
+
+/-- Lengths of `spCaller6Multi h`'s output (`ClaimShapeB h spBot ∧ ClaimShapeB h spTop`). -/
+def SpongeShapeB (h : ℕ) (out : SpOutB) : Prop :=
+  ClaimShapeB h out.1 ∧ ClaimShapeB h out.2
 
 variable {β : Type} {C : List Ev → Set β} [Finite β]
 
-/-- **The two-half `KS` link, `b1-link`**: from doom of the sponge link with the two halves' messages and `R` to
-doom of `LinkSumB` at the coordinates and `R`. Lead `0`; the coordinates `c = 1`. -/
-theorem ksLinkSpecB (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (hh xl : ℕ)
-    (hxl : xl ≤ hh) (rows : List ℕ) (hrows : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ (hh + 1)) (ks : β → ℕ → K)
-    (Y : β → ℕ → ℕ → K) (M : β → ℕ → ℕ → ℕ → K) (X : β → ℕ → ℕ → K) (R : β → Prop) :
-    Nonempty (Spec (ksLinkProgB hh)
-      (Doomed C (fun q ↦ SpongeLink (hh + 1) rows (ks q) (Y q) (msgH hh xl (M q) (X q)) ∧ R q))
-      (fun kc hist ↦ kc.length = hh + 1 + 5 ∧ Doomed C (fun q ↦
-        LinkSumB hh xl rows (ks q) (Y q) (M q) (X q) kc ∧ R q) hist)
-      εS 0 0) := by
-  let M0 : β → ℕ → ℕ → K := fun _ _ _ ↦ 0
-  let T' : β → ℕ → ℕ → K := fun q ↦ msgH hh xl (M q) (X q)
-  have h0 : 0 ∉ rows := fun h ↦ by have := hrows 0 h; omega
-  have hz1 : ((1 : ℕ) : ℝ≥0∞) * errG gC1 1 + 0 ≤ εS := by
-    rw [add_zero, errG_grpEpsE]; exact table_arch7_εS.1
-  exact ⟨(zeroSpecE2 (T := 0) hst hcard (g := gC1) (by norm_num)
-      (fun q ↦ ksDeltaF (hh + 1) (hh + 1) rows (ks q) (Y q) (M0 q) (T' q)) R (n := hh + 1 + 5) (m := (hh + 1) + 4)
-      le_rfl hz1).mono
-    (fun hist (hd : Doomed C (fun q ↦ SpongeLink (hh + 1) rows (ks q) (Y q)
-        (msgH hh xl (M q) (X q)) ∧ R q) hist) ↦ Doomed.mono hd fun q ⟨hz, hR⟩ ↦
-      ⟨by have := spongeLink_of_zeroF (hh + 1) (hh + 1) rows (ks q) (Y q) (M0 q) (T' q) hz
-          rwa [ksMsg_self] at this, hR⟩)
-    (fun kc _ ⟨hl, hd⟩ ↦ ⟨hl, Doomed.mono hd fun q ⟨hs, hR⟩ ↦
-      ⟨zero_of_linkSum hh xl hxl rows h0 (fun i hi ↦ (hrows i hi).2) (ks q) (Y q) (M q) (X q) hl hs, hR⟩⟩)
-    le_rfl le_rfl le_rfl⟩
+abbrev SpPostB (h nt : ℕ) (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop) (out : SpOutB)
+    (hist : List Ev) : Prop :=
+  SpongeShapeB h out ∧ Doomed C (fun q ↦ SpongeClaimsB h nt (col q) (Y q) out ∧ R q) hist
 
-end Lvm6.KsH
+private theorem mitmStart_err {h : ℕ} (hle : h + 15 ≤ 50) :
+    (2 : ℝ≥0∞)⁻¹ ^ gMitmStartB * ((h + 14 + 1 : ℕ) * errG 0 1) + 0 ≤ εS := by
+  have h1 : (2 : ℝ≥0∞)⁻¹ ^ gMitmStartB * ((h + 14 + 1 : ℕ) * errG 0 1) + 0 ≤
+      (2 : ℝ≥0∞)⁻¹ ^ gMitmStartB * ((50 : ℕ) * errG 0 1) + 0 := by
+    gcongr
+  exact h1.trans (grp_le (c := 50) (g := gMitmStartB) (by unfold grpEps epsS gMitmStartB; norm_num))
 
-end
+open Classical in
+noncomputable def spongeSpecMultiW (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (m nt : ℕ)
+    (hm5 : 5 ≤ m + 1) (hmLe : m + 1 + 15 ≤ 50) (hnt : nt ≤ 25)
+    (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop) :
+    Spec (spCaller6Multi (m + 1))
+      (Doomed C (fun q ↦ RegionValidB (m + 1) (col q) ∧ OutRel29 (m + 1) nt (col q) (Y q) ∧ R q))
+      (SpPostB (C := C) (m + 1) nt col Y R) εS 0 0 :=
+  let δ := fun q ↦ mitmDeltaB (m + 1) (col q) (Y q)
+  ((gPointSpec (T := 0) hst hcard (g := gMitmStartB) (by norm_num) (m + 1 + 14)
+      (ZeroAliveF δ R (m + 1 + 15)) (errG 0 1)
+      (fun acc q hq ↦ zeroAliveG_escape (g := 0) (by norm_num) δ R (m + 1 + 15) acc q hq)
+      εS_lt_one (mitmStart_err hmLe)).mono
+    (fun _ hd ↦ Doomed.mono hd fun q ⟨_, hz, hR⟩ ↦
+      ⟨(valid_of_mitmDeltaB_zero (m + 1) nt (col q) (Y q) hm5 hnt hz).1,
+        (valid_of_mitmDeltaB_zero (m + 1) nt (col q) (Y q) hm5 hnt hz).2, hR⟩)
+    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun r ↦
+  if hr : r.length = m + 1 + 15 then
+    (layersMitmSpec hst hcard R (fun q ↦ inState (m + 1) (col q))
+        (fun q ↦ topStateOf (m + 1) (col q) (Y q))
+        (m + 1) hm5 (r.take (m + 1 + 3)) ((r.drop (m + 1 + 3)).take 9) (r.drop (m + 1 + 12))
+        (by simp [hr]) (by simp [hr])).mono
+      (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨heq, hR⟩ ↦
+        ⟨by omega, mitmDeltaB_zeroOn (m + 1) hm5 (col q) (Y q) hr heq, hR⟩)
+      (fun p _ hp ↦ ⟨⟨hp.1, hp.2.1⟩, Doomed.mono hp.2.2 fun q ⟨⟨h1, h2⟩, hR⟩ ↦ ⟨h1, h2, hR⟩⟩)
+      le_rfl le_rfl le_rfl
+  else Spec.dead.mono (fun _ hd ↦ hr hd.1) (fun _ _ h' ↦ h') le_rfl zero_le le_rfl
 
--- New for H6 (shape B): the two-half sponge link restricts to each half. Half `t` of the κ_s = 14 batch (rows
--- `x + 8192·t`) with continuation rows `rows ∪ (rows + 8192)` (`rows ⊆ [1, 8192)`) and the messages `msgH 13 10`
--- is a κ_s = 13 sponge link with P17's message split `ksMsg 7168` on child `t`'s stream and `X`'s rows `+ 1024·t`:
--- the form `NodeFacts6` asks of a node's sponge (`Lvm.KG.SpongeLink 13 (rowsBK2 B 7567 8032) …`).
+/-- Unpacked multi-segment `MITM-TOP` Direct-Frobenius sponge caller spec (`5 ≤ h ≤ 35, nt ≤ 25`, 29/32 rows). -/
+theorem spongeSpecMulti (h nt : ℕ) (hh : 5 ≤ h) (hle : h + 15 ≤ 50) (hnt : nt ≤ 25)
+    {β : Type} [Finite β] (C : List Ev → Set β) (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1)
+    (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop) :
+    Nonempty (Spec (spCaller6Multi h)
+      (Doomed C (fun q ↦ RegionValidB h (col q) ∧ OutRel29 h nt (col q) (Y q) ∧ R q))
+      (SpPostB (C := C) h nt col Y R) εS 0 0) := by
+  obtain ⟨m, rfl⟩ : ∃ m, h = m + 1 := ⟨h - 1, by omega⟩
+  exact ⟨spongeSpecMultiW hst hcard m nt (by omega) hle hnt col Y R⟩
 
-/-!
-# The sponge link of a half (`spongeLink_half`)
+/-! ## Schedule `Follows` and `Stmt.noCommit` (`MITM-TOP`, 3 layers, Direct-Frobenius) -/
 
-* `rowsH rows = rows ++ rows.map (· + 2^hh)`: the continuation rows of both halves.
-* `ksHalf hh t ks`: half `t`'s `KS` table at `2^hh` rows (`KS` word `x + 2^(hh+1)·l` of row `x + 2^hh·t`);
-  `yHalf`, `xHalf`: `Y`'s rows and `X`'s rows of half `t`.
-* **`spongeLink_half`**: `SpongeLink (hh+1) (rowsH rows) ks Y (msgH hh xl M X)` gives, for `t < 2`,
-  `SpongeLink hh rows (ksHalf hh t ks) (yHalf hh t Y) (ksMsg (ksSplitN hh xl) (M t) (xHalf xl t X))`.
--/
+/-- `MITM-TOP` top 2-round layer items (`κ + 3` deg-3 equality `rnd 3 2` + `9` deg-4 plain `rnd 4 3` + `E(9), G(3)`). -/
+def mitmLayerItemsB (κ : ℕ) : List Item :=
+  rep (κ + 3) (rnd 3 2) ++ rep 9 (rnd 4 3) ++ [.E 9, .G 3]
 
-set_option autoImplicit false
+/-- Standard `080` layers 2–3 items (`κ + 3` `rnd 2 2` + `9` `rnd 3 2` + `E(4), G(3)`). -/
+def layerItemsB (κ : ℕ) : List Item :=
+  rep (κ + 3) (rnd 2 2) ++ rep 9 (rnd 3 2) ++ [.E 4, .G 3]
 
-namespace Lvm6.KsH
+/-- `MITM-TOP` sponge core items: `mitmLayerItemsB` + 2 standard `layerItemsB`. -/
+def coreItemsB (κ : ℕ) : List Item :=
+  mitmLayerItemsB κ ++ rep 2 (layerItemsB κ)
 
-open LeanVM.Parameters
-open Lvm.KG (SpongeLink ksMsg ksSplitN)
+/-- `MITM-TOP` sponge caller + core items (`G(6), D(h+14)` + 3-layer core). -/
+def spItemsB (h : ℕ) : List Item :=
+  [.G 6, .D (h + 14)] ++ coreItemsB h
 
-/-- The continuation rows of both halves. -/
-def rowsH (hh : ℕ) (rows : List ℕ) : List ℕ := rows ++ rows.map (· + 2 ^ hh)
+theorem mitmLayerItemsB_eq (κ : ℕ) : mitmLayerItemsB κ =
+    rep (κ + 3) (rnd 3 2) ++ (rep 9 (rnd 4 3) ++ ([.E 9] ++ [.G 3])) := by
+  simp only [mitmLayerItemsB, List.append_assoc, List.cons_append, List.nil_append]
 
-/-- Half `t`'s `KS` table on `2^hh` rows: word `x + 2^hh·l` is the batch's word `x + 2^hh·t + 2^(hh+1)·l`. -/
-def ksHalf (hh t : ℕ) (ks : ℕ → K) (w : ℕ) : K := ks (w % 2 ^ hh + 2 ^ hh * t + 2 ^ (hh + 1) * (w / 2 ^ hh))
+theorem layerItemsB_eq (κ : ℕ) : layerItemsB κ =
+    rep (κ + 3) (rnd 2 2) ++ (rep 9 (rnd 3 2) ++ ([.E 4] ++ [.G 3])) := by
+  simp only [layerItemsB, List.append_assoc, List.cons_append, List.nil_append]
 
-/-- Half `t`'s `Y` rows. -/
-def yHalf (hh t : ℕ) (Y : ℕ → ℕ → K) (i l : ℕ) : K := Y (i + 2 ^ hh * t) l
+theorem spItemsB_eq (h : ℕ) : spItemsB h =
+    [.G 6, .D (h + 14)] ++ (mitmLayerItemsB h ++ rep 2 (layerItemsB h)) := by
+  simp only [spItemsB, coreItemsB, List.append_assoc, List.cons_append, List.nil_append]
 
-/-- Half `t`'s `X` rows (`X`'s row `j + 2^xl·t`). -/
-def xHalf (xl t : ℕ) (X : ℕ → ℕ → K) (j l : ℕ) : K := X (j + 2 ^ xl * t) l
+section FollowB
 
-theorem mem_rowsH {hh : ℕ} {rows : List ℕ} (hr : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ hh) {t i : ℕ} (ht : t < 2)
-    (hi : i < 2 ^ hh) : i + 2 ^ hh * t ∈ rowsH hh rows ↔ i ∈ rows := by
-  unfold rowsH
-  rw [List.mem_append, List.mem_map]
-  interval_cases t
-  · simp only [mul_zero, add_zero]
-    constructor
-    · rintro (h | ⟨r, hr', he⟩)
-      · exact h
-      · have := hr r hr'; omega
-    · exact Or.inl
-  · simp only [mul_one]
-    constructor
-    · rintro (h | ⟨r, hr', he⟩)
-      · have := hr _ h; omega
-      · have : r = i := by omega
-        exact this ▸ hr'
-    · exact fun h ↦ Or.inr ⟨i, h, rfl⟩
+variable (L : List V.Lev)
 
-/-- **The link of a half.** -/
-theorem spongeLink_half (hh xl : ℕ) (hxl : xl ≤ hh) (rows : List ℕ) (hr : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ hh)
-    (ks : ℕ → K) (Y : ℕ → ℕ → K) (M : ℕ → ℕ → ℕ → K) (X : ℕ → ℕ → K)
-    (H : SpongeLink (hh + 1) (rowsH hh rows) ks Y (msgH hh xl M X)) (t : ℕ) (ht : t < 2) :
-    SpongeLink hh rows (ksHalf hh t ks) (yHalf hh t Y) (ksMsg (ksSplitN hh xl) (M t) (xHalf xl t X)) := by
-  intro i hi l hl
-  have hp : 0 < 2 ^ hh := Nat.two_pow_pos hh
-  have hi' : i + 2 ^ hh * t < 2 ^ (hh + 1) := by
-    rw [pow_succ]; interval_cases t <;> omega
-  have e := H (i + 2 ^ hh * t) hi' l hl
-  have hks : ksHalf hh t ks (i + 2 ^ hh * l) = ks (i + 2 ^ hh * t + 2 ^ (hh + 1) * l) := by
-    unfold ksHalf
-    rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hi,
-      zero_add]
-  rw [hks, e]
-  congr 1
-  · by_cases hm : i ∈ rows
-    · have hm' : i + 2 ^ hh * t ∈ rowsH hh rows := (mem_rowsH hr ht hi).2 hm
-      have h1 := (hr i hm).1
-      rw [if_pos hm', if_pos hm, yHalf]
-      congr 1; omega
-    · have hm' : i + 2 ^ hh * t ∉ rowsH hh rows := fun h ↦ hm ((mem_rowsH hr ht hi).1 h)
-      rw [if_neg hm', if_neg hm]
-  · by_cases h17 : l < 17
-    · rw [if_pos h17, if_pos h17]
-      unfold msgH ksMsg xHalf
-      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hi, Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hi,
-        zero_add]
-    · rw [if_neg h17, if_neg h17]
+theorem fq_eqSumcheck (g g' count : ℕ) (hc : 1 ≤ count) : ∀ (rs : List E2) (claim : E2),
+    FollowsQ (fun res : List E2 × E2 ↦ res.1.length = rs.length) (sumcheckE2 g claim count (rs.map some))
+      (opsOf L (rep rs.length (rnd (count - 1) g')))
+  | [], _ => ⟨rfl, rfl⟩
+  | r :: rs, claim => by
+    rw [List.length_cons, show rep (rs.length + 1) (rnd (count - 1) g') =
+        [.E (count - 1)] ++ ([.G g'] ++ rep rs.length (rnd (count - 1) g')) from rfl,
+      opsOf_append, opsOf_append]
+    refine FollowsQ.bind (?_ : FollowsQ (fun _ ↦ True) (roundPolyE2 count claim (some r)) _) fun _ _ ↦
+      FollowsQ.bind (fq_e2Sample L g g') fun _ _ ↦
+      (fq_eqSumcheck g g' count hc rs _).bind_ret fun _ h ↦ by simp [h]
+    unfold roundPolyE2
+    exact (fq_e2Reads L (count - 1)).bind_ret fun _ _ ↦ trivial
 
-/-- Half `t`'s permutation inputs are the batch's at row `x + 2^hh·t`. -/
-theorem inState_half (hh t : ℕ) (col : ℕ → K) {x : ℕ} (hx : x < 2 ^ hh) :
-    LeanVM.Protocol.KeccakGkr.inState hh (ksHalf hh t col) 0 x = LeanVM.Protocol.KeccakGkr.inState (hh + 1) col 0 (x + 2 ^ hh * t) := by
-  unfold LeanVM.Protocol.KeccakGkr.inState
-  congr 1
-  funext l
-  unfold ksHalf
-  have hp : 0 < 2 ^ hh := Nat.two_pow_pos hh
-  rw [mul_zero, zero_add, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx, Nat.add_mul_div_left _ _ hp,
-    Nat.div_eq_of_lt hx, zero_add]
+theorem fq_layerTailBW (h : ℕ) (W : ℕ → E2) (pt : List E2) (hpt : pt.length = h + 3) (lv : List E2 × E2) :
+    FollowsQ (fun c : KClaim E2 ↦ c.point.length = h + 3) (layerTailBW W pt lv)
+      (opsOf L [.E 4] ++ opsOf L [.G 3]) := by
+  unfold layerTailBW
+  exact FollowsQ.bind (fq_e2Reads L 4) fun _ _ ↦ FollowsQ.bind (o₁ := []) (fq_require _) fun _ _ ↦
+    (fq_e2Sample L _ 3).bind_ret fun _ _ ↦ hpt
 
-/-- **The caller's output relation of a half**: `OutRel (hh+1)` on the batch gives `OutRel hh` on half `t`. -/
-theorem outRel_half (hh nt : ℕ) (col : ℕ → K) (Y : ℕ → ℕ → K) (H : Lvm.KG.OutRel (hh + 1) nt col Y) (t : ℕ)
-    (ht : t < 2) : Lvm.KG.OutRel hh nt (ksHalf hh t col) (fun l x ↦ Y l (x + 2 ^ hh * t)) := by
-  intro l hl x hx
-  have hx' : x + 2 ^ hh * t < 2 ^ (hh + 1) := by
-    rw [pow_succ]; interval_cases t <;> omega
-  show Y l (x + 2 ^ hh * t) = _
-  rw [inState_half hh t col hx]
-  exact H l hl _ hx'
+theorem fq_mitmTailB (h : ℕ) (Wfwd Wbwd : ℕ → E2) (pt : List E2) (hpt : pt.length = h + 3) (lv : List E2 × E2) :
+    FollowsQ (fun p : KClaim E2 × KClaim E2 ↦ p.1.point.length = h + 3 ∧ p.2.point.length = h + 3)
+      (mitmTailB h Wfwd Wbwd pt lv) (opsOf L [.E 9] ++ opsOf L [.G 3]) := by
+  unfold mitmTailB
+  exact FollowsQ.bind (fq_e2Reads L 9) fun _ _ ↦ FollowsQ.bind (o₁ := []) (fq_require _) fun _ _ ↦
+    (fq_e2Sample L _ 3).bind_ret fun _ _ ↦ ⟨hpt, hpt⟩
 
-end Lvm6.KsH
+theorem fq_mitmTopLayer (h : ℕ) (rxm rzy rc : List E2) (hrxm : rxm.length = h + 3) :
+    FollowsQ (fun p : KClaim E2 × KClaim E2 ↦ p.1.point.length = h + 3 ∧ p.2.point.length = h + 3)
+      (mitmTopLayer h rxm rzy rc) (opsOf L (mitmLayerItemsB h)) := by
+  rw [mitmLayerItemsB_eq]
+  simp only [opsOf_append]
+  unfold mitmTopLayer
+  refine FollowsQ.bind ((fq_eqSumcheck L _ 2 4 (by norm_num) rxm _).congr (by rw [hrxm])) fun vp hvp ↦ ?_
+  refine FollowsQ.bind (fq_sumcheck L _ 3 5 (by norm_num) 9 _) fun lv _ ↦ ?_
+  exact fq_mitmTailB L h _ _ vp.1 (by simp [hvp, hrxm]) lv
 
-end
+theorem fq_layer6Multi (h step : ℕ) (cl : KClaim E2) (hpt : cl.point.length = h + 3) :
+    FollowsQ (fun c : KClaim E2 ↦ c.point.length = h + 3) (layer6Multi h step cl)
+      (opsOf L (layerItemsB h)) := by
+  rw [layerItemsB_eq]
+  simp only [opsOf_append]
+  unfold layer6Multi
+  refine FollowsQ.bind ((fq_pack L _ 2 cl.point _).congr (by rw [hpt])) fun vp hvp ↦ ?_
+  refine FollowsQ.bind (fq_sumcheck L _ 2 4 (by norm_num) 9 _) fun lv _ ↦ ?_
+  exact fq_layerTailBW L h (fun x ↦ Wt9F cl.weights x lv.1) vp.2 (by simp [hvp, hpt]) lv
 
-section
--- Lvm6Q2Place
--- Two-copy stack placement at `M = 22` (`placeB`, `slotLog = 16`, 58 occupied half-slots,
--- `sp_log = 13`, `hLog = 12`, zero mini-bus, zero Hotwire, zero comRuns).
+theorem fq_layersMitmMulti (h : ℕ) (rxm rzy rc : List E2) (hrxm : rxm.length = h + 3) :
+    FollowsQ (fun _ : KClaim E2 × KClaim E2 ↦ True) (layersMitmMulti h rxm rzy rc)
+      (opsOf L (mitmLayerItemsB h ++ rep 2 (layerItemsB h))) := by
+  unfold layersMitmMulti
+  have hrep : rep 2 (layerItemsB h) = layerItemsB h ++ layerItemsB h := by
+    simp [rep, List.append_nil]
+  rw [hrep, opsOf_append, opsOf_append]
+  refine FollowsQ.bind (fq_mitmTopLayer L h rxm rzy rc hrxm) fun p hp ↦ ?_
+  refine FollowsQ.bind (fq_layer6Multi L h 2 p.1 hp.1) fun c3 hc3 ↦ ?_
+  exact (fq_layer6Multi L h 3 c3 hc3).bind_ret fun _ _ ↦ trivial
 
-/-!
-# The two-copy placement (`PlaceB`, `PlaceB.Ok`, `placeB`, `M = 22`)
+/-- `MITM-TOP` sponge caller + core follows `spItemsB h`. -/
+theorem spCaller6Multi_follows (h : ℕ) (_hh : 5 ≤ h) :
+    Follows (spCaller6Multi h) (opsOf L (spItemsB h)) := by
+  refine FollowsQ.follows (Q := fun _ ↦ True) ?_
+  rw [spItemsB_eq]
+  simp only [opsOf_append]
+  unfold spCaller6Multi
+  refine FollowsQ.bind (fq_gPoint L _ 6 (h + 14)) fun r hr ↦ ?_
+  rw [← opsOf_append]
+  exact fq_layersMitmMulti L h (r.take (h + 3)) ((r.drop (h + 3)).take 9) (r.drop (h + 12))
+    (by rw [List.length_take, hr]; omega)
 
-Clean power-of-2-aligned layout for `D = 3, S = 8` multi-segment Sponge GKR (`κ_s = 13`, `hLog = 12`)
-and two copies of `Q` (`com` occupies half-slots `0..12` per copy):
+theorem allS_mitmLayerB (κ : ℕ) : AllS (mitmLayerItemsB κ) := by
+  rw [mitmLayerItemsB_eq]
+  exact allS_append (allS_rep (allS_rnd 3 2) _)
+    (allS_append (allS_rep (allS_rnd 4 3) _) (by simp [AllS, simpleB]))
 
-| half-slots (`2^16` words) | block | `placeB` |
-|---|---|---|
-| `0..24` (`sub-slots 0..199`) | active `SP` (`2^13` rows × 200) | `spOff = 0` (`spSel = 0`, 1 bit) |
-| `25..28` (`sub-slots 200..224`) | `Y` (25 lanes × `2^13`) | `yBase = 200·2^13` |
-| `29` (`blocks 928..944`) | `X` (17 lanes × `2^11`, grp `2^5`) | `xBase = 29·2^16` |
-| `30` | `STREAM_A` + `σ_A` (`+31·2^11`) | `recA = 30` |
-| `31` | `STREAM_B` + `σ_B` (`+31·2^11`) | `recB = 31` |
-| `32..57` | `com` copy 0 & 1 (13 half-slots each) | `resultBase = 32·2^16 = 2^21` |
-| `58..63` | zero padding (6 half-slots) | `lanes = 58` |
+theorem allS_layerB (κ : ℕ) : AllS (layerItemsB κ) := by
+  rw [layerItemsB_eq]
+  exact allS_append (allS_rep (allS_rnd 2 2) _)
+    (allS_append (allS_rep (allS_rnd 3 2) _) (by simp [AllS, simpleB]))
 
-Sponge rows: half `t` (row bit 12) is copy `t`; trace rows `[0, B = 3021)`, key walks from `split = 3072`
-(`K₁ = 3471`, `K₂ = 3936`), all `+ 4096·t`.
--/
+theorem allS_coreB (κ : ℕ) : AllS (coreItemsB κ) :=
+  allS_append (allS_mitmLayerB κ) (allS_rep (allS_layerB κ) _)
 
-set_option autoImplicit false
+/-- `MITM-TOP` sponge caller + core commits nothing. -/
+theorem spCaller6Multi_noCommit (h : ℕ) (hh : 5 ≤ h) : Stmt.noCommit (spCaller6Multi h) := by
+  refine nc_of_follows (spCaller6Multi_follows [] h hh) (ops_nocap [] _ ?_)
+  rw [spItemsB_eq]
+  exact allS_append (by simp [AllS, simpleB]) (allS_append (allS_mitmLayerB h) (allS_rep (allS_layerB h) _))
 
-namespace Lvm6
+end FollowB
 
-/-- **The two-copy placement** at `M = 22` (no mini-bus, no Hotwire). -/
-structure PlaceB where
-  M : ℕ
-  slotLog : ℕ
-  lanes : ℕ
-  used : ℕ
-  /-- Base of the interleaved `com` region (`2^21`, 13 half-slots per copy = 26 half-slots). -/
-  resultBase : ℕ
-  comLog : ℕ
-  /-- `SP`: `2^yLog` rows × 200 active sub-slots from `spOff`. -/
-  spOff : ℕ
-  spSelBits : ℕ
-  /-- `Y`: 25 lanes of `2^yLog` words. -/
-  yBase : ℕ
-  yLog : ℕ
-  /-- The half bit: half `t` holds rows `[t·2^hLog, (t+1)·2^hLog)`. -/
-  hLog : ℕ
-  /-- `STREAM` half-slots of copy A and B; each is a full `2^relay = 2^16` window (trace + `σ`). -/
-  recA : ℕ
-  recB : ℕ
-  relay : ℕ
-  /-- The stream word of `σ′` in each stream (`31·2^11 = 63,488`); `σ_leaf` at `sB + 597`. -/
-  sB : ℕ
-  sigLog : ℕ
-  /-- `X`: 17 lanes of `2^xLog` words, lane group `2^xGrp`. -/
-  xBase : ℕ
-  xLog : ℕ
-  xGrp : ℕ
-  /-- Sponge rows per half. -/
-  B : ℕ
-  K₁ : ℕ
-  K₂ : ℕ
-  split : ℕ
-  deriving DecidableEq, Repr
+end Lvm6.KBB
+end BroadLvm6KMultiSpongeB
 
-namespace PlaceB
+section BroadLvm6PhBSp
+-- Shape B sponge phase (Step-16 `1-SP`: `M_K = 20` `K`-words / `M_32 = 21` `GF(2^32)`-words, `κ_s = 12`,
+-- `3,712`-row `29/32` `D = 4, S = 6` `080` 9-rd `MITM-TOP` unpacked multi-segment GKR,
+-- `SP-NO-SEG0` virtual segment 0 eliminating `spLink` completely (`subTB.spLink = []`, `J₀ = 4`)).
 
-variable (pl : PlaceB)
 
-/-- `C_rec`'s offset on the stack, per copy. -/
-def recOffA : ℕ := pl.recA * 2 ^ pl.slotLog
-def recOffB : ℕ := pl.recB * 2 ^ pl.slotLog
 
-/-- The physical blocks `(base, words)`. -/
-def blocks : List (ℕ × ℕ) :=
-  [(pl.spOff, 200 * 2 ^ pl.yLog), (pl.yBase, 25 * 2 ^ pl.yLog), (pl.xBase, 17 * 2 ^ pl.xLog),
-    (pl.recOffA, 2 ^ pl.relay), (pl.recOffB, 2 ^ pl.relay), (pl.resultBase, 10 * 2 ^ pl.slotLog),
-    (42 * 2 ^ pl.slotLog, 2 ^ pl.slotLog)]
 
-/-- **The interface of the two-copy placement.** -/
-structure Ok : Prop where
-  resultAl : 2 ^ pl.slotLog ∣ pl.resultBase
-  spAl : 2 ^ (pl.yLog + 8) ∣ pl.spOff
-  yAl : 2 ^ pl.yLog ∣ pl.yBase
-  xAl : 2 ^ (pl.xLog + pl.xGrp) ∣ pl.xBase
-  -- 2. disjointness and bounds
-  apart : pl.blocks.Pairwise Place.Apart
-  inUsed : ∀ b ∈ pl.blocks, b.1 + b.2 ≤ pl.used * 2 ^ pl.slotLog
-  usedLe : pl.used ≤ pl.lanes
-  lanesLe : pl.lanes * 2 ^ pl.slotLog ≤ 2 ^ pl.M
-  recW : pl.relay = pl.slotLog
-  -- 3. the streams (each child's: `place17`'s `2^16` window)
-  mFit : 17 * pl.split ≤ pl.sB
-  sigFit : pl.sB + 2 ^ pl.sigLog ≤ 2 ^ pl.relay
-  sigLen : 2 * 597 ≤ 2 ^ pl.sigLog
-  sigAl : 2 ^ pl.sigLog ∣ pl.sB
-  -- 4. the sponge: two halves of `2^hLog` rows, each `place17`'s row map
-  halves : pl.hLog + 1 = pl.yLog
-  bLe : pl.B ≤ pl.split
-  splitX : pl.split + 2 ^ (pl.xLog - 1) = 2 ^ pl.hLog
-  k1 : pl.K₁ = pl.split + 399
-  k2 : pl.K₂ = pl.split + 864
-  k2Lt : pl.K₂ + 31 ≤ 2 ^ pl.hLog
-  -- 5. selectors
-  spSelLt : pl.spOff / 2 ^ (pl.yLog + 8) < 2 ^ pl.spSelBits
-  spBits : pl.spSelBits + pl.yLog + 8 = pl.M
-  yIdxFit : pl.yBase / 2 ^ pl.yLog + 25 ≤ 2 ^ (pl.M - pl.yLog)
-  xLe : pl.xLog + pl.xGrp ≤ pl.M
-  xGrpFit : 17 ≤ 2 ^ pl.xGrp
-  recSel : pl.recA < 2 ^ (pl.M - pl.relay) ∧ pl.recB < 2 ^ (pl.M - pl.relay)
-
-/-- **`Ok` as one Boolean.** -/
-def okB : Bool :=
-  decide (2 ^ pl.slotLog ∣ pl.resultBase) &&
-  decide (2 ^ (pl.yLog + 8) ∣ pl.spOff) && decide (2 ^ pl.yLog ∣ pl.yBase) &&
-  decide (2 ^ (pl.xLog + pl.xGrp) ∣ pl.xBase) &&
-  decide (pl.blocks.Pairwise Place.Apart) && decide (∀ b ∈ pl.blocks, b.1 + b.2 ≤ pl.used * 2 ^ pl.slotLog) &&
-  decide (pl.used ≤ pl.lanes) && decide (pl.lanes * 2 ^ pl.slotLog ≤ 2 ^ pl.M) && decide (pl.relay = pl.slotLog) &&
-  decide (17 * pl.split ≤ pl.sB) && decide (pl.sB + 2 ^ pl.sigLog ≤ 2 ^ pl.relay) &&
-  decide (2 * 597 ≤ 2 ^ pl.sigLog) && decide (2 ^ pl.sigLog ∣ pl.sB) &&
-  decide (pl.hLog + 1 = pl.yLog) && decide (pl.B ≤ pl.split) && decide (pl.split + 2 ^ (pl.xLog - 1) = 2 ^ pl.hLog) &&
-  decide (pl.K₁ = pl.split + 399) && decide (pl.K₂ = pl.split + 864) && decide (pl.K₂ + 31 ≤ 2 ^ pl.hLog) &&
-  decide (pl.spOff / 2 ^ (pl.yLog + 8) < 2 ^ pl.spSelBits) && decide (pl.spSelBits + pl.yLog + 8 = pl.M) &&
-  decide (pl.yBase / 2 ^ pl.yLog + 25 ≤ 2 ^ (pl.M - pl.yLog)) && decide (pl.xLog + pl.xGrp ≤ pl.M) &&
-  decide (17 ≤ 2 ^ pl.xGrp) && decide (pl.recA < 2 ^ (pl.M - pl.relay) ∧ pl.recB < 2 ^ (pl.M - pl.relay))
-
-theorem ok_of_okB (h : pl.okB = true) : pl.Ok := by
-  simp only [okB, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩,
-    h12⟩, h13⟩, h14⟩, h15⟩, h16⟩, h17⟩, h18⟩, h19⟩, h20⟩, h21⟩, h22⟩, h23⟩, h24⟩, h25⟩ := h
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22,
-    h23, h24, h25⟩
-
-/-- **A two-copy placement fits a shape**: stack `M`, half-slot size `M - fold0`, occupied lanes, sponge batch `κs`. -/
-def Fits (sh : Shape) : Prop :=
-  pl.M = sh.M ∧ pl.slotLog = sh.M - (sh.lvl 0).fold ∧ pl.lanes = sh.lanes ∧ pl.yLog = sh.κs
-
-instance (sh : Shape) : Decidable (pl.Fits sh) := by unfold Fits; infer_instance
-
-end PlaceB
-
-/-- **Shape B's `M = 22` placement** (`D = 3, S = 8`, `κ_s = 13`, 43 occupied `2^16`-word lanes, `W = h42`). -/
-def placeB : PlaceB where
-  M := 22
-  slotLog := 16
-  lanes := 43
-  used := 43
-  resultBase := 32 * 2 ^ 16
-  comLog := 20
-  spOff := 0
-  spSelBits := 1
-  yBase := 200 * 2 ^ 13
-  yLog := 13
-  hLog := 12
-  recA := 30
-  recB := 31
-  relay := 16
-  sB := 31 * 2 ^ 11
-  sigLog := 11
-  xBase := 29 * 2 ^ 16
-  xLog := 11
-  xGrp := 5
-  B := 3021
-  K₁ := 3471
-  K₂ := 3936
-  split := 3072
-
-theorem placeB_okB : placeB.okB = true := by decide +kernel
-
-/-- **Shape B's placement meets the interface.** -/
-theorem placeB_ok : placeB.Ok := placeB.ok_of_okB placeB_okB
-
-theorem placeB_fits : placeB.Fits P17B := by decide
-
-/-- The stack offsets of shape B's `M = 22` placement, as numbers. -/
-theorem placeB_offsets :
-    placeB.recOffA = 30 * 2 ^ 16 ∧ placeB.recOffB = 31 * 2 ^ 16 ∧ placeB.spOff / 2 ^ 21 = 0 ∧
-      placeB.yBase / 2 ^ 13 = 200 ∧ placeB.yBase + 25 * 2 ^ 13 - 1 = 1843199 ∧
-      placeB.xBase / 2 ^ 16 = 29 ∧ placeB.xBase / 2 ^ 11 = 928 ∧
-      placeB.resultBase = 2 ^ 21 := by
-  decide
-
-/-- **Each copy has `place17`'s block sizes, stream window and sponge row map.** -/
-theorem placeB_copyView :
-    placeB.comLog = place17.comLog ∧ placeB.relay = place17.relay ∧ placeB.sB = place17.sB ∧
-      placeB.sigLog = place17.sigLog ∧ placeB.B = place17.B ∧ placeB.K₁ = place17.K₁ ∧ placeB.K₂ = place17.K₂ ∧
-      placeB.split = place17.split ∧ placeB.hLog = place17.yLog ∧
-      placeB.xLog = place17.xLog + 1 := by
-  decide
-
-end Lvm6
-
-end
-
--- Shape B sponge phase (`M = 22`, `κ_s = 13`, `D = 3, S = 8` unpacked multi-segment GKR with `b1-mid`,
--- two-half link `hh = 12, xl = 10` with `b1-link`, clean power-of-2 `placeB` offsets).
-
-/-!
-# The shape-B sponge phase (`M = 22`, `κ_s = 13`, `D = 3, S = 8`)
-
-Placements (`Lvm6Q2Place.placeB`):
-* `SP`: half-slots `0..24` (`200·2^13` words from `0`, selector `0` on 1 bit)
-* `Y`: sub-slots `200..224` of `2^13` words (`x + 2^13·(200 + l)`) on the rows `x % 4096 ≥ 3008` of each half;
-  on the other rows `Y` is virtual (`y1`, `yOfB`): the next row's input state plus its message word
-* `X`: blocks `928..944` of `2^11` words (`i + 2^11·(928 + l)`, `i = i' + 1024·t`, `29·2^16 = 928·2^11`)
-* `STREAM`: child `t`'s half-slot `streamSlotB t = 30 + t` (`17x + l + 2^16·(30 + t)`, `x < 3072`)
-
-* `SGoodB q`: `KBB.RegionValidB 13` and `OutRel 13 25` on `SP`/`Y`, `SpongeLink 13 contRowsB` with `msgH 12 10`.
-* `spSB o kc`: the input end's bit claim at `(pt, bits 0 on 1)` and claims `cOutB`, `cLinkB` at 22 variables.
-* **`claims_of_holdsB`**, **`bodySpecB`**, **`spongeBodyB_follows`**, **`spongeBodyB_noCommit`**.
--/
 
 set_option autoImplicit false
 
@@ -599,1173 +958,906 @@ namespace Lvm6.SPB
 
 open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front (Doomed Stable)
-open Lvm.E2V Lvm6.K Lvm6.SP Lvm6.KsH
+open LeanVM.Protocol.KeccakGkr (inState lane_inState laneWord_inState sbit)
+open Lvm.E2V Lvm6.K Lvm6.KBB Lvm6.Ring Lvm6.Tower32
 open Lvm.ASM (εS)
 open Finset
 
-/-! ## Placements and the relation -/
+/-! ## Placements (`M_K = 20` `K`-words / `M_32 = 21` `GF(2^32)` words) and `SP-NO-SEG0` -/
 
-/-- Stream half-slot of child `t` (`30` for copy A, `31` for copy B, each `2^16` words). -/
-def streamSlotB (t : ℕ) : ℕ := if t = 0 then 30 else 31
+/-- Stream half-slot of child `t` (`29` for Copy 0 `Pure4`, `30` for Copy 1 `Leaf4`, each `2^15` `K`-words). -/
+def streamSlotB (t : ℕ) : ℕ := if t = 0 then 29 else 30
 
-/-- `SP` (`200·2^13` words from `0`, inside `[0, 2^21)`). -/
-def spOfB (q : Stack) (x : ℕ) : K := q x
+/-- `Y`'s lane `l` at row `x` (slots `125 + l` of `2^12` `K`-words, active rows `x < 3712`). -/
+def yOfB (q : Stack) (l x : ℕ) : K := q (x + 2 ^ 12 * (125 + l))
 
-/-- Child `t`'s stream word `17x + l` (half-slot `streamSlotB t` of `2^16` words). -/
-def mOfB (q : Stack) (t x l : ℕ) : K := q (17 * x + l + 2 ^ 16 * streamSlotB t)
+/-- Child `t`'s stream word `17x + l` (slot `streamSlotB t` of `2^15` `K`-words). -/
+def mOfB (q : Stack) (t x l : ℕ) : K := q (17 * x + l + 2 ^ 15 * streamSlotB t)
 
-/-- `Y`'s lane `l` at row `x`. `y1`: on the rows `x % 4096 < 3008` of each half (the next row continues the trace
-hash) `Y` is virtual: the next row's input state plus its message word, both committed already. On the other rows it
-is the stored cell (sub-slot `200 + l` of `2^13` words). -/
-def yOfB (q : Stack) (l x : ℕ) : K :=
-  if x % 4096 < 3008 then
-    q (x + 1 + 2 ^ 13 * l) + (if l < 17 then mOfB q (x / 4096) (x % 4096 + 1) l else 0)
-  else q (x + 2 ^ 13 * (200 + l))
+/-- `X(j, l)` (blocks `992 + l` of `2^10` `K`-words, `j < 512` Copy 0 `Pure4`, `512 ≤ j < 1024` Copy 1 `Leaf4`). -/
+def xOfB (q : Stack) (j l : ℕ) : K := q (j + 2 ^ 10 * (992 + l))
 
-/-- `X(i, l)` (blocks `928 + l` of `2^11` words, from `29·2^16 = 928·2^11`). -/
-def xOfB (q : Stack) (i l : ℕ) : K := q (i + 2 ^ 11 * (928 + l))
 
-/-- The continuation rows of both halves (`rowsH 12 contRows6`). -/
-def contRowsB : List ℕ := rowsH 12 contRows6
+/-- Continue the joint trace and the public key's multi-block leaf hash. -/
+def contRowsB : List ℕ :=
+  (List.range 2751).map (· + 1) ++ (List.range 31).map (3152 + ·)
 
-theorem contRowsB_bounds : ∀ i ∈ contRowsB, 1 ≤ i ∧ i < 2 ^ 13 := by
+theorem mem_contRowsB (i : ℕ) :
+    i ∈ contRowsB ↔ (0 < i ∧ i < 2752) ∨ (3151 < i ∧ i < 3183) := by
+  simp only [contRowsB, List.mem_append, List.mem_map, List.mem_range]
+  constructor
+  · rintro (⟨a, ha, rfl⟩ | ⟨a, ha, rfl⟩) <;> omega
+  · rintro (h|h)
+    · exact Or.inl ⟨i-1, by omega, by omega⟩
+    · exact Or.inr ⟨i-3152, by omega, by omega⟩
+
+theorem contRowsB_bounds29 : ∀ i ∈ contRowsB, 1 ≤ i ∧ i < 3712 := by
   intro i hi
-  simp only [contRowsB, rowsH, List.mem_append, List.mem_map] at hi
-  rcases hi with h | ⟨r, hr, rfl⟩
-  · have := contRows6_bounds i h; omega
-  · have := contRows6_bounds r hr; omega
+  rw [mem_contRowsB] at hi
+  omega
+
+theorem contRowsB_bounds : ∀ i ∈ contRowsB, 1 ≤ i ∧ i < 2 ^ 12 :=
+  fun i hi ↦ ⟨(contRowsB_bounds29 i hi).1, (contRowsB_bounds29 i hi).2.trans (by norm_num)⟩
 
 theorem contRowsB_nodup : contRowsB.Nodup := by
-  unfold contRowsB rowsH
-  refine List.nodup_append.2 ⟨contRows6_nodup, contRows6_nodup.map fun a b h ↦ by simpa using h, ?_⟩
+  unfold contRowsB
+  refine List.nodup_append.2 ⟨List.nodup_range.map (fun a b h ↦ by omega),
+    List.nodup_range.map (fun a b h ↦ by omega), ?_⟩
   intro a ha b hb
-  simp only [List.mem_map] at hb
-  obtain ⟨r, hr, rfl⟩ := hb
-  have h1 := contRows6_bounds a ha
-  have h2 := contRows6_bounds r hr
+  simp only [List.mem_map, List.mem_range] at ha hb
+  obtain ⟨x, hx, rfl⟩ := ha
+  obtain ⟨y, hy, rfl⟩ := hb
   omega
 
-/-- The two-half sponge link on the stack (`h = 13`, halves of `2^12` rows, split `3072`). -/
-def LinkRelB (q : Stack) : Prop :=
-  Lvm.KG.SpongeLink 13 contRowsB (spOfB q) (fun i l ↦ yOfB q l i) (msgH 12 10 (mOfB q) (xOfB q))
+attribute [local irreducible] contRowsB
 
-/-- **The sponge relation of a shape-B stack.** -/
-def SGoodB (q : Stack) : Prop :=
-  KBB.RegionValidB 13 (spOfB q) ∧ Lvm.KG.OutRel 13 25 (spOfB q) (yOfB q) ∧ LinkRelB q
+/-- Concatenation drops the second stream's first byte. The final padding
+    words are the already constrained last two pad words of the first stream. -/
+def streamWord (q : Stack) (i : ℕ) : K :=
+  if i < 19758 then q (29 * 2^15 + i)
+  else if i < 46782 then
+    let j := 30 * 2^15 + (i - 19758)
+    K.ofLane ((K.lane (q j) >>> 8) ^^^ (K.lane (q (j + 1)) <<< 56))
+  else if i < 46784 then q (29 * 2^15 + (i - 27013))
+  else 0
 
-/-! ## `y1`: the rows whose `Y` is virtual, and the others -/
+def msgB29 (q : Stack) (r l : ℕ) : K :=
+  if r < 2752 then streamWord q (17*r+l)
+  else if r < 3200 then xOfB q (60 + (r-2752)) l
+  else if r < 3202 then xOfB q (1019 + (r-3200)) l
+  else 0
 
-/-- The rows `x + 1` (13 bits, both halves) whose predecessor's `Y` is virtual (`x % 4096 < 3008`). -/
-def yVirtRows : List ℕ := List.range' 1 3008 ++ List.range' 4097 3008
 
-/-- The other continuation rows: their predecessor's `Y` is stored (`contRowsB` minus `yVirtRows`). -/
-def yStoreRows : List ℕ :=
-  List.range' 3009 12 ++ (List.range' 3472 31 ++ (List.range' 3937 31 ++
-    (List.range' 7105 12 ++ (List.range' 7568 31 ++ List.range' 8033 31))))
+/-- **`SP-NO-SEG0` virtual Keccak input column (`colOfB q`)**:
+* Segment `m = 0` (`idx / 2^12 < 25`): defined directly from `Y` continuation (`contRowsB`) XOR `msgB29`,
+  eliminating committed `SP[0]` (`25` slots) and `spLink` (`subTB.spLink = []`) completely!
+* Segments `m ∈ 1..5` (`25 ≤ idx / 2^12`): read directly from physical slots `0..124` (`s - 25`). -/
+def colOfB (q : Stack) (idx : ℕ) : K :=
+  let x := idx % 2 ^ 12
+  let s := idx / 2 ^ 12
+  if s < 25 then
+    (if x ∈ contRowsB then yOfB q s (x - 1) else 0) + (if s < 17 then msgB29 q x s else 0)
+  else
+    q (x + 2 ^ 12 * (s - 25))
 
-theorem mem_yVirtRows {i : ℕ} : i ∈ yVirtRows ↔ (1 ≤ i ∧ i ≤ 3008) ∨ (4097 ≤ i ∧ i ≤ 7104) := by
-  simp only [yVirtRows, List.mem_append, List.mem_range'_1]
-  omega
+/-- **The sponge relation of a Step-16 `1-SP` `GF(2^32)` stack `q32`** (`q = unpackStack32 q32`):
+`RegionValidB 12 (colOfB q)` and `OutRel29 12 25 (colOfB q) (yOfB q)` (with `LinkRel` baked into `colOfB`). -/
+def SGoodB (q32 : Stack) : Prop :=
+  KBB.RegionValidB 12 (colOfB (unpackStack32 q32)) ∧
+    KBB.OutRel29 12 25 (colOfB (unpackStack32 q32)) (yOfB (unpackStack32 q32))
 
-theorem mem_yStoreRows {i : ℕ} : i ∈ yStoreRows ↔ (3009 ≤ i ∧ i < 3021) ∨ (3472 ≤ i ∧ i < 3503) ∨
-    (3937 ≤ i ∧ i < 3968) ∨ (7105 ≤ i ∧ i < 7117) ∨ (7568 ≤ i ∧ i < 7599) ∨ (8033 ≤ i ∧ i < 8064) := by
-  simp only [yStoreRows, List.mem_append, List.mem_range'_1]
+/-! ## `spTop` Direct-Frobenius soundness (`slotOff = 0`, `h = 12`, `SP-NO-SEG0`) -/
 
-theorem mem_contRows6 {i : ℕ} : i ∈ contRows6 ↔ (1 ≤ i ∧ i < 3021) ∨ (3472 ≤ i ∧ i < 3503) ∨
-    (3937 ≤ i ∧ i < 3968) := by
-  simp only [contRows6, List.mem_append, List.mem_map, List.mem_range]
-  constructor
-  · rintro ((⟨a, ha, rfl⟩ | ⟨a, ha, rfl⟩) | ⟨a, ha, rfl⟩) <;> omega
-  · rintro (h | h | h)
-    · exact Or.inl (Or.inl ⟨i - 1, by omega, by omega⟩)
-    · exact Or.inl (Or.inr ⟨i - 3472, by omega, by omega⟩)
-    · exact Or.inr ⟨i - 3937, by omega, by omega⟩
+theorem topStateOf_colOfB_eq (q : Stack) {m x j : ℕ} (hm : m < 6) (hx : x < 2 ^ 12) (hj : j < 1600) :
+    topStateOf 12 (colOfB q) (yOfB q) m x j = spStateOff 0 12 q m x j := by
+  unfold topStateOf spStateOff
+  split_ifs with hm5
+  · rw [sbit, lane_inState 12 _ (m + 1) x (by omega)]
+    have hd : (x + 2 ^ 12 * (25 * (m + 1) + j / 64)) / 2 ^ 12 = 25 * (m + 1) + j / 64 := by
+      rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos 12), Nat.div_eq_of_lt hx, zero_add]
+    have hmod : (x + 2 ^ 12 * (25 * (m + 1) + j / 64)) % 2 ^ 12 = x := by
+      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx]
+    simp only [colOfB, hd, hmod, show ¬ (25 * (m + 1) + j / 64 < 25) by omega, ↓reduceIte,
+      show 25 * (m + 1) + j / 64 - 25 = 0 + 25 * m + j / 64 by omega]
+    rfl
+  · have hm5' : m = 5 := by omega
+    subst hm5'
+    simp only [yOfB, show 0 + 25 * 5 + j / 64 = 125 + j / 64 by omega]
 
-theorem mem_contRowsB {i : ℕ} : i ∈ contRowsB ↔ (1 ≤ i ∧ i < 3021) ∨ (3472 ≤ i ∧ i < 3503) ∨
-    (3937 ≤ i ∧ i < 3968) ∨ (4097 ≤ i ∧ i < 7117) ∨ (7568 ≤ i ∧ i < 7599) ∨ (8033 ≤ i ∧ i < 8064) := by
-  simp only [contRowsB, rowsH, List.mem_append, List.mem_map, mem_contRows6]
-  constructor
-  · rintro (h | ⟨a, h, rfl⟩) <;> omega
-  · intro h
-    by_cases h4 : i < 4096
-    · exact Or.inl (by omega)
-    · exact Or.inr ⟨i - 4096, by omega, by omega⟩
+/-- **`spTop` Direct-Frobenius soundness (`slotOff = 0`, `h = 12`, `M_32 = 21`)**. -/
+theorem spFrobWtB_top_sum (q32 : Stack) (claim : KClaim E2) (hshape : ClaimShapeB 12 claim)
+    (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ 21), spFrobWtB 0 12 claim k (boolPt 21 idx) * ofK2 (q32 idx)) =
+    claimSumB (topStateOf 12 (colOfB (unpackStack32 q32)) (yOfB (unpackStack32 q32))) 12
+      claim.point claim.weights := by
+  rw [spFrobWtB_sum_off 0 12 (by decide) (by decide) q32 claim hshape hlow]
+  refine claimSumB_congr 12 (fun m x j hm hx hj ↦ ?_) _ _
+  exact (topStateOf_colOfB_eq (unpackStack32 q32) hm (by omega) hj).symm
 
-theorem yVirtRows_nodup : yVirtRows.Nodup := by
-  unfold yVirtRows
-  refine List.nodup_append.2 ⟨List.nodup_range', List.nodup_range', ?_⟩
-  intro a ha b hb
-  rw [List.mem_range'_1] at ha hb
-  omega
+/-! ## `spBot` Direct-Frobenius weight & soundness (`SP-NO-SEG0`, 6 multiaffine components on `M_32 = 21`) -/
 
-theorem yVirtRows_bounds : ∀ i ∈ yVirtRows, 1 ≤ i ∧ i < 2 ^ 13 := fun i hi ↦ by
-  have := mem_yVirtRows.1 hi
-  omega
+/-- Conjugate-`k` `encodeTW` lane weight for lane `l < 25`, limb `c < 2`. -/
+noncomputable def encK (wtK : List E2) (l c : ℕ) : E2 :=
+  ∑ b : Fin 32, tau32E2 b * encodeTW (fun z ↦ wtK.getD (64 * l + z) 0) c b.1
 
-theorem yStoreRows_nodup : yStoreRows.Nodup := by
-  unfold yStoreRows
-  refine List.nodup_append.2 ⟨List.nodup_range', List.nodup_append.2 ⟨List.nodup_range',
-    List.nodup_append.2 ⟨List.nodup_range', List.nodup_append.2 ⟨List.nodup_range',
-      List.nodup_append.2 ⟨List.nodup_range', List.nodup_range', ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
-  all_goals
-    intro a ha b hb
-    simp only [List.mem_append, List.mem_range'_1] at ha hb
+/-- Component 1 (`m ∈ 1..5` -> physical slots `0..124`, `u < 29`). -/
+noncomputable def spBotWtHi5 (claim : KClaim E2) (k : Fin 32) (pt : List E2) : E2 :=
+  let ptK := claim.point.map (invFrobE2 k.1)
+  let wtK := claim.weights.map (invFrobE2 k.1)
+  ∑ c ∈ range 2, ∑ u ∈ range 29, ∑ m ∈ range 5, ∑ l ∈ range 25,
+    (eqAtF ((ptK.take 12).drop 7) u * eqAtF (ptK.drop 12) (m + 1) * encK wtK l c) *
+    eqPt (bitsF c 1 ++ ptK.take 7 ++ bitsF u 5 ++ bitsF (25 * m + l) 8) pt
+
+/-- Component 2 (`m = 0`, `Y` continuation at physical slots `125..149`). -/
+noncomputable def spBotWtYCont (claim : KClaim E2) (k : Fin 32) (pt : List E2) : E2 :=
+  let ptK := claim.point.map (invFrobE2 k.1)
+  let wtK := claim.weights.map (invFrobE2 k.1)
+  ∑ c ∈ range 2, ∑ k' ∈ range (2 ^ 12), ∑ l ∈ range 25,
+    (eqAtF (ptK.drop 12) 0 * scKF contRowsB (ptK.take 12) k' * encK wtK l c) *
+    eqPt (bitsF c 1 ++ bitsF k' 12 ++ bitsF (125 + l) 8) pt
+
+
+private theorem eqPt_bits3_boolPt {a b c d₁ d₂ d₃ : ℕ} (hd : d₁ + d₂ + d₃ = 21)
+    (ha : a < 2 ^ d₁) (hb : b < 2 ^ d₂) (hc : c < 2 ^ d₃) {idx : ℕ} (hidx : idx < 2 ^ 21) :
+    eqPt (bitsF a d₁ ++ bitsF b d₂ ++ bitsF c d₃) (boolPt 21 idx) =
+      if idx = a + 2 ^ d₁ * b + 2 ^ (d₁ + d₂) * c then 1 else 0 := by
+  have hlen : ((bitsF a d₁ ++ bitsF b d₂ ++ bitsF c d₃) : List E2).length = 21 := by
+    simp only [List.length_append, bitsF_length, hd]
+  rw [show (21 : ℕ) = ((bitsF a d₁ ++ bitsF b d₂ ++ bitsF c d₃) : List E2).length from hlen.symm, eqPt_boolPt]
+  have h12 : ((bitsF a d₁ ++ bitsF b d₂) : List E2).length = d₁ + d₂ := by
+    simp only [List.length_append, bitsF_length]
+  rw [eqAtF_append, h12, eqAtF_mod ((bitsF a d₁ ++ bitsF b d₂) : List E2), h12,
+    eqAtF_append, bitsF_length, eqAtF_mod (bitsF a d₁ : List E2), bitsF_length]
+  have hdiv3 : idx / 2 ^ (d₁ + d₂) < 2 ^ d₃ := by
+    have : 2 ^ 21 = 2 ^ (d₁ + d₂) * 2 ^ d₃ := by rw [← pow_add, hd]
+    rw [this] at hidx
+    exact Nat.div_lt_of_lt_mul hidx
+  have hdiv2 : (idx % 2 ^ (d₁ + d₂)) / 2 ^ d₁ < 2 ^ d₂ := by
+    have hlt : idx % 2 ^ (d₁ + d₂) < 2 ^ d₁ * 2 ^ d₂ := by rw [← pow_add]; exact Nat.mod_lt _ (by positivity)
+    exact Nat.div_lt_of_lt_mul hlt
+  have hmod1 : (idx % 2 ^ (d₁ + d₂)) % 2 ^ d₁ < 2 ^ d₁ := Nat.mod_lt _ (by positivity)
+  rw [eqAtF_bitsF_lt ha hmod1, eqAtF_bitsF_lt hb hdiv2, eqAtF_bitsF_lt hc hdiv3]
+  have hrec : idx = (idx % 2 ^ (d₁ + d₂)) % 2 ^ d₁ + 2 ^ d₁ * ((idx % 2 ^ (d₁ + d₂)) / 2 ^ d₁) +
+      2 ^ (d₁ + d₂) * (idx / 2 ^ (d₁ + d₂)) := by
+    have hA := Nat.div_add_mod idx (2 ^ (d₁ + d₂))
+    have hB := Nat.div_add_mod (idx % 2 ^ (d₁ + d₂)) (2 ^ d₁)
+    linarith
+  have hlt12 : a + 2 ^ d₁ * b < 2 ^ (d₁ + d₂) := by
+    rw [pow_add]
+    have : a + 2 ^ d₁ * b < 2 ^ d₁ * (b + 1) := by nlinarith
+    have : 2 ^ d₁ * (b + 1) ≤ 2 ^ d₁ * 2 ^ d₂ := Nat.mul_le_mul_left _ hb
     omega
-
-theorem yStoreRows_bounds : ∀ i ∈ yStoreRows, 1 ≤ i ∧ i < 2 ^ 13 := fun i hi ↦ by
-  have := mem_yStoreRows.1 hi
-  omega
-
-/-! ## The program and its output -/
-
-/-- The start group's lane weight `eq(r_x, l % 5)·eq(r_y, l / 5)` (`rxy = r_x ‖ r_y`, three coordinates each). -/
-def lwB (rxy : List E2) (l : ℕ) : E2 := eqAtF (rxy.take 3) (l % 5) * eqAtF (rxy.drop 3) (l / 5)
-
-/-- The 13-coordinate point of the aligned block of `2^low` rows at prefix `pfx`: `a_{<low} ‖ bits(pfx, 13 - low)`.
-Its claim is scaled by `eqAtF (a.drop low) pfx`. -/
-def blkPt (a : List E2) (pfx low : ℕ) : List E2 := a.take low ++ bitsF pfx (13 - low)
-
-/-- The committed middle states and every row of the stored `Y` cells (`25(m+1)+l`, `m < 8, l < 25`), selector 0 on
-the 9 bits above `r` (`13 + 9 = 22`), weighted by `(r_seg, r_x, r_y)`: claim 2's weight before `y1`. -/
-def wMidB (r sl : List E2) (pt : List E2) : E2 :=
-  ∑ i ∈ range 8 ×ˢ range 25, eqAtF (sl.take 3) i.1 * lwB (sl.drop 3) i.2 *
-    eqPt (r ++ bitsF (25 * (i.1 + 1) + i.2) 9) pt
-
-/-- `Σ_{l<25} lw(l)·eq(p ‖ bits(base + l, 9), ·)`: the 25 lanes from sub-slot `base` at the row point `p`. -/
-def wLaneB (rxy p : List E2) (base : ℕ) (pt : List E2) : E2 :=
-  ∑ l ∈ range 25, lwB rxy l * eqPt (p ++ bitsF (base + l) 9) pt
-
-/-- `y1`: the next row's input state (`SP` slot `l`, row `k + 1`) for the rows `k` whose `Y` is virtual. -/
-def wNextB (r sl : List E2) (pt : List E2) : E2 :=
-  ∑ i ∈ range (2 ^ 13) ×ˢ range 25, (if i.1 + 1 ∈ yVirtRows then eqAtF r i.1 else 0) * lwB (sl.drop 3) i.2 *
-    eqPt (bitsF (i.1 + 1) 13 ++ bitsF i.2 9) pt
-
-/-- `y1`: the next row's message word (stream word `17(k + 1) + l` of the half) for the virtual rows `k < 3008`. -/
-def wMsgB (r sl : List E2) (pt : List E2) : E2 :=
-  ∑ i ∈ range 17 ×ˢ (range 2 ×ˢ range 3008), lwB (sl.drop 3) i.1 *
-      (eqAtF [r.getD 12 0] i.2.1 * eqAtF (r.take 12) i.2.2) *
-    eqPt (bitsF (17 * (i.2.2 + 1) + i.1 + 2 ^ 16 * streamSlotB i.2.1) 22) pt
-
-/-- Claim 2 (unified `c_tot`): committed middle states + output `Y`, weighted by `(r_seg, r_x, r_y)`. `y1`: `Y` is
-`yOfB`: `wMidB` carries the stored cell of every row; the second term removes it (characteristic 2) and puts the
-stored rows back (blocks `[3008, 3072)` and `[3072, 4096)` of each half); `wNextB` and `wMsgB` are the virtual rows. -/
-def cOutB (o : KBB.SpOutB) : StackClaim6 :=
-  (fun pt ↦ wMidB o.1 o.2.2.1.sl pt +
-      eqAtF (o.2.2.1.sl.take 3) 7 * (wLaneB (o.2.2.1.sl.drop 3) o.1 200 pt +
-        ∑ t ∈ range 2, (eqAtF (o.1.drop 6) (47 + 64 * t) *
-            wLaneB (o.2.2.1.sl.drop 3) (blkPt o.1 (47 + 64 * t) 6) 200 pt +
-          eqAtF (o.1.drop 10) (3 + 4 * t) * wLaneB (o.2.2.1.sl.drop 3) (blkPt o.1 (3 + 4 * t) 10) 200 pt)) +
-      eqAtF (o.2.2.1.sl.take 3) 7 * wNextB o.1 o.2.2.1.sl pt +
-      eqAtF (o.2.2.1.sl.take 3) 7 * wMsgB o.1 o.2.2.1.sl pt,
-    o.2.2.1.cout)
-
-/-- `b1-link`: the link's coordinates `ρ ‖ λ` (`13 + 5 = 18` coords) as a `LinkOut`. -/
-def lkOfB (kc : List E2) : LinkOut := (kc, (kc.take 13, 0), [])
-
-/-- Link `in` at `ρ` (`SP` lane `l`: sub-slot `l` of `2^13` words on 9 bits, `13 + 9 = 22`). -/
-def cInB (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ l ∈ range 25, eqAtF (lk.1.drop 13) l * eqPt (lk.2.1.1 ++ bitsF l 9) pt, lk.2.2.getD 1 0)
-
-/-- Link `M`: `Σ_l ω_l Σ_t eq(ρ_12, t) Σ_{x<3072} eq(ρ_{<12}, x)·M_t(x, l)` at the stream words on 22 bits. -/
-def cMB (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ i ∈ range 17 ×ˢ (range 2 ×ˢ range 3072), eqAtF (lk.1.drop 13) i.1 *
-      (eqAtF [lk.2.1.1.getD 12 0] i.2.1 * eqAtF (lk.2.1.1.take 12) i.2.2) *
-      eqPt (bitsF (17 * i.2.2 + i.1 + 2 ^ 16 * streamSlotB i.2.1) 22) pt,
-    lk.2.2.getD 2 0)
-
-/-- Link `X`: `Σ_l ω_l X̃_l(ρ_{<10} ‖ ρ_12)` (block `928 + l` of `2^11` words on 11 bits, `11 + 11 = 22`). -/
-def cXB (lk : LinkOut) : StackClaim6 :=
-  (fun pt ↦ ∑ l ∈ range 17, eqAtF (lk.1.drop 13) l *
-      eqPt (lk.2.1.1.take 10 ++ [lk.2.1.1.getD 12 0] ++ bitsF (928 + l) 11) pt,
-    lk.2.2.getD 3 0)
-
-/-- Link `Y` shifted, on the stored rows only (`y1`): `Σ_{k, l} Sc(ρ, k)·ω_l·Y_l(k)` over `yStoreRows`
-(sub-slot `200 + l` of `2^13` words on 9 bits, `13 + 9 = 22`). -/
-def wYB (kc : List E2) (pt : List E2) : E2 :=
-  ∑ i ∈ range (2 ^ 13) ×ˢ range 25, scKF yStoreRows (kc.take 13) i.1 * eqAtF (kc.drop 13) i.2 *
-    eqPt (bitsF i.1 13 ++ bitsF (200 + i.2) 9) pt
-
-/-- The eight aligned blocks `(pfx, low)` of the rows whose link is still tested (`{0}`, `[3008, 3072)`, `{3008}`,
-`[3072, 4096)` of each half; `{3008}` cancels the first row of `[3008, 3072)` in characteristic 2). -/
-def linkBlocks : List (ℕ × ℕ) :=
-  [(0, 0), (47, 6), (3008, 0), (3, 10), (4096, 0), (111, 6), (7104, 0), (7, 10)]
-
-/-- A lane sum `Σ_{l<n} eq(λ, l)·eq(p ‖ bits(base + l, w), ·)`. -/
-def wLaneSB (lam p : List E2) (base n w : ℕ) (pt : List E2) : E2 :=
-  ∑ l ∈ range n, eqAtF lam l * eqPt (p ++ bitsF (base + l) w) pt
-
-/-- `y1`: the link's `in` on the tested rows (the others cancel against the virtual `Y`). -/
-def wInB (kc : List E2) (pt : List E2) : E2 :=
-  (linkBlocks.map fun b ↦ eqAtF ((kc.take 13).drop b.2) b.1 *
-    wLaneSB (kc.drop 13) (blkPt (kc.take 13) b.1 b.2) 0 25 9 pt).sum
-
-/-- Link `M` on the rows `x < X` of both halves. -/
-def wMXB (kc : List E2) (X : ℕ) (pt : List E2) : E2 :=
-  ∑ i ∈ range 17 ×ˢ (range 2 ×ˢ range X), eqAtF (kc.drop 13) i.1 *
-      (eqAtF [(kc.take 13).getD 12 0] i.2.1 * eqAtF ((kc.take 13).take 12) i.2.2) *
-    eqPt (bitsF (17 * i.2.2 + i.1 + 2 ^ 16 * streamSlotB i.2.1) 22) pt
-
-/-- **Claim 4 (`b1-link`, `y1`)**: the link's zero test at `(ρ, λ)` as one stack claim of value 0 (`KsH.LinkSumB`
-with `Y = yOfB`): the stored `Y` shifted, `in` on the tested rows, `M` on the rows `{0} ∪ [3009, 3072)` (as
-`[0, 3072) + [0, 3009) + [0, 1)`), `X`. -/
-def cLinkB (kc : List E2) : StackClaim6 :=
-  (fun pt ↦ wYB kc pt + wInB kc pt + (wMXB kc 3072 pt + wMXB kc 3009 pt + wMXB kc 1 pt) +
-      selXHF 12 10 (kc.take 13) * (cXB (lkOfB kc)).1 pt, 0)
-
-/-- What the shape-B sponge phase returns (`rf6`): the input end's bit-linear claim (to the Frobenius switch) and
-its stack claims. -/
-structure SpOutD where
-  /-- The input end's bit-linear claim at `(pt, bits 0 on 1)` (`21 + 1 = 22` coordinates), weights `ω`. -/
-  bit : BitClaim
-  /-- The column claims on the stack. -/
-  claims : List StackClaim6
-
-/-- The sponge phase's claims hold of a stack. -/
-def SpOutD.Holds (μ : ℕ) (o : SpOutD) (q : Stack) : Prop :=
-  o.bit.Holds μ q ∧ ∀ c ∈ o.claims, c.Holds μ q
-
-/-- **The shape-B sponge output**: the bit claim at `(pt, bits 0 on 1)` (`21 + 1 = 22` coords) and claims `cOutB`,
-`cLinkB`. -/
-def spSB (o : KBB.SpOutB) (kc : List E2) : SpOutD :=
-  ⟨⟨o.2.2.2.pt ++ bitsF 0 1, o.2.2.2.om, o.2.2.2.v⟩,
-    cOutB o :: [cLinkB kc]⟩
-
-/-- **The shape-B sponge body**: multi-segment caller and core at `h = 13`, two-half link (`hh = 12`). -/
-def spongeBodyB : VerifierProgram SpOutD :=
-  KBB.spCaller6Multi 13 >>= fun o ↦ ksLinkProgB 12 >>= fun kc ↦ pure (spSB o kc)
-
-/-! ## `d2`: the claims on the committed stack (the relation is on the logical stack `Dup.dupS q`) -/
-
-/-- **The sponge relation of a committed shape-B stack** (`d2`): `SGoodB` of the logical stack. -/
-def SGoodD (q : Stack) : Prop := SGoodB (Dup.dupS q)
-
-/-- Claim 2's weight on `SP` and `Y` cells (`cOutB` without the message term). -/
-def cOutP (o : KBB.SpOutB) (pt : List E2) : E2 :=
-  wMidB o.1 o.2.2.1.sl pt +
-    eqAtF (o.2.2.1.sl.take 3) 7 * (wLaneB (o.2.2.1.sl.drop 3) o.1 200 pt +
-      ∑ t ∈ range 2, (eqAtF (o.1.drop 6) (47 + 64 * t) *
-          wLaneB (o.2.2.1.sl.drop 3) (blkPt o.1 (47 + 64 * t) 6) 200 pt +
-        eqAtF (o.1.drop 10) (3 + 4 * t) * wLaneB (o.2.2.1.sl.drop 3) (blkPt o.1 (3 + 4 * t) 10) 200 pt)) +
-    eqAtF (o.2.2.1.sl.take 3) 7 * wNextB o.1 o.2.2.1.sl pt
-
-/-- **Claim 2 on the committed stack** (`d2`): `cOutB`'s `SP`/`Y` weight pushed, its message term as it is. For an
-output whose point `o.1` has 13 coordinates it holds of `q` iff `cOutB o` holds of `Dup.dupS q` (`holds_cOutD`). -/
-def cOutD (o : KBB.SpOutB) : StackClaim6 :=
-  (fun pt ↦ Dup.pushW (cOutP o) pt + eqAtF (o.2.2.1.sl.take 3) 7 * wMsgB o.1 o.2.2.1.sl pt, o.2.2.1.cout)
-
-/-- Claim 4's weight on `SP` and `Y` cells (the stored `Y` shifted and `in` on the tested rows). -/
-def cLinkP (kc : List E2) (pt : List E2) : E2 := wYB kc pt + wInB kc pt
-
-/-- **Claim 4 on the committed stack** (`d2`): `cLinkB`'s `SP`/`Y` weight pushed, its `M` and `X` terms as they are.
-For coordinates `kc` whose first part `kc.take 13` has 13 entries it holds of `q` iff `cLinkB kc` holds of
-`Dup.dupS q` (`holds_cLinkD`). -/
-def cLinkD (kc : List E2) : StackClaim6 :=
-  (fun pt ↦ Dup.pushW (cLinkP kc) pt + (wMXB kc 3072 pt + wMXB kc 3009 pt + wMXB kc 1 pt) +
-      selXHF 12 10 (kc.take 13) * (cXB (lkOfB kc)).1 pt, 0)
-
-/-- **The shape-B sponge output on the committed stack** (`d2`): `spSB`'s bit claim (a claim on the logical
-stack) and the pushed claims. -/
-def spSD (o : KBB.SpOutB) (kc : List E2) : SpOutD :=
-  ⟨⟨o.2.2.2.pt ++ bitsF 0 1, o.2.2.2.om, o.2.2.2.v⟩,
-    cOutD o :: [cLinkD kc]⟩
-
-/-- **The shape-B sponge body** (`d2`): `spongeBodyB` with the claims on the committed stack. -/
-def spongeBodyD : VerifierProgram SpOutD :=
-  KBB.spCaller6Multi 13 >>= fun o ↦ ksLinkProgB 12 >>= fun kc ↦ pure (spSD o kc)
-
-/-- **The sponge output holds of a committed stack** (`d2`): the bit claim of the logical stack, the claims of the
-committed one. -/
-def HoldsD (o : SpOutD) (q : Stack) : Prop :=
-  o.bit.Holds 22 (Dup.dupS q) ∧ ∀ c ∈ o.claims, c.Holds 22 q
-
-/-! ## The claims -/
-
-/-- A sum of point weights' value (`sum_holds` as an equation). -/
-theorem sum_val {m : ℕ} {ι : Type} (s : Finset ι) (a : ι → E2) (p : ι → List E2)
-    (hp : ∀ i ∈ s, (p i).length = m) (q : Stack) :
-    ∑ x : Fin (2 ^ m), (∑ i ∈ s, a i * eqPt (p i) (boolPt m x)) * algebraMap K E2 (q x) =
-      ∑ i ∈ s, a i * stepMleK m (p i) q :=
-  (sum_holds s a p hp (q := q)
-    (v := ∑ x : Fin (2 ^ m), (∑ i ∈ s, a i * eqPt (p i) (boolPt m x)) * algebraMap K E2 (q x))
-    (by unfold StackClaim6.Holds; rfl)).symm
-
-/-- A weight against a stack on the cube of 22 variables. -/
-noncomputable def dotS (W : List E2 → E2) (q : Stack) : E2 :=
-  ∑ x : Fin (2 ^ 22), W (boolPt 22 x) * algebraMap K E2 (q x)
-
-theorem dotS_add (A B : List E2 → E2) (q : Stack) :
-    dotS (fun pt ↦ A pt + B pt) q = dotS A q + dotS B q := by
-  unfold dotS
-  simp only [add_mul, Finset.sum_add_distrib]
-
-theorem dotS_smul (c : E2) (A : List E2 → E2) (q : Stack) : dotS (fun pt ↦ c * A pt) q = c * dotS A q := by
-  unfold dotS
-  simp only [mul_assoc, ← Finset.mul_sum]
-
-theorem dotS_sum {ι : Type} (s : Finset ι) (F : ι → List E2 → E2) (q : Stack) :
-    dotS (fun pt ↦ ∑ i ∈ s, F i pt) q = ∑ i ∈ s, dotS (F i) q := by
-  unfold dotS
-  simp only [Finset.sum_mul]
-  exact Finset.sum_comm
-
-theorem dotS_listSum {α : Type} (L : List α) (F : α → List E2 → E2) (q : Stack) :
-    dotS (fun pt ↦ (L.map fun b ↦ F b pt).sum) q = (L.map fun b ↦ dotS (F b) q).sum := by
-  induction L with
-  | nil => simp [dotS]
-  | cons b L ih =>
-    simp only [List.map_cons, List.sum_cons]
-    rw [dotS_add, ih]
-
-theorem dotS_pts {ι : Type} (s : Finset ι) (a : ι → E2) (p : ι → List E2)
-    (hp : ∀ i ∈ s, (p i).length = 22) (q : Stack) :
-    dotS (fun pt ↦ ∑ i ∈ s, a i * eqPt (p i) pt) q = ∑ i ∈ s, a i * stepMleK 22 (p i) q :=
-  sum_val s a p hp q
-
-/-! ### Sums over the rows of the two halves -/
-
-theorem sum_two (g : ℕ → E2) : ∑ t ∈ range 2, g t = g 0 + g 1 := by
-  rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_zero, zero_add]
-
-theorem sum_halves (F : ℕ → E2) :
-    ∑ k ∈ range (2 ^ 13), F k = ∑ t ∈ range 2, ∑ j ∈ range 4096, F (4096 * t + j) := by
-  have e := Finset.sum_range_add F 4096 4096
-  simp only [Nat.reduceAdd] at e
-  rw [show (2 : ℕ) ^ 13 = 8192 by norm_num, e, sum_two]
-  simp only [Nat.mul_zero, Nat.mul_one, Nat.zero_add]
-
-theorem sum_rows12 (G : ℕ → E2) : ∑ j ∈ range 4096, G j =
-    ∑ x ∈ range 3008, G x + ∑ x ∈ range 64, G (3008 + x) + ∑ x ∈ range 1024, G (3072 + x) := by
-  have e1 := Finset.sum_range_add G 3072 1024
-  have e2 := Finset.sum_range_add G 3008 64
-  simp only [Nat.reduceAdd] at e1 e2
-  rw [e1, e2]
-
-theorem tele2 (f : ℕ → E2) : ∀ n, ∑ x ∈ range n, f (x + 1) + ∑ x ∈ range n, f x = f 0 + f n
-  | 0 => by simp [CharTwo.add_self_eq_zero]
-  | n + 1 => by
-    have ih := tele2 f n
-    have h2 : f n + f n = 0 := CharTwo.add_self_eq_zero _
-    rw [Finset.sum_range_succ, Finset.sum_range_succ]
-    linear_combination ih + h2
-
-theorem shift1 (m : ℕ → E2) (n : ℕ) :
-    ∑ x ∈ range n, m (x + 1) = ∑ x ∈ range (n + 1), m x + ∑ x ∈ range 1, m x := by
-  have h2 : m 0 + m 0 = 0 := CharTwo.add_self_eq_zero _
-  rw [Finset.sum_range_succ', Finset.sum_range_one]
-  linear_combination -h2
-
-theorem sum_lt17 (f : ℕ → E2) : ∑ l ∈ range 25, (if l < 17 then f l else 0) = ∑ l ∈ range 17, f l := by
-  have e := Finset.sum_range_add (fun l ↦ if l < 17 then f l else 0) 17 8
-  simp only [Nat.reduceAdd] at e
-  rw [e, Finset.sum_eq_zero (s := range 8), add_zero]
-  · exact Finset.sum_congr rfl fun l hl ↦ if_pos (Finset.mem_range.1 hl)
-  · intro x _
-    exact if_neg (by omega)
-
-theorem sum_virt (X : ℕ → E2) :
-    ∑ k ∈ range (2 ^ 13), (if k + 1 ∈ yVirtRows then X k else 0) =
-      ∑ t ∈ range 2, ∑ j ∈ range 3008, X (4096 * t + j) := by
-  rw [sum_halves]
-  refine Finset.sum_congr rfl fun t ht ↦ ?_
-  have ht' := Finset.mem_range.1 ht
-  rw [sum_rows12, Finset.sum_eq_zero (s := range 64), Finset.sum_eq_zero (s := range 1024), add_zero, add_zero]
-  · refine Finset.sum_congr rfl fun j hj ↦ ?_
-    have hj' := Finset.mem_range.1 hj
-    rw [if_pos (mem_yVirtRows.2 (by omega))]
-  · intro x hx
-    have hx' := Finset.mem_range.1 hx
-    rw [if_neg (fun h ↦ by have := mem_yVirtRows.1 h; omega)]
-  · intro x hx
-    have hx' := Finset.mem_range.1 hx
-    rw [if_neg (fun h ↦ by have := mem_yVirtRows.1 h; omega)]
-
-/-- The virtual rows' `S0` cells against `in` (`H` = the weighted cell of a row): what is left is `in` on the
-tested rows. -/
-theorem tele_link (H : ℕ → E2) :
-    ∑ k ∈ range (2 ^ 13), (if k + 1 ∈ yVirtRows then H (k + 1) else 0) + ∑ k ∈ range (2 ^ 13), H k =
-      ∑ t ∈ range 2, (H (4096 * t) + ∑ x ∈ range 64, H (4096 * t + (3008 + x)) + H (4096 * t + 3008) +
-        ∑ x ∈ range 1024, H (4096 * t + (3072 + x))) := by
-  rw [sum_virt (fun k ↦ H (k + 1)), sum_halves H, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun t _ ↦ ?_
-  rw [sum_rows12]
-  have e := tele2 (fun j ↦ H (4096 * t + j)) 3008
-  simp only [Nat.add_zero, ← Nat.add_assoc] at e
-  linear_combination e
-
-theorem linkBlocks_sum (g : ℕ × ℕ → E2) : (linkBlocks.map g).sum =
-    ∑ t ∈ range 2, (g (4096 * t, 0) + g (47 + 64 * t, 6) + g (4096 * t + 3008, 0) + g (3 + 4 * t, 10)) := by
-  rw [sum_two]
-  simp only [linkBlocks, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.reduceMul, Nat.reduceAdd]
-  ring
-
-/-! ### Aligned blocks of rows -/
-
-theorem eqAtF_blk {h : ℕ} (a : List E2) (hh : h ≤ a.length) (pfx x : ℕ) (hx : x < 2 ^ h) :
-    eqAtF a (2 ^ h * pfx + x) = eqAtF (a.take h) x * eqAtF (a.drop h) pfx := by
-  have htl : (a.take h).length = h := by rw [List.length_take]; omega
-  conv_lhs => rw [← List.take_append_drop h a]
-  rw [eqAtF_append, htl, eqAtF_mod (a.take h), htl,
-    show (2 ^ h * pfx + x) % 2 ^ h = x by rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx],
-    show (2 ^ h * pfx + x) / 2 ^ h = pfx by
-      rw [Nat.add_comm, Nat.add_mul_div_left _ _ (Nat.two_pow_pos h), Nat.div_eq_of_lt hx, Nat.zero_add]]
-
-theorem drop12 (a : List E2) (ha : a.length = 13) : a.drop 12 = [a.getD 12 0] := by
-  have h12 : 12 < a.length := by omega
-  rw [List.drop_eq_getElem_cons h12, List.drop_eq_nil_of_le (by omega), List.getD_eq_getElem _ _ h12]
-
-theorem eqAtF_half (a : List E2) (ha : a.length = 13) (t j : ℕ) (hj : j < 4096) :
-    eqAtF a (4096 * t + j) = eqAtF (a.take 12) j * eqAtF [a.getD 12 0] t := by
-  have e := eqAtF_blk (h := 12) a (by omega) t j (by norm_num; exact hj)
-  rw [show (2 : ℕ) ^ 12 = 4096 by norm_num, drop12 a ha] at e
-  exact e
-
-theorem blk_sum {h k : ℕ} (a : List E2) (ha : a.length = h + k) {pfx : ℕ} (hp : pfx < 2 ^ k) (f : ℕ → K) :
-    eqAtF (a.drop h) pfx * stepMleK (h + k) (a.take h ++ bitsF pfx k) f =
-      ∑ x ∈ range (2 ^ h), eqAtF a (2 ^ h * pfx + x) * kF (f (2 ^ h * pfx + x)) := by
-  unfold stepMleK
-  rw [sum_block (by rw [List.length_take]; omega) hp (fun n ↦ kF (f n)), Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x hx ↦ ?_
-  rw [eqAtF_blk a (by omega) pfx x (Finset.mem_range.1 hx), Nat.add_comm x]
-  ring
-
-theorem blkPt_length (a : List E2) (ha : a.length = 13) (pfx : ℕ) {low : ℕ} (hl : low ≤ 13) :
-    (blkPt a pfx low).length = 13 := by
-  unfold blkPt
-  rw [List.length_append, List.length_take, bitsF_length, ha]
-  omega
-
-theorem blk_sum13 (a : List E2) (ha : a.length = 13) (pfx low : ℕ) (hl : low ≤ 13) (hp : pfx < 2 ^ (13 - low))
-    (f : ℕ → K) :
-    eqAtF (a.drop low) pfx * stepMleK 13 (blkPt a pfx low) f =
-      ∑ x ∈ range (2 ^ low), eqAtF a (2 ^ low * pfx + x) * kF (f (2 ^ low * pfx + x)) := by
-  have e := blk_sum (h := low) (k := 13 - low) a (by omega) hp f
-  have h13 : low + (13 - low) = 13 := by omega
-  rw [h13] at e
-  exact e
-
-theorem blk0 (a : List E2) (ha : a.length = 13) {i : ℕ} (hi : i < 2 ^ 13) (f : ℕ → K) :
-    eqAtF (a.drop 0) i * stepMleK 13 (blkPt a i 0) f = eqAtF a i * kF (f i) := by
-  rw [blk_sum13 a ha i 0 (by omega) (by simpa using hi) f]
-  simp
-
-theorem blkA (a : List E2) (ha : a.length = 13) {t : ℕ} (ht : t < 2) (f : ℕ → K) :
-    eqAtF (a.drop 6) (47 + 64 * t) * stepMleK 13 (blkPt a (47 + 64 * t) 6) f =
-      ∑ x ∈ range 64, eqAtF a (4096 * t + (3008 + x)) * kF (f (4096 * t + (3008 + x))) := by
-  rw [blk_sum13 a ha (47 + 64 * t) 6 (by omega) (by norm_num; omega) f, show (2 : ℕ) ^ 6 = 64 by norm_num]
-  refine Finset.sum_congr rfl fun x _ ↦ ?_
-  rw [show 64 * (47 + 64 * t) + x = 4096 * t + (3008 + x) by ring]
-
-theorem blkB (a : List E2) (ha : a.length = 13) {t : ℕ} (ht : t < 2) (f : ℕ → K) :
-    eqAtF (a.drop 10) (3 + 4 * t) * stepMleK 13 (blkPt a (3 + 4 * t) 10) f =
-      ∑ x ∈ range 1024, eqAtF a (4096 * t + (3072 + x)) * kF (f (4096 * t + (3072 + x))) := by
-  rw [blk_sum13 a ha (3 + 4 * t) 10 (by omega) (by norm_num; omega) f, show (2 : ℕ) ^ 10 = 1024 by norm_num]
-  refine Finset.sum_congr rfl fun x _ ↦ ?_
-  rw [show 1024 * (3 + 4 * t) + x = 4096 * t + (3072 + x) by ring]
-
-/-! ### `Y` row by row -/
-
-theorem kF_yOfB (q : Stack) (l x : ℕ) : (kF (yOfB q l x) : E2) =
-    if x % 4096 < 3008 then
-      kF (q (x + 1 + 2 ^ 13 * l)) + (if l < 17 then kF (mOfB q (x / 4096) (x % 4096 + 1) l) else 0)
-    else kF (q (x + 2 ^ 13 * (200 + l))) := by
-  unfold yOfB
-  split_ifs <;> simp
-
-/-- The stored rows of lane `l`'s `Y` at a row point (blocks `[3008, 3072)` and `[3072, 4096)` of each half). -/
-noncomputable def yStoreS (r : List E2) (q : Stack) (l : ℕ) : E2 :=
-  ∑ t ∈ range 2, (eqAtF (r.drop 6) (47 + 64 * t) *
-      stepMleK 13 (blkPt r (47 + 64 * t) 6) (fun x ↦ q (x + 2 ^ 13 * (200 + l))) +
-    eqAtF (r.drop 10) (3 + 4 * t) * stepMleK 13 (blkPt r (3 + 4 * t) 10) (fun x ↦ q (x + 2 ^ 13 * (200 + l))))
-
-/-- The virtual rows of lane `l`'s `Y`: the next row's input state. -/
-noncomputable def yNextS (r : List E2) (q : Stack) (l : ℕ) : E2 :=
-  ∑ k ∈ range (2 ^ 13), (if k + 1 ∈ yVirtRows then eqAtF r k else 0) * kF (q (k + 1 + 2 ^ 13 * l))
-
-/-- The virtual rows of lane `l`'s `Y`: the next row's message word. -/
-noncomputable def yMsgS (r : List E2) (q : Stack) (l : ℕ) : E2 :=
-  ∑ t ∈ range 2, eqAtF [r.getD 12 0] t * ∑ k ∈ range 3008, eqAtF (r.take 12) k * kF (mOfB q t (k + 1) l)
-
-/-- **`Ỹ_l(r)` on the stack**: the stored rows, and on the virtual rows the next row's state and message. -/
-theorem yMle (r : List E2) (hr : r.length = 13) (q : Stack) (l : ℕ) :
-    stepMleK 13 r (yOfB q l) =
-      yStoreS r q l + yNextS r q l + (if l < 17 then yMsgS r q l else 0) := by
-  have hN : yNextS r q l = ∑ t ∈ range 2, ∑ j ∈ range 3008,
-      eqAtF r (4096 * t + j) * kF (q (4096 * t + j + 1 + 2 ^ 13 * l)) := by
-    unfold yNextS
-    simp only [ite_mul, zero_mul]
-    exact sum_virt (fun k ↦ eqAtF r k * kF (q (k + 1 + 2 ^ 13 * l)))
-  have hM : (if l < 17 then yMsgS r q l else 0) = ∑ t ∈ range 2, ∑ j ∈ range 3008,
-      eqAtF r (4096 * t + j) * (if l < 17 then kF (mOfB q t (j + 1) l) else 0) := by
-    by_cases hl : l < 17
-    · simp only [if_pos hl]
-      unfold yMsgS
-      refine Finset.sum_congr rfl fun t _ ↦ ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j hj ↦ ?_
-      rw [eqAtF_half r hr t j (by have := Finset.mem_range.1 hj; omega)]
-      ring
-    · simp only [if_neg hl, mul_zero, Finset.sum_const_zero]
-  rw [hN, hM]
-  unfold yStoreS
-  conv_lhs => unfold stepMleK
-  rw [sum_halves, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun t ht ↦ ?_
-  have ht' := Finset.mem_range.1 ht
-  rw [sum_rows12, blkA r hr ht', blkB r hr ht']
-  have p1 : ∑ x ∈ range 3008, eqAtF r (4096 * t + x) * kF (yOfB q l (4096 * t + x)) =
-      ∑ j ∈ range 3008, (eqAtF r (4096 * t + j) * kF (q (4096 * t + j + 1 + 2 ^ 13 * l)) +
-        eqAtF r (4096 * t + j) * (if l < 17 then kF (mOfB q t (j + 1) l) else 0)) := by
-    refine Finset.sum_congr rfl fun j hj ↦ ?_
-    have hj' := Finset.mem_range.1 hj
-    rw [kF_yOfB, if_pos (by omega), show (4096 * t + j) / 4096 = t by omega,
-      show (4096 * t + j) % 4096 = j by omega, mul_add]
-  have p2 : ∑ x ∈ range 64, eqAtF r (4096 * t + (3008 + x)) * kF (yOfB q l (4096 * t + (3008 + x))) =
-      ∑ x ∈ range 64, eqAtF r (4096 * t + (3008 + x)) * kF (q (4096 * t + (3008 + x) + 2 ^ 13 * (200 + l))) := by
-    refine Finset.sum_congr rfl fun x hx ↦ ?_
-    have hx' := Finset.mem_range.1 hx
-    rw [kF_yOfB, if_neg (by omega)]
-  have p3 : ∑ x ∈ range 1024, eqAtF r (4096 * t + (3072 + x)) * kF (yOfB q l (4096 * t + (3072 + x))) =
-      ∑ x ∈ range 1024, eqAtF r (4096 * t + (3072 + x)) *
-        kF (q (4096 * t + (3072 + x) + 2 ^ 13 * (200 + l))) := by
-    refine Finset.sum_congr rfl fun x hx ↦ ?_
-    have hx' := Finset.mem_range.1 hx
-    rw [kF_yOfB, if_neg (by omega)]
-  rw [p1, p2, p3, Finset.sum_add_distrib]
-  abel
-
-/-! ### The link lane by lane -/
-
-/-- The link's shifted `Y` of lane `l`. -/
-noncomputable def ypS (ρ : List E2) (q : Stack) (l : ℕ) : E2 :=
-  ∑ k ∈ range (2 ^ 13), scKF contRowsB ρ k * kF (yOfB q l k)
-
-/-- The link's `in` of lane `l`. -/
-noncomputable def inS (ρ : List E2) (q : Stack) (l : ℕ) : E2 :=
-  ∑ x ∈ range (2 ^ 13), eqAtF ρ x * kF (q (x + 2 ^ 13 * l))
-
-/-- The stored rows' shifted `Y` of lane `l`. -/
-noncomputable def stY (ρ : List E2) (q : Stack) (l : ℕ) : E2 :=
-  ∑ k ∈ range (2 ^ 13), scKF yStoreRows ρ k * kF (q (k + 2 ^ 13 * (200 + l)))
-
-/-- `in` of lane `l` on the tested rows. -/
-noncomputable def blkS (ρ : List E2) (q : Stack) (l : ℕ) : E2 :=
-  (linkBlocks.map fun b ↦ eqAtF (ρ.drop b.2) b.1 *
-    stepMleK 13 (blkPt ρ b.1 b.2) (fun x ↦ q (x + 2 ^ 13 * l))).sum
-
-/-- The link's `M` of lane `l` on the rows `x < X`. -/
-noncomputable def msgX (ρ : List E2) (q : Stack) (X l : ℕ) : E2 :=
-  ∑ t ∈ range 2, eqAtF [ρ.getD 12 0] t * ∑ x ∈ range X, eqAtF (ρ.take 12) x * kF (mOfB q t x l)
-
-/-- The virtual rows' message words of lane `l` in the link. -/
-noncomputable def msgV (ρ : List E2) (q : Stack) (l : ℕ) : E2 :=
-  ∑ t ∈ range 2, eqAtF [ρ.getD 12 0] t * ∑ j ∈ range 3008, eqAtF (ρ.take 12) (j + 1) * kF (mOfB q t (j + 1) l)
-
-theorem link_point (ρ : List E2) (q : Stack) (l k : ℕ) (hk : k < 2 ^ 13) :
-    scKF contRowsB ρ k * kF (yOfB q l k) =
-      scKF yStoreRows ρ k * kF (q (k + 2 ^ 13 * (200 + l))) +
-        ((if k + 1 ∈ yVirtRows then eqAtF ρ (k + 1) * kF (q (k + 1 + 2 ^ 13 * l)) else 0) +
-          (if k + 1 ∈ yVirtRows then
-            (if l < 17 then eqAtF ρ (k + 1) * kF (mOfB q (k / 4096) (k % 4096 + 1) l) else 0) else 0)) := by
-  rw [kF_yOfB]
-  unfold scKF
-  by_cases hv : k % 4096 < 3008
-  · have hV : k + 1 ∈ yVirtRows := mem_yVirtRows.2 (by omega)
-    have hC : k + 1 ∈ contRowsB := mem_contRowsB.2 (by omega)
-    have hS : k + 1 ∉ yStoreRows := fun h ↦ by have := mem_yStoreRows.1 h; omega
-    rw [if_pos hv, if_pos hC, if_neg hS, if_pos hV, if_pos hV]
-    split_ifs <;> ring
-  · have hV : k + 1 ∉ yVirtRows := fun h ↦ by have := mem_yVirtRows.1 h; omega
-    rw [if_neg hv, if_neg hV, if_neg hV, add_zero, add_zero]
-    by_cases hC : k + 1 ∈ contRowsB
-    · have hS : k + 1 ∈ yStoreRows := mem_yStoreRows.2 (by have := mem_contRowsB.1 hC; omega)
-      rw [if_pos hC, if_pos hS]
-    · have hS : k + 1 ∉ yStoreRows := fun h ↦ hC (mem_contRowsB.2 (by have := mem_yStoreRows.1 h; omega))
-      rw [if_neg hC, if_neg hS]
-
-/-- **The link of lane `l`**: the shifted `Y` plus `in` is the stored rows' shifted `Y`, `in` on the tested rows and
-the virtual rows' message words. -/
-theorem link_lane (ρ : List E2) (hρ : ρ.length = 13) (q : Stack) (l : ℕ) :
-    ypS ρ q l + inS ρ q l = stY ρ q l + blkS ρ q l + (if l < 17 then msgV ρ q l else 0) := by
-  have hB : blkS ρ q l = ∑ t ∈ range 2, ((fun k ↦ eqAtF ρ k * kF (q (k + 2 ^ 13 * l))) (4096 * t) +
-      ∑ x ∈ range 64, (fun k ↦ eqAtF ρ k * kF (q (k + 2 ^ 13 * l))) (4096 * t + (3008 + x)) +
-      (fun k ↦ eqAtF ρ k * kF (q (k + 2 ^ 13 * l))) (4096 * t + 3008) +
-      ∑ x ∈ range 1024, (fun k ↦ eqAtF ρ k * kF (q (k + 2 ^ 13 * l))) (4096 * t + (3072 + x))) := by
-    unfold blkS
-    rw [linkBlocks_sum]
-    refine Finset.sum_congr rfl fun t ht ↦ ?_
-    have ht' := Finset.mem_range.1 ht
+  by_cases heq : idx = a + 2 ^ d₁ * b + 2 ^ (d₁ + d₂) * c
+  · have hm12 : idx % 2 ^ (d₁ + d₂) = a + 2 ^ d₁ * b := by
+      rw [heq, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt12]
+    have hc' : idx / 2 ^ (d₁ + d₂) = c := by
+      rw [heq, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hlt12, zero_add]
+    have hb' : (idx % 2 ^ (d₁ + d₂)) / 2 ^ d₁ = b := by
+      rw [hm12, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt ha, zero_add]
+    have ha' : (idx % 2 ^ (d₁ + d₂)) % 2 ^ d₁ = a := by
+      rw [hm12, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt ha]
+    rw [ite_eq_left heq, ite_eq_left ha', ite_eq_left hb', ite_eq_left hc']
+    ring
+  · rw [ite_eq_right heq]
+    by_cases h1 : (idx % 2 ^ (d₁ + d₂)) % 2 ^ d₁ = a
+    · by_cases h2 : (idx % 2 ^ (d₁ + d₂)) / 2 ^ d₁ = b
+      · by_cases h3 : idx / 2 ^ (d₁ + d₂) = c
+        · exact absurd (by rw [hrec, h1, h2, h3]) heq
+        · rw [ite_eq_right h3, mul_zero]
+      · rw [ite_eq_right h2, mul_zero, zero_mul]
+    · rw [ite_eq_right h1, zero_mul, zero_mul]
+
+private theorem encK_eq_invFrob (claim : KClaim E2) (k : Fin 32) (l c : ℕ) (coeff : E2) :
+    invFrobE2 k.1 coeff * encK (claim.weights.map (invFrobE2 k.1)) l c =
+      ∑ b : Fin 32, tau32E2 b *
+        invFrobE2 k.1 (encodeTW (fun z ↦ coeff * claim.weights.getD (64 * l + z) 0) c b.1) := by
+  unfold encK
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun b _ ↦ ?_
+  rw [invFrobE2_encodeTW]
+  have hwt : (fun z ↦ invFrobE2 k.1 (coeff * claim.weights.getD (64 * l + z) 0)) =
+      fun z ↦ invFrobE2 k.1 coeff * (claim.weights.map (invFrobE2 k.1)).getD (64 * l + z) 0 := by
+    funext z
+    rw [invFrobE2_mul]
+    congr 1
+    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases claim.weights[64 * l + z]? <;> simp [invFrobE2_zero]
+  rw [hwt]
+  unfold encodeTW
+  rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun z _ ↦ ?_
+  split_ifs <;> ring
+
+private theorem frob32_single_word (q32 : Stack) (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low)
+    (claim : KClaim E2) (w₀ l : ℕ) (hw₀ : w₀ < 2 ^ 20) (coeff : E2) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ 21),
+        (∑ c ∈ range 2, invFrobE2 k.1 coeff * encK (claim.weights.map (invFrobE2 k.1)) l c *
+          (if idx.1 = 2 * w₀ + c then 1 else 0)) * ofK2 (q32 idx)) =
+    coeff * ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+      bitF ((unpackStack32 q32 w₀).toBitVec.getLsbD z) := by
+  let A : ℕ → ℕ → E2 := fun w z ↦ if w = w₀ then coeff * claim.weights.getD (64 * l + z) 0 else 0
+  have hL := frob32_encodeTW_sum 20 q32 hlow A
+  have hpt : ∀ (k : Fin 32) (idx : Fin (2 ^ 21)),
+      (∑ c ∈ range 2, invFrobE2 k.1 coeff * encK (claim.weights.map (invFrobE2 k.1)) l c *
+        (if idx.1 = 2 * w₀ + c then 1 else 0)) =
+      ∑ b : Fin 32, tau32E2 b * invFrobE2 k.1 (encodeTW (A (idx.1 / 2)) (idx.1 % 2) b.1) := by
+    intro k idx
+    by_cases hw : idx.1 / 2 = w₀
+    · have hidx : idx.1 = 2 * w₀ + idx.1 % 2 := by omega
+      rw [Finset.sum_eq_single (idx.1 % 2)]
+      · rw [if_pos hidx, mul_one, encK_eq_invFrob]
+        refine Finset.sum_congr rfl fun b _ ↦ congrArg (tau32E2 b * invFrobE2 k.1 ·) ?_
+        unfold encodeTW; refine Finset.sum_congr rfl fun z _ ↦ ?_; split_ifs <;> simp [A, hw]
+      · intro c hc hne; rw [if_neg (by omega), mul_zero]
+      · intro hna; exact absurd (Finset.mem_range.2 (Nat.mod_lt _ (by norm_num))) hna
+    · rw [Finset.sum_eq_zero fun c hc ↦ by
+        have := Finset.mem_range.1 hc; rw [if_neg (by omega), mul_zero]]
+      symm
+      refine Finset.sum_eq_zero fun b _ ↦ ?_
+      have h0 : encodeTW (A (idx.1 / 2)) (idx.1 % 2) b.1 = 0 := by
+        unfold encodeTW; refine Finset.sum_eq_zero fun z _ ↦ ?_; split_ifs <;> simp [A, hw]
+      rw [h0, invFrobE2_zero, mul_zero]
+  rw [Finset.sum_congr rfl fun k _ ↦ congrArg (frobE2 k.1) (Finset.sum_congr rfl fun idx _ ↦ by rw [hpt k idx]), hL]
+  rw [Finset.sum_eq_single w₀]
+  · rw [Finset.mul_sum]; refine Finset.sum_congr rfl fun z _ ↦ by simp [A, mul_assoc]
+  · intro w _ hne; exact Finset.sum_eq_zero fun z _ ↦ by simp [A, hne]
+  · intro hna; exact absurd (Finset.mem_range.2 hw₀) hna
+
+private theorem frob32_linear_sum {ι : Type} (s : Finset ι) (f : ι → Fin 32 → Fin (2 ^ 21) → E2) (q32 : Stack) :
+    ∑ k : Fin 32, frobE2 k.1 (∑ idx : Fin (2 ^ 21), (∑ i ∈ s, f i k idx) * ofK2 (q32 idx)) =
+      ∑ i ∈ s, ∑ k : Fin 32, frobE2 k.1 (∑ idx : Fin (2 ^ 21), f i k idx * ofK2 (q32 idx)) := by
+  have h1 : ∀ k : Fin 32, frobE2 k.1 (∑ idx : Fin (2 ^ 21), (∑ i ∈ s, f i k idx) * ofK2 (q32 idx)) =
+      ∑ i ∈ s, frobE2 k.1 (∑ idx : Fin (2 ^ 21), f i k idx * ofK2 (q32 idx)) := fun k ↦ by
+    rw [← frobE2_sum]
+    refine congrArg (frobE2 k.1) ?_
+    simp_rw [Finset.sum_mul]
+    rw [Finset.sum_comm]
+  rw [Finset.sum_congr rfl fun k _ ↦ h1 k, Finset.sum_comm]
+
+private theorem frob32_add_wt (f g : Fin 32 → Fin (2 ^ 21) → E2) (q32 : Stack) :
+    ∑ k : Fin 32, frobE2 k.1 (∑ idx : Fin (2 ^ 21), (f k idx + g k idx) * ofK2 (q32 idx)) =
+      (∑ k : Fin 32, frobE2 k.1 (∑ idx : Fin (2 ^ 21), f k idx * ofK2 (q32 idx))) +
+      (∑ k : Fin 32, frobE2 k.1 (∑ idx : Fin (2 ^ 21), g k idx * ofK2 (q32 idx))) := by
+  rw [← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun k _ ↦ ?_
+  rw [← frobE2_add, ← Finset.sum_add_distrib]
+  refine congrArg (frobE2 k.1) (Finset.sum_congr rfl fun idx _ ↦ by ring)
+
+private theorem bitF_add_word (a b : K) (z : ℕ) :
+    (bitF ((a + b).toBitVec.getLsbD z) : E2) =
+      bitF (a.toBitVec.getLsbD z) + bitF (b.toBitVec.getLsbD z) := by
+  have hbv : (a + b).toBitVec.getLsbD z = (a.toBitVec.getLsbD z ^^ b.toBitVec.getLsbD z) := by
+    show (BF64.ofBitVec (a.toBitVec ^^^ b.toBitVec)).toBitVec.getLsbD z = _
+    rw [BF64.toBitVec_ofBitVec, BitVec.getLsbD_xor]
+  rw [hbv, bitF_xor]
+
+private theorem spBotWtHi5_sum (q32 : Stack) (claim : KClaim E2) (hshape : ClaimShapeB 12 claim)
+    (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ 21), spBotWtHi5 claim k (boolPt 21 idx) * ofK2 (q32 idx)) =
+    ∑ m ∈ range 5, eqAtF (claim.point.drop 12) (m + 1) *
+      ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+        ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((unpackStack32 q32 (x + 2 ^ 12 * (25 * m + l))).toBitVec.getLsbD z) := by
+  have h3712 : (3712 : ℕ) = 29 * 128 := rfl
+  have htake : claim.point.take 7 = (claim.point.take 12).take 7 := by rw [List.take_take]; rfl
+  have h7 : (claim.point.take 7).length = 7 := by simp [hshape.1]
+  have hrew : ∀ (k : Fin 32) (idx : Fin (2 ^ 21)),
+      spBotWtHi5 claim k (boolPt 21 idx) =
+        ∑ m ∈ range 5, ∑ u ∈ range 29, ∑ xLo ∈ range 128, ∑ l ∈ range 25, ∑ c ∈ range 2,
+          invFrobE2 k.1 (eqAtF (claim.point.drop 12) (m + 1) * eqAtF (claim.point.take 12) (128 * u + xLo)) *
+            encK (claim.weights.map (invFrobE2 k.1)) l c *
+            (if idx.1 = 2 * (128 * u + xLo + 2 ^ 12 * (25 * m + l)) + c then 1 else 0) := by
+    intro k idx
+    unfold spBotWtHi5
     dsimp only
-    rw [blk0 ρ hρ (by omega), blkA ρ hρ ht', blk0 ρ hρ (by omega), blkB ρ hρ ht']
-  have hM : ∑ k ∈ range (2 ^ 13), (if k + 1 ∈ yVirtRows then
-      (if l < 17 then eqAtF ρ (k + 1) * kF (mOfB q (k / 4096) (k % 4096 + 1) l) else 0) else 0) =
-      (if l < 17 then msgV ρ q l else 0) := by
-    by_cases hl : l < 17
-    · simp only [if_pos hl]
-      unfold msgV
-      rw [sum_virt]
-      refine Finset.sum_congr rfl fun t _ ↦ ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j hj ↦ ?_
-      have hj' := Finset.mem_range.1 hj
-      rw [show (4096 * t + j) / 4096 = t by omega, show (4096 * t + j) % 4096 = j by omega, Nat.add_assoc,
-        eqAtF_half ρ hρ t (j + 1) (by omega)]
-      ring
-    · simp only [if_neg hl, ite_self, Finset.sum_const_zero]
-  have hT := tele_link (fun k ↦ eqAtF ρ k * kF (q (k + 2 ^ 13 * l)))
-  unfold ypS inS stY
-  rw [Finset.sum_congr rfl fun k hk ↦ link_point ρ q l k (Finset.mem_range.1 hk), Finset.sum_add_distrib,
-    Finset.sum_add_distrib, hM, hB]
-  linear_combination hT
-
-/-- The virtual rows' message words against the link's `M`: rows `{0} ∪ [3009, 3072)` are left. -/
-theorem msg_shift (ρ : List E2) (q : Stack) (l : ℕ) :
-    msgV ρ q l + msgX ρ q 3072 l = msgX ρ q 3072 l + msgX ρ q 3009 l + msgX ρ q 1 l := by
-  unfold msgV msgX
-  rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun t _ ↦ ?_
-  have e := shift1 (fun x ↦ eqAtF (ρ.take 12) x * kF (mOfB q t x l)) 3008
-  simp only [Nat.reduceAdd] at e
-  rw [e]
-  ring
-
-/-! ### The weights against the stack -/
-
-theorem dotS_wLaneB (rxy p : List E2) (base : ℕ) (hp : p.length = 13) (hb : base + 25 ≤ 2 ^ 9) (q : Stack) :
-    dotS (wLaneB rxy p base) q =
-      ∑ l ∈ range 25, lwB rxy l * stepMleK 13 p (fun x ↦ q (x + 2 ^ 13 * (base + l))) := by
-  show dotS (fun pt ↦ ∑ l ∈ range 25, lwB rxy l * eqPt (p ++ bitsF (base + l) 9) pt) q = _
-  rw [dotS_pts _ _ _ (fun l _ ↦ by simp [hp])]
-  refine Finset.sum_congr rfl fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  rw [blockN (m := 22) hp rfl (by omega)]
-
-theorem dotS_wMidB (r sl : List E2) (hr : r.length = 13) (q : Stack) :
-    dotS (wMidB r sl) q = ∑ m ∈ range 8, eqAtF (sl.take 3) m * ∑ l ∈ range 25, lwB (sl.drop 3) l *
-      stepMleK 13 r (fun x ↦ q (x + 2 ^ 13 * (25 * (m + 1) + l))) := by
-  show dotS (fun pt ↦ ∑ i ∈ range 8 ×ˢ range 25, eqAtF (sl.take 3) i.1 * lwB (sl.drop 3) i.2 *
-    eqPt (r ++ bitsF (25 * (i.1 + 1) + i.2) 9) pt) q = _
-  rw [dotS_pts _ _ _ (fun i _ ↦ by simp [hr]), Finset.sum_product]
+    have hLoK : ((claim.point.map (invFrobE2 k.1)).take 7).length = 7 := by simp [hshape.1]
+    have hsp : ∀ c ∈ range 2, ∀ u ∈ range 29, ∀ m ∈ range 5, ∀ l ∈ range 25,
+        eqPt (bitsF c 1 ++ (claim.point.map (invFrobE2 k.1)).take 7 ++ bitsF u 5 ++ bitsF (25 * m + l) 8)
+          (boolPt 21 idx.1) =
+        ∑ xLo ∈ range 128,
+          eqAtF ((claim.point.map (invFrobE2 k.1)).take 7) xLo *
+            (if idx.1 = 2 * (128 * u + xLo + 2 ^ 12 * (25 * m + l)) + c then 1 else 0) := by
+      intro c hc u hu m hm l hl
+      have hc' := Finset.mem_range.1 hc; have hu' := Finset.mem_range.1 hu
+      have hm' := Finset.mem_range.1 hm; have hl' := Finset.mem_range.1 hl
+      rw [eqPt_spFrob29_boolPt 12 (by decide) _ hLoK c u (25 * m + l) hc' (by omega) (by omega) idx.1 idx.2]
+      have h128 : (2 : ℕ) ^ (12 - 5) = 128 := rfl
+      rw [h128]
+      by_cases hact : idx.1 % 2 = c ∧ ((idx.1 / 2) % 2 ^ 12) / 128 = u ∧ (idx.1 / 2) / 2 ^ 12 = 25 * m + l
+      · rw [ite_eq_left hact]
+        set xLo₀ := ((idx.1 / 2) % 2 ^ 12) % 128
+        rw [Finset.sum_eq_single xLo₀]
+        · rw [ite_eq_left (by omega), mul_one]
+        · intro xLo hxLo hne; have := Finset.mem_range.1 hxLo; rw [ite_eq_right (by omega), mul_zero]
+        · intro hna; exact absurd (Finset.mem_range.2 (Nat.mod_lt _ (by norm_num))) hna
+      · rw [ite_eq_right hact]
+        symm; refine Finset.sum_eq_zero fun xLo hxLo ↦ ?_
+        have := Finset.mem_range.1 hxLo
+        rw [ite_eq_right (by omega), mul_zero]
+    rw [Finset.sum_congr rfl fun c hc ↦ Finset.sum_congr rfl fun u hu ↦
+      Finset.sum_congr rfl fun m hm ↦ Finset.sum_congr rfl fun l hl ↦ by
+        rw [hsp c hc u hu m hm l hl, Finset.mul_sum]]
+    -- Reorder sums `(c, u, m, l, xLo)` -> `(m, u, xLo, l, c)`
+    rw [Finset.sum_comm] -- u, c
+    conv_lhs => arg 2; ext u; rw [Finset.sum_comm] -- m, c
+    rw [Finset.sum_comm] -- m, u
+    refine Finset.sum_congr rfl fun m hm ↦ Finset.sum_congr rfl fun u hu ↦ ?_
+    have hm' := Finset.mem_range.1 hm; have hu' := Finset.mem_range.1 hu
+    conv_lhs => arg 2; ext c; rw [Finset.sum_comm] -- xLo, l
+    rw [Finset.sum_comm] -- xLo, c
+    refine Finset.sum_congr rfl fun xLo hxLo ↦ ?_
+    have hxLo' := Finset.mem_range.1 hxLo
+    rw [Finset.sum_comm] -- l, c
+    refine Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun c _ ↦ ?_
+    have heqX : eqAtF (claim.point.take 12) (128 * u + xLo) =
+        eqAtF (claim.point.take 7) xLo * eqAtF ((claim.point.take 12).drop 7) u := by
+      conv_lhs => rw [← List.take_append_drop 7 (claim.point.take 12), ← htake]
+      rw [eqAtF_append, h7, eqAtF_mod (claim.point.take 7), h7,
+        show 128 * u + xLo = xLo + 2 ^ 7 * u by ring,
+        Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt (by omega : xLo < 2 ^ 7), zero_add,
+        Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega : xLo < 2 ^ 7)]
+    rw [heqX, invFrobE2_mul, invFrobE2_mul, invFrobE2_eqAtF, invFrobE2_eqAtF, invFrobE2_eqAtF,
+      ← List.map_take, ← List.map_drop, ← List.map_take, ← List.map_drop]
+    ring
+  rw [Finset.sum_congr rfl fun k _ ↦ congrArg (frobE2 k.1)
+    (Finset.sum_congr rfl fun idx _ ↦ by rw [hrew k idx])]
+  rw [frob32_linear_sum]
   refine Finset.sum_congr rfl fun m hm ↦ ?_
   have hm' := Finset.mem_range.1 hm
-  rw [Finset.mul_sum]
+  rw [frob32_linear_sum, h3712, sum_range_mulK 29 128, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun u hu ↦ ?_
+  have hu' := Finset.mem_range.1 hu
+  rw [frob32_linear_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun xLo hxLo ↦ ?_
+  have hxLo' := Finset.mem_range.1 hxLo
+  rw [frob32_linear_sum, Finset.mul_sum, Finset.mul_sum]
   refine Finset.sum_congr rfl fun l hl ↦ ?_
   have hl' := Finset.mem_range.1 hl
-  rw [blockN (m := 22) hr rfl (by norm_num; omega), mul_assoc]
-
-theorem dotS_wNextB (r sl : List E2) (q : Stack) :
-    dotS (wNextB r sl) q = ∑ l ∈ range 25, lwB (sl.drop 3) l * yNextS r q l := by
-  show dotS (fun pt ↦ ∑ i ∈ range (2 ^ 13) ×ˢ range 25,
-    (if i.1 + 1 ∈ yVirtRows then eqAtF r i.1 else 0) * lwB (sl.drop 3) i.2 *
-      eqPt (bitsF (i.1 + 1) 13 ++ bitsF i.2 9) pt) q = _
-  rw [dotS_pts _ _ _ (fun i _ ↦ by simp), Finset.sum_product, Finset.sum_comm]
-  refine Finset.sum_congr rfl fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  unfold yNextS
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k hk ↦ ?_
-  by_cases hv : k + 1 ∈ yVirtRows
-  · have hk1 : k + 1 < 2 ^ 13 := (yVirtRows_bounds _ hv).2
-    rw [blockN (m := 22) (bitsF_length _ _) rfl (by norm_num; omega), stepMleK_bits hk1]
-    ring
-  · rw [if_neg hv]
-    ring
-
-theorem dotS_wMsgB (r sl : List E2) (q : Stack) :
-    dotS (wMsgB r sl) q = ∑ l ∈ range 17, lwB (sl.drop 3) l * yMsgS r q l := by
-  show dotS (fun pt ↦ ∑ i ∈ range 17 ×ˢ (range 2 ×ˢ range 3008), lwB (sl.drop 3) i.1 *
-      (eqAtF [r.getD 12 0] i.2.1 * eqAtF (r.take 12) i.2.2) *
-    eqPt (bitsF (17 * (i.2.2 + 1) + i.1 + 2 ^ 16 * streamSlotB i.2.1) 22) pt) q = _
-  rw [dotS_pts _ _ _ (fun i _ ↦ by simp), Finset.sum_product]
-  refine Finset.sum_congr rfl fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  unfold yMsgS
-  rw [Finset.sum_product, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun t ht ↦ ?_
-  have ht' := Finset.mem_range.1 ht
-  rw [Finset.mul_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k hk ↦ ?_
-  have hk' := Finset.mem_range.1 hk
-  rw [stepMleK_bits (by simp only [streamSlotB]; split <;> omega)]
-  unfold mOfB
+  rw [frob32_single_word q32 hlow claim (128 * u + xLo + 2 ^ 12 * (25 * m + l)) l (by omega)]
   ring
 
-theorem dotS_wYB (kc : List E2) (q : Stack) :
-    dotS (wYB kc) q = ∑ l ∈ range 25, eqAtF (kc.drop 13) l * stY (kc.take 13) q l := by
-  show dotS (fun pt ↦ ∑ i ∈ range (2 ^ 13) ×ˢ range 25, scKF yStoreRows (kc.take 13) i.1 *
-    eqAtF (kc.drop 13) i.2 * eqPt (bitsF i.1 13 ++ bitsF (200 + i.2) 9) pt) q = _
-  rw [dotS_pts _ _ _ (fun i _ ↦ by simp), Finset.sum_product, Finset.sum_comm]
-  refine Finset.sum_congr rfl fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  unfold stY
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun k hk ↦ ?_
-  have hk' := Finset.mem_range.1 hk
-  rw [blockN (m := 22) (bitsF_length _ _) rfl (by norm_num; omega), stepMleK_bits hk']
-  ring
-
-theorem dotS_wLaneSB (lam p : List E2) (base n : ℕ) (hp : p.length = 13) (hb : base + n ≤ 2 ^ 9) (q : Stack) :
-    dotS (wLaneSB lam p base n 9) q =
-      ∑ l ∈ range n, eqAtF lam l * stepMleK 13 p (fun x ↦ q (x + 2 ^ 13 * (base + l))) := by
-  show dotS (fun pt ↦ ∑ l ∈ range n, eqAtF lam l * eqPt (p ++ bitsF (base + l) 9) pt) q = _
-  rw [dotS_pts _ _ _ (fun l _ ↦ by simp [hp])]
-  refine Finset.sum_congr rfl fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  rw [blockN (m := 22) hp rfl (by omega)]
-
-theorem sum_mul_listSum {α : Type} (L : List α) (n : ℕ) (c : ℕ → E2) (a : α → E2) (S : α → ℕ → E2) :
-    ∑ l ∈ range n, c l * (L.map fun b ↦ a b * S b l).sum =
-      (L.map fun b ↦ a b * ∑ l ∈ range n, c l * S b l).sum := by
-  induction L with
-  | nil => simp
-  | cons b L ih =>
-    simp only [List.map_cons, List.sum_cons, mul_add, Finset.sum_add_distrib, ih]
-    apply congrArg (· + _)
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun l _ ↦ by ring
-
-theorem dotS_wInB (kc : List E2) (hρ : (kc.take 13).length = 13) (q : Stack) :
-    dotS (wInB kc) q = ∑ l ∈ range 25, eqAtF (kc.drop 13) l * blkS (kc.take 13) q l := by
-  have hlow : ∀ b ∈ linkBlocks, b.2 ≤ 13 := by decide
-  show dotS (fun pt ↦ (linkBlocks.map fun b ↦ eqAtF ((kc.take 13).drop b.2) b.1 *
-    wLaneSB (kc.drop 13) (blkPt (kc.take 13) b.1 b.2) 0 25 9 pt).sum) q = _
-  unfold blkS
-  rw [dotS_listSum, sum_mul_listSum]
-  refine congrArg List.sum (List.map_congr_left fun b hb ↦ ?_)
-  rw [dotS_smul, dotS_wLaneSB _ _ _ _ (blkPt_length _ hρ _ (hlow b hb)) (by norm_num)]
-  simp only [Nat.zero_add]
-
-theorem dotS_wMXB (kc : List E2) (X : ℕ) (hX : X ≤ 3072) (q : Stack) :
-    dotS (wMXB kc X) q = ∑ l ∈ range 17, eqAtF (kc.drop 13) l * msgX (kc.take 13) q X l := by
-  show dotS (fun pt ↦ ∑ i ∈ range 17 ×ˢ (range 2 ×ˢ range X), eqAtF (kc.drop 13) i.1 *
-      (eqAtF [(kc.take 13).getD 12 0] i.2.1 * eqAtF ((kc.take 13).take 12) i.2.2) *
-    eqPt (bitsF (17 * i.2.2 + i.1 + 2 ^ 16 * streamSlotB i.2.1) 22) pt) q = _
-  rw [dotS_pts _ _ _ (fun i _ ↦ by simp), Finset.sum_product]
-  refine Finset.sum_congr rfl fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  unfold msgX
-  rw [Finset.sum_product, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun t ht ↦ ?_
-  have ht' := Finset.mem_range.1 ht
-  rw [Finset.mul_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x hx ↦ ?_
-  have hx' := Finset.mem_range.1 hx
-  rw [stepMleK_bits (by simp only [streamSlotB]; split <;> omega)]
-  unfold mOfB
-  ring
-
-theorem dotS_cXB (kc : List E2) (hρ : (kc.take 13).length = 13) (q : Stack) :
-    dotS (cXB (lkOfB kc)).1 q = ∑ l ∈ range 17, eqAtF (kc.drop 13) l *
-      stepMleF 11 ((kc.take 13).take 10 ++ [(kc.take 13).getD 12 0]) (fun j ↦ xOfB q j l) := by
-  show dotS (fun pt ↦ ∑ l ∈ range 17, eqAtF (kc.drop 13) l *
-    eqPt ((kc.take 13).take 10 ++ [(kc.take 13).getD 12 0] ++ bitsF (928 + l) 11) pt) q = _
-  rw [dotS_pts _ _ _ (fun l _ ↦ by simp [hρ])]
-  refine Finset.sum_congr rfl fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  rw [blockN (m := 22) (by simp [hρ]) rfl (by norm_num; omega), stepMleF_eq]
-  rfl
-
-/-- **Claim 4 gives the link's zero test** with `Y = yOfB`. -/
-theorem linkSum_of_holds {kc : List E2} (hρ : (kc.take 13).length = 13) {q : Stack}
-    (hL : (cLinkB kc).Holds 22 q) :
-    KsH.LinkSumB 12 10 contRowsB (spOfB q) (fun x l ↦ yOfB q l x) (mOfB q) (xOfB q) kc := by
-  have hL' : dotS (fun pt ↦ wYB kc pt + wInB kc pt + (wMXB kc 3072 pt + wMXB kc 3009 pt + wMXB kc 1 pt) +
-      selXHF 12 10 (kc.take 13) * (cXB (lkOfB kc)).1 pt) q = 0 := hL
-  rw [dotS_add, dotS_add, dotS_add, dotS_add, dotS_add, dotS_smul, dotS_wYB, dotS_wInB kc hρ,
-    dotS_wMXB kc 3072 (by norm_num), dotS_wMXB kc 3009 (by norm_num), dotS_wMXB kc 1 (by norm_num),
-    dotS_cXB kc hρ] at hL'
-  have hsum : ∑ l ∈ range 25, eqAtF (kc.drop 13) l * ypS (kc.take 13) q l +
-      ∑ l ∈ range 25, eqAtF (kc.drop 13) l * inS (kc.take 13) q l =
-      ∑ l ∈ range 25, eqAtF (kc.drop 13) l * stY (kc.take 13) q l +
-      ∑ l ∈ range 25, eqAtF (kc.drop 13) l * blkS (kc.take 13) q l +
-      ∑ l ∈ range 17, eqAtF (kc.drop 13) l * msgV (kc.take 13) q l := by
-    rw [← sum_lt17, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun l _ ↦ ?_
-    rw [← mul_add, link_lane _ hρ q l]
-    split_ifs <;> ring
-  have hmsg : ∑ l ∈ range 17, eqAtF (kc.drop 13) l * msgV (kc.take 13) q l +
-      ∑ l ∈ range 17, eqAtF (kc.drop 13) l * msgX (kc.take 13) q 3072 l =
-      ∑ l ∈ range 17, eqAtF (kc.drop 13) l * msgX (kc.take 13) q 3072 l +
-      ∑ l ∈ range 17, eqAtF (kc.drop 13) l * msgX (kc.take 13) q 3009 l +
-      ∑ l ∈ range 17, eqAtF (kc.drop 13) l * msgX (kc.take 13) q 1 l := by
-    rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun l _ ↦ ?_
-    rw [← mul_add, msg_shift, mul_add, mul_add]
-  unfold KsH.LinkSumB
-  rw [ksSplit_eq]
-  show (∑ l ∈ range 25, eqAtF (kc.drop 13) l * ypS (kc.take 13) q l) +
-      (∑ l ∈ range 25, eqAtF (kc.drop 13) l * inS (kc.take 13) q l) +
-      (∑ l ∈ range 17, eqAtF (kc.drop 13) l * msgX (kc.take 13) q 3072 l) +
-      selXHF 12 10 (kc.take 13) * ∑ l ∈ range 17, eqAtF (kc.drop 13) l *
-        stepMleF 11 ((kc.take 13).take 10 ++ [(kc.take 13).getD 12 0]) (fun j ↦ xOfB q j l) = 0
-  linear_combination hsum + hmsg + hL'
-
-/-- **Claim 2 gives the unified middle and output sum** with `Y = yOfB`. -/
-theorem midSum_of_holds {o : KBB.SpOutB} (hr : o.1.length = 13) {q : Stack} (hO : (cOutB o).Holds 22 q) :
-    KBB.MidSumB 13 (spOfB q) (yOfB q) o.1 (o.2.2.1.sl.take 3) ((o.2.2.1.sl.drop 3).take 3)
-      (o.2.2.1.sl.drop 6) = o.2.2.1.cout := by
-  have hO' : dotS (fun pt ↦ wMidB o.1 o.2.2.1.sl pt +
-      eqAtF (o.2.2.1.sl.take 3) 7 * (wLaneB (o.2.2.1.sl.drop 3) o.1 200 pt +
-        ∑ t ∈ range 2, (eqAtF (o.1.drop 6) (47 + 64 * t) *
-            wLaneB (o.2.2.1.sl.drop 3) (blkPt o.1 (47 + 64 * t) 6) 200 pt +
-          eqAtF (o.1.drop 10) (3 + 4 * t) * wLaneB (o.2.2.1.sl.drop 3) (blkPt o.1 (3 + 4 * t) 10) 200 pt)) +
-      eqAtF (o.2.2.1.sl.take 3) 7 * wNextB o.1 o.2.2.1.sl pt +
-      eqAtF (o.2.2.1.sl.take 3) 7 * wMsgB o.1 o.2.2.1.sl pt) q = o.2.2.1.cout := hO
-  generalize o.2.2.1.sl = sl at hO' ⊢
-  generalize o.2.2.1.cout = cout at hO' ⊢
-  generalize o.1 = r at hr hO' ⊢
-  have hst : dotS (fun pt ↦ ∑ t ∈ range 2, (eqAtF (r.drop 6) (47 + 64 * t) *
-        wLaneB (sl.drop 3) (blkPt r (47 + 64 * t) 6) 200 pt +
-      eqAtF (r.drop 10) (3 + 4 * t) * wLaneB (sl.drop 3) (blkPt r (3 + 4 * t) 10) 200 pt)) q =
-      ∑ l ∈ range 25, lwB (sl.drop 3) l * yStoreS r q l := by
-    rw [dotS_sum]
-    unfold yStoreS
-    simp only [Finset.mul_sum]
+private theorem spBotWtYCont_sum (q32 : Stack) (claim : KClaim E2) (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ 21), spBotWtYCont claim k (boolPt 21 idx) * ofK2 (q32 idx)) =
+    eqAtF (claim.point.drop 12) 0 *
+      ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+        ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((if x ∈ contRowsB then yOfB (unpackStack32 q32) l (x - 1) else 0).toBitVec.getLsbD z) := by
+  have hrew : ∀ (k : Fin 32) (idx : Fin (2 ^ 21)),
+      spBotWtYCont claim k (boolPt 21 idx) =
+        ∑ k' ∈ range (2 ^ 12), ∑ l ∈ range 25, ∑ c ∈ range 2,
+          invFrobE2 k.1 (eqAtF (claim.point.drop 12) 0 * scKF contRowsB (claim.point.take 12) k') *
+            encK (claim.weights.map (invFrobE2 k.1)) l c *
+            (if idx.1 = 2 * (k' + 2 ^ 12 * (125 + l)) + c then 1 else 0) := by
+    intro k idx
+    unfold spBotWtYCont
+    dsimp only
     rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun t _ ↦ ?_
-    rw [dotS_add, dotS_smul, dotS_smul,
-      dotS_wLaneB _ _ _ (blkPt_length r hr _ (by norm_num)) (by norm_num),
-      dotS_wLaneB _ _ _ (blkPt_length r hr _ (by norm_num)) (by norm_num), Finset.mul_sum, Finset.mul_sum,
-      ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun l _ ↦ by ring
-  rw [dotS_add, dotS_add, dotS_add, dotS_smul, dotS_smul, dotS_smul, dotS_add, dotS_wMidB r sl hr,
-    dotS_wLaneB _ _ _ hr (by norm_num), hst, dotS_wNextB, dotS_wMsgB] at hO'
-  have e8 := Finset.sum_range_succ (fun m ↦ eqAtF (sl.take 3) m * ∑ l ∈ range 25, lwB (sl.drop 3) l *
-      stepMleK 13 r (fun x ↦ q (x + 2 ^ 13 * (25 * (m + 1) + l)))) 7
-  simp only [Nat.reduceAdd, Nat.reduceMul] at e8
-  have hY : ∑ l ∈ range 25, lwB (sl.drop 3) l * stepMleK 13 r (yOfB q l) =
-      ∑ l ∈ range 25, lwB (sl.drop 3) l * yStoreS r q l + ∑ l ∈ range 25, lwB (sl.drop 3) l * yNextS r q l +
-        ∑ l ∈ range 17, lwB (sl.drop 3) l * yMsgS r q l := by
-    rw [← sum_lt17, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun l _ ↦ ?_
-    rw [yMle r hr q l]
-    split_ifs <;> ring
-  have hd3 : (sl.drop 3).drop 3 = sl.drop 6 := by simp
-  have h2 : (2 : E2) = 0 := CharTwo.two_eq_zero
-  unfold KBB.MidSumB
-  rw [← hd3]
-  show (∑ m ∈ range 7, eqAtF (sl.take 3) m * ∑ l ∈ range 25, lwB (sl.drop 3) l *
-      stepMleK 13 r (fun x ↦ q (x + 2 ^ 13 * (25 * (m + 1) + l)))) +
-    eqAtF (sl.take 3) 7 * ∑ l ∈ range 25, lwB (sl.drop 3) l * stepMleK 13 r (yOfB q l) = cout
-  linear_combination hO' + eqAtF (sl.take 3) 7 * hY - e8 -
-    (eqAtF (sl.take 3) 7 * ∑ l ∈ range 25, lwB (sl.drop 3) l *
-      stepMleK 13 r (fun x ↦ q (x + 2 ^ 13 * (200 + l)))) * h2
+    refine Finset.sum_congr rfl fun k' hk' ↦ ?_
+    have hk'' := Finset.mem_range.1 hk'
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun l hl ↦ Finset.sum_congr rfl fun c hc ↦ ?_
+    have hl' := Finset.mem_range.1 hl; have hc' := Finset.mem_range.1 hc
+    rw [eqPt_bits3_boolPt (d₁ := 1) (d₂ := 12) (d₃ := 8) rfl hc' hk'' (by omega) idx.2,
+      show c + 2 ^ 1 * k' + 2 ^ (1 + 12) * (125 + l) = 2 * (k' + 2 ^ 12 * (125 + l)) + c by ring,
+      invFrobE2_mul, invFrobE2_eqAtF, List.map_drop]
+    have hsc : invFrobE2 k.1 (scKF contRowsB (claim.point.take 12) k') =
+        scKF contRowsB ((claim.point.map (invFrobE2 k.1)).take 12) k' := by
+      unfold scKF; split_ifs
+      · rw [invFrobE2_eqAtF, List.map_take]
+      · exact invFrobE2_zero k.1
+    rw [hsc]
+  rw [Finset.sum_congr rfl fun k _ ↦ congrArg (frobE2 k.1)
+    (Finset.sum_congr rfl fun idx _ ↦ by rw [hrew k idx])]
+  rw [frob32_linear_sum]
+  have hinner : ∀ k' ∈ range (2 ^ 12),
+      ∑ k : Fin 32, frobE2 k.1 (∑ idx : Fin (2 ^ 21),
+        (∑ l ∈ range 25, ∑ c ∈ range 2,
+          invFrobE2 k.1 (eqAtF (claim.point.drop 12) 0 * scKF contRowsB (claim.point.take 12) k') *
+            encK (claim.weights.map (invFrobE2 k.1)) l c *
+            (if idx.1 = 2 * (k' + 2 ^ 12 * (125 + l)) + c then 1 else 0)) * ofK2 (q32 idx)) =
+      eqAtF (claim.point.drop 12) 0 * (scKF contRowsB (claim.point.take 12) k' *
+        ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((yOfB (unpackStack32 q32) l k').toBitVec.getLsbD z)) := by
+    intro k' hk'
+    have hk'' := Finset.mem_range.1 hk'
+    rw [frob32_linear_sum, Finset.mul_sum, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun l hl ↦ ?_
+    have hl' := Finset.mem_range.1 hl
+    rw [frob32_single_word q32 hlow claim (k' + 2 ^ 12 * (125 + l)) l (by omega)]
+    unfold yOfB; ring
+  rw [Finset.sum_congr rfl hinner, ← Finset.mul_sum]
+  refine congrArg (eqAtF (claim.point.drop 12) 0 * ·) ?_
+  -- Reindex `k' ∈ range (2^12)` (`k' + 1 ∈ contRowsB`) <-> `x ∈ range 3712` (`x ∈ contRowsB`)
+  have hfull : ∑ x ∈ range (2 ^ 12), eqAtF (claim.point.take 12) x *
+        ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((if x ∈ contRowsB then yOfB (unpackStack32 q32) l (x - 1) else 0).toBitVec.getLsbD z) =
+      ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+        ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((if x ∈ contRowsB then yOfB (unpackStack32 q32) l (x - 1) else 0).toBitVec.getLsbD z) := by
+    rw [show (2 : ℕ) ^ 12 = 3712 + 384 by norm_num, Finset.sum_range_add]
+    have hhi : ∑ x ∈ range 384, eqAtF (claim.point.take 12) (3712 + x) *
+        ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((if 3712 + x ∈ contRowsB then yOfB (unpackStack32 q32) l (3712 + x - 1) else 0).toBitVec.getLsbD z) = 0 :=
+      Finset.sum_eq_zero fun x _ ↦ by
+        rw [Finset.sum_eq_zero fun l _ ↦ Finset.sum_eq_zero fun z _ ↦ by
+          rw [ite_eq_right (fun hm ↦ by have := (contRowsB_bounds29 _ hm).2; omega)]
+          have hb0 : (0 : K).toBitVec.getLsbD z = false := by
+            show (BF64.ofBitVec 0).toBitVec.getLsbD z = false
+            rw [BF64.toBitVec_ofBitVec]; simp
+          rw [hb0]; simp [bitF], mul_zero]
+    rw [hhi, add_zero]
+  rw [← hfull]
+  have h0 : (0 : ℕ) ∉ contRowsB := fun hm ↦ by have := (contRowsB_bounds29 0 hm).1; omega
+  have hlast : (4095 + 1 : ℕ) ∉ contRowsB := fun hm ↦ by have := (contRowsB_bounds29 _ hm).2; omega
+  have h212 : (2 : ℕ) ^ 12 = 4095 + 1 := rfl
+  conv_lhs => rw [h212, Finset.sum_range_succ]
+  conv_rhs => rw [h212, Finset.sum_range_succ']
+  simp only [scKF, h0, hlast, ↓reduceIte, zero_mul, add_zero, Nat.add_sub_cancel]
+  have hz0 : ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+      bitF ((0 : K).toBitVec.getLsbD z) = (0 : E2) := by
+    refine Finset.sum_eq_zero fun l _ ↦ Finset.sum_eq_zero fun z _ ↦ ?_
+    have hb0 : (0 : K).toBitVec.getLsbD z = false := by
+      show (BF64.ofBitVec 0).toBitVec.getLsbD z = false
+      rw [BF64.toBitVec_ofBitVec]; simp
+    rw [hb0]; simp [bitF]
+  rw [hz0, mul_zero, add_zero]
+  refine Finset.sum_congr rfl fun k' _ ↦ ?_
+  split_ifs
+  · rfl
+  · rw [hz0, mul_zero, zero_mul]
 
-/-- **The shape-B sponge claims give the multi-segment core's and the two-half link's** at 22 stack variables. -/
-theorem claims_of_holdsB {o : KBB.SpOutB} (hs : KBB.SpongeShapeB 13 o) {kc : List E2}
-    (hc : kc.length = 12 + 1 + 5) {q : Stack} (hH : (spSB o kc).Holds 22 q) :
-    KsH.LinkSumB 12 10 contRowsB (spOfB q) (fun x l ↦ yOfB q l x) (mOfB q) (xOfB q) kc ∧
-      KBB.SpongeClaimsB 13 25 (spOfB q) (yOfB q) o := by
-  obtain ⟨hr, -, -, -, -, hpt, hsl⟩ := hs
-  have hρ : (kc.take 13).length = 13 := by simp [hc]
-  have hC : ∀ c ∈ (spSB o kc).claims, c.Holds 22 q := hH.2
-  refine ⟨?_, ?_, ⟨hpt, hsl, ?_⟩⟩
-  · exact linkSum_of_holds hρ (hC (cLinkB kc) (List.mem_cons_of_mem _ List.mem_cons_self))
-  · exact midSum_of_holds hr (hC _ List.mem_cons_self)
-  · have key : ∀ i : ℕ, ∑ x : Fin (2 ^ 22), eqPt (o.2.2.2.pt ++ bitsF 0 1) (boolPt 22 x) * bitE (q x) i =
-        ∑ x ∈ range (2 ^ (13 + 8)), eqAtF o.2.2.2.pt x * bitF ((spOfB q x).toBitVec.getLsbD i) := fun i ↦ by
-      rw [Fin.sum_univ_eq_sum_range
-        (fun x ↦ eqPt (o.2.2.2.pt ++ bitsF 0 1) (boolPt 22 x) * bitE (q x) i)]
-      have hlen : (o.2.2.2.pt ++ bitsF 0 1 : List E2).length = 22 := by simp [hpt]
-      rw [Finset.sum_congr rfl fun x _ ↦ by rw [eqPtN hlen]]
-      refine (sum_block hpt (by norm_num : 0 < 2 ^ 1) (fun n ↦ bitE (q n) i)).trans ?_
-      exact Finset.sum_congr rfl fun x _ ↦ by rw [K.bitE_eq]; simp [spOfB]
-    have h1 : ∑ z ∈ range 64, o.2.2.2.om.getD z 0 *
-        ∑ x : Fin (2 ^ 22), eqPt (o.2.2.2.pt ++ bitsF 0 1) (boolPt 22 x) * bitE (q x) z = o.2.2.2.v := hH.1
-    rw [← h1]
-    exact Finset.sum_congr rfl fun z _ ↦ by rw [key z]
 
-/-! ## The doom transfer -/
+/-- A contiguous window of the shared WOTS and statement input rows. -/
+noncomputable def spBotWtX (row src n : ℕ) (claim : KClaim E2) (k : Fin 32) (pt : List E2) : E2 :=
+  let ptK := claim.point.map (invFrobE2 k.1)
+  let wtK := claim.weights.map (invFrobE2 k.1)
+  ∑ c ∈ range 2, ∑ j ∈ range n, ∑ l ∈ range 17,
+    (eqAtF (ptK.drop 12) 0 * eqAtF (ptK.take 12) (row + j) * encK wtK l c) *
+    eqPt (bitsF c 1 ++ bitsF (src + j) 10 ++ bitsF (992 + l) 10) pt
 
-variable {β : Type} [Finite β] {C : List Ev → Set β}
+private theorem spBotWtX_sum (row src n : ℕ) (hsrc : src + n ≤ 1024) (q32 : Stack) (claim : KClaim E2)
+    (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ 21), spBotWtX row src n claim k (boolPt 21 idx) * ofK2 (q32 idx)) =
+    eqAtF (claim.point.drop 12) 0 *
+      ∑ j ∈ range n, eqAtF (claim.point.take 12) (row + j) *
+        ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((xOfB (unpackStack32 q32) (src + j) l).toBitVec.getLsbD z) := by
+  have hrew : ∀ (k : Fin 32) (idx : Fin (2 ^ 21)),
+      spBotWtX row src n claim k (boolPt 21 idx) =
+        ∑ j ∈ range n, ∑ l ∈ range 17, ∑ c ∈ range 2,
+          invFrobE2 k.1 (eqAtF (claim.point.drop 12) 0 * eqAtF (claim.point.take 12) (row + j)) *
+            encK (claim.weights.map (invFrobE2 k.1)) l c *
+            (if idx.1 = 2 * (src + j + 2 ^ 10 * (992 + l)) + c then 1 else 0) := by
+    intro k idx
+    unfold spBotWtX; dsimp only
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun j hj ↦ ?_
+    have hj' := Finset.mem_range.1 hj
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun l hl ↦ Finset.sum_congr rfl fun c hc ↦ ?_
+    have hl' := Finset.mem_range.1 hl; have hc' := Finset.mem_range.1 hc
+    rw [eqPt_bits3_boolPt (d₁ := 1) (d₂ := 10) (d₃ := 10) rfl hc' (by omega) (by omega) idx.2,
+      show c + 2 ^ 1 * (src + j) + 2 ^ (1 + 10) * (992 + l) =
+        2 * (src + j + 2 ^ 10 * (992 + l)) + c by ring,
+      invFrobE2_mul, invFrobE2_eqAtF, invFrobE2_eqAtF, List.map_drop, List.map_take]
+  rw [Finset.sum_congr rfl fun k _ ↦ congrArg (frobE2 k.1)
+    (Finset.sum_congr rfl fun idx _ ↦ by rw [hrew k idx]), frob32_linear_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun j hj ↦ ?_
+  have hj' := Finset.mem_range.1 hj
+  rw [frob32_linear_sum, Finset.mul_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun l hl ↦ ?_
+  have hl' := Finset.mem_range.1 hl
+  rw [frob32_single_word q32 hlow claim (src + j + 2 ^ 10 * (992 + l)) l (by omega)]
+  unfold xOfB; ring
 
-open Classical in
-/-- **The shape-B sponge body**: multi-segment caller and core at `h = 13` with the link relation carried,
-the two-half link (`hh = 12, xl = 10`) with the caller's claims carried, then the placement. -/
-noncomputable def bodySpecB (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (stk : β → Stack)
-    (R : β → Prop) :
-    Spec spongeBodyB (Doomed C (fun q ↦ SGoodB (stk q) ∧ R q))
-      (fun out hist ↦ Doomed C (fun q ↦ out.Holds 22 (stk q) ∧ R q) hist) εS 0 0 :=
-  ((KBB.spongeSpecMulti 13 25 (by norm_num) le_rfl C hst hcard (fun q ↦ spOfB (stk q))
-      (fun q ↦ yOfB (stk q)) (fun q ↦ LinkRelB (stk q) ∧ R q)).some.mono
-    (fun _ hd ↦ Doomed.mono hd fun q ⟨h1, h2, h3, hR⟩ ↦ ⟨⟨h1, h2, h3⟩, hR⟩)
-    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun o ↦
-  if hs : KBB.SpongeShapeB 13 o then
-    ((ksLinkSpecB hst hcard 12 10 (by norm_num) contRowsB contRowsB_bounds
-        (fun q ↦ spOfB (stk q)) (fun q x l ↦ yOfB (stk q) l x) (fun q ↦ mOfB (stk q))
-        (fun q ↦ xOfB (stk q)) (fun q ↦ KBB.SpongeClaimsB 13 25 (spOfB (stk q)) (yOfB (stk q)) o ∧ R q)).some.mono
-      (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hl, hc, hR⟩ ↦ ⟨hc, hl, hR⟩)
-      (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun kc ↦
-    (Spec.ret (Post := fun out hist ↦ Doomed C (fun q ↦ out.Holds 22 (stk q) ∧ R q) hist)
-        (spSB o kc)).mono
-      (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hH, hR⟩ ↦
-        ⟨(claims_of_holdsB hs hd.1 hH).1, (claims_of_holdsB hs hd.1 hH).2, hR⟩)
-      (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
 
-/-! ## The schedule and no commitment -/
+/-- Weights of a single source lane for the cross-word byte shift.
+    Source bits 8..63 fill positions 0..55 and the next word supplies 56..63. -/
+def streamProj (weights : List E2) (l : ℕ) (next : Bool) : List E2 :=
+  (List.range 64).map fun z =>
+    if next then (if z < 8 then weights.getD (64*l + (56+z)) 0 else 0)
+    else (if 8 ≤ z then weights.getD (64*l + (z-8)) 0 else 0)
 
-/-- `b1-link`: shape B's link items, the coordinates only (`ρ ‖ λ`, `G(1)` each). -/
-def linkItemsB (hk : ℕ) : List Item := rep (hk + 5) [.G 1]
+noncomputable def streamLane (weights : List E2) (l w : ℕ) (coeff : E2)
+    (k : Fin 32) (pt : List E2) : E2 :=
+  ∑ c ∈ range 2, invFrobE2 k.1 coeff * encK (weights.map (invFrobE2 k.1)) l c *
+    eqPt (bitsF c 1 ++ bitsF w 20) pt
 
-theorem ksLinkB_follows (L : List V.Lev) (hh : ℕ) :
-    Follows (ksLinkProgB hh) (opsOf L (linkItemsB (hh + 1))) :=
-  (QK.fq_e2Samples L _ 1 _).follows
+noncomputable def streamTerm (weights : List E2) (l i : ℕ) (coeff : E2)
+    (k : Fin 32) (pt : List E2) : E2 :=
+  if i < 19758 then streamLane weights l (29*2^15+i) coeff k pt
+  else if i < 46782 then
+    let j := 30*2^15+(i-19758)
+    streamLane (streamProj weights l false) 0 j coeff k pt +
+      streamLane (streamProj weights l true) 0 (j+1) coeff k pt
+  else streamLane weights l (29*2^15+(i-27013)) coeff k pt
 
-/-- Shape B's sponge items (`rf7`): multi-segment caller and core with the riders at `h = 13`, the link at
-`h = 13`. -/
-theorem spongePart_P17B : legacyPartB P17B = KBB.spItemsR 13 ++ linkItemsB 13 := by
-  decide +kernel
+noncomputable def spBotWtStream (claim : KClaim E2) (k : Fin 32) (pt : List E2) : E2 :=
+  ∑ x ∈ range 2752, ∑ l ∈ range 17, streamTerm claim.weights l (17*x+l)
+    (eqAtF (claim.point.drop 12) 0 * eqAtF (claim.point.take 12) x) k pt
 
-/-- **The shape-B sponge body without riders follows its own items** (the pre-`rf7` schedule; `legacyPartB P17B`
-is the riders' schedule, followed by `spongeBodyR`). -/
+theorem isMA_spBotWtStream (claim : KClaim E2) (k : Fin 32) :
+    IsMA 21 (spBotWtStream claim k) := by
+  have sm (n : ℕ) (f : ℕ → List E2 → E2) (h : ∀ i, IsMA 21 (f i)) :
+      IsMA 21 (fun p => ∑ i ∈ range n, f i p) := by
+    induction n with
+    | zero => simpa using isMA_const (0 : E2) 21
+    | succ n ih => simpa only [Finset.sum_range_succ] using ih.add (h n)
+  have lane (ws : List E2) (l w : ℕ) (c : E2) : IsMA 21 (streamLane ws l w c k) :=
+    sm 2 _ fun _ => (isMA_eqPt _ 21).smul _
+  have term (ws : List E2) (l i : ℕ) (c : E2) : IsMA 21 (streamTerm ws l i c k) := by
+    unfold streamTerm
+    split_ifs
+    · exact lane ..
+    · exact (lane ..).add (lane ..)
+    · exact lane ..
+  exact sm 2752 _ fun _ => sm 17 _ fun _ => term ..
+
+
+
+noncomputable def spFrobWtB_bot (claim : KClaim E2) (k : Fin 32) (pt : List E2) : E2 :=
+  spBotWtHi5 claim k pt + spBotWtYCont claim k pt + spBotWtStream claim k pt +
+    spBotWtX 2752 60 448 claim k pt + spBotWtX 3200 1019 2 claim k pt
+
+theorem isMA_spFrobWtB_bot (claim : KClaim E2) (k : Fin 32) : IsMA 21 (spFrobWtB_bot claim k) := by
+  have hma_sum : ∀ {ι : Type} (s : Finset ι) (f : ι → List E2 → E2),
+      (∀ i ∈ s, IsMA 21 (f i)) → IsMA 21 (fun pt ↦ ∑ i ∈ s, f i pt) := fun s f hf ↦ by
+    classical
+    induction s using Finset.induction with
+    | empty => simpa using isMA_const (0 : E2) 21
+    | insert a s ha ih =>
+      have : (fun pt ↦ ∑ i ∈ insert a s, f i pt) = fun pt ↦ f a pt + ∑ i ∈ s, f i pt :=
+        funext fun pt ↦ Finset.sum_insert ha
+      rw [this]
+      exact (hf a (Finset.mem_insert_self a s)).add (ih fun i hi ↦ hf i (Finset.mem_insert_of_mem hi))
+  have h1 : IsMA 21 (spBotWtHi5 claim k) :=
+    hma_sum _ _ fun _ _ ↦ hma_sum _ _ fun _ _ ↦ hma_sum _ _ fun _ _ ↦ hma_sum _ _ fun _ _ ↦
+      (isMA_eqPt _ 21).smul _
+  have h2 : IsMA 21 (spBotWtYCont claim k) :=
+    hma_sum _ _ fun _ _ ↦ hma_sum _ _ fun _ _ ↦ hma_sum _ _ fun _ _ ↦ (isMA_eqPt _ 21).smul _
+
+  have hx (r s n : ℕ) : IsMA 21 (spBotWtX r s n claim k) :=
+    hma_sum _ _ fun _ _ ↦ hma_sum _ _ fun _ _ ↦ hma_sum _ _ fun _ _ ↦ (isMA_eqPt _ 21).smul _
+  exact (((h1.add h2).add (isMA_spBotWtStream claim k)).add (hx 2752 60 448)).add (hx 3200 1019 2)
+
+private theorem streamLane_sum (q32 : Stack) (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low)
+    (weights : List E2) (w l : ℕ) (hw : w < 2^20) (coeff : E2) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ 21), streamLane weights l w coeff k (boolPt 21 idx) * ofK2 (q32 idx)) =
+    coeff * ∑ z ∈ range 64, weights.getD (64*l+z) 0 *
+      bitF ((unpackStack32 q32 w).toBitVec.getLsbD z) := by
+  rw [← Lvm6.SPB.frob32_single_word q32 hlow ⟨0,[],[],weights⟩ w l hw coeff]
+  refine Finset.sum_congr rfl fun k _ => congrArg (frobE2 k.1)
+    (Finset.sum_congr rfl fun idx _ => congrArg (· * ofK2 (q32 idx)) ?_)
+  refine Finset.sum_congr rfl fun c hc => ?_
+  have eq := Lvm6.SPB.eqPt_bits3_boolPt (d₁ := 1) (d₂ := 20) (d₃ := 0)
+    rfl (Finset.mem_range.mp hc) hw (by decide : 0 < 2^0) idx.2
+  simp only [show (bitsF 0 0 : List E2) = [] from rfl, List.append_nil, mul_zero, add_zero,
+    show c + 2^1*w = 2*w+c by omega] at eq
+  rw [eq]
+
+private theorem joined_bit (a b : K) (z : ℕ) (hz : z < 64) :
+    (K.ofLane ((K.lane a >>> 8) ^^^ (K.lane b <<< 56))).toBitVec.getLsbD z =
+      if z < 56 then a.toBitVec.getLsbD (8+z) else b.toBitVec.getLsbD (z-56) := by
+  change ((a.toBitVec >>> (8 : ℕ)) ^^^ (b.toBitVec <<< (56 : ℕ))).getLsbD z = _
+  rw [BitVec.getLsbD_xor, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft]
+  split
+  · simp only [show z < 56 by omega,decide_true,Bool.not_true,Bool.and_false,Bool.false_and,Bool.xor_false]
+  · simp only [show ¬ z < 56 by omega,decide_false,Bool.not_false,hz,decide_true,Bool.true_and,
+      BitVec.getLsbD_of_ge _ (8+z) (by omega : 64 ≤ 8+z),Bool.false_xor]
+
+private theorem proj_get (ws : List E2) (l : ℕ) (next : Bool) (z : ℕ) (hz : z < 64) :
+    (streamProj ws l next).getD z 0 =
+      if next then (if z < 8 then ws.getD (64*l + (56+z)) 0 else 0)
+      else (if 8 ≤ z then ws.getD (64*l + (z-8)) 0 else 0) := by
+  simp [streamProj,List.getD_eq_getElem?_getD,hz]
+
+private theorem joined_dot (ws : List E2) (l : ℕ) (a b : K) :
+    (∑ z ∈ range 64, (streamProj ws l false).getD z 0 * bitF (a.toBitVec.getLsbD z)) +
+    (∑ z ∈ range 64, (streamProj ws l true).getD z 0 * bitF (b.toBitVec.getLsbD z)) =
+    ∑ z ∈ range 64, ws.getD (64*l+z) 0 *
+      bitF ((K.ofLane ((K.lane a >>> 8) ^^^ (K.lane b <<< 56))).toBitVec.getLsbD z) := by
+  conv => lhs; rw [show range 64 = range (8+56) from rfl,Finset.sum_range_add,Finset.sum_range_add]
+  conv => rhs; rw [show range 64 = range (56+8) from rfl]
+  rw [Finset.sum_range_add]
+  have first : (∑ z ∈ range 8, (streamProj ws l false).getD z 0 * bitF (a.toBitVec.getLsbD z)) = 0 := by
+    refine Finset.sum_eq_zero fun z hz => ?_
+    have := Finset.mem_range.mp hz
+    rw [proj_get _ _ _ _ (by omega),ite_eq_right (by decide),ite_eq_right (by omega),zero_mul]
+  have last : (∑ z ∈ range 56, (streamProj ws l true).getD (8+z) 0 *
+      bitF (b.toBitVec.getLsbD (8+z))) = 0 := by
+    refine Finset.sum_eq_zero fun z hz => ?_
+    have := Finset.mem_range.mp hz
+    rw [proj_get _ _ _ _ (by omega),ite_eq_left rfl,ite_eq_right (by omega),zero_mul]
+  rw [first,last,zero_add,add_zero]
+  refine congrArg₂ (· + ·) ?_ ?_
+  · refine Finset.sum_congr rfl fun z hz => ?_
+    have h := Finset.mem_range.mp hz
+    rw [proj_get _ _ _ _ (by omega),ite_eq_right (by decide),ite_eq_left (by omega),
+      Nat.add_sub_cancel_left,joined_bit _ _ _ (by omega),ite_eq_left h]
+  · refine Finset.sum_congr rfl fun z hz => ?_
+    have h := Finset.mem_range.mp hz
+    rw [proj_get _ _ _ _ (by omega),ite_eq_left rfl,ite_eq_left h,
+      joined_bit _ _ _ (by omega),ite_eq_right (by omega),Nat.add_sub_cancel_left]
+
+private theorem streamTerm_sum (q32 : Stack) (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low)
+    (weights : List E2) (l i : ℕ) (hi : i < 46784) (coeff : E2) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ 21), streamTerm weights l i coeff k (boolPt 21 idx) * ofK2 (q32 idx)) =
+    coeff * ∑ z ∈ range 64, weights.getD (64*l+z) 0 *
+      bitF ((streamWord (unpackStack32 q32) i).toBitVec.getLsbD z) := by
+  by_cases a : i < 19758
+  · simp only [streamTerm, streamWord, ite_eq_left a]
+    exact streamLane_sum q32 hlow weights _ _ (by omega) _
+  by_cases b : i < 46782
+  · simp only [streamTerm,streamWord,ite_eq_right a,ite_eq_left b]
+    rw [Lvm6.SPB.frob32_add_wt,streamLane_sum q32 hlow _ _ _ (by omega),
+      streamLane_sum q32 hlow _ _ _ (by omega),← mul_add]
+    simp only [mul_zero,zero_mul,zero_add]
+    rw [joined_dot]
+  · simp only [streamTerm,streamWord,ite_eq_right a,ite_eq_right b,ite_eq_left hi]
+    exact streamLane_sum q32 hlow weights _ _ (by omega) _
+
+theorem spBotWtStream_sum (q32 : Stack) (claim : KClaim E2)
+    (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ 21), spBotWtStream claim k (boolPt 21 idx) * ofK2 (q32 idx)) =
+    eqAtF (claim.point.drop 12) 0 *
+      ∑ x ∈ range 2752, eqAtF (claim.point.take 12) x *
+        ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+          bitF ((streamWord (unpackStack32 q32) (17*x+l)).toBitVec.getLsbD z) := by
+  unfold spBotWtStream
+  rw [Lvm6.SPB.frob32_linear_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun x hx => ?_
+  have hx' := Finset.mem_range.mp hx
+  rw [Lvm6.SPB.frob32_linear_sum, Finset.mul_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun l hl => ?_
+  have hl' := Finset.mem_range.mp hl
+  rw [streamTerm_sum q32 hlow _ _ _ (by omega),mul_assoc]
+
+
+theorem spFrobWtB_bot_sum (q32 : Stack) (claim : KClaim E2) (hshape : ClaimShapeB 12 claim)
+    (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low) :
+    ∑ k : Fin 32, frobE2 k.1
+      (∑ idx : Fin (2 ^ 21), spFrobWtB_bot claim k (boolPt 21 idx) * ofK2 (q32 idx)) =
+    claimSumB (statesOfB (inState 12 (colOfB (unpackStack32 q32))) 4) 12 claim.point claim.weights := by
+  set q := unpackStack32 q32
+  unfold spFrobWtB_bot
+
+  rw [frob32_add_wt, frob32_add_wt, frob32_add_wt, frob32_add_wt,
+    spBotWtHi5_sum q32 claim hshape hlow,
+    spBotWtYCont_sum q32 claim hlow,
+    spBotWtStream_sum q32 claim hlow,
+    spBotWtX_sum 2752 60 448 (by decide) q32 claim hlow,
+    spBotWtX_sum 3200 1019 2 (by decide) q32 claim hlow]
+  -- Expand RHS `claimSumB` into `m = 0` + `m ∈ 1..5` on `x < 3712`
+  have ha : (claim.point.take 12).length = 12 := by simp [hshape.1]
+  have hRHS : claimSumB (statesOfB (inState 12 (colOfB q)) 4) 12 claim.point claim.weights =
+      (eqAtF (claim.point.drop 12) 0 *
+        ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((colOfB q (x + 2 ^ 12 * l)).toBitVec.getLsbD z)) +
+      ∑ m ∈ range 5, eqAtF (claim.point.drop 12) (m + 1) *
+        ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((q (x + 2 ^ 12 * (25 * m + l))).toBitVec.getLsbD z) := by
+    rw [claimSumB, show (2 : ℕ) ^ (12 + 3) = 8 * 2 ^ 12 by norm_num, sum_range_mulK 8 (2 ^ 12),
+      show (8 : ℕ) = 6 + 2 from rfl, Finset.sum_range_add]
+    have hzm : ∑ m ∈ range 2, ∑ x ∈ range (2 ^ 12),
+        (if activeZB 12 (2 ^ 12 * (6 + m) + x) then
+          eqAtF claim.point (2 ^ 12 * (6 + m) + x) *
+            ∑ j ∈ range 1600, claim.weights.getD j 0 *
+              bitF (statesOfB (inState 12 (colOfB q)) 4 ((2 ^ 12 * (6 + m) + x) / 2 ^ 12)
+                ((2 ^ 12 * (6 + m) + x) % 2 ^ 12) j)
+        else 0) = 0 :=
+      Finset.sum_eq_zero fun m _ ↦ Finset.sum_eq_zero fun x hx ↦ by
+        have hx' := Finset.mem_range.1 hx
+        have hd : (2 ^ 12 * (6 + m) + x) / 2 ^ 12 = 6 + m := by
+          rw [Nat.mul_add_div (Nat.two_pow_pos 12), Nat.div_eq_of_lt hx', add_zero]
+        exact if_neg (fun hc ↦ by have := hc.1; omega)
+    rw [hzm, add_zero]
+    have hseg : ∀ m ∈ range 6,
+        ∑ x ∈ range (2 ^ 12),
+          (if activeZB 12 (2 ^ 12 * m + x) then
+            eqAtF claim.point (2 ^ 12 * m + x) *
+              ∑ j ∈ range 1600, claim.weights.getD j 0 *
+                bitF (statesOfB (inState 12 (colOfB q)) 4 ((2 ^ 12 * m + x) / 2 ^ 12)
+                  ((2 ^ 12 * m + x) % 2 ^ 12) j)
+          else 0) =
+        eqAtF (claim.point.drop 12) m *
+          ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+            ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+              bitF ((colOfB q (x + 2 ^ 12 * (25 * m + l))).toBitVec.getLsbD z) := by
+      intro m hm
+      have hm' := Finset.mem_range.1 hm
+      rw [show range (2 ^ 12) = range (3712 + 384) from rfl, Finset.sum_range_add]
+      have hhi : ∑ x ∈ range 384,
+          (if activeZB 12 (2 ^ 12 * m + (3712 + x)) then
+            eqAtF claim.point (2 ^ 12 * m + (3712 + x)) *
+              ∑ j ∈ range 1600, claim.weights.getD j 0 *
+                bitF (statesOfB (inState 12 (colOfB q)) 4 ((2 ^ 12 * m + (3712 + x)) / 2 ^ 12)
+                  ((2 ^ 12 * m + (3712 + x)) % 2 ^ 12) j)
+          else 0) = 0 :=
+        Finset.sum_eq_zero fun x hx ↦ by
+          have hx' := Finset.mem_range.1 hx
+          have hmod : (2 ^ 12 * m + (3712 + x)) % 2 ^ 12 = 3712 + x := by
+            rw [Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+          exact if_neg (fun hc ↦ by have := hc.2; omega)
+      rw [hhi, add_zero, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun x hx ↦ ?_
+      have hx' := Finset.mem_range.1 hx
+      have hd : (2 ^ 12 * m + x) / 2 ^ 12 = m := by
+        rw [Nat.mul_add_div (Nat.two_pow_pos 12), Nat.div_eq_of_lt (by omega), add_zero]
+      have hmod : (2 ^ 12 * m + x) % 2 ^ 12 = x := by
+        rw [Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+      rw [if_pos ⟨by omega, by omega⟩, hd, hmod]
+      conv_lhs => rw [← List.take_append_drop 12 claim.point]
+      rw [eqAtF_append, ha, hd, eqAtF_mod (claim.point.take 12), ha, hmod,
+        show (1600 : ℕ) = 25 * 64 from rfl, sum_range_mulK 25 64]
+      have hst : ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF (statesOfB (inState 12 (colOfB q)) 4 m x (64 * l + z)) =
+          ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((colOfB q (x + 2 ^ 12 * (25 * m + l))).toBitVec.getLsbD z) :=
+        Finset.sum_congr rfl fun l hl ↦ Finset.sum_congr rfl fun z hz ↦ by
+          have hl' := Finset.mem_range.1 hl; have hz' := Finset.mem_range.1 hz
+          rw [statesB_4 12 (colOfB q) m x (by omega),
+            show (64 * l + z) / 64 = l by omega, show (64 * l + z) % 64 = z by omega]
+      rw [hst]; ring
+    rw [Finset.sum_congr rfl hseg, show (6 : ℕ) = 5 + 1 from rfl, Finset.sum_range_succ']
+    rw [add_comm]
+    refine congrArg₂ (· + ·) ?_ (Finset.sum_congr rfl fun m _ ↦ congrArg _ (Finset.sum_congr rfl fun x hx ↦
+      congrArg _ (Finset.sum_congr rfl fun l hl ↦ Finset.sum_congr rfl fun z _ ↦ ?_)))
+    · simp only [Nat.mul_zero, Nat.zero_add]
+    · have hx' := Finset.mem_range.1 hx; have hl' := Finset.mem_range.1 hl
+      have hd : (x + 2 ^ 12 * (25 * (m + 1) + l)) / 2 ^ 12 = 25 * (m + 1) + l := by
+        rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos 12), Nat.div_eq_of_lt (by omega), zero_add]
+      have hmod : (x + 2 ^ 12 * (25 * (m + 1) + l)) % 2 ^ 12 = x := by
+        rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
+      simp only [colOfB, hd, hmod, show ¬ (25 * (m + 1) + l < 25) by omega, ↓reduceIte,
+        show 25 * (m + 1) + l - 25 = 25 * m + l by omega]
+  rw [hRHS]
+  -- Split `m = 0` `colOfB` into `yCont` + `msgB29` via `bitF_add_word`, then split `3712` into the active input windows.
+  have hm0 : eqAtF (claim.point.drop 12) 0 *
+        ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((colOfB q (x + 2 ^ 12 * l)).toBitVec.getLsbD z) =
+      (eqAtF (claim.point.drop 12) 0 *
+        ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((if x ∈ contRowsB then yOfB q l (x - 1) else 0).toBitVec.getLsbD z)) +
+
+      (eqAtF (claim.point.drop 12) 0 *
+        ∑ x ∈ range 2752, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((streamWord q (17*x+l)).toBitVec.getLsbD z)) +
+            (eqAtF (claim.point.drop 12) 0 *
+        ∑ x ∈ range 448, eqAtF (claim.point.take 12) (2752 + x) *
+          ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((xOfB q (60 + x) l).toBitVec.getLsbD z)) +
+            (eqAtF (claim.point.drop 12) 0 *
+        ∑ x ∈ range 2, eqAtF (claim.point.take 12) (3200 + x) *
+          ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((xOfB q (1019 + x) l).toBitVec.getLsbD z)) := by
+    have hsplit_add : ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((colOfB q (x + 2 ^ 12 * l)).toBitVec.getLsbD z) =
+        (∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((if x ∈ contRowsB then yOfB q l (x - 1) else 0).toBitVec.getLsbD z)) +
+        (∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((msgB29 q x l).toBitVec.getLsbD z)) := by
+      rw [← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun x hx ↦ ?_
+      have hx' := Finset.mem_range.1 hx
+      rw [← mul_add]
+      refine congrArg (eqAtF (claim.point.take 12) x * ·) ?_
+      have hl25 : ∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((colOfB q (x + 2 ^ 12 * l)).toBitVec.getLsbD z) =
+          (∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((if x ∈ contRowsB then yOfB q l (x - 1) else 0).toBitVec.getLsbD z)) +
+          (∑ l ∈ range 25, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((if l < 17 then msgB29 q x l else 0).toBitVec.getLsbD z)) := by
+        rw [← Finset.sum_add_distrib]
+        refine Finset.sum_congr rfl fun l hl ↦ ?_
+        have hl' := Finset.mem_range.1 hl
+        rw [← Finset.sum_add_distrib]
+        refine Finset.sum_congr rfl fun z _ ↦ ?_
+        have hd : (x + 2 ^ 12 * l) / 2 ^ 12 = l := by
+          rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos 12), Nat.div_eq_of_lt (by omega), zero_add]
+        have hmod : (x + 2 ^ 12 * l) % 2 ^ 12 = x := by
+          rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
+        simp only [colOfB, hd, hmod, hl', ↓reduceIte, bitF_add_word, mul_add]
+      rw [hl25]
+      refine congrArg (_ + ·) ?_
+      rw [show (25 : ℕ) = 17 + 8 from rfl, Finset.sum_range_add]
+      have hz8 : ∑ r ∈ range 8, ∑ z ∈ range 64, claim.weights.getD (64 * (17 + r) + z) 0 *
+          bitF ((if 17 + r < 17 then msgB29 q x (17 + r) else 0).toBitVec.getLsbD z) = 0 :=
+        Finset.sum_eq_zero fun r _ ↦ Finset.sum_eq_zero fun z _ ↦ by
+          rw [if_neg (by omega)]
+          have hb0 : (0 : K).toBitVec.getLsbD z = false := by
+            show (BF64.ofBitVec 0).toBitVec.getLsbD z = false
+            rw [BF64.toBitVec_ofBitVec]; simp
+          rw [hb0]; simp [bitF]
+      rw [hz8, add_zero]
+      exact Finset.sum_congr rfl fun l hl ↦ Finset.sum_congr rfl fun z _ ↦ by rw [if_pos (Finset.mem_range.1 hl)]
+    have hmsg3712 : ∑ x ∈ range 3712, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((msgB29 q x l).toBitVec.getLsbD z) =
+
+      (∑ x ∈ range 2752, eqAtF (claim.point.take 12) x *
+          ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((streamWord q (17*x+l)).toBitVec.getLsbD z)) +
+            (∑ x ∈ range 448, eqAtF (claim.point.take 12) (2752 + x) *
+          ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((xOfB q (60 + x) l).toBitVec.getLsbD z)) +
+            (∑ x ∈ range 2, eqAtF (claim.point.take 12) (3200 + x) *
+          ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((xOfB q (1019 + x) l).toBitVec.getLsbD z)) := by
+      rw [show (3712 : ℕ) = 3202 + 510 from rfl, Finset.sum_range_add,
+          show (3202 : ℕ) = 3200 + 2 from rfl, Finset.sum_range_add,
+          show (3200 : ℕ) = 2752 + 448 from rfl, Finset.sum_range_add]
+      have pad : ∑ x ∈ range 510, eqAtF (claim.point.take 12) (3202 + x) *
+          ∑ l ∈ range 17, ∑ z ∈ range 64, claim.weights.getD (64 * l + z) 0 *
+            bitF ((msgB29 q (3202 + x) l).toBitVec.getLsbD z) = 0 := by
+        apply Finset.sum_eq_zero
+        intro x _
+
+        have hb0 (z : ℕ) : (0 : K).toBitVec.getLsbD z = false := by
+          show (BF64.ofBitVec 0).toBitVec.getLsbD z = false
+          rw [BF64.toBitVec_ofBitVec]; simp
+        have no (l : ℕ) : msgB29 q (3202 + x) l = 0 := by
+          rw [msgB29, if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+        simp only [no, hb0, bitF, Bool.false_eq_true, if_false, mul_zero, Finset.sum_const_zero]
+      rw [show (3200 : ℕ) + 2 = 3202 by rfl, pad, add_zero]
+      refine congrArg₂ (· + ·) (congrArg₂ (· + ·) ?_ ?_) ?_
+      all_goals
+        refine Finset.sum_congr rfl fun x hx ↦ ?_
+        have h := Finset.mem_range.mp hx
+        refine congrArg (_ * ·) (Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun z _ ↦ ?_)
+      · rw [msgB29, if_pos h]
+      · rw [msgB29, if_neg (by omega), if_pos (by omega), Nat.add_sub_cancel_left]
+      · rw [msgB29, if_neg (by omega), if_neg (by omega), if_pos (by omega),
+          show 2752 + 448 + x - 3200 = x by omega]
+    rw [hsplit_add, hmsg3712]
+    ring
+  rw [hm0]
+  ring
+
+/-! ## The Step-16 `1-SP` sponge body (`SP-NO-SEG0`: zero `spLink`!) and `DoomSpec` -/
+
+/-- Shape-B sponge phase output (`SP-NO-SEG0`): just `(spBot, spTop)` — zero `spLink` claims! -/
+abbrev TreeOut32 : Type := SpOutB
+
+/-- **The sponge body of Step-16 `1-SP`** (`MITM-TOP` 3-layer Direct-Frobenius at `h = 12`, zero `spLink`!). -/
+def spongeBodyB : VerifierProgram TreeOut32 := KBB.spCaller6Multi 12
+
 theorem spongeBodyB_follows (L : List V.Lev) :
-    Follows spongeBodyB (opsOf L (KBB.spItemsB 13 ++ linkItemsB 13)) := by
-  rw [opsOf_append, ← List.append_nil (opsOf L (linkItemsB 13))]
-  exact Follows.bind' (KBB.spCaller6Multi_follows L 13 (by norm_num)) fun _ ↦
-    Follows.bind' (ksLinkB_follows L 12) fun _ ↦ rfl
+    Lvm6.Follows spongeBodyB (Lvm6.opsOf L (KBB.spItemsB 12)) :=
+  KBB.spCaller6Multi_follows L 12 (by decide)
 
-/-- **The shape-B sponge body commits nothing.** -/
-theorem spongeBodyB_noCommit : Stmt.noCommit spongeBodyB := by
-  refine QK.nc_of_follows (spongeBodyB_follows []) ?_
-  refine QK.ops_nocap [] _ (QK.allS_append ?_ ?_)
-  · rw [KBB.spItemsB_eq]
-    exact QK.allS_append (QK.allS_rep (by simp [QK.AllS, QK.simpleB]) _)
-      (QK.allS_append (by simp [QK.AllS, QK.simpleB])
-        (QK.allS_append (KBB.allS_headB 13) (QK.allS_rep (QK.allS_rnd 2 2) _)))
-  · rw [linkItemsB]
-    exact QK.allS_rep (by simp [QK.AllS, QK.simpleB]) _
+theorem spongeBodyB_noCommit : Lvm6.Stmt.noCommit spongeBodyB :=
+  KBB.spCaller6Multi_noCommit 12 (by decide)
 
-/-! ## `d2`: the sponge phase on the logical stack `Dup.dupS q` -/
-
-/-- The stream words are not duplicated cells. -/
-theorem mOfB_dup (q : Stack) : mOfB (Dup.dupS q) = mOfB q := by
-  funext t x l
-  unfold mOfB
-  exact Dup.dupS_of_ge q (by unfold streamSlotB; split_ifs <;> omega)
-
-/-- `X` is not duplicated. -/
-theorem xOfB_dup (q : Stack) : xOfB (Dup.dupS q) = xOfB q := by
-  funext i l
-  unfold xOfB
-  exact Dup.dupS_of_ge q (by omega)
-
-/-- A point weight at a sub-slot (nine bits above 13 row bits) vanishes on the cube points of the other sub-slots. -/
-theorem eqPt_slot_zero {p : List E2} (hp : p.length = 13) {s x : ℕ} (hs : s < 2 ^ 9) (hx : x < 2 ^ 22)
-    (hne : x / 2 ^ 13 ≠ s) : eqPt (p ++ bitsF s 9) (boolPt 22 x) = 0 := by
-  rw [eqPtN (by simp [hp]), eqAtF_append, hp, eqAtF_bitsF_lt hs (by omega), if_neg hne, mul_zero]
-
-theorem wLaneB_zero (rxy p : List E2) (hp : p.length = 13) {x : ℕ} (hx : x < 2 ^ 22) (hk : 225 * 2 ^ 13 ≤ x) :
-    wLaneB rxy p 200 (boolPt 22 x) = 0 := by
-  unfold wLaneB
-  refine Finset.sum_eq_zero fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  rw [eqPt_slot_zero hp (by omega) hx (by omega), mul_zero]
-
-theorem wLaneSB_zero (lam p : List E2) (hp : p.length = 13) {x : ℕ} (hx : x < 2 ^ 22) (hk : 225 * 2 ^ 13 ≤ x) :
-    wLaneSB lam p 0 25 9 (boolPt 22 x) = 0 := by
-  unfold wLaneSB
-  refine Finset.sum_eq_zero fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  rw [eqPt_slot_zero hp (by omega) hx (by omega), mul_zero]
-
-/-- Claim 2's `SP`/`Y` weight lives on the sub-slots below 225. -/
-theorem cOutP_zero {o : KBB.SpOutB} (hr : o.1.length = 13) (x : ℕ) (hx : x < 2 ^ 22) (_ : 7680 ≤ x % 8192)
-    (hk : 225 * 2 ^ 13 ≤ x) : cOutP o (boolPt 22 x) = 0 := by
-  have hmid : wMidB o.1 o.2.2.1.sl (boolPt 22 x) = 0 := by
-    unfold wMidB
-    refine Finset.sum_eq_zero fun i hi ↦ ?_
-    have hi' := Finset.mem_product.1 hi
-    have h1 := Finset.mem_range.1 hi'.1
-    have h2 := Finset.mem_range.1 hi'.2
-    rw [eqPt_slot_zero hr (by omega) hx (by omega), mul_zero]
-  have hnext : wNextB o.1 o.2.2.1.sl (boolPt 22 x) = 0 := by
-    unfold wNextB
-    rw [Finset.sum_product]
-    refine Finset.sum_eq_zero fun k _ ↦ Finset.sum_eq_zero fun l hl ↦ ?_
-    have h2 := Finset.mem_range.1 hl
-    dsimp only
-    rw [eqPt_slot_zero (p := bitsF (k + 1) 13) (s := l) (bitsF_length _ _) (by omega) hx (by omega), mul_zero]
-  have hblk : ∑ t ∈ range 2, (eqAtF (o.1.drop 6) (47 + 64 * t) *
-        wLaneB (o.2.2.1.sl.drop 3) (blkPt o.1 (47 + 64 * t) 6) 200 (boolPt 22 x) +
-      eqAtF (o.1.drop 10) (3 + 4 * t) * wLaneB (o.2.2.1.sl.drop 3) (blkPt o.1 (3 + 4 * t) 10) 200 (boolPt 22 x)) =
-      0 := by
-    refine Finset.sum_eq_zero fun t _ ↦ ?_
-    rw [wLaneB_zero _ _ (blkPt_length o.1 hr _ (by norm_num)) hx hk,
-      wLaneB_zero _ _ (blkPt_length o.1 hr _ (by norm_num)) hx hk, mul_zero, mul_zero, add_zero]
-  unfold cOutP
-  rw [hmid, hnext, wLaneB_zero _ _ hr hx hk, hblk]
-  simp only [add_zero, mul_zero]
-
-/-- Claim 4's `SP`/`Y` weight lives on the sub-slots below 225. -/
-theorem cLinkP_zero {kc : List E2} (hρ : (kc.take 13).length = 13) (x : ℕ) (hx : x < 2 ^ 22)
-    (_ : 7680 ≤ x % 8192) (hk : 225 * 2 ^ 13 ≤ x) : cLinkP kc (boolPt 22 x) = 0 := by
-  have hlow : ∀ b ∈ linkBlocks, b.2 ≤ 13 := by decide
-  have hY : wYB kc (boolPt 22 x) = 0 := by
-    unfold wYB
-    rw [Finset.sum_product]
-    refine Finset.sum_eq_zero fun k _ ↦ Finset.sum_eq_zero fun l hl ↦ ?_
-    have h2 := Finset.mem_range.1 hl
-    dsimp only
-    rw [eqPt_slot_zero (p := bitsF k 13) (s := 200 + l) (bitsF_length _ _) (by omega) hx (by omega), mul_zero]
-  have hI : wInB kc (boolPt 22 x) = 0 := by
-    unfold wInB
-    refine List.sum_eq_zero fun y hy ↦ ?_
-    obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hy
-    rw [wLaneSB_zero _ _ (blkPt_length _ hρ _ (hlow b hb)) hx hk, mul_zero]
-  unfold cLinkP
-  rw [hY, hI, add_zero]
-
-theorem yMsgS_dup (r : List E2) (q : Stack) (l : ℕ) : yMsgS r (Dup.dupS q) l = yMsgS r q l := by
-  unfold yMsgS
-  rw [mOfB_dup]
-
-theorem msgX_dup (ρ : List E2) (q : Stack) (X l : ℕ) : msgX ρ (Dup.dupS q) X l = msgX ρ q X l := by
-  unfold msgX
-  rw [mOfB_dup]
-
-/-- **Claim 2 on the committed stack is claim 2 on the logical stack.** -/
-theorem dot_cOutD {o : KBB.SpOutB} (hr : o.1.length = 13) (q : Stack) :
-    dotS (cOutD o).1 q = dotS (cOutB o).1 (Dup.dupS q) := by
-  have e2 : dotS (Dup.pushW (cOutP o)) q = dotS (cOutP o) (Dup.dupS q) := Dup.sum_pushW _ (cOutP_zero hr) q
-  have e1 : dotS (cOutD o).1 q = dotS (cOutB o).1 (Dup.dupS q) := by
-    show dotS (fun pt ↦ Dup.pushW (cOutP o) pt + eqAtF (o.2.2.1.sl.take 3) 7 * wMsgB o.1 o.2.2.1.sl pt) q =
-      dotS (fun pt ↦ cOutP o pt + eqAtF (o.2.2.1.sl.take 3) 7 * wMsgB o.1 o.2.2.1.sl pt) (Dup.dupS q)
-    rw [dotS_add, dotS_add, dotS_smul, dotS_smul, dotS_wMsgB, dotS_wMsgB, e2]
-    simp only [yMsgS_dup]
-  exact e1
-
-theorem holds_cOutD {o : KBB.SpOutB} (hr : o.1.length = 13) (q : Stack) :
-    (cOutD o).Holds 22 q ↔ (cOutB o).Holds 22 (Dup.dupS q) := by
-  have e2 : dotS (Dup.pushW (cOutP o)) q = dotS (cOutP o) (Dup.dupS q) := Dup.sum_pushW _ (cOutP_zero hr) q
-  have e1 : dotS (cOutD o).1 q = dotS (cOutB o).1 (Dup.dupS q) := by
-    show dotS (fun pt ↦ Dup.pushW (cOutP o) pt + eqAtF (o.2.2.1.sl.take 3) 7 * wMsgB o.1 o.2.2.1.sl pt) q =
-      dotS (fun pt ↦ cOutP o pt + eqAtF (o.2.2.1.sl.take 3) 7 * wMsgB o.1 o.2.2.1.sl pt) (Dup.dupS q)
-    rw [dotS_add, dotS_add, dotS_smul, dotS_smul, dotS_wMsgB, dotS_wMsgB, e2]
-    simp only [yMsgS_dup]
-  exact Iff.of_eq (congrArg (· = o.2.2.1.cout) e1)
-
-/-- **Claim 4 on the committed stack is claim 4 on the logical stack.** -/
-theorem holds_cLinkD {kc : List E2} (hρ : (kc.take 13).length = 13) (q : Stack) :
-    (cLinkD kc).Holds 22 q ↔ (cLinkB kc).Holds 22 (Dup.dupS q) := by
-  have e2 : dotS (Dup.pushW (cLinkP kc)) q = dotS (cLinkP kc) (Dup.dupS q) := Dup.sum_pushW _ (cLinkP_zero hρ) q
-  have e1 : dotS (cLinkD kc).1 q = dotS (cLinkB kc).1 (Dup.dupS q) := by
-    show dotS (fun pt ↦ Dup.pushW (cLinkP kc) pt + (wMXB kc 3072 pt + wMXB kc 3009 pt + wMXB kc 1 pt) +
-        selXHF 12 10 (kc.take 13) * (cXB (lkOfB kc)).1 pt) q =
-      dotS (fun pt ↦ cLinkP kc pt + (wMXB kc 3072 pt + wMXB kc 3009 pt + wMXB kc 1 pt) +
-        selXHF 12 10 (kc.take 13) * (cXB (lkOfB kc)).1 pt) (Dup.dupS q)
-    rw [dotS_add, dotS_add, dotS_add, dotS_add, dotS_smul, dotS_add, dotS_add, dotS_add, dotS_add, dotS_smul,
-      dotS_wMXB kc 3072 (by norm_num), dotS_wMXB kc 3009 (by norm_num), dotS_wMXB kc 1 (by norm_num),
-      dotS_wMXB kc 3072 (by norm_num), dotS_wMXB kc 3009 (by norm_num), dotS_wMXB kc 1 (by norm_num),
-      dotS_cXB kc hρ, dotS_cXB kc hρ, e2]
-    simp only [msgX_dup, xOfB_dup]
-  exact Iff.of_eq (congrArg (· = (0 : E2)) e1)
-
-/-- **The pushed sponge output on the committed stack gives the sponge output on the logical stack.** -/
-theorem holdsB_of_holdsD {o : KBB.SpOutB} (hr : o.1.length = 13) {kc : List E2} (hρ : (kc.take 13).length = 13)
-    {q : Stack} (h : HoldsD (spSD o kc) q) : (spSB o kc).Holds 22 (Dup.dupS q) := by
-  refine ⟨h.1, fun c hc ↦ ?_⟩
-  simp only [spSB, List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl
-  · exact (holds_cOutD hr q).1 (h.2 _ List.mem_cons_self)
-  · exact (holds_cLinkD hρ q).1 (h.2 _ (List.mem_cons_of_mem _ List.mem_cons_self))
-
-open Classical in
-/-- **The shape-B sponge body on the committed stack** (`d2`): `bodySpecB` on the logical stacks `Dup.dupS (stk q)`,
-with the pushed claims on the committed stacks. -/
-noncomputable def bodySpecD (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (stk : β → Stack)
-    (R : β → Prop) :
-    Spec spongeBodyD (Doomed C (fun q ↦ SGoodD (stk q) ∧ R q))
-      (fun out hist ↦ Doomed C (fun q ↦ HoldsD out (stk q) ∧ R q) hist) εS 0 0 :=
-  ((KBB.spongeSpecMulti 13 25 (by norm_num) le_rfl C hst hcard (fun q ↦ spOfB (Dup.dupS (stk q)))
-      (fun q ↦ yOfB (Dup.dupS (stk q))) (fun q ↦ LinkRelB (Dup.dupS (stk q)) ∧ R q)).some.mono
-    (fun _ hd ↦ Doomed.mono hd fun q ⟨h1, h2, h3, hR⟩ ↦ ⟨⟨h1, h2, h3⟩, hR⟩)
-    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun o ↦
-  if hs : KBB.SpongeShapeB 13 o then
-    ((ksLinkSpecB hst hcard 12 10 (by norm_num) contRowsB contRowsB_bounds
-        (fun q ↦ spOfB (Dup.dupS (stk q))) (fun q x l ↦ yOfB (Dup.dupS (stk q)) l x)
-        (fun q ↦ mOfB (Dup.dupS (stk q))) (fun q ↦ xOfB (Dup.dupS (stk q)))
-        (fun q ↦ KBB.SpongeClaimsB 13 25 (spOfB (Dup.dupS (stk q))) (yOfB (Dup.dupS (stk q))) o ∧ R q)).some.mono
-      (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hl, hc, hR⟩ ↦ ⟨hc, hl, hR⟩)
-      (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun kc ↦
-    (Spec.ret (Post := fun out hist ↦ Doomed C (fun q ↦ HoldsD out (stk q) ∧ R q) hist)
-        (spSD o kc)).mono
-      (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hH, hR⟩ ↦
-        ⟨(claims_of_holdsB hs hd.1 (holdsB_of_holdsD hs.1 (by simp [hd.1]) hH)).1,
-          (claims_of_holdsB hs hd.1 (holdsB_of_holdsD hs.1 (by simp [hd.1]) hH)).2, hR⟩)
-      (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
-/-- **The shape-B sponge body (`d2`) without riders follows its own items** (the pre-`rf7` schedule). -/
-theorem spongeBodyD_follows (L : List V.Lev) :
-    Follows spongeBodyD (opsOf L (KBB.spItemsB 13 ++ linkItemsB 13)) := by
-  rw [opsOf_append, ← List.append_nil (opsOf L (linkItemsB 13))]
-  exact Follows.bind' (KBB.spCaller6Multi_follows L 13 (by norm_num)) fun _ ↦
-    Follows.bind' (ksLinkB_follows L 12) fun _ ↦ rfl
-
-/-- **The shape-B sponge body (`d2`) commits nothing.** -/
-theorem spongeBodyD_noCommit : Stmt.noCommit spongeBodyD := by
-  refine QK.nc_of_follows (spongeBodyD_follows []) ?_
-  refine QK.ops_nocap [] _ (QK.allS_append ?_ ?_)
-  · rw [KBB.spItemsB_eq]
-    exact QK.allS_append (QK.allS_rep (by simp [QK.AllS, QK.simpleB]) _)
-      (QK.allS_append (by simp [QK.AllS, QK.simpleB])
-        (QK.allS_append (KBB.allS_headB 13) (QK.allS_rep (QK.allS_rnd 2 2) _)))
-  · rw [linkItemsB]
-    exact QK.allS_rep (by simp [QK.AllS, QK.simpleB]) _
-
-
-/-! ## `rf7`: the sponge body with the typed sumchecks riding -/
-
-/-- **The shape-B sponge body with the riders** (`rf7`): `spongeBodyD` on `KBB.spCaller6MultiR`; also returns what
-the riders hand to the typed end. -/
-def spongeBodyR : VerifierProgram (SpOutD × Lvm6.Ride.RideOut) :=
-  KBB.spCaller6MultiR 13 >>= fun o ↦ ksLinkProgB 12 >>= fun kc ↦ pure (spSD o.1 kc, o.2)
-
-
-open Classical in
-/-- **The shape-B sponge body with the riders** (`rf7`): `bodySpecD` with the rider's zero test carried in and
-the wiring's end value carried out: from doom of "`SGoodD`, the zero test on 21 bits, `R`" to doom of "`HoldsD` of
-the sponge's output, `w_fin = W q γ x* r_y`, `R`"; both rider points have 21 coordinates. -/
-noncomputable def bodySpecR (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (Rd : Lvm6.Ride.Rider β)
+/-- **Sponge phase doom spec at Step-16 `1-SP` (`M_32 = 21`, `h = 12`, `SP-NO-SEG0`)**:
+from doom of `SGoodB ∧ R` to doom of `SpongeClaimsB 12 25 (colOfB q) (yOfB q) out ∧ R`. -/
+noncomputable def spongeDoomB {β : Type} [Finite β] (C : List Ev → Set β)
+    (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1)
     (stk : β → Stack) (R : β → Prop) :
-    Spec spongeBodyR (Doomed C (fun q ↦ SGoodD (stk q) ∧ ZeroOnF (Rd.δ q) [] 21 ∧ R q))
-      (fun out hist ↦ out.2.xpt.length = 21 ∧ out.2.ry.length = 21 ∧
-        Doomed C (fun q ↦ HoldsD out.1 (stk q) ∧
-          out.2.wfin = Rd.W q out.2.γ out.2.xpt out.2.ry ∧ R q) hist) εS 0 0 :=
-  ((KBB.spongeSpecMultiR 25 le_rfl hst hcard Rd (fun q ↦ spOfB (Dup.dupS (stk q)))
-      (fun q ↦ yOfB (Dup.dupS (stk q))) (fun q ↦ LinkRelB (Dup.dupS (stk q)) ∧ R q)).some.mono
-    (fun _ hd ↦ Doomed.mono hd fun q ⟨h1, h2, hz, h3, hR⟩ ↦ ⟨⟨h1, h2, h3⟩, hz, hR⟩)
-    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun o ↦
-  if hs : KBB.SpongeShapeB 13 o.1 ∧ o.2.xpt.length = 21 ∧ o.2.ry.length = 21 then
-    ((ksLinkSpecB hst hcard 12 10 (by norm_num) contRowsB contRowsB_bounds
-        (fun q ↦ spOfB (Dup.dupS (stk q))) (fun q x l ↦ yOfB (Dup.dupS (stk q)) l x)
-        (fun q ↦ mOfB (Dup.dupS (stk q))) (fun q ↦ xOfB (Dup.dupS (stk q)))
-        (fun q ↦ KBB.SpongeClaimsB 13 25 (spOfB (Dup.dupS (stk q))) (yOfB (Dup.dupS (stk q))) o.1 ∧
-          o.2.wfin = Rd.W q o.2.γ o.2.xpt o.2.ry ∧ R q)).some.mono
-      (fun _ hd ↦ Doomed.mono hd.2.2.2 fun q ⟨hl, hc, hw, hR⟩ ↦ ⟨hc, hw, hl, hR⟩)
-      (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun kc ↦
-    (Spec.ret (Post := fun (out : SpOutD × Lvm6.Ride.RideOut) hist ↦ out.2.xpt.length = 21 ∧
-          out.2.ry.length = 21 ∧ Doomed C (fun q ↦ HoldsD out.1 (stk q) ∧
-            out.2.wfin = Rd.W q out.2.γ out.2.xpt out.2.ry ∧ R q) hist)
-        (spSD o.1 kc, o.2)).mono
-      (fun _ hd ↦ ⟨hs.2.1, hs.2.2, Doomed.mono hd.2 fun q ⟨hH, hw, hR⟩ ↦
-        ⟨(claims_of_holdsB hs.1 hd.1 (holdsB_of_holdsD hs.1.1 (by simp [hd.1]) hH)).1,
-          (claims_of_holdsB hs.1 hd.1 (holdsB_of_holdsD hs.1.1 (by simp [hd.1]) hH)).2, hw, hR⟩⟩)
-      (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ hd ↦ hs ⟨hd.1, hd.2.1, hd.2.2.1⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
-/-- **The shape-B sponge body with the riders follows `legacyPartB P17B`** (`rf7`). -/
-theorem spongeBodyR_follows (L : List V.Lev) : Follows spongeBodyR (opsOf L (legacyPartB P17B)) := by
-  rw [spongePart_P17B, opsOf_append, ← List.append_nil (opsOf L (linkItemsB 13))]
-  exact Follows.bind' (KBB.spCaller6MultiR_follows L 13 (by norm_num)) fun _ ↦
-    Follows.bind' (ksLinkB_follows L 12) fun _ ↦ rfl
-
-/-- **The shape-B sponge body with the riders commits nothing.** -/
-theorem spongeBodyR_noCommit : Stmt.noCommit spongeBodyR := by
-  refine QK.nc_of_follows (spongeBodyR_follows []) ?_
-  rw [spongePart_P17B]
-  refine QK.ops_nocap [] _ (QK.allS_append (KBB.allS_spItemsR 13) ?_)
-  rw [linkItemsB]
-  exact QK.allS_rep (by simp [QK.AllS, QK.simpleB]) _
+    Spec spongeBodyB
+      (Doomed C fun q ↦ SGoodB (stk q) ∧ R q)
+      (fun out hh ↦ SpongeShapeB 12 out ∧
+        Doomed C (fun q ↦ SpongeClaimsB 12 25 (colOfB (unpackStack32 (stk q)))
+          (yOfB (unpackStack32 (stk q))) out ∧ R q) hh) εS 0 0 :=
+  ((KBB.spongeSpecMulti 12 25 (by decide) (by decide) (by decide) C hst hcard
+    (fun q ↦ colOfB (unpackStack32 (stk q))) (fun q ↦ yOfB (unpackStack32 (stk q))) R).some).mono
+    (fun _ hD ↦ Doomed.mono hD fun _ ⟨h1, h2, h3⟩ ↦ ⟨⟨h1, h2⟩, h3⟩)
+    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
 
 end Lvm6.SPB
+end BroadLvm6PhBSp

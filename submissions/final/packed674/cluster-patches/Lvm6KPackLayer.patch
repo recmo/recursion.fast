@@ -1,0 +1,38 @@
+--- a/Lvm6KPackLayer.lean
++++ b/Lvm6KPackLayer.lean
+@@ -45,7 +45,7 @@
+     linearTransposeF (batchWF lv.1 beta)⟩
+ 
+ /-- **One normalized layer of the GKR at the shape `sh`** at `E2` (`verifyKeccakLayerPacked`). -/
+-def verifyKeccakLayerE2N (sh : Shape) (logSteps step : ℕ) (claim : KClaim E2) :
++def verifyKeccakLayerE2N (sh : LeanVM.Protocol.KeccakGkr.Shape) (logSteps step : ℕ) (claim : KClaim E2) :
+     VerifierProgram (KClaim E2) :=
+   e2Reads productBits >>= fun product ↦
+   VerifierProgram.require (projectedF claim product + iotaSF sh logSteps step claim *
+@@ -57,7 +57,7 @@
+   layerTailE2N claim s vp.2 lv
+ 
+ /-- The normalized layers (`keccakLayersE2` with `verifyKeccakLayerE2N`). -/
+-def keccakLayersE2N (sh : Shape) (logSteps : ℕ) : List ℕ → KClaim E2 → VerifierProgram (KClaim E2)
++def keccakLayersE2N (sh : LeanVM.Protocol.KeccakGkr.Shape) (logSteps : ℕ) : List ℕ → KClaim E2 → VerifierProgram (KClaim E2)
+   | [], claim => pure claim
+   | step :: steps, claim =>
+     verifyKeccakLayerE2N sh logSteps step claim >>= fun claim ↦ keccakLayersE2N sh logSteps steps claim
+@@ -118,7 +118,7 @@
+ /-- **One normalized layer of the GKR at `E2`**: from doom of "the claim holds of the states after the
+ round" to doom of "the next claim holds of the states before it". Lead `0`; groups `(46, 6)`, `(3, 2)` per
+ round, `(2, 2)` for `β` with the follower's `T`. -/
+-noncomputable def layerSpecE2N {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
++noncomputable def layerSpecE2N {sh : LeanVM.Protocol.KeccakGkr.Shape} (hsh : sh.Ok) (hst : Stable C)
+     (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
+     (Tq : β → States) (step P : ℕ) (claim : KClaim E2) (hshape : ClaimShapeF P claim)
+     (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC2 2 + T ≤ εS) :
+@@ -171,7 +171,7 @@
+ open Classical in
+ /-- **The normalized layers at a shape at `E2`, from depth `d`** (the twin of `layersSpecE2`): lead `0`;
+ each layer's groups `(46, 6)`, `(3, 2)`, `(2, 2)` at one candidate, the last one's follower lead `T`. -/
+-noncomputable def layersSpecE2N {sh : Shape} (hsh : sh.Ok) (hst : Stable C)
++noncomputable def layersSpecE2N {sh : LeanVM.Protocol.KeccakGkr.Shape} (hsh : sh.Ok) (hst : Stable C)
+     (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop) (Iq : β → ℕ → ℕ → KeccakState) (P : ℕ)
+     (hβ : errG gC2 2 + T ≤ εS) :
+     (n d : ℕ) → d + n + 1 = sh.depth → (claim : KClaim E2) → ClaimShapeF P claim →

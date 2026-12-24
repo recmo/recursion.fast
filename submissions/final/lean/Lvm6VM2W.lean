@@ -1,9 +1,9 @@
 -- New for lvm6 (MUL2): the claims the opening evaluates (ring, mini-bus) and the opening's own products (the fold of
 -- the rows, the glue's column factors) on MUL's `m2B`. Each twin is its original with the hot products as `m2B`.
 import Lvm6VM2K
-import Lvm6VS1Wh
+import Lvm6FSCert
 import Lvm6VWhirTerminal
-import Lvm6VS1Mb
+import PackedBundle0224
 
 /-!
 # MUL2: the opening and its claims on `m2B`
@@ -200,8 +200,8 @@ theorem fMidB_eq : fMidB = fMidH := by
 
 /-- **`fWhirH` over `fMidB`.** -/
 def fWhirB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidB 0 16 5 20 18 4 12 74 6 19 true
-    (fMidB 1 12 4 18 17 4 6 45 7 18 false fFinArray)
+  fMidB 0 16 5 21 19 4 9 56 6 18 true
+    (fMidB 1 12 4 19 17 5 6 38 6 17 false fFinArray)
     (fun y => f ((padF y).drop 5 ++ (padF y).take 5)) v
 
 theorem fWhirB_eq : fWhirB = fWhirH := by

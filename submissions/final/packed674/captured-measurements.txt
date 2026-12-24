@@ -1,0 +1,110 @@
+Run 681
+06046d44b7991acf72136d91fb919a1ba0fe01a8cf0b85593a30bb449f8d5611  .lake/674work/capture/work/stack.bin
+7531dde3274ec09502e15c8654c1d37b888492c8377a4d8c8f64535201f0ebc7  .lake/674work/capture/work/header.bin
+local
+L0 encode 3.064071522s leaves 321.237931ms nodes 88.06946ms
+L1 encode 1.092051605s leaves 193.010158ms nodes 56.982039ms
+L0 search 14000000 trials, 10995 sibling bytes
+L0 search+open 206.759458ms payload 16371
+L2 encode 540.635986ms leaves 145.729696ms nodes 40.99246ms
+L1 search 10000000 trials, 7249 sibling bytes
+L1 search+open 185.239435ms payload 10833
+L2 search 6000000 trials, 5290 sibling bytes
+L2 search+open 107.289668ms payload 7690
+opening 6.315258762s 40086 bytes
+replayed 11.777121ms
+signature + trace 11.389755ms, 1056 queries, 175358 file bytes
+remote oracle
+L0 encode 3.139337662s leaves 717.730947ms nodes 259.320835ms
+L1 encode 1.105220883s leaves 446.896857ms nodes 164.595541ms
+L0 search 14000000 trials, 10995 sibling bytes
+L0 search+open 708.901619ms payload 16371
+L2 encode 611.515815ms leaves 363.164101ms nodes 124.832201ms
+L1 search 10000000 trials, 7249 sibling bytes
+L1 search+open 521.592925ms payload 10833
+L2 search 6000000 trials, 5290 sibling bytes
+L2 search+open 303.241614ms payload 7690
+opening 8.756289151s 40086 bytes
+replayed 17.463237ms
+signature + trace 11.607855ms, 1056 queries, 175358 file bytes
+byte-identical openings, traces and signatures
+B header and 32 seed-prefix queries matched, mutated root rejected
+checked the projected functional using #674 pcF and rejected a reversed point
+1056 queries, 40086 bytes, authenticated payloads #[16371, 10833, 7690]
+rejected five mutations, two length errors and a truncated trace
+Packed #674 front including the ring nonce 6224
+.lake/674work/local.bin measured opening 40086 projected total 46310
+
+Run 682
+06046d44b7991acf72136d91fb919a1ba0fe01a8cf0b85593a30bb449f8d5611  .lake/674work/capture/work/stack.bin
+7531dde3274ec09502e15c8654c1d37b888492c8377a4d8c8f64535201f0ebc7  .lake/674work/capture/work/header.bin
+local
+L0 encode 3.37804968s leaves 319.282781ms nodes 86.117403ms
+L1 encode 1.203710689s leaves 199.593458ms nodes 55.35046ms
+L0 search 14000000 trials, 10468 sibling bytes
+L0 search+open 253.768145ms payload 15844
+L2 encode 552.377793ms leaves 152.629495ms nodes 48.666124ms
+L1 search 10000000 trials, 7248 sibling bytes
+L1 search+open 182.037948ms payload 10832
+L2 search 6000000 trials, 4919 sibling bytes
+L2 search+open 108.593205ms payload 7319
+opening 6.840937046s 39187 bytes
+replayed 13.589106ms
+signature + trace 14.371309ms, 1027 queries, 171298 file bytes
+remote oracle
+L0 encode 3.568137286s leaves 792.862752ms nodes 251.383993ms
+L1 encode 1.164116359s leaves 441.431174ms nodes 194.096109ms
+L0 search 14000000 trials, 10468 sibling bytes
+L0 search+open 818.104115ms payload 15844
+L2 encode 630.48926ms leaves 426.361794ms nodes 133.149856ms
+L1 search 10000000 trials, 7248 sibling bytes
+L1 search+open 563.013359ms payload 10832
+L2 search 6000000 trials, 4919 sibling bytes
+L2 search+open 335.205264ms payload 7319
+opening 9.640926862s 39187 bytes
+replayed 19.282444ms
+signature + trace 13.479749ms, 1027 queries, 171298 file bytes
+byte-identical openings, traces and signatures
+B header and 32 seed-prefix queries matched, mutated root rejected
+checked the projected functional using #674 pcF and rejected a reversed point
+1027 queries, 39187 bytes, authenticated payloads #[15844, 10832, 7319]
+rejected five mutations, two length errors and a truncated trace
+Packed #674 front including the ring nonce 6224
+.lake/674work/local.bin measured opening 39187 projected total 45411
+
+Run 683
+06046d44b7991acf72136d91fb919a1ba0fe01a8cf0b85593a30bb449f8d5611  .lake/674work/capture/work/stack.bin
+7531dde3274ec09502e15c8654c1d37b888492c8377a4d8c8f64535201f0ebc7  .lake/674work/capture/work/header.bin
+local
+L0 encode 3.307824766s leaves 319.601945ms nodes 86.216834ms
+L1 encode 1.092009883s leaves 192.452771ms nodes 55.092308ms
+L0 search 14000000 trials, 10710 sibling bytes
+L0 search+open 200.843146ms payload 16086
+L2 encode 542.337012ms leaves 145.937224ms nodes 41.189151ms
+L1 search 10000000 trials, 6999 sibling bytes
+L1 search+open 152.204901ms payload 10583
+L2 search 6000000 trials, 5040 sibling bytes
+L2 search+open 87.124152ms payload 7440
+opening 6.506924285s 39301 bytes
+replayed 13.071237ms
+signature + trace 13.003102ms, 1031 queries, 171848 file bytes
+remote oracle
+L0 encode 3.241273506s leaves 759.292299ms nodes 243.084846ms
+L1 encode 1.127550968s leaves 445.134952ms nodes 147.317325ms
+L0 search 14000000 trials, 10710 sibling bytes
+L0 search+open 728.908699ms payload 16086
+L2 encode 607.992597ms leaves 341.49894ms nodes 126.277875ms
+L1 search 10000000 trials, 6999 sibling bytes
+L1 search+open 520.802224ms payload 10583
+L2 search 6000000 trials, 5040 sibling bytes
+L2 search+open 313.914272ms payload 7440
+opening 8.888458638s 39301 bytes
+replayed 18.410188ms
+signature + trace 12.650956ms, 1031 queries, 171848 file bytes
+byte-identical openings, traces and signatures
+B header and 32 seed-prefix queries matched, mutated root rejected
+checked the projected functional using #674 pcF and rejected a reversed point
+1031 queries, 39301 bytes, authenticated payloads #[16086, 10583, 7440]
+rejected five mutations, two length errors and a truncated trace
+Packed #674 front including the ring nonce 6224
+.lake/674work/local.bin measured opening 39301 projected total 45525

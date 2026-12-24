@@ -1,6 +1,6 @@
 -- lvm6 X2 (part 2): the descent's cost at every level (X1's open item: `fd1_cost` at levels 1–4) and the
 -- extractor's budget against the declared fuel `2^47 + 8192·t`. New.
-import Lvm6XRead
+import PackedBundle0123
 import Lvm6FDCost
 
 /-!
@@ -26,11 +26,13 @@ open RecursionFast Lvm.X Lvm6.FD
 /-- Fold rounds decoded at level `i`. -/
 def rds : ℕ → ℕ
   | 0 => 5
+  | 2 => 5
   | _ => 4
 
 /-- `K`-lanes decoded at level `i` (an upper bound at levels 1–4). -/
 def lns : ℕ → ℕ
   | 0 => 130
+  | 2 => 320
   | _ => 256
 
 /-- One level's decoder cost at `|S| = m`. -/

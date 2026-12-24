@@ -1,0 +1,41 @@
+--- a/Lvm6QCFin.lean
++++ b/Lvm6QCFin.lean
+@@ -75,7 +75,7 @@
+ are the answers' lanes, the terminal check reads the final claim cell. -/
+ theorem sc2_runsSum {g : ℕ} (hg : g ≤ 64) : ∀ (R q : ℕ) (claim : C2),
+     Hs c M (sc2 R q claim) fun o ↦ ∀ (Φ Mf : List E2 → E2) (τ : List E2) (cl : E2),
+-      RunsO M (bl (layItems (rep R (rnd 2 g)) q)) (Whir.sumP Whir.chalE2 g Φ Mf R τ cl)
++      RunsO M (bl (layItems (Lvm6.rep R (rnd 2 g)) q)) (Whir.sumP Whir.chalE2 g Φ Mf R τ cl)
+         fun b ↦ cl = ev2 M claim →
+           b = decide (Φ (τ ++ o.1.map (ev2 M)) * Mf (τ ++ o.1.map (ev2 M)) = ev2 M o.2)
+   | 0, q, claim => hs_pure fun Φ Mf τ cl ↦ runsO_of_eq rfl (runsO_pure fun hcl ↦ by
+@@ -84,9 +84,9 @@
+   | R + 1, q, claim => by
+     refine hs_bind (hs_scRound2 q claim) fun rc ⟨h1, h2⟩ ↦
+       hs_bind (sc2_runsSum hg R (q + 14) rc.2) fun res hres ↦ hs_pure fun Φ Mf τ cl ↦ ?_
+-    have hl : bl (layItems (rep (R + 1) (rnd 2 g)) q) = bl (layItems [.E 1] q) ++
++    have hl : bl (layItems (Lvm6.rep (R + 1) (rnd 2 g)) q) = bl (layItems [.E 1] q) ++
+         (bl (layItems [.E 1] (q + 2)) ++ (bl (layItems [.G g, .D 0] (q + 4)) ++
+-          bl (layItems (rep R (rnd 2 g)) (q + 14)))) := by
++          bl (layItems (Lvm6.rep R (rnd 2 g)) (q + 14)))) := by
+       rw [rep_succ, lay_rnd2]
+       simp [layItems, bl]
+     show RunsO M _ (Whir.readF Whir.chalE2 >>= fun c₀ ↦ Whir.readF Whir.chalE2 >>= fun c₂ ↦
+@@ -103,7 +103,7 @@
+ /-- `sc2 R q claim`'s challenges are `R` cells (with `sc2_runsSum`, for `finHar`'s `WAt` at the tail point). -/
+ theorem sc2_runsSumL {g : ℕ} (hg : g ≤ 64) (R q : ℕ) (claim : C2) :
+     Hs c M (sc2 R q claim) fun o ↦ o.1.length = R ∧ ∀ (Φ Mf : List E2 → E2) (τ : List E2) (cl : E2),
+-      RunsO M (bl (layItems (rep R (rnd 2 g)) q)) (Whir.sumP Whir.chalE2 g Φ Mf R τ cl)
++      RunsO M (bl (layItems (Lvm6.rep R (rnd 2 g)) q)) (Whir.sumP Whir.chalE2 g Φ Mf R τ cl)
+         fun b ↦ cl = ev2 M claim →
+           b = decide (Φ (τ ++ o.1.map (ev2 M)) * Mf (τ ++ o.1.map (ev2 M)) = ev2 M o.2) :=
+   fun p hp ↦ ⟨by rw [(hs_sc2 (c := c) (M := M) R q claim p hp).1]; simp [sc2Ans],
+@@ -267,7 +267,7 @@
+     layFin nf kq t κ lev wdI g gq gT ℓ a = layRounds g ℓ a ++ (bl (layItems [.E nf] (a + 27 * ℓ)) ++
+       ([.b (.d (a + 27 * ℓ + 2 * nf) 0)] ++ (bl (layItems [.G gq, .D kq] (a + 27 * ℓ + 2 * nf + 9)) ++
+         ([.o (openRows lev wdI (finOpenAt nf kq ℓ a - 4) t)] ++
+-          bl (layItems (rep κ (rnd 2 gT)) (finOpenAt nf kq ℓ a + t * openStride lev)))))) := by
++          bl (layItems (Lvm6.rep κ (rnd 2 gT)) (finOpenAt nf kq ℓ a + t * openStride lev)))))) := by
+   simp only [layFin, layItems, bl, List.map_append, List.map_cons, List.map_nil, List.append_assoc,
+     List.cons_append, List.nil_append, List.append_nil]
+ 

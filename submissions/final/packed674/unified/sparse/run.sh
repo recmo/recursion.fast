@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Full isolated prover experiment. Run in a Nix shell from the repo root.
+set -euo pipefail
+out=$(realpath -m "${1:?output directory}")
+u=submissions/final/packed674/unified
+crates=$(realpath "${PACKED674_STAGE:-.lake/674work/native-agent/release}/src/crates")
+mkdir -p "$out"
+test ! -e "$out/inplace.bin"
+source_args=()
+if [[ -n ${TERMINAL_SRC:-} ]]; then source_args+=("$TERMINAL_SRC"); fi
+python3 -B "$u/sparse/stage.py" "$crates" "$out" "${source_args[@]}"
+cat > "$out/Cargo.toml" <<EOF2
+[package]
+name = "unified_sparse_open"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+r3core = { path = "$crates/r3core", features = ["p17"] }
+fs6 = { path = "$crates/fs6", features = ["p17"] }
+verifier = { path = "$crates/verifier" }
+keccak256 = { path = "$crates/keccak256" }
+primitives = { package = "experimental_primitives", path = "$crates/primitives" }
+parallel = { package = "experimental_parallel", path = "$crates/parallel" }
+[profile.release]
+panic = "abort"
+EOF2
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$out/target}"
+date -u
+echo 'Waiting for native lock'
+exec 9>/tmp/rf674-native.lock
+flock 9
+date -u
+ps -eo pid,etime,rss,comm --sort=-rss | head
+RUSTFLAGS="-C target-cpu=x86-64-v2 -C target-feature=+pclmulqdq -C opt-level=2" nice -n 19 cargo build --offline \
+    --manifest-path "$out/Cargo.toml" --release -j1
+date -u
+/run/current-system/sw/bin/time -v nice -n 19 "$CARGO_TARGET_DIR/release/unified_sparse_open" \
+    "${2:?packed matrix}" "${3:?signed J}" "$out" "${@:4}"
+date -u
+python3 -B "$u/terminal/check_front.py" "$crates/r3core/examples/packed674/slots.rs" "$out" --trace

@@ -1,0 +1,11 @@
+--- a/PackedExtChainExpand.lean
++++ b/PackedExtChainExpand.lean
+@@ -43,7 +43,7 @@
+   obtain ⟨_,_,_,_,v,loop,_,_,he⟩ := h
+   change some v.1 = some front at he
+   cases he
+-  rw [← Array.forIn_toList] at loop
++  rw [← Array.forIn_toList,Array.toList_extract] at loop
+   apply loop_eq π hp _ _ _ _ _ _ body_valid loop
+   intro tag n o off b z hz
+   dsimp only at hz

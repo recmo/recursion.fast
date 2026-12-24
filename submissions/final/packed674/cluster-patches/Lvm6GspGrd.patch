@@ -1,0 +1,11 @@
+--- a/Lvm6GspGrd.lean
++++ b/Lvm6GspGrd.lean
+@@ -149,7 +149,7 @@
+   obtain ⟨op, ty, args⟩ := r
+   rcases op with _ | _ | _ | _ | _ | _ | ⟨f, h⟩
+   all_goals try (simp only [rowNoE3BH, rowNoE3B, ← argsKH_eq]; done)
+-  cases f <;> cases h <;> simp only [rowNoE3BH, rowNoE3B, ← argsKH_eq]
++  all_goals cases f <;> cases h <;> simp only [rowNoE3BH, rowNoE3B, ← argsKH_eq]
+ 
+ theorem rowNoE3BH_fun : rowNoE3BH = rowNoE3B := funext rowNoE3BH_eq
+ 

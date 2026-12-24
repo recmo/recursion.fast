@@ -1,0 +1,41 @@
+--- a/PackedBatch.lean
++++ b/PackedBatch.lean
+@@ -17,21 +17,29 @@
+   have h := CharTwo.add_self_eq_zero (s a + s (s b) + s (s (s c)))
+   linear_combination h
+ 
+-theorem packed_batch_bound (q : Addr → K) (hq : ∀ i, q i ∈ Lvm6.Subfield32.low)
+-    (w : Addr → E2) (t a b c : E2) (h : t ≠ ∑ i, w i * Lvm6.Ring.ofK2 (q i)) :
++private theorem batch_bound_of_ne {ι : Type} [Fintype ι]
++    (s : E2 ≃+* E2) (w : ι → Fin 4 → E2) (z : ι → E2)
++    (t a b c : E2) (h : t ≠ ∑ k, powers s k (∑ j, w j k * z j)) :
+     (univ.filter fun r : E2 =>
+-      (∑ k, inferred sigma t a b c k * r ^ k.val) =
+-      ∑ j, (∑ k : Fin 4, r ^ k.val * column w j k) * pack q j).card ≤ 3 := by
+-  let v := fun k => ∑ j, column w j k * pack q j
+-  have hn : inferred sigma t a b c ≠ v := by
++      (∑ k, inferred s t a b c k * r ^ k.val) =
++      ∑ j, (∑ k : Fin 4, r ^ k.val * w j k) * z j).card ≤ 3 := by
++  let v := fun k => ∑ j, w j k * z j
++  have hn : inferred s t a b c ≠ v := by
+     intro he
+     apply h
+-    rw [packed_functional q hq]
+-    exact (reconstruct sigma t a b c).symm.trans (by rw [he])
++    exact (reconstruct s t a b c).symm.trans (by rw [he])
+   have hc := LeanVM.Protocol.Whir.card_polyEval_eq_le (d := 3) _ _ hn
+-  simp_rw [batch (column w) (pack q)]
++  simp_rw [batch w z]
+   simpa only [v, mul_comm] using hc
+ 
++theorem packed_batch_bound (q : Addr → K) (hq : ∀ i, q i ∈ Lvm6.Subfield32.low)
++    (w : Addr → E2) (t a b c : E2) (h : t ≠ ∑ i, w i * Lvm6.Ring.ofK2 (q i)) :
++    (univ.filter fun r : E2 =>
++      (∑ k, inferred sigma t a b c k * r ^ k.val) =
++      ∑ j, (∑ k : Fin 4, r ^ k.val * column w j k) * pack q j).card ≤ 3 := by
++  exact batch_bound_of_ne sigma (column w) (pack q) t a b c
++    (fun e => h (e.trans (packed_functional q hq w).symm))
++
+ theorem twist_correct (x : FE2) : FE2.toE2 (twist32 x) = sigma (FE2.toE2 x) := by
+   exact toE2_frobFE2 32 x
+ 

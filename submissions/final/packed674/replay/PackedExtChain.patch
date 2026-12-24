@@ -1,0 +1,61 @@
+--- a/PackedExtChain.lean
++++ b/PackedExtChain.lean
+@@ -12,25 +12,32 @@
+ def chainStage : XIR := .seq Chain.recover
+   (.seq (Chain.guardedScan Chain.replayTab) (cpsIR Chain.copies))
+ 
+-theorem chainStage_static : SafeStage chainStage ∧ hasOut chainStage = false ∧
+-    sizeIR chainStage ≤ 88000 ∧ ∀ t, cost chainStage t ≤ 113000 + 240*t := by
+-  obtain ⟨wr,nr,or',sr,cr⟩ := Chain.recover_static
+-  obtain ⟨_,og,sg,cg⟩ := Chain.guarded_static _ Chain.replayTab_length
+-  have a : SafeStage Chain.recover :=
++private theorem chain_static_of_parts (a : XIR) (tab : List Word) (cs : List (Bool × Nat × Nat))
++    (ok : WF a ∧ NoLoopT a ∧ hasOut a = false ∧ sizeIR a ≤ 72500 ∧ ∀ t, cost a t ≤ 99000)
++    (ht : tab.length = 1348) (hs : cs.length = 48) : SafeStage (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) ∧ hasOut (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) = false ∧
++    sizeIR (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) ≤ 88000 ∧ ∀ t, cost (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) t ≤ 113000 + 240*t := by
++  obtain ⟨wr,nr,or',sr,cr⟩ := ok
++  obtain ⟨_,og,sg,cg⟩ := Chain.guarded_static _ ht
++  have ha : SafeStage a :=
+     ⟨wr,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' nr s⟩
+-  have b : SafeStage (cpsIR Chain.copies) :=
++  have b : SafeStage (cpsIR cs) :=
+     ⟨wf_cpsIR _,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' (noLoopT_cpsIR _) s⟩
+-  refine ⟨a.seq ((Chain.guarded_safe _ Chain.replayTab_length).seq b),?_,?_,?_⟩
+-  · simp only [chainStage,hasOut,or',og,hasOut_cpsIR,Bool.or_self]
+-  · have u := sizeIR_cpsIR Chain.copies
+-    rw [Chain.copies_static.1] at u
+-    simp only [chainStage,sizeIR]; omega
++  refine ⟨ha.seq ((Chain.guarded_safe _ ht).seq b),?_,?_,?_⟩
++  · simp only [hasOut,or',og,hasOut_cpsIR,Bool.or_self]
++  · have u := sizeIR_cpsIR cs
++    rw [hs] at u
++    simp only [sizeIR]; omega
+   · intro t
+-    have u := cost_cpsIR t Chain.copies
+-    rw [Chain.copies_static.1] at u
++    have u := cost_cpsIR t cs
++    rw [hs] at u
+     have := cr t
+     have := cg t
+-    simp only [chainStage,cost]; omega
++    simp only [cost]; omega
++
++theorem chainStage_static : SafeStage chainStage ∧ hasOut chainStage = false ∧
++    sizeIR chainStage ≤ 88000 ∧ ∀ t, cost chainStage t ≤ 113000 + 240*t :=
++  chain_static_of_parts Chain.recover Chain.replayTab Chain.copies
++    Chain.recover_static Chain.replayTab_length Chain.copies_static.1
+ 
+ theorem chainStage_sem (c : Digest) (π front : Proof) (L : Log) (s : St) {e : BEEP.Execution}
+     (hp : π.size ≤ 8*outCap) (hq : ∀ x ∈ L, x.1.size < 2 ^ 64)
+@@ -59,7 +66,10 @@
+   change Dense.virtualOf π u = Chain.virtual π front at eq
+   rw [eq] at ans
+   obtain ⟨a,b,d,f⟩ := Chain.copied I hv zv ans hist
+-  exact ⟨inv_sem I chainStage_static.1.wf hs,a,b,d,fun z hr hc hd ho =>
++  have inv := inv_sem I chainStage_static.1.wf hs
++  dsimp only
++  rw [chainStage,semXIR_seq,semXIR_seq] at inv ⊢
++  exact ⟨inv,a,b,d,fun z hr hc hd ho =>
+     (f z hr ho).trans ((fv z hr hc).trans (fu z hr hd))⟩
+ 
+ end Packed674.Machine

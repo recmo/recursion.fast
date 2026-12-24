@@ -1,112 +1,9 @@
-import Subfield32Desc
+-- Shared extractor dispatch, machine initialization and parsing bounds.
+import Subfield32Budget
 import CompactBCert
-
-section
--- Subfield32Budget
-section
--- Subfield32Static
-set_option autoImplicit false
-set_option maxRecDepth 100000
-set_option maxHeartbeats 5000000
-namespace Lvm6.Subfield32.Static
-open Lvm.X Lvm6.FD
-
-def writesB : XIR → Nat → Bool
-  | .blk p, i => p.any fun q => q.dst == i
-  | .load d _, i | .input d _, i => i == d
-  | .store .., i => i == cTmp
-  | .out _, _ => false
-  | .seq p q, i | .ite _ p q, i => writesB p i || writesB q i
-  | .loopK c _ _ p, i => i == c || i == cTmp || writesB p i
-  | .loopT c _ _ p, i => i == c || writesB p i
-
-theorem writesB_iff (p : XIR) (i : Nat) : writesB p i = true ↔ Writes p i := by
-  induction p <;> simp_all [writesB, Writes, or_assoc]
-
-def wellFormed : XIR → Bool
-  | .blk ps => ps.all fun p => decide (4 ≤ p.dst)
-  | .load d _ | .input d _ => decide (4 ≤ d)
-  | .store a _ => a != cTmp
-  | .out _ => true
-  | .seq p q | .ite _ p q => wellFormed p && wellFormed q
-  | .loopK c n _ b | .loopT c n _ b =>
-    decide (4 < c ∧ n ≠ c ∧ n ≠ cTmp) && decide (c < regs) && !writesB b c && wellFormed b
-
-theorem wellFormed_iff (p : XIR) : wellFormed p = true ↔ WF p := by
-  induction p <;> simp_all [wellFormed, WF, ← writesB_iff, and_assoc]
-
-def fixed : XIR → Bool
-  | .seq p q | .ite _ p q => fixed p && fixed q
-  | .loopK _ _ _ p => fixed p
-  | .loopT .. => false
-  | _ => true
-
-theorem fixed_iff (p : XIR) : fixed p = true ↔ NoLoopT p := by
-  induction p <;> simp_all [fixed, NoLoopT]
-
-theorem cost_fixed (p : XIR) (t : Nat) (h : NoLoopT p) : cost p t = cost p 0 := by
-  induction p <;> simp_all [cost, NoLoopT]
-
-theorem outs_zero (p : XIR) (t : Nat) (h : hasOutF p = false) : outs p t = 0 := by
-  induction p <;> simp_all [outs, hasOutF]
-
-end Lvm6.Subfield32.Static
-
-end
-
-set_option autoImplicit false
-set_option maxRecDepth 800000
-set_option maxHeartbeats 5500000
-namespace Lvm6.Subfield32
-open RecursionFast Lvm.X Lvm6.CompactB Lvm6.Subfield32.Static
-/-- F-p2: the copies have no output (as `Lvm6.X.hasOut_cpsIR`). -/
-theorem hasOutF_cpsIR : ∀ tab, Lvm6.FD.hasOutF (Lvm6.X.cpsIR tab) = false
-  | [] => rfl
-  | e :: es => by
-    rcases e with ⟨b, _, _⟩
-    cases b <;> simp [Lvm6.X.cpsIR, Lvm6.X.cp1IR, Lvm6.FD.hasOutF, hasOutF_cpsIR es]
-
-/-- F-p2: the five facts of the descent without the fill block (`sizeIR` is `306,039`); the bounds leave room for a
-fill block of `21 * 596 + 4` statements and steps. -/
-theorem descB_checked :
-    wellFormed (Desc.descB Lvm6.X.FDep) = true ∧ fixed (Desc.descB Lvm6.X.FDep) = true ∧
-    Lvm6.FD.hasOutF (Desc.descB Lvm6.X.FDep) = false ∧ cost (Desc.descB Lvm6.X.FDep) 0 ≤ 199999999987479 ∧
-    sizeIR (Desc.descB Lvm6.X.FDep) ≤ 332479 := by decide +kernel
-
-/-- Check the five closed facts together so the kernel can reuse the expanded decoder. -/
-theorem descent_checked :
-    wellFormed Desc.descBcC = true ∧ fixed Desc.descBcC = true ∧
-    Lvm6.FD.hasOutF Desc.descBcC = false ∧ cost Desc.descBcC 0 ≤ 200000000000000 ∧
-    sizeIR Desc.descBcC ≤ 345000 := by
-  -- F-p2: the fill block by the generic `cpsIR` lemmas (its table is not evaluated), the rest by `descB_checked`.
-  have e : Desc.descBcC = .seq (Lvm6.X.cpsIR fillTabBC) (Desc.descB Lvm6.X.FDep) := rfl
-  have sw : ∀ p q, wellFormed (.seq p q) = (wellFormed p && wellFormed q) := fun _ _ => rfl
-  have sf : ∀ p q, fixed (.seq p q) = (fixed p && fixed q) := fun _ _ => rfl
-  have sh : ∀ p q, Lvm6.FD.hasOutF (.seq p q) = (Lvm6.FD.hasOutF p || Lvm6.FD.hasOutF q) := fun _ _ => rfl
-  have sc : ∀ p q, cost (.seq p q) 0 = cost p 0 + cost q 0 + 1 := fun _ _ => rfl
-  have ss : ∀ p q, sizeIR (.seq p q) = sizeIR p + sizeIR q + 1 := fun _ _ => rfl
-  have hc := Lvm6.X.cost_cpsIR 0 fillTabBC
-  have hs := Lvm6.X.sizeIR_cpsIR fillTabBC
-  rw [fillTabBC_facts.2.2] at hc hs
-  obtain ⟨d1, d2, d3, d4, d5⟩ := descB_checked
-  rw [e, sw, sf, sh, sc, ss, (wellFormed_iff _).mpr (Lvm6.X.wf_cpsIR _), (fixed_iff _).mpr (Lvm6.X.noLoopT_cpsIR _),
-    hasOutF_cpsIR, d1, d2, d3]
-  exact ⟨rfl, rfl, rfl, by omega, by omega⟩
-
-theorem descent_ok : Lvm6.XB.DescOkGB Desc.descBcC where
-  wf := (wellFormed_iff _).mp descent_checked.1
-  noLoopT := (fixed_iff _).mp descent_checked.2.1
-  outs t := outs_zero _ t descent_checked.2.2.1
-  cost t := by
-    rw [cost_fixed _ _ ((fixed_iff _).mp descent_checked.2.1)]
-    exact descent_checked.2.2.2.1
-
-end Lvm6.Subfield32
-
-end
-
--- Extractor obligations (`decOkBC_main`), `progCap` size bound (`sizeU2C`), and computation proof
--- (`computesU2C`) for the 2-branch compact extractor (`P17` fallback + `EV544-C5-232221` compact Shape B).
+import Lvm6Inner4XDesc
+import LvmXSearch
+import Lvm6VHdr
 
 set_option autoImplicit false
 set_option maxRecDepth 500000
@@ -120,152 +17,253 @@ open RecursionFast.WitnessSending (decode)
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Lvm6.XB (pzB capWB htB lvB occB zpB wBB bXB tPB msgsB msgB nChB chainOKB frontDB
   fillTabB reqsB reqOKB fill_okB witOfB RowsDB HeapHoldsB NDB)
-open Lvm6.Cert (DD)
+open Lvm6.Inner4Ary.XDesc (decInner4 DecOk4 decOk4_main sizeIR_decInner4_le)
 open scoped NNReal ENNReal
 
 abbrev descBcC := Lvm6.Subfield32.Desc.descBcC
 
-theorem descOkGBcC : XB.DescOkGB Lvm6.CombinedCert.descBcC := Lvm6.Subfield32.descent_ok
+/-! ## 2. Unified 2-format extractor IR (`parseFinalIR`, `extIRFinal`, `extXFinal`, `EXFinal`) -/
 
-theorem decOkBC_main : DecOkBC (decBOfC frontAllBC Lvm6.CombinedCert.descBcC) where
-  wf := ⟨wf_frontAllBC, Lvm6.CombinedCert.descOkGBcC.wf, wf_nodeOutIRBC⟩
-  bounds c π L s hπ hq ht hInv hMem := by
-    have hπ64 : π.size < 2 ^ 64 := lt_of_le_of_lt hπ (by simp only [outCap]; norm_num)
-    let I := (extractorInput c π L).toArray
-    have hI4 : I.getD 4 0 = toWord π.size := by rw [getD_toArray, tape_getD4]
-    obtain ⟨hMc, hzc, -, -, hFlag⟩ := sizeCheckBC_sem I s hInv hπ64 hI4
-    have hMemC : XB.mem6B + mpwX * (extractorInput c π L).length ≤ (semXIR I sizeCheckBC s).M.size := by
-      rw [hzc]; exact hMem
-    have hbFront : BoundsOk I (extractorInput c π L).length frontAllBC s := by
-      rw [frontAllBC, boundsOk_seq]
-      refine ⟨boundsOk_of_noLoopT' noLoop_sizeCheckBC _, ?_⟩
-      rw [boundsOk_ite]
-      generalize semXIR I sizeCheckBC s = sC at hMc hMemC hFlag ⊢
-      by_cases hsz : isSizeBC π.size = true
-      · have hFlag' : rd sC.M rIsSz ≠ 0 := by rw [hFlag, if_pos hsz]; decide
-        rw [if_neg hFlag']
-        have hSz : SizeBC π.size := (isSizeBC_iff _).mp hsz
-        have hπ7 : π.size + 7 < 2 ^ 64 := by
-          have := hSz.2; unfold pzBC shortFrontBytes payloadBytes at this; omega
-        have hpL60 : posL π.size ≤ 2 ^ 60 := by
-          have := hSz.2; unfold posL pzBC shortFrontBytes payloadBytes at *; omega
-        have hpLRoom : pLSlot < sC.M.size := by
-          have : pLSlot < XB.mem6B := by unfold pLSlot denseBase XB.mem6B; decide
-          omega
-        obtain ⟨hM0, hz0, -, hPL0⟩ := dynPLIR_sem I sC hMc hpLRoom hπ7 hI4
-        have hPL0v : rd (semXIR I dynPLIR sC).M pLSlot = toWord (posL π.size) := by
-          simpa using hPL0 pLSlot (by decide)
-        let s0 := semXIR I dynPLIR sC
-        have hlog := log_le_input c π L
-        have hszB : bXB + L.length + L.length ≤ s0.M.size := by
-          change bXB + L.length + L.length ≤ (semXIR I dynPLIR sC).M.size
-          rw [hz0]; simp only [XB.mem6B, bXB, mpwX] at hMemC ⊢; omega
-        obtain ⟨-, hbIdx⟩ := idxIR4TDyn_eq_and_bounds (bX := bXB) (pLAddr := pLSlot) (pL := posL π.size)
-          (by decide) (by unfold pLSlot denseBase bXB; omega) (by unfold bXB; decide) hpL60
-          c π L rfl hq ht s0 hM0 hszB hPL0v
-        let s1 := semXIR I (idxIR4TDyn bXB pLSlot) s0
-        have hM1 : Inv s1.M := inv_sem I (wf_idxIR4TDyn bXB pLSlot) hM0
-        have hz1 : s1.M.size = sC.M.size := (size_sem ..).trans hz0
-        let s2 := semXIR I recoverPrefixB s1
-        have hM2 : Inv s2.M := inv_sem I wf_recoverPrefixB hM1
-        have hz2 : s2.M.size = sC.M.size := (size_sem ..).trans hz1
-        obtain ⟨hM3, hz3, -, hPL3⟩ := dynPLIR_sem I s2 hM2 (by rw [hz2]; exact hpLRoom) hπ7 hI4
-        let s3 := semXIR I dynPLIR s2
-        have hPL3v : rd s3.M pLSlot = toWord (posL π.size) := by simpa [s3] using hPL3 pLSlot (by decide)
-        let s4 := semXIR I resetDenseB s3
-        have hM4 : Inv s4.M := inv_sem I wf_resetDenseB hM3
-        have hsz4 : chEnd ≤ s4.M.size := by
-          have : chEnd ≤ XB.mem6B := by decide
-          have hz4 : s4.M.size = sC.M.size := (size_sem ..).trans (hz3.trans hz2)
-          omega
-        have hPL4 : rd s4.M pLSlot = toWord (posL π.size) :=
-          (resetHeapB I s3 pLSlot (by decide)).trans hPL3v
-        have hmodel := virtualOf_model c π L s4 hSz.1 hM4 (resetScratchB I s3 hM3)
-        have htabLen : tabBC.length ≤ 8192 := by rw [tabBC_length, chainOKB.2.1]; norm_num
-        have hcb := bounds_denseChainDyn c π L nChB tabBC htabLen hSz.1 hq ht s4 hmodel hsz4 hPL4
-        rw [frontBodyBC]
-        exact ⟨boundsOk_of_noLoopT' noLoop_dynPLIR _, hbIdx, boundsOk_of_noLoopT' noLoop_recoverPrefixB _,
-          boundsOk_of_noLoopT' noLoop_dynPLIR _, boundsOk_of_noLoopT' noLoop_resetDenseB _,
-          hcb, boundsOk_of_noLoopT' noLoopT_readsIRBCDyn _⟩
-      · rw [if_pos (by rw [hFlag, if_neg hsz])]; trivial
-    rw [decBOfC]
-    exact ⟨hbFront,
-      boundsOk_of_noLoopT' Lvm6.CombinedCert.descOkGBcC.noLoopT _, boundsOk_of_noLoopT' noLoopT_nodeOutIRBC _⟩
-  cost t := by
-    have hf := cost_frontAllBC_le t
-    have hd := Lvm6.CombinedCert.descOkGBcC.cost t
-    have hout := cost_nodeOutIRBC t
-    have e : cost (decBOfC frontAllBC Lvm6.CombinedCert.descBcC) t =
-        cost frontAllBC t + (cost Lvm6.CombinedCert.descBcC t + cost nodeOutIRBC t + 1) + 1 := rfl
-    rw [e]
-    have h48 : (2 : Nat) ^ 48 - 2 ^ 36 = 281406257233920 := by norm_num
-    rw [h48]
-    generalize cost frontAllBC t = cf at hf ⊢
-    generalize cost Lvm6.CombinedCert.descBcC t = cd at hd ⊢
-    generalize cost nodeOutIRBC t = co at hout ⊢
-    omega
-  outs t := by
-    have h1 := outs_nodeOutIRBC t
-    have h0 : outs frontAllBC t = 0 := outs_frontAllBC t
-    simp only [decBOfC, outs, h0, Lvm6.CombinedCert.descOkGBcC.outs, outCap]
-    omega
+/-- `1` iff proof byte 7 is `0x03` (Step-16 `1-SP`). -/
+def rIsB : ℕ := 75
+/-- Scratch flag for `shortFrontBytes ≤ |π|`. -/
+def rSzLo : ℕ := 76
+/-- Scratch flag for `|π| ≤ shortFrontBytes + payloadBytes`. -/
+def rSzHi : ℕ := 77
 
-theorem sizeIR_nodeOutIRBC_tight : sizeIR nodeOutIRBC ≤ 100000 := outputSizes.1
+/-- Parse flags:
+* `rIsK  := (|π| > 0) && ((word5 &&& 0xFF) == 0x53)` (`isS π`)
+* `rIsB  := (word5 >>> 56) == 0x03` (`Cert.isB π`)
+* `rIsSz := logicalFrontB ≤ |π| ∧ |π| ≤ pzBC` (`SizeBC |π|`). -/
+def parseFinalPs : List Prim :=
+  [.const rK 0xFF, .op .and rT rB0 rK, .const rK kindS, .op .eq rIsK rT rK,
+   .const rK 0, .op .ltu rSzLo rK rLen, .op .and rIsK rIsK rSzLo,
+   .const rK 56, .op .shr rT rB0 rK, .const rK 3, .op .eq rIsB rT rK,
+   .const rK (toWord logicalFrontB), .op .ltu rT rLen rK, .const rK 0, .op .eq rSzLo rT rK,
+   .const rK (toWord (pzBC + 1)), .op .ltu rSzHi rLen rK,
+   .op .and rIsSz rSzLo rSzHi]
 
-theorem sizeIR_decBC : sizeIR (decBOfC frontAllBC Lvm6.CombinedCert.descBcC) ≤ 716000 := by
-  have h1 := sizeIR_frontAllBC
-  have h2 : sizeIR Lvm6.CombinedCert.descBcC ≤ 345000 := Lvm6.Subfield32.descent_checked.2.2.2.2
-  have h3 := sizeIR_nodeOutIRBC_tight
-  rw [decBOfC, sizeIR_seq, sizeIR_seq]
-  generalize sizeIR frontAllBC = a at h1 ⊢
-  generalize sizeIR Lvm6.CombinedCert.descBcC = b at h2 ⊢
-  generalize sizeIR nodeOutIRBC = c at h3 ⊢
+/-- Top-level header/kind/size parser (`rLen := tape[4]`, `rB0 := tape[5]`, `parseFinalPs`). -/
+def parseFinalIR : XIR :=
+  .seq (readAt rLen 4) (.seq (readAt rB0 5) (.blk parseFinalPs))
+
+/-- **Unified 2-format extractor IR**:
+* `rIsK = 0` (`W` proof): `wIR`;
+* `rIsK ≠ 0 ∧ rIsB ≠ 0 ∧ rIsSz ≠ 0` (Step-16 `0x03`): `decB`;
+* `rIsK ≠ 0 ∧ rIsB ≠ 0 ∧ rIsSz = 0`: no-op `.blk []`;
+* `rIsK ≠ 0 ∧ rIsB = 0` (`VInner4` `0x02`): `dec4`. -/
+def extIRFinal (decB dec4 : XIR) : XIR :=
+  .seq parseFinalIR (.ite rIsK (.ite rIsB (.ite rIsSz decB (.blk [])) dec4) wIR)
+
+/-- **The deployed unified 2-format extractor `XProg`** (`mem = 2^36`, `mpw = 3`). -/
+def extXFinal : XProg :=
+  toProg XB.mem6B mpwX (extIRFinal (decBOfC frontAllBCDyn descBcC) decInner4)
+
+/-- The contract's `Computes` domain. -/
+def InDomFinal (c : Digest) (π : Proof) (L : Log) : Prop :=
+  π.size ≤ 8 * outCap ∧ (∀ e ∈ L, e.1.size < 2 ^ 64) ∧ (extractorInput c π L).length ≤ 2 ^ 64
+
+instance (c : Digest) (π : Proof) (L : Log) : Decidable (InDomFinal c π L) :=
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+
+/-- Verification key read from either Step-16 DIET-Wire v2 (`0x03`, bytes `72..104`) or
+`VInner4` (`0x02`, bytes `88..120`), used only for the out-of-domain search branch. -/
+def hdrKeyFinal (π : Proof) : Digest :=
+  if Lvm6.Cert.isB π then hdrKey6BC π else Lvm.digestAt π 88
+
+/-- **The deployed unified 2-format extractor specification (`EXFinal`)**:
+on the contract's `Computes` domain, the exact denotation of `extXFinal`; outside the domain,
+`search` for `S` proofs and `WitnessSending.decode` for `W` proofs. -/
+def EXFinal (A : Digest → Digest → Signed → Bool) (c : Digest) (π : Proof) (L : Log) : Option Wit :=
+  if isS π then
+    if InDomFinal c π L then
+      Eden XB.mem6B mpwX (extIRFinal (decBOfC frontAllBCDyn descBcC) decInner4) c π L
+    else search A (hdrKeyFinal π) c
+  else decode π
+
+/-- State immediately after `parseFinalIR` on input tape `inp` (shared entry state of `decB` and `decInner4`). -/
+def initStFinal (inp : List Word) : St :=
+  semXIR inp.toArray parseFinalIR (initSt (XB.mem6B + mpwX * inp.length))
+
+/-! ## 3. Well-formedness, cost, size, and `parseFinalIR` semantics -/
+
+theorem wf_parseFinalIR : WF parseFinalIR := by
+  simp +decide only [parseFinalIR, readAt, parseFinalPs, WF, Writes, Prim.dst,
+    List.mem_cons, List.mem_nil_iff, rA, rLen, rK, rT, rB0, rIsK, rIsSz, rIsB, rSzLo, rSzHi,
+    regs, cTmp, cOne, forall_eq_or_imp, exists_eq_or_imp, forall_eq, exists_eq_left,
+    or_false, and_true, true_and, false_or, or_self, IsEmpty.forall_iff, not_false_eq_true, implies_true]
+
+theorem noLoopT_parseFinalIR : NoLoopT parseFinalIR := by
+  simp [parseFinalIR, readAt, NoLoopT]
+
+theorem wf_wIR : WF wIR := by
+  simp +decide only [wIR, wPre, readAt, wCntPs, wBody, WF, Writes, Prim.dst,
+    List.mem_cons, List.mem_nil_iff, rA, rLen, rK, rCnt, rT, rW, rPos, rC, regs, cTmp, cOne,
+    forall_eq_or_imp, exists_eq_or_imp, forall_eq, exists_eq_left, or_false, and_true, true_and,
+    false_or, or_self, IsEmpty.forall_iff, not_false_eq_true, implies_true]
+
+theorem parseFinalIR_o (I : Array Word) (s : St) : (semXIR I parseFinalIR s).o = s.o := by
+  simp only [parseFinalIR, readAt, semXIR]
+
+theorem size_initSt (m : ℕ) : (initSt m).M.size = m := by
+  rw [initSt_M, size_runPrims, Array.size_replicate]
+
+theorem initStFinal_inv (inp : List Word) : Inv (initStFinal inp).M :=
+  inv_sem inp.toArray wf_parseFinalIR (inv_initSt (by simp only [regs, XB.mem6B]; omega))
+
+theorem initStFinal_o (inp : List Word) : (initStFinal inp).o = #[] := by
+  rw [initStFinal, parseFinalIR_o, initSt_o]
+
+theorem initStFinal_size (inp : List Word) :
+    (initStFinal inp).M.size = XB.mem6B + mpwX * inp.length := by
+  rw [initStFinal, size_sem, size_initSt]
+
+theorem sizeIR_parseFinalIR : sizeIR parseFinalIR ≤ 45 := by decide
+
+theorem sizeIR_wIR : sizeIR wIR ≤ 45 := by decide
+
+theorem cost_parseFinalIR (t : ℕ) : cost parseFinalIR t ≤ 60 := by
+  simp only [parseFinalIR, readAt, parseFinalPs, cost, blkSteps, List.length_cons, List.length_nil]
+  decide
+
+theorem cost_wIR (t : ℕ) : cost wIR t = 23 + 8 * t := by
+  simp +decide only [wIR, wPre, readAt, wCntPs, wBody, cost, blkSteps,
+    List.length_cons, List.length_nil, Aff.eval, Nat.div_one, ↓reduceIte,
+    Nat.reduceAdd, Nat.reduceMul, Nat.reduceSub, Nat.zero_add, Nat.one_mul]
   omega
 
-set_option maxHeartbeats 3000000 in
-theorem sizeIR_descX6D_tight : sizeIR (descX6 (LvD FDep) finX) ≤ 143000 := by decide +kernel
+private theorem parseFinalIR_regs (I : Array Word) (s : St) (hM : Inv s.M) :
+    rd (semXIR I parseFinalIR s).M rIsK =
+      ((if I.getD 5 0 &&& 0xFF = kindS then 1 else 0) &&& (if (0 : Word) < I.getD 4 0 then 1 else 0)) ∧
+    rd (semXIR I parseFinalIR s).M rIsB =
+      (if I.getD 5 0 >>> 56 = 3 then 1 else 0) ∧
+    rd (semXIR I parseFinalIR s).M rIsSz =
+      ((if (if I.getD 4 0 < toWord logicalFrontB then 1 else 0) = (0 : Word) then 1 else 0) &&&
+       (if I.getD 4 0 < toWord (pzBC + 1) then 1 else 0)) := by
+  have hs := hM.1
+  simp only [regs] at hs
+  simp only [parseFinalIR, readAt, parseFinalPs, semXIR, runPrims, List.foldl, Prim.run,
+    rA, rLen, rK, rT, rB0, rIsK, rIsSz, rIsB, rSzLo, rSzHi]
+  refine ⟨?_, ?_, ?_⟩ <;>
+    simp (disch := first | decide | (clear * - s hs; omega) | (simp only [size_set]; (clear * - s hs; omega))) only
+      [rd_set_self, rd_set_ne, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod,
+       BitVec.ofNat_eq_ofNat, Array.getD_eq_getD_getElem?, XOp.eval]
 
-theorem sizeIR_layeredOut_tight : sizeIR Multiproof.SmallCaps.layeredOut ≤ 100000 := outputSizes.2
-
-theorem sizeIR_dec6F_DD_tight : sizeIR (dec6F DD) ≤ 326000 := by
-  have hn : nCh6 P17 = 1046 := nCh6_P17
-  have hc : sizeIR (chain6At P17 pL6F) ≤ 42700 := by
-    rw [chain6At, sizeIR_chainIR, tab6_length, hn]
-    have hs : sizeIR sd6 ≤ 11 := by simp only [sd6, sizeIR, blkSteps, List.length_cons, List.length_nil]; norm_num
-    generalize sizeIR sd6 = D at hs ⊢
+private theorem word0_byte_val (c : Digest) (π : Proof) (L : Log) (hpos : 0 < π.size) :
+    ((extractorInput c π L).toArray.getD 5 0 &&& 0xFF).toNat = (π.data.getD 0 0).toNat ∧
+    ((extractorInput c π L).toArray.getD 5 0 >>> 56).toNat = (π.data.getD 7 0).toNat := by
+  have h5 : (extractorInput c π L).toArray.getD 5 0 =
+      (packBytes π.data.toList)[0]'(by rw [packBytes_length, ← WitnessSending.size_eq_length]; omega) := by
+    rw [getD_toArray]
+    simpa [Nat.add_zero] using tape_getD_proof c π L (j := 0) (by omega)
+  have hpack : ((packBytes π.data.toList)[0]'(by rw [packBytes_length, ← WitnessSending.size_eq_length]; omega)) =
+      toWord (∑ k ∈ Finset.range 8, (π.data.toList.getD k 0).toNat * 256 ^ k) := by
+    simpa using packBytes_getElem π.data.toList (j := 0) (by rw [packBytes_length, ← WitnessSending.size_eq_length]; omega)
+  have hsumLt : (∑ k ∈ Finset.range 8, (π.data.toList.getD k 0).toNat * 256 ^ k) < 2 ^ 64 := by
+    have h1 : ∀ k ∈ Finset.range 8, (π.data.toList.getD k 0).toNat * 256 ^ k ≤ 255 * 256 ^ k := fun k _ =>
+      Nat.mul_le_mul_right _ (Nat.le_pred_of_lt (UInt8.toNat_lt _))
+    exact (Finset.sum_le_sum h1).trans_lt (by decide)
+  have hget : ∀ k, π.data.toList.getD k 0 = π.data.getD k 0 := fun k => by
+    simp only [List.getD_eq_getElem?_getD, Array.getD_eq_getD_getElem?, Array.getElem?_toList]
+  have htoNat : ((extractorInput c π L).toArray.getD 5 0).toNat =
+      ∑ k ∈ Finset.range 8, (π.data.getD k 0).toNat * 256 ^ k := by
+    rw [h5, hpack, toNat_toWord hsumLt]
+    exact Finset.sum_congr rfl fun k _ => by rw [hget k]
+  have h7 : (∑ k ∈ Finset.range 8, (π.data.getD k 0).toNat * 256 ^ k) =
+      (π.data.getD 0 0).toNat + 256 * ((π.data.getD 1 0).toNat + 256 * ((π.data.getD 2 0).toNat +
+        256 * ((π.data.getD 3 0).toNat + 256 * ((π.data.getD 4 0).toNat + 256 * ((π.data.getD 5 0).toNat +
+          256 * ((π.data.getD 6 0).toNat + 256 * (π.data.getD 7 0).toNat)))))) := by
+    simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.zero_add]; ring
+  have hb0 := UInt8.toNat_lt (π.data.getD 0 0)
+  have hb1 := UInt8.toNat_lt (π.data.getD 1 0)
+  have hb2 := UInt8.toNat_lt (π.data.getD 2 0)
+  have hb3 := UInt8.toNat_lt (π.data.getD 3 0)
+  have hb4 := UInt8.toNat_lt (π.data.getD 4 0)
+  have hb5 := UInt8.toNat_lt (π.data.getD 5 0)
+  have hb6 := UInt8.toNat_lt (π.data.getD 6 0)
+  have hb7 := UInt8.toNat_lt (π.data.getD 7 0)
+  constructor
+  · rw [BitVec.toNat_and, show (0xFF : Word).toNat = 2 ^ 8 - 1 from rfl,
+      Nat.and_two_pow_sub_one_eq_mod, htoNat, h7]
     omega
-  have h2 : sizeIR DD = sizeIR fillIR + sizeIR (descX6 (LvD FDep) finX) + 1 := sizeIR_seq _ _
-  have h2a := sizeIR_fillIR
-  have h2b := sizeIR_descX6D_tight
-  have ho := sizeIR_layeredOut_tight
-  rw [dec6F, frontIR6F, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_seq, sizeIR_readsIR6F, sizeIR_idxIR6F]
-  generalize sizeIR (chain6At P17 pL6F) = C at hc ⊢
-  generalize sizeIR DD = b at h2 ⊢
-  generalize sizeIR fillIR = fl at h2 h2a
-  generalize sizeIR (descX6 (LvD FDep) finX) = dx at h2 h2b
-  generalize sizeIR Multiproof.SmallCaps.layeredOut = lo at ho ⊢
-  omega
+  · rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, htoNat, h7]
+    omega
 
-theorem sizeU2C :
-    (extXU2C DD (decBOfC frontAllBC Lvm6.CombinedCert.descBcC)).body.size ≤ progCap := by
-  refine sizeU2C_gen ?_
-  have h1 := sizeIR_dec6F_DD_tight
-  have h5 := Lvm6.CombinedCert.sizeIR_decBC
-  generalize sizeIR (dec6F DD) = a at h1 ⊢
-  generalize sizeIR (decBOfC frontAllBC Lvm6.CombinedCert.descBcC) = decb at h5 ⊢
-  omega
-
-theorem computesU2C (A : Digest → Digest → Signed → Bool) :
-    Computes (extXU2C DD (decBOfC frontAllBC Lvm6.CombinedCert.descBcC))
-      (EXU2C A DD (decBOfC frontAllBC Lvm6.CombinedCert.descBcC)) XB.fuel6B := by
-  intro c π L h1 h2 h3
-  obtain ⟨o, ho, hl⟩ := haltsU2C X.descOk6_FDep Lvm6.CombinedCert.decOkBC_main c π L h1 h2 h3
-  have hwf := wf_extIRU2C (wf_dec6F X.descOk6_FDep) Lvm6.CombinedCert.decOkBC_main.wf
-  refine ⟨o, ho, hl, ?_⟩
-  have hd := den_of_run (by simp only [regs, XB.mem6B]; norm_num) hwf ho
-  by_cases hS : isS π = true
-  · rw [EXU2C, if_pos hS, if_pos ⟨h1, h2, h3⟩, Eden, ← hd]
-  · rw [EXU2C, if_neg hS, ← edenU2C_W _ _ c π L (lt_of_le_of_lt h1 (by simp only [outCap]; norm_num))
-      (by simpa using hS), Eden, ← hd]
+theorem parseFinalIR_flags (c : Digest) (π : Proof) (L : Log) (hπ : π.size < 2 ^ 64)
+    (s : St) (hM : Inv s.M) :
+    let s1 := semXIR (extractorInput c π L).toArray parseFinalIR s
+    (rd s1.M rIsK ≠ 0 ↔ isS π = true) ∧
+    (0 < π.size → (rd s1.M rIsB ≠ 0 ↔ Lvm6.Cert.isB π = true)) ∧
+    (rd s1.M rIsSz ≠ 0 ↔ SizeBC π.size) := by
+  intro s1
+  obtain ⟨hK, hB, hSz⟩ := parseFinalIR_regs (extractorInput c π L).toArray s hM
+  have h4 : (extractorInput c π L).toArray.getD 4 0 = toWord π.size := by rw [getD_toArray, tape_getD4]
+  have hlt0 : ((0 : Word) < toWord π.size) ↔ 0 < π.size := by
+    rw [BitVec.lt_def, toNat_toWord hπ]; rfl
+  refine ⟨?_, ?_, ?_⟩
+  · dsimp only [s1]; rw [hK, h4]
+    by_cases hpos : 0 < π.size
+    · rw [if_pos (hlt0.mpr hpos)]
+      have h0 := (word0_byte_val c π L hpos).1
+      have hkind : ((extractorInput c π L).toArray.getD 5 0 &&& 0xFF = kindS) ↔ isS π = true := by
+        constructor
+        · intro heq
+          have hn := congrArg BitVec.toNat heq
+          rw [h0] at hn
+          have hb : π.data.getD 0 0 = sByte := UInt8.toNat_inj.mp hn
+          simp [isS, hb]
+        · intro hs
+          have hb : π.data.getD 0 0 = sByte := beq_iff_eq.mp hs
+          apply BitVec.eq_of_toNat_eq
+          rw [h0, hb]; rfl
+      by_cases hk : (extractorInput c π L).toArray.getD 5 0 &&& 0xFF = kindS
+      · rw [if_pos hk]; exact ⟨fun _ => hkind.mp hk, fun _ => by decide⟩
+      · rw [if_neg hk]; exact ⟨fun h => absurd (by decide : ((0 : Word) &&& 1) = 0) h, fun hs => absurd (hkind.mpr hs) hk⟩
+    · rw [if_neg (fun h => hpos (hlt0.mp h))]
+      have h0 : π.data.size = 0 := by change π.size = 0; omega
+      have hget0 : π.data.getD 0 0 = 0 := by
+        rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (by omega)]; rfl
+      have hisF : isS π = false := by simp [isS, hget0, sByte]
+      rw [hisF]
+      constructor
+      · intro h; exfalso; apply h; split_ifs <;> decide
+      · intro h; cases h
+  · intro hpos
+    dsimp only [s1]; rw [hB]
+    have h7 := (word0_byte_val c π L hpos).2
+    have hisB : ((extractorInput c π L).toArray.getD 5 0 >>> 56 = 3) ↔ Lvm6.Cert.isB π = true := by
+      constructor
+      · intro heq
+        have hn := congrArg BitVec.toNat heq
+        rw [h7] at hn
+        have hb : π.data.getD 7 0 = 0x03 := UInt8.toNat_inj.mp hn
+        simp [Lvm6.Cert.isB, hb]
+      · intro hb
+        have heq : π.data.getD 7 0 = 0x03 := beq_iff_eq.mp hb
+        apply BitVec.eq_of_toNat_eq
+        rw [h7, heq]; rfl
+    by_cases h3 : (extractorInput c π L).toArray.getD 5 0 >>> 56 = 3
+    · rw [if_pos h3]; exact ⟨fun _ => hisB.mp h3, fun _ => by decide⟩
+    · rw [if_neg h3]; exact ⟨fun h => absurd rfl h, fun hb => absurd (hisB.mpr hb) h3⟩
+  · dsimp only [s1]; rw [hSz, h4]
+    have hlo : (toWord π.size < toWord logicalFrontB) ↔ π.size < logicalFrontB := by
+      rw [BitVec.lt_def, toNat_toWord hπ, toNat_toWord (by decide : logicalFrontB < 2 ^ 64)]
+    have hhi : (toWord π.size < toWord (pzBC + 1)) ↔ π.size ≤ pzBC := by
+      rw [BitVec.lt_def, toNat_toWord hπ,
+        toNat_toWord (by decide : pzBC + 1 < 2 ^ 64)]
+      omega
+    by_cases h1 : π.size < logicalFrontB
+    · rw [ite_eq_left (hlo.mpr h1)]
+      have hne : (1 : Word) ≠ 0 := by decide
+      rw [ite_eq_right hne]
+      constructor
+      · intro h; exfalso; apply h; split_ifs <;> decide
+      · intro hs; exact absurd hs.1 (by omega)
+    · rw [ite_eq_right (fun h => h1 (hlo.mp h)), ite_eq_left rfl]
+      by_cases h2 : π.size ≤ pzBC
+      · rw [ite_eq_left (hhi.mpr h2)]
+        exact ⟨fun _ => ⟨by omega, h2⟩, fun _ => by decide⟩
+      · rw [ite_eq_right (fun h => h2 (hhi.mp h))]
+        exact ⟨fun h => absurd (by decide : ((1 : Word) &&& 0) = 0) h, fun hs => absurd hs.2 h2⟩
 
 end Lvm6.CombinedCert

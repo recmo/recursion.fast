@@ -2,7 +2,7 @@
 -- schedule: if the walk accepts with the decision "replay the program on the transcript", the program itself
 -- accepts (on every log). This connects `scheme6V` to the scheme whose program is the phase programs (`prog6`).
 import Lvm6VEq
-import Lvm6VS1Drv
+import PackedBundle0102
 
 /-!
 # Replaying a program on the walk's transcript

@@ -1,11 +1,10 @@
--- 5-tag MCHG + P17 XIR log index (`idxIR4T` static, `idxIR4TDyn` dynamic `pL`) and lookups:
---   * `lookTIR` (legacy P17 tag 3, full/252-bit, static `pL`),
+-- 5-tag MCHG XIR log index (`idxIR4T` static, `idxIR4TDyn` dynamic `pL`) and lookups:
 --   * `lookSepDyn` (FS tag 4, full 256-bit, dynamic `pL` — locates exact commit-freeze `sepIdx`),
 --   * `lookMchgDyn` (MCHG tags 0/1/2, per-query `hdr5` + width-masked digest + freeze cutoff `rX < crSep`,
 --     ZERO `Nodup` hypothesis, bit-exact `canonEntry (L.take jSep)` first-preimage semantics).
 import BipartiteMerkle
-import ProjectedMachineLookup
-import LvmXDecCost
+import PackedBundle0098
+import PackedBundle0092Part1
 
 set_option autoImplicit false
 set_option maxRecDepth 4000
@@ -14,24 +13,55 @@ set_option maxHeartbeats 2000000
 namespace Lvm.Bip
 
 open RecursionFast Lvm.X Multiproof.TruncatedMerkle
-open Lvm6.Params17BS (mchgBytes)
+open Lvm6.Params17BS (mchgBytes mchgWidthCode mchgWidthValid logCapBits)
 
-/-! ## 1. MCHG packed word projection & bitmask lemmas (`29 / 30 / 31 / 32 B`) -/
+/-! ## 1. MCHG packed word projection & bitmask lemmas (parameterized by `logCapBits`) -/
 
-/-- 64-bit mask on word 3 corresponding to width code `wc ∈ {0..3}` (`32/31/30/29 B`). -/
-def mchgMask64 : ℕ → Word
-  | 1 => BitVec.ofNat 64 0xFFFFFFFFFFFFFF00
-  | 2 => BitVec.ofNat 64 0xFFFFFFFFFFFF0000
-  | 3 => BitVec.ofNat 64 0xFFFFFFFFFF000000
-  | _ => BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
+/-- Complement mask subtracted from `0xFFFFFFFFFFFFFFFF` for width code `c ∈ {1..5}` on word 3. -/
+def mchgSubMask3 (c : ℕ) : Word :=
+  if logCapBits = 96 then
+    match c with
+    | 1 => BitVec.ofNat 64 0x00000000FFFFFFFF
+    | 2 => BitVec.ofNat 64 0x0000FFFFFFFFFFFF
+    | 3 => BitVec.ofNat 64 0x00FFFFFFFFFFFFFF
+    | 4 => BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
+    | 5 => BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
+    | _ => 0
+  else
+    match c with
+    | 1 => BitVec.ofNat 64 0x00000000000000FF
+    | 2 => BitVec.ofNat 64 0x000000000000FFFF
+    | 3 => BitVec.ofNat 64 0x0000000000FFFFFF
+    | _ => 0
+
+/-- Complement mask subtracted from `0xFFFFFFFFFFFFFFFF` for width code `5` on word 2 (`23 B` at `96`, `0` at `120`). -/
+def mchgSubMask2 : Word :=
+  if logCapBits = 96 then BitVec.ofNat 64 0xFF00000000000000 else 0
+
+/-- 64-bit mask on word 3 corresponding to width code `wc ∈ {0..5}`. -/
+def mchgMask64 (wc : ℕ) : Word :=
+  BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF - mchgSubMask3 wc
+
+/-- 64-bit mask on word 2 corresponding to width code `wc ∈ {0..5}`. -/
+def mchgMask2_64 (wc : ℕ) : Word :=
+  if wc = 5 then BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF - mchgSubMask2
+  else BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
 
 /-- Mask word 3 using the low nibble of `hdrW` (`hdrW = 0` leaves `a3` untouched). -/
 def mchgMaskWord (hdrW a3 : Word) : Word :=
   a3 &&& mchgMask64 (hdrW.toNat % 16)
 
+/-- Mask word 2 using the low nibble of `hdrW` (`hdrW = 0` leaves `a2` untouched). -/
+def mchgMask2Word (hdrW a2 : Word) : Word :=
+  a2 &&& mchgMask2_64 (hdrW.toNat % 16)
+
 theorem mchgMaskWord_zero (a3 : Word) : mchgMaskWord 0 a3 = a3 := by
-  unfold mchgMaskWord mchgMask64
-  change a3 &&& BitVec.allOnes 64 = a3
+  unfold mchgMaskWord mchgMask64 mchgSubMask3
+  split_ifs <;> (change a3 &&& BitVec.allOnes 64 = a3; exact BitVec.and_allOnes)
+
+theorem mchgMask2Word_zero (a2 : Word) : mchgMask2Word 0 a2 = a2 := by
+  unfold mchgMask2Word mchgMask2_64
+  change a2 &&& BitVec.allOnes 64 = a2
   exact BitVec.and_allOnes
 
 private theorem and_mask64_eq_shr_shl (k : ℕ) (hk : k ≤ 64) (w : Word)
@@ -44,158 +74,314 @@ private theorem and_mask64_eq_shr_shl (k : ℕ) (hk : k ≤ 64) (w : Word)
   · simp [hki, hi]
   · simp [hki]
 
-theorem wordLabelMchg_eq_mask {bw : ℕ}
-    (h : bw = 32 ∨ bw = 31 ∨ bw = 30 ∨ bw = 29) (w : Word) :
+theorem wordLabelMchg_eq_mask {bw : ℕ} (h : mchgWidthValid bw) (w : Word) :
     wordLabelMchg bw w = w &&& mchgMask64 (mchgWidthCode bw) := by
-  rcases h with rfl | rfl | rfl | rfl
-  · simp only [wordLabelMchg, show ¬ (32 ≤ 24) by decide, ↓reduceIte, mchgWidthCode, mchgMask64]
-    exact and_mask64_eq_shr_shl 0 (by decide) w _ (by decide)
-  · simp only [wordLabelMchg, show ¬ (31 ≤ 24) by decide, ↓reduceIte, mchgWidthCode, mchgMask64]
-    exact and_mask64_eq_shr_shl 8 (by decide) w _ (by decide)
-  · simp only [wordLabelMchg, show ¬ (30 ≤ 24) by decide, ↓reduceIte, mchgWidthCode, mchgMask64]
-    exact and_mask64_eq_shr_shl 16 (by decide) w _ (by decide)
-  · simp only [wordLabelMchg, show ¬ (29 ≤ 24) by decide, ↓reduceIte, mchgWidthCode, mchgMask64]
-    exact and_mask64_eq_shr_shl 24 (by decide) w _ (by decide)
+  unfold mchgWidthValid at h
+  unfold mchgMask64 mchgSubMask3 mchgWidthCode
+  split_ifs at h ⊢
+  · rcases h with rfl | rfl | rfl | rfl | rfl | rfl
+    · simp only [wordLabelMchg, show ¬ (32 ≤ 24) by decide, ↓reduceIte]
+      exact and_mask64_eq_shr_shl 0 (by decide) w _ (by decide)
+    · simp only [wordLabelMchg, show ¬ (28 ≤ 24) by decide, ↓reduceIte]
+      exact and_mask64_eq_shr_shl 32 (by decide) w _ (by decide)
+    · simp only [wordLabelMchg, show ¬ (26 ≤ 24) by decide, ↓reduceIte]
+      exact and_mask64_eq_shr_shl 48 (by decide) w _ (by decide)
+    · simp only [wordLabelMchg, show ¬ (25 ≤ 24) by decide, ↓reduceIte]
+      exact and_mask64_eq_shr_shl 56 (by decide) w _ (by decide)
+    · simp [wordLabelMchg]
+    · simp [wordLabelMchg]
+  · rcases h with rfl | rfl | rfl | rfl
+    · simp only [wordLabelMchg, show ¬ (32 ≤ 24) by decide, ↓reduceIte]
+      exact and_mask64_eq_shr_shl 0 (by decide) w _ (by decide)
+    · simp only [wordLabelMchg, show ¬ (31 ≤ 24) by decide, ↓reduceIte]
+      exact and_mask64_eq_shr_shl 8 (by decide) w _ (by decide)
+    · simp only [wordLabelMchg, show ¬ (30 ≤ 24) by decide, ↓reduceIte]
+      exact and_mask64_eq_shr_shl 16 (by decide) w _ (by decide)
+    · simp only [wordLabelMchg, show ¬ (29 ≤ 24) by decide, ↓reduceIte]
+      exact and_mask64_eq_shr_shl 24 (by decide) w _ (by decide)
+
+theorem wordLabelMchg2_eq_mask {bw : ℕ} (h : mchgWidthValid bw) (w : Word) :
+    wordLabelMchg2 bw w = w &&& mchgMask2_64 (mchgWidthCode bw) := by
+  unfold mchgWidthValid at h
+  unfold mchgMask2_64 mchgSubMask2 mchgWidthCode
+  by_cases h96 : logCapBits = 96
+  · simp only [h96, ↓reduceIte] at h ⊢
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl
+    · simp only [wordLabelMchg2, show ¬ (32 = 23) by decide, ↓reduceIte]; exact (BitVec.and_allOnes).symm
+    · simp only [wordLabelMchg2, show ¬ (28 = 23) by decide, ↓reduceIte]; exact (BitVec.and_allOnes).symm
+    · simp only [wordLabelMchg2, show ¬ (26 = 23) by decide, ↓reduceIte]; exact (BitVec.and_allOnes).symm
+    · simp only [wordLabelMchg2, show ¬ (25 = 23) by decide, ↓reduceIte]; exact (BitVec.and_allOnes).symm
+    · simp only [wordLabelMchg2, show ¬ (24 = 23) by decide, ↓reduceIte]; exact (BitVec.and_allOnes).symm
+    · simp [wordLabelMchg2]
+  · simp only [h96, ↓reduceIte] at h ⊢
+    rcases h with rfl | rfl | rfl | rfl
+    · simp only [wordLabelMchg2, show ¬ (32 = 23) by decide, ↓reduceIte]; exact (BitVec.and_allOnes).symm
+    · simp only [wordLabelMchg2, show ¬ (31 = 23) by decide, ↓reduceIte]; exact (BitVec.and_allOnes).symm
+    · simp only [wordLabelMchg2, show ¬ (30 = 23) by decide, ↓reduceIte]; exact (BitVec.and_allOnes).symm
+    · simp only [wordLabelMchg2, show ¬ (29 = 23) by decide, ↓reduceIte]; exact (BitVec.and_allOnes).symm
 
 private theorem trimMchg_getFin (bw : ℕ) (d : Digest) (i : Fin 32) :
     (trimMchg bw d)[i] = if keptMchg bw i then d[i] else 0 := by
   simp [trimMchg]
 
 private theorem trimMchg_getElem (bw : ℕ) (d : Digest) (i : ℕ) (hi : i < 32) :
-    (trimMchg bw d)[i] = if i < 24 ∨ 24 + (32 - bw) ≤ i then d[i] else 0 :=
+    (trimMchg bw d)[i] = if keptMchg bw ⟨i, hi⟩ then d[i] else 0 :=
   trimMchg_getFin bw d ⟨i, hi⟩
 
-private theorem prefixMchg_slice (bw : ℕ) (d : Digest) (j : ℕ) (hj : j < 3) :
+private theorem prefixMchg_slice (bw : ℕ) (d : Digest) (j : ℕ) (hj : j < 2) :
     ((trimMchg bw d).toList.drop (8 * j)).take 8 = (d.toList.drop (8 * j)).take 8 := by
   apply List.ext_getElem
   · simp
   · intro k hl hr
     simp only [List.length_take, List.length_drop, Vector.length_toList] at hl hr
+    have hk : k < 8 := by simp only [Nat.lt_min] at hl; exact hl.1
     simp only [List.getElem_take, List.getElem_drop, Vector.getElem_toList]
     rw [trimMchg_getElem, ite_eq_left]
-    exact Or.inl (by omega)
+    simp only [keptMchg]; split_ifs
+    · omega
+    · left; omega
 
-private theorem lastMchg_slice {bw : ℕ} (hbw : 24 ≤ bw) (hbw32 : bw ≤ 32) (d : Digest) :
+private theorem word2Mchg_slice (bw : ℕ) (d : Digest) :
+    ((trimMchg bw d).toList.drop 16).take 8 =
+      if bw = 23 then ((d.toList.drop 16).take 7) ++ [0] else (d.toList.drop 16).take 8 := by
+  by_cases h23 : bw = 23
+  · subst h23
+    rw [ite_eq_left rfl]
+    apply List.ext_getElem
+    · simp
+    · intro k hl hr
+      have hk : k < 8 := by simpa using hl
+      simp only [List.getElem_take, List.getElem_drop, Vector.getElem_toList]
+      rw [trimMchg_getElem]
+      by_cases hk7 : k < 7
+      · have hyes : keptMchg 23 ⟨16 + k, by omega⟩ := by unfold keptMchg; simp only [↓reduceIte]; omega
+        rw [ite_eq_left hyes, List.getElem_append_left (by simp; omega)]
+        simp [List.getElem_take, List.getElem_drop]
+      · have hkEq : k = 7 := by omega
+        subst hkEq
+        have hno : ¬ keptMchg 23 ⟨16 + 7, by omega⟩ := by unfold keptMchg; simp
+        rw [ite_eq_right hno, List.getElem_append_right (by simp)]
+        simp
+  · rw [ite_eq_right h23]
+    apply List.ext_getElem
+    · simp
+    · intro k hl hr
+      have hk : k < 8 := by simpa using hl
+      simp only [List.getElem_take, List.getElem_drop, Vector.getElem_toList]
+      rw [trimMchg_getElem, ite_eq_left]
+      simp only [keptMchg, h23, ↓reduceIte]; left; omega
+
+private theorem lastMchg_slice {bw : ℕ} (hbw : 23 ≤ bw) (hbw32 : bw ≤ 32) (d : Digest) :
     ((trimMchg bw d).toList.drop 24).take 8 =
-      List.replicate (32 - bw) (0 : UInt8) ++ d.toList.drop (24 + (32 - bw)) := by
-  apply List.ext_getElem
-  · simp; omega
-  · intro k hl hr
-    have hk : k < 8 := by simpa using hl
-    simp only [List.getElem_take, List.getElem_drop, Vector.getElem_toList]
-    rw [trimMchg_getElem]
-    by_cases hz : k < 32 - bw
-    · have hno : ¬ (24 + k < 24 ∨ 24 + (32 - bw) ≤ 24 + k) := by omega
-      rw [ite_eq_right hno, List.getElem_append_left (by simp; omega), List.getElem_replicate]
-    · have hyes : 24 + k < 24 ∨ 24 + (32 - bw) ≤ 24 + k := Or.inr (by omega)
-      rw [ite_eq_left hyes, List.getElem_append_right (by simp; omega)]
-      simp only [List.length_replicate, List.getElem_drop, Vector.getElem_toList]
-      congr 1; omega
+      if bw = 23 then List.replicate 8 (0 : UInt8)
+      else List.replicate (32 - bw) (0 : UInt8) ++ d.toList.drop (24 + (32 - bw)) := by
+  by_cases h23 : bw = 23
+  · subst h23
+    rw [ite_eq_left rfl]
+    apply List.ext_getElem
+    · simp
+    · intro k hl hr
+      have hk : k < 8 := by simpa using hl
+      simp only [List.getElem_take, List.getElem_drop, Vector.getElem_toList, List.getElem_replicate]
+      rw [trimMchg_getElem, ite_eq_right]
+      unfold keptMchg; simp; omega
+  · rw [ite_eq_right h23]
+    apply List.ext_getElem
+    · simp; omega
+    · intro k hl hr
+      have hk : k < 8 := by simpa using hl
+      simp only [List.getElem_take, List.getElem_drop, Vector.getElem_toList]
+      rw [trimMchg_getElem]
+      by_cases hz : k < 32 - bw
+      · have hno : ¬ keptMchg bw ⟨24 + k, by omega⟩ := by
+          simp only [keptMchg, h23, ↓reduceIte]; omega
+        rw [ite_eq_right hno, List.getElem_append_left (by simp; omega), List.getElem_replicate]
+      · have hyes : keptMchg bw ⟨24 + k, by omega⟩ := by
+          simp only [keptMchg, h23, ↓reduceIte]; right; omega
+        rw [ite_eq_left hyes, List.getElem_append_right (by simp; omega)]
+        simp only [List.length_replicate, List.getElem_drop, Vector.getElem_toList]
+        congr 1; omega
 
 private theorem ofLE_replicate_zero (n : ℕ) : ofLE (List.replicate n (0 : UInt8)) = 0 := by
   induction n with
   | zero => rfl
   | succ n ih => simp [List.replicate_succ, ofLE_cons, ih]
 
-theorem packed_trimMchg_early (bw : ℕ) (d : Digest) {j : ℕ} (hj : j < 3) :
+theorem packed_trimMchg_early (bw : ℕ) (d : Digest) {j : ℕ} (hj : j < 2) :
     (packBytes (trimMchg bw d).toList).getD j 0 = (packBytes d.toList).getD j 0 := by
   rw [cr_pk_getD', cr_pk_getD', prefixMchg_slice bw d j hj]
 
-theorem packed_trimMchg_last {bw : ℕ} (hbw : 24 ≤ bw) (hbw32 : bw ≤ 32) (d : Digest) :
+theorem packed_trimMchg_word2 (bw : ℕ) (d : Digest) :
+    (packBytes (trimMchg bw d).toList).getD 2 0 = wordLabelMchg2 bw ((packBytes d.toList).getD 2 0) := by
+  rw [cr_pk_getD', cr_pk_getD']
+  change toWord (ofLE (((trimMchg bw d).toList.drop 16).take 8)) =
+    wordLabelMchg2 bw (toWord (ofLE ((d.toList.drop 16).take 8)))
+  rw [word2Mchg_slice]
+  by_cases h23 : bw = 23
+  · subst h23
+    simp only [wordLabelMchg2, ↓reduceIte]
+    set s := (d.toList.drop 16).take 8
+    have hslen : s.length = 8 := by simp [s]
+    have hs7 : (d.toList.drop 16).take 7 = s.take 7 := by simp [s, List.take_take]
+    have hssplit : s = s.take 7 ++ [s[7]'(by omega)] := by
+      apply List.ext_getElem
+      · simp [hslen]
+      · intro i hi _
+        by_cases hi7 : i < 7
+        · rw [List.getElem_append_left (by simp [hslen]; omega)]
+          simp only [List.getElem_take]
+        · have hiEq : i = 7 := by omega
+          subst hiEq
+          rw [List.getElem_append_right (by simp [hslen])]
+          simp [hslen]
+    have hlow : ofLE (s.take 7) < 2 ^ 56 := by
+      have h := ofLE_lt (s.take 7)
+      have hl7 : (s.take 7).length = 7 := by simp [hslen]
+      rw [hl7] at h
+      simpa only [show (256 : ℕ) ^ 7 = 2 ^ 56 by decide] using h
+    have hfull : ofLE s < 2 ^ 64 := by
+      have h := ofLE_lt s; rw [hslen] at h; simpa only [show (256 : ℕ) ^ 8 = 2 ^ 64 by decide] using h
+    have heq_lhs : ofLE ((d.toList.drop 16).take 7 ++ [0]) = ofLE (s.take 7) := by
+      rw [hs7, ofLE_concat]; simp [ofLE]
+    have heq_rhs : ofLE s = ofLE (s.take 7) + 2 ^ 56 * s[7].toNat := by
+      conv_lhs => rw [hssplit, ofLE_concat]
+      have hl7 : (s.take 7).length = 7 := by simp [hslen]
+      rw [hl7, show (256 : ℕ) ^ 7 = 2 ^ 56 by decide]
+      simp [ofLE]
+    rw [heq_lhs]
+    apply BitVec.eq_of_toNat_eq
+    rw [toNat_toWord (by omega), BitVec.toNat_and, toNat_toWord hfull,
+      show (BitVec.ofNat 64 0x00FFFFFFFFFFFFFF).toNat = 2 ^ 56 - 1 by decide,
+      Nat.and_two_pow_sub_one_eq_mod, heq_rhs, Nat.mul_comm (2 ^ 56), Nat.add_mul_mod_self_right,
+      Nat.mod_eq_of_lt hlow]
+  · simp [wordLabelMchg2, h23]
+
+theorem packed_trimMchg_last {bw : ℕ} (hbw : 23 ≤ bw) (hbw32 : bw ≤ 32) (d : Digest) :
     (packBytes (trimMchg bw d).toList).getD 3 0 = wordLabelMchg bw ((packBytes d.toList).getD 3 0) := by
   rw [cr_pk_getD', cr_pk_getD']
   change toWord (ofLE (((trimMchg bw d).toList.drop 24).take 8)) =
     wordLabelMchg bw (toWord (ofLE ((d.toList.drop 24).take 8)))
   rw [lastMchg_slice hbw hbw32]
-  have hlen : (d.toList.drop 24).length = 8 := by simp
-  have hwhole : (d.toList.drop 24).take 8 = d.toList.drop 24 := List.take_of_length_le hlen.le
-  rw [hwhole]
-  by_cases h24 : bw ≤ 24
-  · have hbwEq : bw = 24 := by omega
-    subst hbwEq
-    have hdrop : d.toList.drop 32 = [] := List.drop_eq_nil_of_le (by simp)
-    simp [wordLabelMchg, hdrop, toWord]; decide
-  · set z := 32 - bw
-    have hzLt : z < 8 := by omega
-    have hsplit : (d.toList.drop 24).drop z = d.toList.drop (24 + z) := by simp [List.drop_drop]
-    have hdiv : ofLE (d.toList.drop (24 + z)) = ofLE (d.toList.drop 24) / 2 ^ (8 * z) := by
-      rw [← hsplit]
-      have h := ofLE_drop_div (d.toList.drop 24) z (by omega : z ≤ (d.toList.drop 24).length)
-      rw [show (256 : ℕ) ^ z = 2 ^ (8 * z) by rw [show (256 : ℕ) = 2 ^ 8 by decide, ← Nat.pow_mul]] at h
-      exact h.symm
-    have hfit : ofLE (d.toList.drop 24) < 2 ^ 64 := by
-      have h := ofLE_lt (d.toList.drop 24); rwa [hlen] at h
-    have hzeros : ofLE (List.replicate z (0 : UInt8) ++ d.toList.drop (24 + z)) =
-        ofLE (d.toList.drop 24) / 2 ^ (8 * z) * 2 ^ (8 * z) := by
-      rw [ofLE_concat, ofLE_replicate_zero, Nat.zero_add, List.length_replicate,
-        show (256 : ℕ) ^ z = 2 ^ (8 * z) by rw [show (256 : ℕ) = 2 ^ 8 by decide, ← Nat.pow_mul],
-        hdiv, Nat.mul_comm]
-    have hfit2 : ofLE (d.toList.drop 24) / 2 ^ (8 * z) * 2 ^ (8 * z) < 2 ^ 64 :=
-      (Nat.div_mul_le_self _ _).trans_lt hfit
-    apply BitVec.eq_of_toNat_eq
-    rw [hzeros, toNat_toWord hfit2]
-    simp only [wordLabelMchg, h24, ↓reduceIte, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight,
-      toNat_toWord hfit, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
-    exact (Nat.mod_eq_of_lt hfit2).symm
+  by_cases h23 : bw = 23
+  · subst h23
+    simp only [↓reduceIte, ofLE_replicate_zero, wordLabelMchg, show (23 : ℕ) ≤ 24 by decide]; rfl
+  · rw [ite_eq_right h23]
+    have hlen : (d.toList.drop 24).length = 8 := by simp
+    have hwhole : (d.toList.drop 24).take 8 = d.toList.drop 24 := List.take_of_length_le hlen.le
+    rw [hwhole]
+    by_cases h24 : bw ≤ 24
+    · have hbwEq : bw = 24 := by omega
+      subst hbwEq
+      have hdrop : d.toList.drop 32 = [] := List.drop_eq_nil_of_le (by simp)
+      simp [wordLabelMchg, hdrop, toWord]; decide
+    · set z := 32 - bw
+      have hzLt : z < 8 := by omega
+      have hsplit : (d.toList.drop 24).drop z = d.toList.drop (24 + z) := by simp [List.drop_drop]
+      have hdiv : ofLE (d.toList.drop (24 + z)) = ofLE (d.toList.drop 24) / 2 ^ (8 * z) := by
+        rw [← hsplit]
+        have h := ofLE_drop_div (d.toList.drop 24) z (by omega : z ≤ (d.toList.drop 24).length)
+        rw [show (256 : ℕ) ^ z = 2 ^ (8 * z) by rw [show (256 : ℕ) = 2 ^ 8 by decide, ← Nat.pow_mul]] at h
+        exact h.symm
+      have hfit : ofLE (d.toList.drop 24) < 2 ^ 64 := by
+        have h := ofLE_lt (d.toList.drop 24); rwa [hlen] at h
+      have hzeros : ofLE (List.replicate z (0 : UInt8) ++ d.toList.drop (24 + z)) =
+          ofLE (d.toList.drop 24) / 2 ^ (8 * z) * 2 ^ (8 * z) := by
+        rw [ofLE_concat, ofLE_replicate_zero, Nat.zero_add, List.length_replicate,
+          show (256 : ℕ) ^ z = 2 ^ (8 * z) by rw [show (256 : ℕ) = 2 ^ 8 by decide, ← Nat.pow_mul],
+          hdiv, Nat.mul_comm]
+      have hfit2 : ofLE (d.toList.drop 24) / 2 ^ (8 * z) * 2 ^ (8 * z) < 2 ^ 64 :=
+        (Nat.div_mul_le_self _ _).trans_lt hfit
+      apply BitVec.eq_of_toNat_eq
+      rw [hzeros, toNat_toWord hfit2]
+      simp only [wordLabelMchg, h24, ↓reduceIte, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight,
+        toNat_toWord hfit, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+      exact (Nat.mod_eq_of_lt hfit2).symm
 
-def lanesLabelMchg (bw : ℕ) (a : List Word) : List Word := a.take 3 ++ [wordLabelMchg bw (a.getD 3 0)]
+def lanesLabelMchg (bw : ℕ) (a : List Word) : List Word :=
+  a.take 2 ++ [wordLabelMchg2 bw (a.getD 2 0), wordLabelMchg bw (a.getD 3 0)]
 
-theorem lanesLabelMchg_digest {bw : ℕ} (hbw : 24 ≤ bw) (hbw32 : bw ≤ 32) (d : Digest) :
+theorem lanesLabelMchg_digest {bw : ℕ} (hbw : 23 ≤ bw) (hbw32 : bw ≤ 32) (d : Digest) :
     lanesLabelMchg bw (Multiproof.TruncatedMerkle.lanes d) = Multiproof.TruncatedMerkle.lanes (trimMchg bw d) := by
   unfold lanesLabelMchg Multiproof.TruncatedMerkle.lanes
   conv_lhs => arg 1; arg 2; rw [cr_pk_digest_eq4 d]
-  rw [cr_pk_digest_eq4 (trimMchg bw d), packed_trimMchg_early _ _ (by decide : 0 < 3),
-    packed_trimMchg_early _ _ (by decide : 1 < 3), packed_trimMchg_early _ _ (by decide : 2 < 3),
+  rw [cr_pk_digest_eq4 (trimMchg bw d), packed_trimMchg_early _ _ (by decide : 0 < 2),
+    packed_trimMchg_early _ _ (by decide : 1 < 2), packed_trimMchg_word2 bw d,
     packed_trimMchg_last hbw hbw32]
   rfl
 
-/-! ## 2. Five-tag partition (`0 = 69 B`, `1 = 349 B`, `2 = 365 B`, `3 = P17`, `4 = FS/other`) -/
+/-! ## 2. Ten-tag partition (`0 = 69 B`, `1 = 349 B`, `2 = 261 B`, `3 = P17`, `4 = FS/other`, `5 = 245 B`, `6 = 373 B`, `7 = 501 B`, `8 = 645 B`, `9 = 509 B`) -/
 
 def sortTagLen (n : ℕ) : ℕ :=
   if n = 69 then 0
   else if n = 349 then 1
-  else if n = 365 then 2
-  else if n = 64 ∨ n = 216 ∨ n = 256 ∨ n = 512 then 3
+  else if n = 261 then 2
+  else if n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024 then 3
+  else if n = 245 then 5
+  else if n = 373 then 6
+  else if n = 501 then 7
+  else if n = 645 then 8
+  else if n = 509 then 9
   else 4
 
 def sortTagW (w : Word) : Word := toWord (sortTagLen w.toNat)
 
-/-- Expected sort tag for an MCHG query (`0` internal `69 B`, `1` tree-0 leaf `349 B`, `2` tree-1/2 leaf `365 B`). -/
-def mchgSortTag (isInt : Bool) (tree : ℕ) : ℕ :=
-  if isInt then 0 else if tree = 0 then 1 else 2
+/-- Expected sort tag for an MCHG query (`0` internal `69 B`, `2` tree-0/1/2 leaf `261 B`). -/
+def mchgSortTag (isInt : Bool) (_tree : ℕ) : ℕ :=
+  if isInt then 0 else 2
 
-/-- Expected query byte length for MCHG sort tag `st ∈ {0, 1, 2}`. -/
+/-- Expected query byte length for MCHG sort tags (`0=69, 1=349, 2=261, 5=245, 6=373, 7=501, 8=645, 9=509`). -/
 def targetLenMchg : ℕ → ℕ
   | 0 => 69
   | 1 => 349
-  | _ => 365
+  | 2 => 261
+  | 5 => 245
+  | 6 => 373
+  | 7 => 501
+  | 8 => 645
+  | 9 => 509
+  | _ => 261
 
 theorem sortTagLen_eq_3_iff (n : ℕ) : sortTagLen n = 3 ↔ qTagLen n = 0 := by
   unfold sortTagLen qTagLen
   by_cases h69 : n = 69; · subst h69; decide
   by_cases h349 : n = 349; · subst h349; decide
-  by_cases h365 : n = 365; · subst h365; decide
-  by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512
-  · rcases h0 with rfl | rfl | rfl <;> decide
-  · simp [h69, h349, h365, h0]
+  by_cases h261 : n = 261; · subst h261; decide
+  by_cases h245 : n = 245; · subst h245; decide
+  by_cases h373 : n = 373; · subst h373; decide
+  by_cases h501 : n = 501; · subst h501; decide
+  by_cases h509 : n = 509; · subst h509; decide
+  by_cases h645 : n = 645; · subst h645; decide
+  by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
+  · rcases h0 with rfl | rfl | rfl | rfl <;> decide
+  · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
 
 theorem sortTagLen_eq_4_iff (n : ℕ) : sortTagLen n = 4 ↔ qTagLen n = 3 := by
   unfold sortTagLen qTagLen
   by_cases h69 : n = 69; · subst h69; decide
   by_cases h349 : n = 349; · subst h349; decide
-  by_cases h365 : n = 365; · subst h365; decide
-  by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512
-  · rcases h0 with rfl | rfl | rfl <;> decide
-  · simp [h69, h349, h365, h0]
+  by_cases h261 : n = 261; · subst h261; decide
+  by_cases h245 : n = 245; · subst h245; decide
+  by_cases h373 : n = 373; · subst h373; decide
+  by_cases h501 : n = 501; · subst h501; decide
+  by_cases h509 : n = 509; · subst h509; decide
+  by_cases h645 : n = 645; · subst h645; decide
+  by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
+  · rcases h0 with rfl | rfl | rfl | rfl <;> decide
+  · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
 
-theorem sortTagLen_le_2_iff (n : ℕ) : sortTagLen n ≤ 2 ↔ n = 69 ∨ n = 349 ∨ n = 365 := by
+theorem sortTagLen_le_2_iff (n : ℕ) : sortTagLen n ≤ 2 ↔ n = 69 ∨ n = 349 ∨ n = 261 := by
   unfold sortTagLen
   by_cases h69 : n = 69; · subst h69; decide
   by_cases h349 : n = 349; · subst h349; decide
-  by_cases h365 : n = 365; · subst h365; decide
-  by_cases h0 : n = 64 ∨ n = 216 ∨ n = 256 ∨ n = 512
+  by_cases h261 : n = 261; · subst h261; decide
+  by_cases h245 : n = 245; · subst h245; decide
+  by_cases h373 : n = 373; · subst h373; decide
+  by_cases h501 : n = 501; · subst h501; decide
+  by_cases h509 : n = 509; · subst h509; decide
+  by_cases h645 : n = 645; · subst h645; decide
+  by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
   · rcases h0 with rfl | rfl | rfl | rfl <;> decide
-  · simp [h69, h349, h365, h0]
+  · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
 
 theorem sortTagLen_eq_mchg {st : ℕ} (hst : st ≤ 2) (n : ℕ) :
     sortTagLen n = st ↔ n = targetLenMchg st := by
@@ -203,27 +389,43 @@ theorem sortTagLen_eq_mchg {st : ℕ} (hst : st ≤ 2) (n : ℕ) :
   · unfold sortTagLen targetLenMchg
     by_cases h69 : n = 69; · subst h69; decide
     by_cases h349 : n = 349; · subst h349; decide
-    by_cases h365 : n = 365; · subst h365; decide
-    by_cases h0 : n = 64 ∨ n = 216 ∨ n = 256 ∨ n = 512
+    by_cases h261 : n = 261; · subst h261; decide
+    by_cases h245 : n = 245; · subst h245; decide
+    by_cases h373 : n = 373; · subst h373; decide
+    by_cases h501 : n = 501; · subst h501; decide
+    by_cases h509 : n = 509; · subst h509; decide
+    by_cases h645 : n = 645; · subst h645; decide
+    by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
     · rcases h0 with rfl | rfl | rfl | rfl <;> decide
-    · simp [h69, h349, h365, h0]
+    · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
 
-theorem sortTagLen_lt (n : ℕ) : sortTagLen n < 5 := by
+theorem sortTagLen_eq_mchg2L {st : ℕ} (hst : st = 0 ∨ st = 2 ∨ st = 5 ∨ st = 6 ∨ st = 7 ∨ st = 8 ∨ st = 9) (n : ℕ) :
+    sortTagLen n = st ↔ n = targetLenMchg st := by
+  rcases hst with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  · unfold sortTagLen targetLenMchg
+    by_cases h69 : n = 69; · subst h69; decide
+    by_cases h349 : n = 349; · subst h349; decide
+    by_cases h261 : n = 261; · subst h261; decide
+    by_cases h245 : n = 245; · subst h245; decide
+    by_cases h373 : n = 373; · subst h373; decide
+    by_cases h501 : n = 501; · subst h501; decide
+    by_cases h509 : n = 509; · subst h509; decide
+    by_cases h645 : n = 645; · subst h645; decide
+    by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
+    · rcases h0 with rfl | rfl | rfl | rfl <;> decide
+    · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
+
+theorem sortTagLen_lt (n : ℕ) : sortTagLen n < 10 := by
   unfold sortTagLen; split_ifs <;> omega
-
-/-- Control (positive): the Mask27 level-zero leaf length `216` sorts with the P17 leaves (class `3`). -/
-theorem sortTagLen_216 : sortTagLen 216 = 3 := by decide
-
-/-- Control (negative): `224`, the next length above `216`, sorts as an FS / other answer (class `4`). -/
-theorem sortTagLen_224 : sortTagLen 224 = 4 := by decide
 
 /-- Trailing `hdr5` 64-bit key word for MCHG entries (`sortTagLen ≤ 2`), `0` for P17/FS entries. -/
 def mchgHdrKey (I : Array Word) (x : Word) : Word :=
   if sortTagLen (I.getD x.toNat 0).toNat ≤ 2 then I.getD (aposW I x - 1).toNat 0 else 0
 
-/-- 4-word answer key with word 3 masked by `mchgHdrKey` (`= ansW I x` for P17/FS entries). -/
+/-- 4-word answer key with words 2 & 3 masked by `mchgHdrKey` (`= ansW I x` for P17/FS entries). -/
 def ansWMchg (I : Array Word) (x : Word) : List Word :=
-  (ansW I x).take 3 ++ [mchgMaskWord (mchgHdrKey I x) ((ansW I x).getD 3 0)]
+  (ansW I x).take 2 ++ [mchgMask2Word (mchgHdrKey I x) ((ansW I x).getD 2 0),
+    mchgMaskWord (mchgHdrKey I x) ((ansW I x).getD 3 0)]
 
 @[simp] theorem ansWMchg_length (I : Array Word) (x : Word) : (ansWMchg I x).length = 4 := by
   simp [ansWMchg, ansW_length]
@@ -233,7 +435,7 @@ theorem ansWMchg_of_gt2 {I : Array Word} {x : Word} (h : ¬ sortTagLen (I.getD x
   have hh : mchgHdrKey I x = 0 := by unfold mchgHdrKey; rw [ite_eq_right h]
   refine ⟨hh, ?_⟩
   unfold ansWMchg
-  rw [hh, mchgMaskWord_zero]
+  rw [hh, mchgMask2Word_zero, mchgMaskWord_zero]
   have hl := ansW_length I x
   match hA : ansW I x, hl with
   | [a0, a1, a2, a3], _ => rfl
@@ -281,7 +483,7 @@ private theorem ofLE_five (b0 b1 b2 b3 b4 : UInt8) :
   simp only [ofLE, List.foldr, ofU32LE]; ring
 
 private theorem packBytes_mchgHdr5 (q : ByteArray)
-    (hsz : q.size = 69 ∨ q.size = 349 ∨ q.size = 365) :
+    (hsz : q.size = 69 ∨ q.size = 349 ∨ q.size = 261) :
     (packBytes q.data.toList).getD (q.size / 8) 0 = mchgHdr5OfQuery q := by
   have h5 : 5 ≤ q.size := by rcases hsz with h | h | h <;> omega
   have hdiv : q.size = 8 * (q.size / 8) + 5 := by rcases hsz with h | h | h <;> omega
@@ -324,14 +526,14 @@ theorem mchgHdrKey_entry4 {pL : ℕ} (c : Digest) (π : Proof) (L : Log)
     (hs : 5 + (π.size + 7) / 8 = pL) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) {k : ℕ} (hk : k < L.length) :
     mchgHdrKey (extractorInput c π L).toArray (toWord (posE4 pL L k)) =
-      if L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 365 then mchgHdr5OfQuery L[k].1 else 0 := by
+      if L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 261 then mchgHdr5OfQuery L[k].1 else 0 := by
   have hD : RdDom pL c π L := ⟨hs, hq, ht⟩
   have hxl := hD.posE_lt hk
   have hqk := hq _ (List.getElem_mem hk)
   unfold mchgHdrKey
   rw [toNat_toWord (show posE4 pL L k < 2 ^ 64 by omega), cr_tp_len hD hk, toNat_toWord hqk]
   simp only [sortTagLen_le_2_iff]
-  by_cases hsz : L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 365
+  by_cases hsz : L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 261
   · rw [ite_eq_left hsz, ite_eq_left hsz]
     have hq8 : (L[k].1.size + 7) / 8 = L[k].1.size / 8 + 1 := by rcases hsz with h | h | h <;> omega
     have hap : aposW (crTape c π L) (toWord (posE4 pL L k)) =
@@ -372,24 +574,23 @@ theorem ansWMchg_entry4_mchg {pL : ℕ} (c : Digest) (π : Proof) (L : Log)
       Multiproof.TruncatedMerkle.lanes (trimMchg bw L[k].2) := by
   obtain ⟨ht3, hdH, hj2d, rfl, hint, h69, hleaf⟩ := mchgMeta_bounds hm
   obtain ⟨hhdr, _⟩ := mchgHdr5_of_meta hm
-  have hsz_in : L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 365 := by
+  have hsz_in : L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 261 := by
     cases isInt
     · have hl := (hleaf rfl).2
       rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;>
-        simp [mchgLeafBytes, mchgLeafPad] at hl <;> omega
+        simp [mchgLeafBytes] at hl <;> omega
     · exact Or.inl (h69 rfl)
   have hst : sortTagLen L[k].1.size = mchgSortTag isInt tree := by
     cases isInt
     · have hl := (hleaf rfl).2
       rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;>
-        simp [mchgLeafBytes, mchgLeafPad] at hl <;> simp [sortTagLen, mchgSortTag, hl]
+        simp [mchgLeafBytes] at hl <;> simp [sortTagLen, mchgSortTag, hl]
     · simp [sortTagLen, mchgSortTag, h69 rfl]
   have hTag := (tagW_entry4 c π L hs hq ht hk).trans (congrArg toWord hst)
   have hHdr := (mchgHdrKey_entry4 c π L hs hq ht hk).trans (by rw [ite_eq_left hsz_in, hhdr])
   have hbwV := mchgBytes_valid tree d ht3 hdH
   have hbwR := mchgBytes_range ht3 hdH
-  have hwcLe : mchgWidthCode (mchgBytes tree d) ≤ 4 := by
-    rcases hbwV with h | h | h | h <;> simp [h, mchgWidthCode]
+  have hwcLe : mchgWidthCode (mchgBytes tree d) ≤ 5 := mchgWidthCode_le5 hbwV
   have hnidLt : mchgNodeId tree d j < 2 ^ 32 :=
     mchgNodeId_lt tree d j ht3 (le_trans hdH (mchgTreeHt_le26 ht3)) hj2d
   have htagLow : (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree).toNat % 16 =
@@ -420,8 +621,8 @@ theorem ansWMchg_entry4_mchg {pL : ℕ} (c : Digest) (π : Proof) (L : Log)
   refine ⟨hTag, hHdr, ?_⟩
   unfold ansWMchg
   rw [hHdr, ansW_entry4 c π L hs hq ht hk, ← lanesLabelMchg_digest hbwR.1 hbwR.2]
-  unfold lanesLabelMchg mchgMaskWord
-  rw [hmod16, wordLabelMchg_eq_mask hbwV]
+  unfold lanesLabelMchg mchgMask2Word mchgMaskWord
+  rw [hmod16, wordLabelMchg2_eq_mask hbwV, wordLabelMchg_eq_mask hbwV]
   rfl
 
 theorem mchgMeta_of_sortTag_hdr {q : ByteArray} {isInt : Bool} {tree d j : ℕ}
@@ -431,22 +632,19 @@ theorem mchgMeta_of_sortTag_hdr {q : ByteArray} {isInt : Bool} {tree d j : ℕ}
     (hhdr : mchgHdr5OfQuery q =
       hdr5Word (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree) (mchgNodeId tree d j)) :
     mchgMeta q = some (isInt, tree, d, j, mchgBytes tree d) := by
-  have hsz : q.size = if isInt then 69 else mchgLeafPad tree + mchgLeafBytes tree + 5 := by
+  have hsz : q.size = if isInt then 69 else mchgLeafBytes tree + 5 := by
     cases isInt
-    · rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl
-      · have h := (sortTagLen_eq_mchg (st := 1) (by decide) q.size).mp hst
-        simpa [targetLenMchg, mchgLeafBytes, mchgLeafPad] using h
-      · have h := (sortTagLen_eq_mchg (st := 2) (by decide) q.size).mp hst
-        simpa [targetLenMchg, mchgLeafBytes, mchgLeafPad] using h
-      · have h := (sortTagLen_eq_mchg (st := 2) (by decide) q.size).mp hst
-        simpa [targetLenMchg, mchgLeafBytes, mchgLeafPad] using h
+    · have h := (sortTagLen_eq_mchg (st := 2) (by decide) q.size).mp hst
+      rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;>
+        simpa [targetLenMchg, mchgLeafBytes] using h
     · have h := (sortTagLen_eq_mchg (st := 0) (by decide) q.size).mp hst
       simpa [targetLenMchg] using h
-  have hsz_in : q.size = 69 ∨ q.size = 365 ∨ q.size = 349 := by
+  have hsz_in : q.size = 69 ∨ q.size = 245 ∨ q.size = 261 ∨ q.size = 349 ∨
+      q.size = 373 ∨ q.size = 501 ∨ q.size = 509 ∨ q.size = 645 := by
     rw [hsz]; cases isInt
     · rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;> decide
     · left; rfl
-  have h5 : 5 ≤ q.size := by rcases hsz_in with h | h | h <;> omega
+  have h5 : 5 ≤ q.size := by rcases hsz_in with h | h | h | h | h | h | h | h <;> omega
   have hds : q.data.size = q.size := ByteArray.size_data
   have hparts : ∃ tag nid, mchgHdr5Parts q = some (tag, nid) ∧ nid < 2 ^ 32 := by
     unfold mchgHdr5Parts; rw [dite_eq_left h5]
@@ -507,28 +705,61 @@ theorem mchgMeta_of_sortTag_hdr {q : ByteArray} {isInt : Bool} {tree d j : ℕ}
 /-- Commit-freeze tape cutoff `posE4 pL L jSep` (`186`). -/ def crSep : ℕ := 186
 
 
-/-- Branch-free 5-tag computation (`d := sortTagW(M[q]) ∈ {0, 1, 2, 3, 4}`, 27 prims). -/
+/-- Branch-free 10-tag computation (`d := sortTagW(M[q]) ∈ {0..9}`, supports exact odd leaf tags `245, 261, 349, 373, 501, 509, 645`). -/
 def tagPs (d q : ℕ) : List Prim :=
   [.const rKc 69, .op .eq rT1 q rKc, .const rKc 4, .op .mul rT2 rT1 rKc, .op .sub d rKc rT2,
    .const rKc 349, .op .eq rT1 q rKc, .const rKc 3, .op .mul rT2 rT1 rKc, .op .sub d d rT2,
-   .const rKc 365, .op .eq rT1 q rKc, .const rKc 2, .op .mul rT2 rT1 rKc, .op .sub d d rT2,
+   .const rKc 261, .op .eq rT1 q rKc, .const rKc 2, .op .mul rT2 rT1 rKc, .op .sub d d rT2,
    .const rKc 64, .op .eq rT1 q rKc,
-   .const rKc 216, .op .eq rT2 q rKc, .op .or rT1 rT1 rT2,
    .const rKc 256, .op .eq rT2 q rKc, .op .or rT1 rT1 rT2,
    .const rKc 512, .op .eq rT2 q rKc, .op .or rT1 rT1 rT2,
-   .op .sub d d rT1]
+   .const rKc 1024, .op .eq rT2 q rKc, .op .or rT1 rT1 rT2,
+   .op .sub d d rT1,
+   .const rKc 245, .op .eq rT1 q rKc, .const rKc 1, .op .mul rT2 rT1 rKc, .op .add d d rT2,
+   .const rKc 373, .op .eq rT1 q rKc, .const rKc 2, .op .mul rT2 rT1 rKc, .op .add d d rT2,
+   .const rKc 501, .op .eq rT1 q rKc, .const rKc 3, .op .mul rT2 rT1 rKc, .op .add d d rT2,
+   .const rKc 645, .op .eq rT1 q rKc, .const rKc 4, .op .mul rT2 rT1 rKc, .op .add d d rT2,
+   .const rKc 509, .op .eq rT1 q rKc, .const rKc 5, .op .mul rT2 rT1 rKc, .op .add d d rT2]
 
-/-- Branch-free MCHG word-3 masking (`d := mchgMaskWord M[hdr] M[d]`, 24 prims). -/
+/-- Branch-free MCHG mask computation into `rMkM` (word 3) and `rV` (word 2) from `M[hdr].toNat % 16`. -/
+def mchgMaskRegPs (hdr : ℕ) : List Prim :=
+  [.const rKc 15, .op .and rT1 hdr rKc,
+   .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF),
+   .const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 1),
+   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+   .const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 2),
+   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+   .const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 3),
+   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+   .const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 4),
+   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+   .const rKc 5, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 5),
+   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+   .const rV (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF),
+   .const rKc 5, .op .eq rT2 rT1 rKc, .const rKc mchgSubMask2,
+   .op .mul rT2 rT2 rKc, .op .sub rV rV rT2]
+
+/-- Branch-free MCHG word-3 masking (`d := mchgMaskWord M[hdr] M[d]`). -/
 def mchgMaskPs (d hdr : ℕ) : List Prim :=
   [.const rKc 15, .op .and rT1 hdr rKc,
    .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF),
-   .const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (BitVec.ofNat 64 0x00000000000000FF),
+   .const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 1),
    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
-   .const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (BitVec.ofNat 64 0x000000000000FFFF),
+   .const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 2),
    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
-   .const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (BitVec.ofNat 64 0x0000000000FFFFFF),
+   .const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 3),
    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
-   .const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (BitVec.ofNat 64 0x0000000000000000),
+   .const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 4),
+   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+   .const rKc 5, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 5),
+   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+   .op .and d d rMkM]
+
+/-- Branch-free MCHG word-2 masking (`d := mchgMask2Word M[hdr] M[d]`, 9 prims). -/
+def mchgMask2Ps (d hdr : ℕ) : List Prim :=
+  [.const rKc 15, .op .and rT1 hdr rKc,
+   .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF),
+   .const rKc 5, .op .eq rT2 rT1 rKc, .const rKc mchgSubMask2,
    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
    .op .and d d rMkM]
 
@@ -543,7 +774,10 @@ private theorem nw_tagPs (d q r : ℕ) (h1 : r ≠ rKc) (h2 : r ≠ rT1) (h3 : r
     exists_eq_or_imp, exists_eq_left, or_false, not_or, not_false_eq_true, and_true]
   exact ⟨h1.symm, h2.symm, h1.symm, h3.symm, h4.symm, h1.symm, h2.symm, h1.symm, h3.symm, h4.symm,
     h1.symm, h2.symm, h1.symm, h3.symm, h4.symm, h1.symm, h2.symm, h1.symm, h3.symm, h2.symm,
-    h1.symm, h3.symm, h2.symm, h1.symm, h3.symm, h2.symm, h4.symm⟩
+    h1.symm, h3.symm, h2.symm, h1.symm, h3.symm, h2.symm, h4.symm,
+    h1.symm, h2.symm, h1.symm, h3.symm, h4.symm, h1.symm, h2.symm, h1.symm, h3.symm, h4.symm,
+    h1.symm, h2.symm, h1.symm, h3.symm, h4.symm, h1.symm, h2.symm, h1.symm, h3.symm, h4.symm,
+    h1.symm, h2.symm, h1.symm, h3.symm, h4.symm⟩
 
 private theorem wf_mchgMaskPs (d hdr : ℕ) (hd : 4 ≤ d) : WF (.blk (mchgMaskPs d hdr)) := by
   simp only [mchgMaskPs, WF, Prim.dst, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, forall_eq,
@@ -556,7 +790,18 @@ private theorem nw_mchgMaskPs (d hdr r : ℕ) (h1 : r ≠ rKc) (h2 : r ≠ rT1) 
     exists_eq_or_imp, exists_eq_left, or_false, not_or, not_false_eq_true, and_true]
   exact ⟨h1.symm, h2.symm, h4.symm, h1.symm, h3.symm, h1.symm, h3.symm, h4.symm,
     h1.symm, h3.symm, h1.symm, h3.symm, h4.symm, h1.symm, h3.symm, h1.symm, h3.symm, h4.symm,
-    h1.symm, h3.symm, h1.symm, h3.symm, h4.symm, h5.symm⟩
+    h1.symm, h3.symm, h1.symm, h3.symm, h4.symm, h1.symm, h3.symm, h1.symm, h3.symm, h4.symm, h5.symm⟩
+
+private theorem wf_mchgMask2Ps (d hdr : ℕ) (hd : 4 ≤ d) : WF (.blk (mchgMask2Ps d hdr)) := by
+  simp only [mchgMask2Ps, WF, Prim.dst, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, forall_eq,
+    or_false, and_true, rKc, rT1, rT2, rMkM]
+  omega
+
+private theorem nw_mchgMask2Ps (d hdr r : ℕ) (h1 : r ≠ rKc) (h2 : r ≠ rT1) (h3 : r ≠ rT2)
+    (h4 : r ≠ rMkM) (h5 : r ≠ d) : ¬ Writes (.blk (mchgMask2Ps d hdr)) r := by
+  simp only [mchgMask2Ps, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.exists_mem_cons,
+    exists_eq_or_imp, exists_eq_left, or_false, not_or, not_false_eq_true, and_true]
+  exact ⟨h1.symm, h2.symm, h4.symm, h1.symm, h3.symm, h1.symm, h3.symm, h4.symm, h5.symm⟩
 
 private theorem word_eq_of_toNat {v : Word} {n : ℕ} (hn : n < 2 ^ 64) (h : v.toNat = n) :
     v = BitVec.ofNat 64 n := by
@@ -567,47 +812,102 @@ private theorem word_eq_of_toNat {v : Word} {n : ℕ} (hn : n < 2 ^ 64) (h : v.t
 private theorem tagVal_eq (v : Word) :
     let d1 := XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)
     let d2 := XOp.sub.eval d1 (XOp.mul.eval (XOp.eq.eval v 349) 3)
-    let d3 := XOp.sub.eval d2 (XOp.mul.eval (XOp.eq.eval v 365) 2)
-    let i3 := XOp.or.eval (XOp.or.eval (XOp.or.eval (XOp.eq.eval v 64) (XOp.eq.eval v 216)) (XOp.eq.eval v 256))
-      (XOp.eq.eval v 512)
-    XOp.sub.eval d3 i3 = sortTagW v := by
+    let d3 := XOp.sub.eval d2 (XOp.mul.eval (XOp.eq.eval v 261) 2)
+    let i3 := XOp.or.eval (XOp.or.eval (XOp.or.eval (XOp.eq.eval v 64) (XOp.eq.eval v 256)) (XOp.eq.eval v 512)) (XOp.eq.eval v 1024)
+    let d4 := XOp.sub.eval d3 i3
+    let d5 := XOp.add.eval d4 (XOp.mul.eval (XOp.eq.eval v 245) 1)
+    let d6 := XOp.add.eval d5 (XOp.mul.eval (XOp.eq.eval v 373) 2)
+    let d7 := XOp.add.eval d6 (XOp.mul.eval (XOp.eq.eval v 501) 3)
+    let d8 := XOp.add.eval d7 (XOp.mul.eval (XOp.eq.eval v 645) 4)
+    XOp.add.eval d8 (XOp.mul.eval (XOp.eq.eval v 509) 5) = sortTagW v := by
   dsimp only
   by_cases h69 : v = 69; · subst h69; decide
   by_cases h349 : v = 349; · subst h349; decide
-  by_cases h365 : v = 365; · subst h365; decide
+  by_cases h261 : v = 261; · subst h261; decide
   by_cases h64 : v = 64; · subst h64; decide
-  by_cases h216 : v = 216; · subst h216; decide
   by_cases h256 : v = 256; · subst h256; decide
   by_cases h512 : v = 512; · subst h512; decide
+  by_cases h1024 : v = 1024; · subst h1024; decide
+  by_cases h245 : v = 245; · subst h245; decide
+  by_cases h373 : v = 373; · subst h373; decide
+  by_cases h501 : v = 501; · subst h501; decide
+  by_cases h645 : v = 645; · subst h645; decide
+  by_cases h509 : v = 509; · subst h509; decide
   have n69 : v.toNat ≠ 69 := fun h => h69 (word_eq_of_toNat (by decide) h)
   have n349 : v.toNat ≠ 349 := fun h => h349 (word_eq_of_toNat (by decide) h)
-  have n365 : v.toNat ≠ 365 := fun h => h365 (word_eq_of_toNat (by decide) h)
+  have n261 : v.toNat ≠ 261 := fun h => h261 (word_eq_of_toNat (by decide) h)
   have n64 : v.toNat ≠ 64 := fun h => h64 (word_eq_of_toNat (by decide) h)
-  have n216 : v.toNat ≠ 216 := fun h => h216 (word_eq_of_toNat (by decide) h)
   have n256 : v.toNat ≠ 256 := fun h => h256 (word_eq_of_toNat (by decide) h)
   have n512 : v.toNat ≠ 512 := fun h => h512 (word_eq_of_toNat (by decide) h)
-  simp only [XOp.eval, h69, h349, h365, h64, h216, h256, h512, ↓reduceIte,
-    sortTagW, sortTagLen, n69, n349, n365, n64, n216, n256, n512, or_self]
+  have n1024 : v.toNat ≠ 1024 := fun h => h1024 (word_eq_of_toNat (by decide) h)
+  have n245 : v.toNat ≠ 245 := fun h => h245 (word_eq_of_toNat (by decide) h)
+  have n373 : v.toNat ≠ 373 := fun h => h373 (word_eq_of_toNat (by decide) h)
+  have n501 : v.toNat ≠ 501 := fun h => h501 (word_eq_of_toNat (by decide) h)
+  have n645 : v.toNat ≠ 645 := fun h => h645 (word_eq_of_toNat (by decide) h)
+  have n509 : v.toNat ≠ 509 := fun h => h509 (word_eq_of_toNat (by decide) h)
+  simp only [XOp.eval, h69, h349, h261, h64, h256, h512, h1024, h245, h373, h501, h645, h509, ↓reduceIte,
+    sortTagW, sortTagLen, n69, n349, n261, n64, n256, n512, n1024, n245, n373, n501, n645, n509, or_self]
   decide
 
-private theorem maskVal_eq (hdr a3 : Word) :
+private theorem maskRegVal_eq (hdr : Word) :
     let nib := XOp.and.eval hdr 15
     let m0 : Word := BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
-    let m1 := XOp.sub.eval m0 (XOp.mul.eval (XOp.eq.eval nib 1) (BitVec.ofNat 64 0x00000000000000FF))
-    let m2 := XOp.sub.eval m1 (XOp.mul.eval (XOp.eq.eval nib 2) (BitVec.ofNat 64 0x000000000000FFFF))
-    let m3 := XOp.sub.eval m2 (XOp.mul.eval (XOp.eq.eval nib 3) (BitVec.ofNat 64 0x0000000000FFFFFF))
-    let m4 := XOp.sub.eval m3 (XOp.mul.eval (XOp.eq.eval nib 4) (BitVec.ofNat 64 0x0000000000000000))
-    XOp.and.eval a3 m4 = mchgMaskWord hdr a3 := by
-  dsimp only [mchgMaskWord]
+    let m1 := XOp.sub.eval m0 (XOp.mul.eval (XOp.eq.eval nib 1) (mchgSubMask3 1))
+    let m2 := XOp.sub.eval m1 (XOp.mul.eval (XOp.eq.eval nib 2) (mchgSubMask3 2))
+    let m3 := XOp.sub.eval m2 (XOp.mul.eval (XOp.eq.eval nib 3) (mchgSubMask3 3))
+    let m4 := XOp.sub.eval m3 (XOp.mul.eval (XOp.eq.eval nib 4) (mchgSubMask3 4))
+    let m5 := XOp.sub.eval m4 (XOp.mul.eval (XOp.eq.eval nib 5) (mchgSubMask3 5))
+    m5 = mchgMask64 (hdr.toNat % 16) := by
   have hnib : (XOp.and.eval hdr 15).toNat = hdr.toNat % 16 := by
     simp only [XOp.eval, BitVec.toNat_and]
     rw [show (15 : Word).toNat = 2 ^ 4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
   have hlt : hdr.toNat % 16 < 16 := Nat.mod_lt _ (by decide)
   have heqW : XOp.and.eval hdr 15 = BitVec.ofNat 64 (hdr.toNat % 16) :=
     word_eq_of_toNat (by omega) hnib
+  dsimp only
   rw [heqW]
   generalize hdr.toNat % 16 = k at hlt ⊢
-  interval_cases k <;> simp only [XOp.eval, mchgMask64] <;> congr 1
+  interval_cases k <;> decide
+
+private theorem maskReg2Val_eq (hdr : Word) :
+    let nib := XOp.and.eval hdr 15
+    let m0 : Word := BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
+    XOp.sub.eval m0 (XOp.mul.eval (XOp.eq.eval nib 5) mchgSubMask2) =
+      mchgMask2_64 (hdr.toNat % 16) := by
+  have hnib : (XOp.and.eval hdr 15).toNat = hdr.toNat % 16 := by
+    simp only [XOp.eval, BitVec.toNat_and]
+    rw [show (15 : Word).toNat = 2 ^ 4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+  have hlt : hdr.toNat % 16 < 16 := Nat.mod_lt _ (by decide)
+  have heqW : XOp.and.eval hdr 15 = BitVec.ofNat 64 (hdr.toNat % 16) :=
+    word_eq_of_toNat (by omega) hnib
+  dsimp only
+  rw [heqW]
+  generalize hdr.toNat % 16 = k at hlt ⊢
+  interval_cases k <;> decide
+
+private theorem maskVal_eq (hdr a3 : Word) :
+    let nib := XOp.and.eval hdr 15
+    let m0 : Word := BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
+    let m1 := XOp.sub.eval m0 (XOp.mul.eval (XOp.eq.eval nib 1) (mchgSubMask3 1))
+    let m2 := XOp.sub.eval m1 (XOp.mul.eval (XOp.eq.eval nib 2) (mchgSubMask3 2))
+    let m3 := XOp.sub.eval m2 (XOp.mul.eval (XOp.eq.eval nib 3) (mchgSubMask3 3))
+    let m4 := XOp.sub.eval m3 (XOp.mul.eval (XOp.eq.eval nib 4) (mchgSubMask3 4))
+    let m5 := XOp.sub.eval m4 (XOp.mul.eval (XOp.eq.eval nib 5) (mchgSubMask3 5))
+    XOp.and.eval a3 m5 = mchgMaskWord hdr a3 := by
+  dsimp only [mchgMaskWord]
+  have h := maskRegVal_eq hdr
+  dsimp only at h
+  rw [h]; rfl
+
+private theorem mask2Val_eq (hdr a2 : Word) :
+    let nib := XOp.and.eval hdr 15
+    let m0 : Word := BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
+    let m5 := XOp.sub.eval m0 (XOp.mul.eval (XOp.eq.eval nib 5) mchgSubMask2)
+    XOp.and.eval a2 m5 = mchgMask2Word hdr a2 := by
+  dsimp only [mchgMask2Word]
+  have h := maskReg2Val_eq hdr
+  dsimp only at h
+  rw [h]; rfl
 
 private theorem semXIR_blk_M (I : Array Word) (ps : List Prim) (s : St) :
     (semXIR I (.blk ps) s).M = runPrims ps s.M := rfl
@@ -634,6 +934,21 @@ private theorem tagSubStep_sem (M : Mem) (hs : regs ≤ M.size) (d : ℕ) (hd : 
   · simp only [runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
   · simp only [runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
 
+private theorem tagAddStep_sem (M : Mem) (hs : regs ≤ M.size) (d : ℕ) (hd : d < regs)
+    (h1 : d ≠ rKc) (h2 : d ≠ rT1) (h3 : d ≠ rT2) (h4 : d ≠ rQL) (c k : Word) :
+    (runPrims [.const rKc c, .op .eq rT1 rQL rKc, .const rKc k, .op .mul rT2 rT1 rKc, .op .add d d rT2] M).size = M.size ∧
+    Lvm.X.rd (runPrims [.const rKc c, .op .eq rT1 rQL rKc, .const rKc k, .op .mul rT2 rT1 rKc, .op .add d d rT2] M) rQL = Lvm.X.rd M rQL ∧
+    Lvm.X.rd (runPrims [.const rKc c, .op .eq rT1 rQL rKc, .const rKc k, .op .mul rT2 rT1 rKc, .op .add d d rT2] M) d =
+      XOp.add.eval (Lvm.X.rd M d) (XOp.mul.eval (XOp.eq.eval (Lvm.X.rd M rQL) c) k) := by
+  simp only [regs] at hs hd
+  have hKc : rKc < M.size := by unfold rKc; omega
+  have hT1 : rT1 < M.size := by unfold rT1; omega
+  have hT2 : rT2 < M.size := by unfold rT2; omega
+  have hD : d < M.size := by omega
+  refine ⟨by simp [runPrims, Prim.run], ?_, ?_⟩
+  · simp only [runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
+  · simp only [runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
+
 private theorem tagPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {d : ℕ}
     (hd : d = rTa ∨ d = rTb ∨ d = rKa) :
     Lvm.X.rd (semXIR I (.blk (tagPs d rQL)) s).M d = sortTagW (Lvm.X.rd s.M rQL) := by
@@ -645,12 +960,18 @@ private theorem tagPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {d : ℕ}
   have hs := hM.1
   let c1 : List Prim := [.const rKc 69, .op .eq rT1 rQL rKc, .const rKc 4, .op .mul rT2 rT1 rKc, .op .sub d rKc rT2]
   let c2 : List Prim := [.const rKc 349, .op .eq rT1 rQL rKc, .const rKc 3, .op .mul rT2 rT1 rKc, .op .sub d d rT2]
-  let c3 : List Prim := [.const rKc 365, .op .eq rT1 rQL rKc, .const rKc 2, .op .mul rT2 rT1 rKc, .op .sub d d rT2]
-  let c4 : List Prim := [.const rKc 64, .op .eq rT1 rQL rKc, .const rKc 216, .op .eq rT2 rQL rKc, .op .or rT1 rT1 rT2,
-    .const rKc 256, .op .eq rT2 rQL rKc, .op .or rT1 rT1 rT2]
-  let c5 : List Prim := [.const rKc 512, .op .eq rT2 rQL rKc, .op .or rT1 rT1 rT2, .op .sub d d rT1]
-  have hsplit : tagPs d rQL = c1 ++ c2 ++ c3 ++ c4 ++ c5 := rfl
-  rw [semXIR_blk_M, hsplit, runPrims_append, runPrims_append, runPrims_append, runPrims_append]
+  let c3 : List Prim := [.const rKc 261, .op .eq rT1 rQL rKc, .const rKc 2, .op .mul rT2 rT1 rKc, .op .sub d d rT2]
+  let c4 : List Prim := [.const rKc 64, .op .eq rT1 rQL rKc, .const rKc 256, .op .eq rT2 rQL rKc, .op .or rT1 rT1 rT2]
+  let c5 : List Prim := [.const rKc 512, .op .eq rT2 rQL rKc, .op .or rT1 rT1 rT2,
+    .const rKc 1024, .op .eq rT2 rQL rKc, .op .or rT1 rT1 rT2, .op .sub d d rT1]
+  let c6 : List Prim := [.const rKc 245, .op .eq rT1 rQL rKc, .const rKc 1, .op .mul rT2 rT1 rKc, .op .add d d rT2]
+  let c7 : List Prim := [.const rKc 373, .op .eq rT1 rQL rKc, .const rKc 2, .op .mul rT2 rT1 rKc, .op .add d d rT2]
+  let c8 : List Prim := [.const rKc 501, .op .eq rT1 rQL rKc, .const rKc 3, .op .mul rT2 rT1 rKc, .op .add d d rT2]
+  let c9 : List Prim := [.const rKc 645, .op .eq rT1 rQL rKc, .const rKc 4, .op .mul rT2 rT1 rKc, .op .add d d rT2]
+  let c10 : List Prim := [.const rKc 509, .op .eq rT1 rQL rKc, .const rKc 5, .op .mul rT2 rT1 rKc, .op .add d d rT2]
+  have hsplit : tagPs d rQL = c1 ++ c2 ++ c3 ++ c4 ++ c5 ++ c6 ++ c7 ++ c8 ++ c9 ++ c10 := rfl
+  rw [semXIR_blk_M, hsplit, runPrims_append, runPrims_append, runPrims_append, runPrims_append,
+    runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append]
   set v := Lvm.X.rd s.M rQL
   have hM1 : (runPrims c1 s.M).size = s.M.size ∧ Lvm.X.rd (runPrims c1 s.M) rQL = v ∧
       Lvm.X.rd (runPrims c1 s.M) d = XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4) := by
@@ -671,15 +992,14 @@ private theorem tagPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {d : ℕ}
   have hM3 : (runPrims c3 M2).size = M2.size ∧ Lvm.X.rd (runPrims c3 M2) rQL = v ∧
       Lvm.X.rd (runPrims c3 M2) d =
         XOp.sub.eval (XOp.sub.eval (XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)) (XOp.mul.eval (XOp.eq.eval v 349) 3))
-          (XOp.mul.eval (XOp.eq.eval v 365) 2) := by
-    have h := tagSubStep_sem M2 (by rw [hM2.1, hM1.1]; exact hs) d hd_lt h1 h2 h3 h4 365 2
+          (XOp.mul.eval (XOp.eq.eval v 261) 2) := by
+    have h := tagSubStep_sem M2 (by rw [hM2.1, hM1.1]; exact hs) d hd_lt h1 h2 h3 h4 261 2
     rw [hM2.2.1, hM2.2.2] at h; exact h
   generalize runPrims c3 M2 = M3 at hM3 ⊢
   have hs3 : regs ≤ M3.size := by rw [hM3.1, hM2.1, hM1.1]; exact hs
   have hM4 : (runPrims c4 M3).size = M3.size ∧ Lvm.X.rd (runPrims c4 M3) rQL = v ∧
       Lvm.X.rd (runPrims c4 M3) d = Lvm.X.rd M3 d ∧
-      Lvm.X.rd (runPrims c4 M3) rT1 =
-        XOp.or.eval (XOp.or.eval (XOp.eq.eval v 64) (XOp.eq.eval v 216)) (XOp.eq.eval v 256) := by
+      Lvm.X.rd (runPrims c4 M3) rT1 = XOp.or.eval (XOp.eq.eval v 64) (XOp.eq.eval v 256) := by
     simp only [regs] at hs3 hd_lt
     have hKc : rKc < M3.size := by unfold rKc; omega
     have hT1 : rT1 < M3.size := by unfold rT1; omega
@@ -691,11 +1011,41 @@ private theorem tagPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {d : ℕ}
   rw [hM3.2.2] at hM4
   generalize runPrims c4 M3 = M4 at hM4 ⊢
   have hs4 : regs ≤ M4.size := by rw [hM4.1]; exact hs3
-  simp only [regs] at hs4 hd_lt
-  have hD : d < M4.size := by omega
-  simp only [c5, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
-  rw [hM4.2.1, hM4.2.2.1, hM4.2.2.2]
-  exact tagVal_eq v
+  have hM5 : (runPrims c5 M4).size = M4.size ∧ Lvm.X.rd (runPrims c5 M4) rQL = v ∧
+      Lvm.X.rd (runPrims c5 M4) d =
+        XOp.sub.eval (XOp.sub.eval (XOp.sub.eval (XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)) (XOp.mul.eval (XOp.eq.eval v 349) 3))
+          (XOp.mul.eval (XOp.eq.eval v 261) 2))
+          (XOp.or.eval (XOp.or.eval (XOp.or.eval (XOp.eq.eval v 64) (XOp.eq.eval v 256)) (XOp.eq.eval v 512)) (XOp.eq.eval v 1024)) := by
+    simp only [regs] at hs4 hd_lt
+    have hKc : rKc < M4.size := by unfold rKc; omega
+    have hT1 : rT1 < M4.size := by unfold rT1; omega
+    have hT2 : rT2 < M4.size := by unfold rT2; omega
+    have hD : d < M4.size := by omega
+    refine ⟨by simp [c5, runPrims, Prim.run], ?_, ?_⟩
+    · simp only [c5, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; exact hM4.2.1
+    · simp only [c5, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
+      rw [hM4.2.1, hM4.2.2.1, hM4.2.2.2]
+  generalize runPrims c5 M4 = M5 at hM5 ⊢
+  have hs5 : regs ≤ M5.size := by rw [hM5.1]; exact hs4
+  have hM6 := tagAddStep_sem M5 hs5 d hd_lt h1 h2 h3 h4 245 1
+  rw [hM5.2.1, hM5.2.2] at hM6
+  generalize runPrims c6 M5 = M6 at hM6 ⊢
+  have hs6 : regs ≤ M6.size := by rw [hM6.1]; exact hs5
+  have hM7 := tagAddStep_sem M6 hs6 d hd_lt h1 h2 h3 h4 373 2
+  rw [hM6.2.1, hM6.2.2] at hM7
+  generalize runPrims c7 M6 = M7 at hM7 ⊢
+  have hs7 : regs ≤ M7.size := by rw [hM7.1]; exact hs6
+  have hM8 := tagAddStep_sem M7 hs7 d hd_lt h1 h2 h3 h4 501 3
+  rw [hM7.2.1, hM7.2.2] at hM8
+  generalize runPrims c8 M7 = M8 at hM8 ⊢
+  have hs8 : regs ≤ M8.size := by rw [hM8.1]; exact hs7
+  have hM9 := tagAddStep_sem M8 hs8 d hd_lt h1 h2 h3 h4 645 4
+  rw [hM8.2.1, hM8.2.2] at hM9
+  generalize runPrims c9 M8 = M9 at hM9 ⊢
+  have hs9 : regs ≤ M9.size := by rw [hM9.1]; exact hs8
+  have hM10 := tagAddStep_sem M9 hs9 d hd_lt h1 h2 h3 h4 509 5
+  rw [hM9.2.1, hM9.2.2] at hM10
+  exact hM10.2.2.trans (tagVal_eq v)
 
 private theorem maskStep_sem (M : Mem) (hs : regs ≤ M.size) (d : ℕ)
     (h1 : d ≠ rKc) (h2 : d ≠ rT2) (h3 : d ≠ rMkM) (k m : Word) :
@@ -724,17 +1074,19 @@ private theorem mchgMaskPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {d hdr :
   have hh1 : rKc ≠ hdr := by rcases hh with rfl | rfl <;> decide
   have hs := hM.1
   let p0 : List Prim := [.const rKc 15, .op .and rT1 hdr rKc, .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF)]
-  let p1 : List Prim := [.const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (BitVec.ofNat 64 0x00000000000000FF),
+  let p1 : List Prim := [.const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 1),
     .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
-  let p2 : List Prim := [.const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (BitVec.ofNat 64 0x000000000000FFFF),
+  let p2 : List Prim := [.const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 2),
     .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
-  let p3 : List Prim := [.const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (BitVec.ofNat 64 0x0000000000FFFFFF),
+  let p3 : List Prim := [.const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 3),
     .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
-  let p4 : List Prim := [.const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (BitVec.ofNat 64 0x0000000000000000),
+  let p4 : List Prim := [.const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 4),
     .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
-  let p5 : List Prim := [.op .and d d rMkM]
-  have hsplit : mchgMaskPs d hdr = p0 ++ p1 ++ p2 ++ p3 ++ p4 ++ p5 := rfl
-  rw [semXIR_blk_M, hsplit, runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append]
+  let p5 : List Prim := [.const rKc 5, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 5),
+    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+  let p6 : List Prim := [.op .and d d rMkM]
+  have hsplit : mchgMaskPs d hdr = p0 ++ p1 ++ p2 ++ p3 ++ p4 ++ p5 ++ p6 := rfl
+  rw [semXIR_blk_M, hsplit, runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append]
   set vh := Lvm.X.rd s.M hdr
   set vd := Lvm.X.rd s.M d
   have hM0 : (runPrims p0 s.M).size = s.M.size ∧ Lvm.X.rd (runPrims p0 s.M) rT1 = XOp.and.eval vh 15 ∧
@@ -751,37 +1103,145 @@ private theorem mchgMaskPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {d hdr :
   have hM1 : (runPrims p1 M0).size = M0.size ∧ Lvm.X.rd (runPrims p1 M0) rT1 = XOp.and.eval vh 15 ∧
       Lvm.X.rd (runPrims p1 M0) d = vd ∧
       Lvm.X.rd (runPrims p1 M0) rMkM = XOp.sub.eval (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF)
-        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 1) (BitVec.ofNat 64 0x00000000000000FF)) := by
-    have h := maskStep_sem M0 (by rw [hM0.1]; exact hs) d h1 h3 h4 1 (BitVec.ofNat 64 0x00000000000000FF)
+        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 1) (mchgSubMask3 1)) := by
+    have h := maskStep_sem M0 (by rw [hM0.1]; exact hs) d h1 h3 h4 1 (mchgSubMask3 1)
     rw [hM0.2.1, hM0.2.2.1, hM0.2.2.2] at h; exact h
   generalize runPrims p1 M0 = M1 at hM1 ⊢
   have hM2 : (runPrims p2 M1).size = M1.size ∧ Lvm.X.rd (runPrims p2 M1) rT1 = XOp.and.eval vh 15 ∧
       Lvm.X.rd (runPrims p2 M1) d = vd ∧
       Lvm.X.rd (runPrims p2 M1) rMkM = XOp.sub.eval (Lvm.X.rd M1 rMkM)
-        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 2) (BitVec.ofNat 64 0x000000000000FFFF)) := by
-    have h := maskStep_sem M1 (by rw [hM1.1, hM0.1]; exact hs) d h1 h3 h4 2 (BitVec.ofNat 64 0x000000000000FFFF)
+        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 2) (mchgSubMask3 2)) := by
+    have h := maskStep_sem M1 (by rw [hM1.1, hM0.1]; exact hs) d h1 h3 h4 2 (mchgSubMask3 2)
     rw [hM1.2.1, hM1.2.2.1] at h; exact h
   rw [hM1.2.2.2] at hM2
   generalize runPrims p2 M1 = M2 at hM2 ⊢
   have hM3 : (runPrims p3 M2).size = M2.size ∧ Lvm.X.rd (runPrims p3 M2) rT1 = XOp.and.eval vh 15 ∧
       Lvm.X.rd (runPrims p3 M2) d = vd ∧
       Lvm.X.rd (runPrims p3 M2) rMkM = XOp.sub.eval (Lvm.X.rd M2 rMkM)
-        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 3) (BitVec.ofNat 64 0x0000000000FFFFFF)) := by
-    have h := maskStep_sem M2 (by rw [hM2.1, hM1.1, hM0.1]; exact hs) d h1 h3 h4 3 (BitVec.ofNat 64 0x0000000000FFFFFF)
+        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 3) (mchgSubMask3 3)) := by
+    have h := maskStep_sem M2 (by rw [hM2.1, hM1.1, hM0.1]; exact hs) d h1 h3 h4 3 (mchgSubMask3 3)
     rw [hM2.2.1, hM2.2.2.1] at h; exact h
   rw [hM2.2.2.2] at hM3
   generalize runPrims p3 M2 = M3 at hM3 ⊢
   have hM4 : (runPrims p4 M3).size = M3.size ∧ Lvm.X.rd (runPrims p4 M3) rT1 = XOp.and.eval vh 15 ∧
       Lvm.X.rd (runPrims p4 M3) d = vd ∧
       Lvm.X.rd (runPrims p4 M3) rMkM = XOp.sub.eval (Lvm.X.rd M3 rMkM)
-        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 4) (BitVec.ofNat 64 0x0000000000000000)) := by
-    have h := maskStep_sem M3 (by rw [hM3.1, hM2.1, hM1.1, hM0.1]; exact hs) d h1 h3 h4 4 (BitVec.ofNat 64 0x0000000000000000)
+        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 4) (mchgSubMask3 4)) := by
+    have h := maskStep_sem M3 (by rw [hM3.1, hM2.1, hM1.1, hM0.1]; exact hs) d h1 h3 h4 4 (mchgSubMask3 4)
     rw [hM3.2.1, hM3.2.2.1] at h; exact h
   rw [hM3.2.2.2] at hM4
   generalize runPrims p4 M3 = M4 at hM4 ⊢
-  have hD4 : d < M4.size := by simp only [regs] at hs hd_lt; omega
-  simp only [p5, runPrims, List.foldl_cons, List.foldl_nil, Prim.run, rd_set_self hD4, hM4.2.2.1, hM4.2.2.2]
+  have hM5 : (runPrims p5 M4).size = M4.size ∧ Lvm.X.rd (runPrims p5 M4) rT1 = XOp.and.eval vh 15 ∧
+      Lvm.X.rd (runPrims p5 M4) d = vd ∧
+      Lvm.X.rd (runPrims p5 M4) rMkM = XOp.sub.eval (Lvm.X.rd M4 rMkM)
+        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 5) (mchgSubMask3 5)) := by
+    have h := maskStep_sem M4 (by rw [hM4.1, hM3.1, hM2.1, hM1.1, hM0.1]; exact hs) d h1 h3 h4 5 (mchgSubMask3 5)
+    rw [hM4.2.1, hM4.2.2.1] at h; exact h
+  rw [hM4.2.2.2] at hM5
+  generalize runPrims p5 M4 = M5 at hM5 ⊢
+  have hD5 : d < M5.size := by simp only [regs] at hs hd_lt; omega
+  simp only [p6, runPrims, List.foldl_cons, List.foldl_nil, Prim.run, rd_set_self hD5, hM5.2.2.1, hM5.2.2.2]
   exact maskVal_eq vh vd
+
+private theorem mchgMask2Ps_sem (I : Array Word) (s : St) (hM : Inv s.M) {d hdr : ℕ}
+    (hd : d = rKa ∨ d = rKb) (hh : hdr = rHa ∨ hdr = rHb) :
+    Lvm.X.rd (semXIR I (.blk (mchgMask2Ps d hdr)) s).M d = mchgMask2Word (Lvm.X.rd s.M hdr) (Lvm.X.rd s.M d) := by
+  have hd_lt : d < regs := by rcases hd with rfl | rfl <;> decide
+  have h1 : d ≠ rKc := by rcases hd with rfl | rfl <;> decide
+  have h2 : d ≠ rT1 := by rcases hd with rfl | rfl <;> decide
+  have h3 : d ≠ rT2 := by rcases hd with rfl | rfl <;> decide
+  have h4 : d ≠ rMkM := by rcases hd with rfl | rfl <;> decide
+  have hh1 : rKc ≠ hdr := by rcases hh with rfl | rfl <;> decide
+  have hs := hM.1
+  let p0 : List Prim := [.const rKc 15, .op .and rT1 hdr rKc, .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF)]
+  let p5 : List Prim := [.const rKc 5, .op .eq rT2 rT1 rKc, .const rKc mchgSubMask2,
+    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+  let p6 : List Prim := [.op .and d d rMkM]
+  have hsplit : mchgMask2Ps d hdr = p0 ++ p5 ++ p6 := rfl
+  rw [semXIR_blk_M, hsplit, runPrims_append, runPrims_append]
+  set vh := Lvm.X.rd s.M hdr
+  set vd := Lvm.X.rd s.M d
+  have hM0 : (runPrims p0 s.M).size = s.M.size ∧ Lvm.X.rd (runPrims p0 s.M) rT1 = XOp.and.eval vh 15 ∧
+      Lvm.X.rd (runPrims p0 s.M) d = vd ∧ Lvm.X.rd (runPrims p0 s.M) rMkM = BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF := by
+    simp only [regs] at hs
+    have hKc : rKc < s.M.size := by unfold rKc; omega
+    have hT1 : rT1 < s.M.size := by unfold rT1; omega
+    have hMk : rMkM < s.M.size := by unfold rMkM; omega
+    refine ⟨by simp [p0, runPrims, Prim.run], ?_, ?_, ?_⟩
+    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
+    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
+    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
+  generalize runPrims p0 s.M = M0 at hM0 ⊢
+  have hM5 : (runPrims p5 M0).size = M0.size ∧ Lvm.X.rd (runPrims p5 M0) rT1 = XOp.and.eval vh 15 ∧
+      Lvm.X.rd (runPrims p5 M0) d = vd ∧
+      Lvm.X.rd (runPrims p5 M0) rMkM = XOp.sub.eval (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF)
+        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 5) mchgSubMask2) := by
+    have h := maskStep_sem M0 (by rw [hM0.1]; exact hs) d h1 h3 h4 5 mchgSubMask2
+    rw [hM0.2.1, hM0.2.2.1, hM0.2.2.2] at h; exact h
+  generalize runPrims p5 M0 = M5 at hM5 ⊢
+  have hD5 : d < M5.size := by simp only [regs] at hs hd_lt; omega
+  simp only [p6, runPrims, List.foldl_cons, List.foldl_nil, Prim.run, rd_set_self hD5, hM5.2.2.1, hM5.2.2.2]
+  exact mask2Val_eq vh vd
+
+private theorem mchgMaskRegPs_sem (I : Array Word) (s : St) (hM : Inv s.M) :
+    Lvm.X.rd (semXIR I (.blk (mchgMaskRegPs rHdr)) s).M rMkM = mchgMask64 ((Lvm.X.rd s.M rHdr).toNat % 16) ∧
+    Lvm.X.rd (semXIR I (.blk (mchgMaskRegPs rHdr)) s).M rV = mchgMask2_64 ((Lvm.X.rd s.M rHdr).toNat % 16) := by
+  have hs := hM.1
+  let p0 : List Prim := [.const rKc 15, .op .and rT1 rHdr rKc, .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF)]
+  let p1 : List Prim := [.const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 1),
+    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+  let p2 : List Prim := [.const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 2),
+    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+  let p3 : List Prim := [.const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 3),
+    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+  let p4 : List Prim := [.const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 4),
+    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+  let p5 : List Prim := [.const rKc 5, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 5),
+    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+  let p6 : List Prim := [.const rV (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF),
+    .const rKc 5, .op .eq rT2 rT1 rKc, .const rKc mchgSubMask2,
+    .op .mul rT2 rT2 rKc, .op .sub rV rV rT2]
+  have hsplit : mchgMaskRegPs rHdr = p0 ++ p1 ++ p2 ++ p3 ++ p4 ++ p5 ++ p6 := rfl
+  rw [semXIR_blk_M, hsplit, runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append]
+  set vh := Lvm.X.rd s.M rHdr
+  have hM0 : (runPrims p0 s.M).size = s.M.size ∧ Lvm.X.rd (runPrims p0 s.M) rT1 = XOp.and.eval vh 15 ∧
+      Lvm.X.rd (runPrims p0 s.M) rHdr = vh ∧ Lvm.X.rd (runPrims p0 s.M) rMkM = BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF := by
+    simp only [regs] at hs
+    have hKc : rKc < s.M.size := by unfold rKc; omega
+    have hT1 : rT1 < s.M.size := by unfold rT1; omega
+    have hMk : rMkM < s.M.size := by unfold rMkM; omega
+    refine ⟨by simp [p0, runPrims, Prim.run], ?_, ?_, ?_⟩
+    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
+    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
+    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
+  generalize runPrims p0 s.M = M0 at hM0 ⊢
+  have hM1 := maskStep_sem M0 (by rw [hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 1 (mchgSubMask3 1)
+  rw [hM0.2.1, hM0.2.2.1, hM0.2.2.2] at hM1
+  generalize runPrims p1 M0 = M1 at hM1 ⊢
+  have hM2 := maskStep_sem M1 (by rw [hM1.1, hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 2 (mchgSubMask3 2)
+  rw [hM1.2.1, hM1.2.2.1, hM1.2.2.2] at hM2
+  generalize runPrims p2 M1 = M2 at hM2 ⊢
+  have hM3 := maskStep_sem M2 (by rw [hM2.1, hM1.1, hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 3 (mchgSubMask3 3)
+  rw [hM2.2.1, hM2.2.2.1, hM2.2.2.2] at hM3
+  generalize runPrims p3 M2 = M3 at hM3 ⊢
+  have hM4 := maskStep_sem M3 (by rw [hM3.1, hM2.1, hM1.1, hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 4 (mchgSubMask3 4)
+  rw [hM3.2.1, hM3.2.2.1, hM3.2.2.2] at hM4
+  generalize runPrims p4 M3 = M4 at hM4 ⊢
+  have hM5 := maskStep_sem M4 (by rw [hM4.1, hM3.1, hM2.1, hM1.1, hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 5 (mchgSubMask3 5)
+  rw [hM4.2.1, hM4.2.2.1, hM4.2.2.2] at hM5
+  generalize runPrims p5 M4 = M5 at hM5 ⊢
+  have hs5 : regs ≤ M5.size := by rw [hM5.1, hM4.1, hM3.1, hM2.1, hM1.1, hM0.1]; exact hs
+  simp only [regs] at hs5
+  have hKc : rKc < M5.size := by unfold rKc; omega
+  have hT2 : rT2 < M5.size := by unfold rT2; omega
+  have hV : rV < M5.size := by unfold rV; omega
+  refine ⟨?_, ?_⟩
+  · simp only [p6, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]
+    simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rV]); omega)) only [rd_set_self, rd_set_ne]
+    rw [hM5.2.2.2]; exact maskRegVal_eq vh
+  · simp only [p6, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]
+    simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rV]); omega)) only [rd_set_self, rd_set_ne]
+    rw [hM5.2.1]; exact maskReg2Val_eq vh
 
 /-- Load `d := if M[tReg] < 3 then I[M[pReg] - 1] else 0`. -/
 def loadHdrIR (d tReg pReg : ℕ) : XIR :=
@@ -831,6 +1291,16 @@ def cmpWord3Mchg : XIR :=
             (.seq (.blk (mchgMaskPs rKb rHb))
               (.blk [.op .ltu rG rKa rKb, .op .eq rH rKa rKb, .op .and rH rH rF, .op .or rF rG rH]))))))
 
+/-- Fold masked word 2 comparison into `rF`. -/
+def cmpWord2Mchg : XIR :=
+  .seq (.blk [.const rKc 2, .op .add rAd rPa rKc])
+    (.seq (.input rKa rAd)
+      (.seq (.blk (mchgMask2Ps rKa rHa))
+        (.seq (.blk [.const rKc 2, .op .add rAd rPb rKc])
+          (.seq (.input rKb rAd)
+            (.seq (.blk (mchgMask2Ps rKb rHb))
+              (.blk [.op .ltu rG rKa rKb, .op .eq rH rKa rKb, .op .and rH rH rF, .op .or rF rG rH]))))))
+
 /-- Full 7-word tagged+hdr5+masked comparator: `rF := keyLtT I (src[i]) (src[j])`. -/
 def cmpIRT : XIR :=
   .seq (.blk [.op .add rAd rSrc rI]) (.seq (.load rX rAd)
@@ -839,16 +1309,16 @@ def cmpIRT : XIR :=
   (.seq (.input rQL rX) (.seq (.blk (tagPs rTa rQL)) (.seq (loadHdrIR rHa rTa rPa)
   (.seq (.input rQL rY) (.seq (.blk (tagPs rTb rQL)) (.seq (loadHdrIR rHb rTb rPb)
   (.seq (.blk [.op .ltu rF rX rY])
-  (.seq cmpWord3Mchg (.seq (cmpWord 2) (.seq (cmpWord 1) (.seq (cmpWord 0)
+  (.seq cmpWord3Mchg (.seq cmpWord2Mchg (.seq (cmpWord 1) (.seq (cmpWord 0)
   (.blk [.op .ltu rG rHa rHb, .op .eq rH rHa rHb, .op .and rH rH rF, .op .or rF rG rH,
          .op .ltu rG rTa rTb, .op .eq rH rTa rTb, .op .and rH rH rF, .op .or rF rG rH])))))))))))))))))
 
 theorem wf_cmpIRT : WF cmpIRT := by
-  simp +decide [cmpIRT, aposIR, ceil8Ps, tagPs, loadHdrIR, cmpWord3Mchg, mchgMaskPs, cmpWord,
+  simp +decide [cmpIRT, aposIR, ceil8Ps, tagPs, loadHdrIR, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, cmpWord,
     WF, Prim.dst, rAd, rX, rY, rPa, rPb, rQL, rKc, rT1, rT2, rTa, rTb, rHa, rHb, rG, rH, rF, rKa, rKb, rMkM]
 
 theorem lo_cmpIRT : Lo cmpIRT := by
-  simp +decide [cmpIRT, aposIR, ceil8Ps, tagPs, loadHdrIR, cmpWord3Mchg, mchgMaskPs, cmpWord,
+  simp +decide [cmpIRT, aposIR, ceil8Ps, tagPs, loadHdrIR, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, cmpWord,
     Lo, Prim.dst, regs, rAd, rX, rY, rPa, rPb, rQL, rKc, rT1, rT2, rTa, rTb, rHa, rHb, rG, rH, rF, rKa, rKb, rMkM]
 
 private theorem cmpWord3Mchg_sem (I : Array Word) (s : St) (hM : Inv s.M)
@@ -920,6 +1390,75 @@ private theorem cmpWord3Mchg_sem (I : Array Word) (s : St) (hM : Inv s.M)
   have hF : rF < s4.M.size := by unfold rF; omega
   simp only [p5, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [hKa4, hKb4, hF4, fold_bW]
 
+private theorem cmpWord2Mchg_sem (I : Array Word) (s : St) (hM : Inv s.M)
+    {x y : Word} (hpa : Lvm.X.rd s.M rPa = aposW I x) (hpb : Lvm.X.rd s.M rPb = aposW I y)
+    (hha : Lvm.X.rd s.M rHa = mchgHdrKey I x) (hhb : Lvm.X.rd s.M rHb = mchgHdrKey I y)
+    {p : Bool} (hf : Lvm.X.rd s.M rF = bW p) :
+    Lvm.X.rd (semXIR I cmpWord2Mchg s).M rF =
+      bW (decide (mchgMask2Word (mchgHdrKey I x) ((ansW I x).getD 2 0) <
+            mchgMask2Word (mchgHdrKey I y) ((ansW I y).getD 2 0)) ||
+          (decide (mchgMask2Word (mchgHdrKey I x) ((ansW I x).getD 2 0) =
+            mchgMask2Word (mchgHdrKey I y) ((ansW I y).getD 2 0)) && p)) := by
+  have hs := hM.1; simp only [regs] at hs
+  let p1 : XIR := .seq (.blk [.const rKc 2, .op .add rAd rPa rKc]) (.input rKa rAd)
+  let p3 : XIR := .seq (.blk [.const rKc 2, .op .add rAd rPb rKc]) (.input rKb rAd)
+  let p5 : XIR := .blk [.op .ltu rG rKa rKb, .op .eq rH rKa rKb, .op .and rH rH rF, .op .or rF rG rH]
+  have wf1 : WF p1 := by simp +decide [p1, WF, Prim.dst, rKc, rAd, rKa]
+  have wf2 : WF (.blk (mchgMask2Ps rKa rHa)) := wf_mchgMask2Ps rKa rHa (by decide)
+  have wf3 : WF p3 := by simp +decide [p3, WF, Prim.dst, rKc, rAd, rKb]
+  have wf4 : WF (.blk (mchgMask2Ps rKb rHb)) := wf_mchgMask2Ps rKb rHb (by decide)
+  have hdec : semXIR I cmpWord2Mchg s =
+      semXIR I p5 (semXIR I (.blk (mchgMask2Ps rKb rHb)) (semXIR I p3 (semXIR I (.blk (mchgMask2Ps rKa rHa)) (semXIR I p1 s)))) := by
+    unfold cmpWord2Mchg; simp only [p1, p3, p5, semXIR_seq]
+  rw [hdec]
+  have hM1 := inv_sem I wf1 hM
+  have hKa1 : Lvm.X.rd (semXIR I p1 s).M rKa = (ansW I x).getD 2 0 := by
+    rw [← ansW_getD I x (by decide : 2 < 4)]
+    simp only [p1, semXIR_seq, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [hpa, XOp.eval]
+    rfl
+  have hfr1 : ∀ r ∈ [rPb, rHa, rHb, rF], Lvm.X.rd (semXIR I p1 s).M r = Lvm.X.rd s.M r := fun r hr =>
+    frame I p1 s wf1 hM r ((by decide : ∀ q ∈ [rPb, rHa, rHb, rF], q < regs) r hr) (by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hr
+      rcases hr with rfl | rfl | rfl | rfl <;> simp +decide [p1, Writes, Prim.dst, rKc, rAd, rKa, rPb, rHa, rHb, rF])
+  generalize semXIR I p1 s = s1 at hM1 hKa1 hfr1 ⊢
+  have hM2 := inv_sem I wf2 hM1
+  have hKa2 : Lvm.X.rd (semXIR I (.blk (mchgMask2Ps rKa rHa)) s1).M rKa = mchgMask2Word (mchgHdrKey I x) ((ansW I x).getD 2 0) := by
+    rw [mchgMask2Ps_sem I s1 hM1 (.inl rfl) (.inl rfl), hKa1, hfr1 rHa (by simp), hha]
+  have hfr2 : ∀ r ∈ [rPb, rHb, rF], Lvm.X.rd (semXIR I (.blk (mchgMask2Ps rKa rHa)) s1).M r = Lvm.X.rd s.M r := fun r hr =>
+    (frame I _ s1 wf2 hM1 r ((by decide : ∀ q ∈ [rPb, rHb, rF], q < regs) r hr) (by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hr
+      rcases hr with rfl | rfl | rfl <;> exact nw_mchgMask2Ps _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide))).trans
+      (hfr1 r ((by decide : ∀ q ∈ [rPb, rHb, rF], q ∈ [rPb, rHa, rHb, rF]) r hr))
+  generalize semXIR I (.blk (mchgMask2Ps rKa rHa)) s1 = s2 at hM2 hKa2 hfr2 ⊢
+  have hM3 := inv_sem I wf3 hM2
+  have hs2 := hM2.1; simp only [regs] at hs2
+  have hKb3 : Lvm.X.rd (semXIR I p3 s2).M rKb = (ansW I y).getD 2 0 := by
+    rw [← ansW_getD I y (by decide : 2 < 4)]
+    simp only [p3, semXIR_seq, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [hfr2 rPb (by simp), hpb, XOp.eval]
+    rfl
+  have hfr3 : ∀ r ∈ [rKa, rHb, rF], Lvm.X.rd (semXIR I p3 s2).M r = Lvm.X.rd s2.M r := fun r hr =>
+    frame I p3 s2 wf3 hM2 r ((by decide : ∀ q ∈ [rKa, rHb, rF], q < regs) r hr) (by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hr
+      rcases hr with rfl | rfl | rfl <;> simp +decide [p3, Writes, Prim.dst, rKc, rAd, rKb, rKa, rHb, rF])
+  generalize semXIR I p3 s2 = s3 at hM3 hKb3 hfr3 ⊢
+  have hM4 := inv_sem I wf4 hM3
+  have hKb4 : Lvm.X.rd (semXIR I (.blk (mchgMask2Ps rKb rHb)) s3).M rKb = mchgMask2Word (mchgHdrKey I y) ((ansW I y).getD 2 0) := by
+    rw [mchgMask2Ps_sem I s3 hM3 (.inr rfl) (.inr rfl), hKb3, hfr3 rHb (by simp), hfr2 rHb (by simp), hhb]
+  have hKa4 : Lvm.X.rd (semXIR I (.blk (mchgMask2Ps rKb rHb)) s3).M rKa = mchgMask2Word (mchgHdrKey I x) ((ansW I x).getD 2 0) :=
+    (frame I _ s3 wf4 hM3 rKa (by decide)
+      (nw_mchgMask2Ps _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide))).trans
+      ((hfr3 rKa (by simp)).trans hKa2)
+  have hF4 : Lvm.X.rd (semXIR I (.blk (mchgMask2Ps rKb rHb)) s3).M rF = bW p :=
+    (frame I _ s3 wf4 hM3 rF (by decide)
+      (nw_mchgMask2Ps _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide))).trans
+      ((hfr3 rF (by simp)).trans ((hfr2 rF (by simp)).trans hf))
+  generalize semXIR I (.blk (mchgMask2Ps rKb rHb)) s3 = s4 at hM4 hKa4 hKb4 hF4 ⊢
+  have hs4 := hM4.1; simp only [regs] at hs4
+  have hG : rG < s4.M.size := by unfold rG; omega
+  have hH : rH < s4.M.size := by unfold rH; omega
+  have hF : rF < s4.M.size := by unfold rF; omega
+  simp only [p5, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [hKa4, hKb4, hF4, fold_bW]
+
 set_option maxHeartbeats 1500000 in
 theorem cmpIRT_sem (I : Array Word) (s : St) (hM : Inv s.M)
     (hi : regs ≤ (Lvm.X.rd s.M rSrc + Lvm.X.rd s.M rI).toNat) (hj : regs ≤ (Lvm.X.rd s.M rSrc + Lvm.X.rd s.M rJ).toNat) :
@@ -967,7 +1506,7 @@ theorem cmpIRT_sem (I : Array Word) (s : St) (hM : Inv s.M)
   have wftB : WF qTagB := by
     simp +decide [qTagB, tagPs, loadHdrIR, WF, Prim.dst, rQL, rTb, rKc, rT1, rT2, rG, rAd, rHb]
   have hcmpeq : semXIR I cmpIRT s =
-      semXIR I (.seq (.blk [.op .ltu rF rX rY]) (.seq cmpWord3Mchg (.seq (cmpWord 2) (.seq (cmpWord 1) (.seq (cmpWord 0)
+      semXIR I (.seq (.blk [.op .ltu rF rX rY]) (.seq cmpWord3Mchg (.seq cmpWord2Mchg (.seq (cmpWord 1) (.seq (cmpWord 0)
         (.blk [.op .ltu rG rHa rHb, .op .eq rH rHa rHb, .op .and rH rH rF, .op .or rF rG rH,
                .op .ltu rG rTa rTb, .op .eq rH rTa rTb, .op .and rH rH rF, .op .or rF rG rH]))))))
         (semXIR I qTagB (semXIR I qTagA (semXIR I qAp (semXIR I qLoad s)))) := by
@@ -1098,8 +1637,23 @@ theorem cmpIRT_sem (I : Array Word) (s : St) (hM : Inv s.M)
     rw [cmpWord_sem I st hM' w (by omega), hfr rPa (by simp), hPa2, hfr rPb (by simp), hPb2, hF',
       ← ansW_getD I x hw, ← ansW_getD I y hw, fold_bW]
   rw [semXIR_seq]
-  obtain ⟨hM2', hfr2', hF2⟩ := stepW s3 2 _ hM3 (by decide) hfr3 hF3
-  generalize semXIR I (cmpWord 2) s3 = s4 at hM2' hfr2' hF2
+  have hwf2 : WF cmpWord2Mchg := by
+    simp +decide [cmpWord2Mchg, mchgMask2Ps, WF, Prim.dst, rKc, rAd, rKa, rKb, rT1, rT2, rMkM, rG, rH, rF]
+  have hM2' := inv_sem I hwf2 hM3
+  have hF2 := cmpWord2Mchg_sem I s3 hM3 ((hfr3 rPa (by simp)).trans hPa2) ((hfr3 rPb (by simp)).trans hPb2)
+    ((hfr3 rHa (by simp)).trans hHa2) ((hfr3 rHb (by simp)).trans hHb2) hF3
+  have hfr2' : ∀ r ∈ [rPa, rPb, rTa, rHa, rTb, rHb],
+      Lvm.X.rd (semXIR I cmpWord2Mchg s3).M r = Lvm.X.rd s2.M r := fun r hr =>
+    (frame I _ s3 hwf2 hM3 r ((by decide : ∀ q ∈ [rPa, rPb, rTa, rHa, rTb, rHb], q < regs) r hr) (by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hr
+      rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;>
+      · simp only [cmpWord2Mchg, Writes, not_or]
+        refine ⟨by simp +decide [Prim.dst, rKc, rAd, rPa, rPb, rTa, rHa, rTb, rHb],
+          by decide, nw_mchgMask2Ps _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide),
+          by simp +decide [Prim.dst, rKc, rAd, rPa, rPb, rTa, rHa, rTb, rHb],
+          by decide, nw_mchgMask2Ps _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide),
+          by simp +decide [Prim.dst, rG, rH, rF, rPa, rPb, rTa, rHa, rTb, rHb]⟩)).trans (hfr3 r hr)
+  generalize semXIR I cmpWord2Mchg s3 = s4 at hM2' hfr2' hF2
   rw [semXIR_seq]
   obtain ⟨hM1', hfr1', hF1⟩ := stepW s4 1 _ hM2' (by decide) hfr2' hF2
   generalize semXIR I (cmpWord 1) s4 = s5 at hM1' hfr1' hF1
@@ -1134,25 +1688,25 @@ theorem wf_chooseIRT : WF chooseIRT := ⟨⟨wf_cmpIRT, by simp +decide [WF, Pri
 theorem lo_chooseIRT : Lo chooseIRT := ⟨⟨lo_cmpIRT, by simp +decide [Lo, Prim.dst, regs, rF]⟩, by simp +decide [Lo, Prim.dst, regs, rF]⟩
 
 theorem nw_chooseIRT : ∀ r ∈ regL, ¬ Writes chooseIRT r := by
-  simp +decide [regL, Writes, chooseIRT, cmpIRT, cmpWord3Mchg, mchgMaskPs, tagPs, loadHdrIR, cmpWord,
+  simp +decide [regL, Writes, chooseIRT, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs, loadHdrIR, cmpWord,
     aposIR, ceil8Ps, Prim.dst, rAd, rX, rY, rPa, rPb, rKa, rKb, rF, rG, rH, rQL, rKc, rT1, rT2,
     rTa, rTb, rHa, rHb, rMkM, rI, rIE, rJ, rJE, rKk, rW2, rN, rSrc, rDst]
 
 theorem wf_idxIR4T (bX pL : ℕ) : WF (idxIR4T bX pL) := by
   simp +decide [idxIR4T, walkIR4, walkPre4, walkBody, sortIR4T, sortPre4, passIR4T, passPre4, swapPs,
-    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, mchgMaskPs, tagPs,
+    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs,
     loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, WF, Writes, Prim.dst, rA, rN, rP, rXA, rQL,
     rT1, rT2, rKc, rCW, rW2, rSrc, rDst, rI, rIE, rJ, rJE, rKk, rAd, rX, rY, rPa, rPb, rKa, rKb,
     rF, rG, rH, rCP, rNP, rCS, rNS, rV, rTa, rTb, rHa, rHb, rMkM, regs, cTmp, cOne]
 
 theorem outs_idxIR4T (bX pL t : ℕ) : outs (idxIR4T bX pL) t = 0 := by
   simp [idxIR4T, walkIR4, walkPre4, walkBody, sortIR4T, sortPre4, passIR4T, passPre4, swapPs,
-    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, mchgMaskPs, tagPs,
+    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs,
     loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, outs]
 
 theorem hasOut_idxIR4T (bX pL : ℕ) : hasOut (idxIR4T bX pL) = false := by
   simp [idxIR4T, walkIR4, walkPre4, walkBody, sortIR4T, sortPre4, passIR4T, passPre4, swapPs,
-    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, mchgMaskPs, tagPs,
+    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs,
     loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, hasOut]
 
 def idxIR4TSize : ℕ := sizeIR (idxIR4T 0 0)
@@ -1160,23 +1714,23 @@ def idxIR4TSize : ℕ := sizeIR (idxIR4T 0 0)
 theorem sizeIR_idxIR4T_val (bX pL : ℕ) : sizeIR (idxIR4T bX pL) = idxIR4TSize := by
   unfold idxIR4TSize
   simp only [idxIR4T, walkIR4, walkPre4, walkBody, sortIR4T, sortPre4, passIR4T, passPre4, swapPs,
-    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, mchgMaskPs, tagPs,
+    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs,
     loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, sizeIR, blkSteps,
     List.length_cons, List.length_nil, List.length_append]
 
 theorem sizeIR_idxIR4T_le (bX pL : ℕ) : sizeIR (idxIR4T bX pL) ≤ 800 := by
   rw [sizeIR_idxIR4T_val]; decide +kernel
 
-theorem cost_idxIR4T (bX pL t : ℕ) : cost (idxIR4T bX pL) t ≤ 2592 + t / 5 * 27487 := by
+theorem cost_idxIR4T (bX pL t : ℕ) : cost (idxIR4T bX pL) t ≤ 2592 + t / 5 * 38000 := by
   simp only [idxIR4T, walkIR4, walkPre4, walkBody, sortIR4T, sortPre4, passIR4T, passPre4, swapPs,
-    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, mchgMaskPs, tagPs,
+    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs,
     loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, cost, blkSteps,
     List.length_cons, List.length_nil, List.length_append, Aff.eval, Nat.one_mul]
   norm_num
   (clear * - t; omega)
 
 private theorem noLoopT_stepIRT : NoLoopT stepIRT := by
-  simp [stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, loadHdrIR,
+  simp [stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, loadHdrIR,
     cmpWord, aposIR, NoLoopT]
 
 theorem safe_idxIR4T (bX pL : ℕ) {I : Array Word} {t : ℕ} (hp : pL < 2 ^ 64)
@@ -1514,37 +2068,37 @@ theorem wf_readAtDyn (d pLAddr : ℕ) (hd : 4 ≤ d) : WF (readAtDyn d pLAddr) :
 theorem wf_idxIR4TDyn (bX pLAddr : ℕ) : WF (idxIR4TDyn bX pLAddr) := by
   simp +decide [idxIR4TDyn, walkIR4Dyn, walkPre4Dyn, walkBody, sortIR4TDyn, sortPre4Dyn,
     passIR4TDyn, passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT,
-    cmpWord3Mchg, mchgMaskPs, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn,
+    cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn,
     WF, Writes, Prim.dst, rA, rN, rP, rXA, rQL, rT1, rT2, rKc, rCW, rW2, rSrc, rDst, rI, rIE, rJ,
     rJE, rKk, rAd, rX, rY, rPa, rPb, rKa, rKb, rF, rG, rH, rCP, rNP, rCS, rNS, rV, rTa, rTb,
     rHa, rHb, rMkM, regs, cTmp, cOne]
 
 theorem outs_idxIR4TDyn (bX pLAddr t : ℕ) : outs (idxIR4TDyn bX pLAddr) t = 0 := by
   simp [idxIR4TDyn, walkIR4Dyn, walkPre4Dyn, walkBody, sortIR4TDyn, sortPre4Dyn, passIR4TDyn,
-    passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg,
-    mchgMaskPs, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn, outs]
+    passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg,
+    mchgMaskPs, mchgMask2Ps, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn, outs]
 
 theorem hasOut_idxIR4TDyn (bX pLAddr : ℕ) : hasOut (idxIR4TDyn bX pLAddr) = false := by
   simp [idxIR4TDyn, walkIR4Dyn, walkPre4Dyn, walkBody, sortIR4TDyn, sortPre4Dyn, passIR4TDyn,
-    passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg,
-    mchgMaskPs, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn, hasOut]
+    passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg,
+    mchgMaskPs, mchgMask2Ps, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn, hasOut]
 
 def idxIR4TDynSize : ℕ := sizeIR (idxIR4TDyn 0 0)
 
 theorem sizeIR_idxIR4TDyn_val (bX pLAddr : ℕ) : sizeIR (idxIR4TDyn bX pLAddr) = idxIR4TDynSize := by
   unfold idxIR4TDynSize
   simp only [idxIR4TDyn, walkIR4Dyn, walkPre4Dyn, walkBody, sortIR4TDyn, sortPre4Dyn, passIR4TDyn,
-    passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg,
-    mchgMaskPs, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn, sizeIR, blkSteps,
+    passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg,
+    mchgMaskPs, mchgMask2Ps, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn, sizeIR, blkSteps,
     List.length_cons, List.length_nil, List.length_append]
 
 theorem sizeIR_idxIR4TDyn_le (bX pLAddr : ℕ) : sizeIR (idxIR4TDyn bX pLAddr) ≤ 800 := by
   rw [sizeIR_idxIR4TDyn_val]; decide +kernel
 
-theorem cost_idxIR4TDyn (bX pLAddr t : ℕ) : cost (idxIR4TDyn bX pLAddr) t ≤ 2728 + t / 5 * 27487 := by
+theorem cost_idxIR4TDyn (bX pLAddr t : ℕ) : cost (idxIR4TDyn bX pLAddr) t ≤ 2728 + t / 5 * 38000 := by
   simp only [idxIR4TDyn, walkIR4Dyn, walkPre4Dyn, walkBody, sortIR4TDyn, sortPre4Dyn, passIR4TDyn,
-    passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg,
-    mchgMaskPs, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn, cost, blkSteps,
+    passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg,
+    mchgMaskPs, mchgMask2Ps, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn, cost, blkSteps,
     List.length_cons, List.length_nil, List.length_append, Aff.eval, Nat.one_mul]
   norm_num
   (clear * - t; omega)
@@ -1922,21 +2476,12 @@ theorem idxIR4TDyn_eq_and_bounds {bX pLAddr pL : ℕ} (hpR : regs ≤ pLAddr) (h
   refine ⟨⟨hNL (by simp [walkPre4Dyn, readAtDyn, NoLoopT]) s, by rw [hWPre]; exact hRefW1⟩, ?_⟩
   rw [hWalkEq]; exact hSortBnd
 
-/-! ## 6. Lookups on `SortedT4`: legacy P17 (`lookTIR`), `sep` (`lookSepDyn`), MCHG (`lookMchgDyn`) -/
+/-! ## 6. Lookups on `SortedT4`: `sep` (`lookSepDyn`), MCHG (`lookMchgDyn`) -/
 
 /-- Fold tag comparison `sortTagW(I[rX])` vs compile-time target `st ∈ {3, 4}` on top of `rF`. -/
 def cmpTagHiIR (st : ℕ) : XIR :=
   .seq (.input rQL rX) (.blk (tagPs rKa rQL ++
     [.const rKc (toWord st), .op .ltu rG rKa rKc, .op .eq rH rKa rKc, .op .and rH rH rF, .op .or rF rG rH]))
-
-/-- Conjoin `sortTagW(I[rX]) = 3` (`qTag = 0`, P17) into `rFd`. -/
-def eqTag3IR : XIR :=
-  .seq (.input rQL rX) (.blk
-    [.const rKc 64, .op .eq rH rQL rKc,
-     .const rKc 216, .op .eq rT2 rQL rKc, .op .or rH rH rT2,
-     .const rKc 256, .op .eq rT2 rQL rKc, .op .or rH rH rT2,
-     .const rKc 512, .op .eq rT2 rQL rKc, .op .or rH rH rT2,
-     .op .and rFd rFd rH])
 
 /-- Conjoin `sortTagW(I[rX]) = 4` (`qTag = 3`, FS) into `rFd`. -/
 def eqTag4IR : XIR :=
@@ -1951,11 +2496,6 @@ def bsBodyHi (st bX : ℕ) : XIR :=
     (.seq (ansLtHiIR st) (.ite rF (.blk [.op .add rLo rMd cOne, .op .sub rLn rLn rHf,
       .op .sub rLn rLn cOne]) (.blk [.op .or rLn rHf rHf]))))) (.blk [])
 
-/-- Legacy P17 tag-3 (`qTag = 0`) lookup (`mode = 0` full 256-bit, `mode = 1` 252-bit projected). -/
-def lookTIR (mode bX pL : ℕ) : XIR :=
-  .seq (lookPre4 pL) (.seq (.loopK rCB rNB 64 (bsBodyHi 3 bX))
-    (.seq (if mode = 0 then foundIR4 bX else foundProjectedIR bX) eqTag3IR))
-
 /-- Dynamic-`pL` `lookPre4`. -/
 def lookPre4Dyn (pLAddr : ℕ) : XIR :=
   .seq (readAtDyn rN pLAddr) (.blk [.const rLo 0, .op .or rLn rN rN, .const rNB 64])
@@ -1965,14 +2505,22 @@ def lookSepDyn (bX pLAddr : ℕ) : XIR :=
   .seq (lookPre4Dyn pLAddr) (.seq (.loopK rCB rNB 64 (bsBodyHi 4 bX))
     (.seq (foundIR4 bX) eqTag4IR))
 
-/-- Inner comparison body when `I[rX] = targetLenMchg st` (equal sortTag): compare `(hdr, a0, a1, a2, mask(hdr, a3))`. -/
+/-- Compare masked word 2 (`I[rPa + 2] &&& rV`) against `rQ2` and fold into `rF`. -/
+def cmpTWord2Mchg : XIR :=
+  .seq (.blk [.const rKc 2, .op .add rAd rPa rKc])
+    (.seq (.input rKa rAd)
+      (.blk [.op .and rKa rKa rV,
+        .op .ltu rG rKa rQ2, .op .eq rH rKa rQ2, .op .and rH rH rF, .op .or rF rG rH]))
+
+/-- Inner comparison body when `I[rX] = targetLenMchg st` (equal sortTag): compare `(hdr, a0, a1, a2 &&& rV, a3 &&& rMkM)`.
+Uses loop-invariant `rMkM = mchgMask64 (rHdr % 16)` and `rV = mchgMask2_64 (rHdr % 16)` hoisted out of the 64-step binary search! -/
 def ansLtMchgBody : XIR :=
   .seq (aposIR rPa rX)
     (.seq (.blk [.op .sub rAd rPa cOne]) (.seq (.input rHa rAd)
       (.seq (.blk [.const rKc 3, .op .add rAd rPa rKc]) (.seq (.input rKa rAd)
-        (.seq (.blk (mchgMaskPs rKa rHa))
+        (.seq (.blk [.op .and rKa rKa rMkM])
           (.seq (.blk [.op .ltu rF rKa rQ3])
-            (.seq (cmpTWord 2 rQ2) (.seq (cmpTWord 1 rQ1) (.seq (cmpTWord 0 rQ0)
+            (.seq cmpTWord2Mchg (.seq (cmpTWord 1 rQ1) (.seq (cmpTWord 0 rQ0)
               (.blk [.op .ltu rG rHa rHdr, .op .eq rH rHa rHdr, .op .and rH rH rF, .op .or rF rG rH]))))))))))
 
 /-- Fast tag-less comparison when `I[rX] ≠ targetLenMchg st` (`st ∈ {0, 1, 2}`). -/
@@ -2002,126 +2550,26 @@ def foundMchgIR (st bX : ℕ) : XIR :=
               .const rKc (toWord (targetLenMchg st)), .op .eq rH rQL rKc, .op .and rFd rFd rH,
               .op .eq rH rHa rHdr, .op .and rFd rFd rH,
               .op .ltu rH rX crSep, .op .and rFd rFd rH])
-              (.seq (eqTWord 0 rQ0) (.seq (eqTWord 1 rQ1) (.seq (eqTWord 2 rQ2)
-                (.seq (.blk [.const rKc 3, .op .add rAd rPa rKc]) (.seq (.input rKa rAd)
-                  (.seq (.blk (mchgMaskPs rKa rHa))
-                    (.blk [.op .eq rH rKa rQ3, .op .and rFd rFd rH])))))))))))))
+              (.seq (eqTWord 0 rQ0) (.seq (eqTWord 1 rQ1)
+                (.seq (.blk [.const rKc 2, .op .add rAd rPa rKc]) (.seq (.input rKa rAd)
+                  (.seq (.blk (mchgMask2Ps rKa rHa)) (.seq (.blk [.op .eq rH rKa rQ2, .op .and rFd rFd rH])
+                    (.seq (.blk [.const rKc 3, .op .add rAd rPa rKc]) (.seq (.input rKa rAd)
+                      (.seq (.blk (mchgMaskPs rKa rHa))
+                        (.blk [.op .eq rH rKa rQ3, .op .and rFd rFd rH]))))))))))))))))
 
-/-- Dynamic-`pL` MCHG lookup (`st ∈ {0, 1, 2}`: `0 = 69 B`, `1 = 349 B`, `2 = 365 B`),
-searching `(st, rHdr, rQ0..rQ3)` and checking commit-freeze `rX < crSep`. -/
+/-- Dynamic-`pL` MCHG lookup (`st ∈ {0, 1, 2}`: `0 = 69 B`, `1 = 349 B`, `2 = 261 B`),
+searching `(st, rHdr, rQ0..rQ3)` and checking commit-freeze `rX < crSep`.
+Hoists `mchgMaskRegPs rHdr` once before the 64-step binary search (`-1,449` steps/lookup!). -/
 def lookMchgDyn (st bX pLAddr : ℕ) : XIR :=
-  .seq (lookPre4Dyn pLAddr) (.seq (.loopK rCB rNB 64 (bsBodyMchg st bX)) (foundMchgIR st bX))
+  .seq (lookPre4Dyn pLAddr)
+    (.seq (.blk (mchgMaskRegPs rHdr))
+      (.seq (.loopK rCB rNB 64 (bsBodyMchg st bX)) (foundMchgIR st bX)))
 
-/-! ## 7. Structural properties, costs, and exact semantics of `lookTIR`, `lookSepDyn`, `lookMchgDyn` -/
-
-theorem wf_cmpTagHiIR (st : ℕ) : WF (cmpTagHiIR st) := by
-  simp +decide [cmpTagHiIR, tagPs, WF, Prim.dst, rQL, rKc, rT1, rT2, rKa, rG, rH, rF]
-
-theorem lo_cmpTagHiIR (st : ℕ) : Lo (cmpTagHiIR st) := by
-  simp +decide [cmpTagHiIR, tagPs, Lo, Prim.dst, regs, rQL, rKc, rT1, rT2, rKa, rG, rH, rF]
-
-theorem wf_eqTag3IR : WF eqTag3IR := by
-  simp +decide [eqTag3IR, WF, Prim.dst, rQL, rKc, rH, rT2, rFd]
-
-theorem lo_eqTag3IR : Lo eqTag3IR := by
-  simp +decide [eqTag3IR, Lo, Prim.dst, regs, rQL, rKc, rH, rT2, rFd]
-
-theorem wf_eqTag4IR : WF eqTag4IR := by
-  simp +decide [eqTag4IR, tagPs, WF, Prim.dst, rQL, rKc, rT1, rT2, rKa, rH, rFd]
-
-theorem lo_eqTag4IR : Lo eqTag4IR := by
-  simp +decide [eqTag4IR, tagPs, Lo, Prim.dst, regs, rQL, rKc, rT1, rT2, rKa, rH, rFd]
-
-theorem wf_ansLtHiIR (st : ℕ) : WF (ansLtHiIR st) := ⟨wf_ansLtIR, wf_cmpTagHiIR st⟩
-
-theorem wf_bsBodyHi (st bX : ℕ) : WF (bsBodyHi st bX) := by
-  refine ⟨?_, by simp +decide [WF]⟩
-  simp +decide [WF, Prim.dst, rKc, rHf, rMd, rAd, rX, rLo, rLn, wf_ansLtHiIR]
-
-theorem lo_bsBodyHi (st bX : ℕ) : Lo (bsBodyHi st bX) := by
-  simp +decide [bsBodyHi, ansLtHiIR, ansLtIR, aposIR, ceil8Ps, cmpTWord, cmpTagHiIR, tagPs, Lo,
-    Prim.dst, regs, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rKa, rG, rH, rF, rLo, rLn]
-
-theorem wf_lookTIR (mode bX pL : ℕ) : WF (lookTIR mode bX pL) := by
-  unfold lookTIR
-  split_ifs
-  · simp +decide [lookPre4, readAt, foundIR4, aposIR, ceil8Ps, eqTWord, eqTag3IR,
-      bsBodyHi, ansLtHiIR, ansLtIR, cmpTWord, cmpTagHiIR, tagPs, WF, Writes, Prim.dst,
-      rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rKa, rG, rH, rF, rFd,
-      cTmp, regs]
-  · simp +decide [lookPre4, readAt, foundProjectedIR, aposIR, ceil8Ps, eqTWord, eqProjectedWord, eqTag3IR,
-      bsBodyHi, ansLtHiIR, ansLtIR, cmpTWord, cmpTagHiIR, tagPs, WF, Writes, Prim.dst,
-      rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rKa, rG, rH, rF, rFd,
-      cTmp, regs]
-
-theorem loK_lookTIR (mode bX pL : ℕ) : LoK (lookTIR mode bX pL) := by
-  unfold lookTIR
-  split_ifs <;>
-    simp +decide [lookPre4, readAt, foundIR4, foundProjectedIR, aposIR, ceil8Ps, eqTWord, eqProjectedWord,
-      eqTag3IR, bsBodyHi, ansLtHiIR, ansLtIR, cmpTWord, cmpTagHiIR, tagPs, LoK, Prim.dst, regs,
-      rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rKa, rG, rH, rF, rFd]
-
-theorem nw_lookTIR (mode bX pL : ℕ) {r : ℕ} (hr : 117 ≤ r) : ¬ Writes (lookTIR mode bX pL) r := by
-  unfold lookTIR
-  intro hw
-  split_ifs at hw <;>
-  · simp only [lookPre4, readAt, foundIR4, foundProjectedIR, aposIR, ceil8Ps, eqTWord, eqProjectedWord,
-      eqTag3IR, bsBodyHi, ansLtHiIR, ansLtIR, cmpTWord, cmpTagHiIR, tagPs, Writes, Prim.dst,
-      List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, and_false, false_and,
-      or_and_right, exists_or, exists_eq_left, exists_false,
-      rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rKa, rG, rH, rF, rFd, cTmp] at hw
-    omega
-
-theorem noLoopT_lookTIR (mode bX pL : ℕ) : NoLoopT (lookTIR mode bX pL) := by
-  unfold lookTIR; split_ifs <;>
-    simp [lookPre4, readAt, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, cmpTWord, cmpTagHiIR,
-      foundIR4, foundProjectedIR, eqTWord, eqProjectedWord, eqTag3IR, NoLoopT]
-
-theorem outs_lookTIR (mode bX pL t : ℕ) : outs (lookTIR mode bX pL) t = 0 := by
-  unfold lookTIR; split_ifs <;>
-    simp [lookPre4, readAt, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, cmpTWord, cmpTagHiIR,
-      foundIR4, foundProjectedIR, eqTWord, eqProjectedWord, eqTag3IR, outs]
-
-theorem hasOut_lookTIR (mode bX pL : ℕ) : hasOut (lookTIR mode bX pL) = false := by
-  unfold lookTIR; split_ifs <;>
-    simp [lookPre4, readAt, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, cmpTWord, cmpTagHiIR,
-      foundIR4, foundProjectedIR, eqTWord, eqProjectedWord, eqTag3IR, hasOut]
-
-theorem wf_lookSepDyn (bX pLAddr : ℕ) : WF (lookSepDyn bX pLAddr) := by
-  simp +decide [lookSepDyn, lookPre4Dyn, readAtDyn, foundIR4, aposIR, ceil8Ps, eqTWord, eqTag4IR,
-    bsBodyHi, ansLtHiIR, ansLtIR, cmpTWord, cmpTagHiIR, tagPs, WF, Writes, Prim.dst,
-    rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rKa, rG, rH, rF, rFd,
-    cTmp, regs]
-
-theorem loK_lookSepDyn (bX pLAddr : ℕ) : LoK (lookSepDyn bX pLAddr) := by
-  simp +decide [lookSepDyn, lookPre4Dyn, readAtDyn, foundIR4, aposIR, ceil8Ps, eqTWord, eqTag4IR,
-    bsBodyHi, ansLtHiIR, ansLtIR, cmpTWord, cmpTagHiIR, tagPs, LoK, Prim.dst, regs,
-    rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rKa, rG, rH, rF, rFd]
-
-theorem nw_lookSepDyn (bX pLAddr : ℕ) {r : ℕ} (hr : 117 ≤ r) : ¬ Writes (lookSepDyn bX pLAddr) r := by
-  intro hw
-  simp only [lookSepDyn, lookPre4Dyn, readAtDyn, foundIR4, aposIR, ceil8Ps, eqTWord, eqTag4IR,
-    bsBodyHi, ansLtHiIR, ansLtIR, cmpTWord, cmpTagHiIR, tagPs, Writes, Prim.dst,
-    List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, and_false, false_and,
-    or_and_right, exists_or, exists_eq_left, exists_false,
-    rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rKa, rG, rH, rF, rFd, cTmp] at hw
-  omega
-
-theorem noLoopT_lookSepDyn (bX pLAddr : ℕ) : NoLoopT (lookSepDyn bX pLAddr) := by
-  simp [lookSepDyn, lookPre4Dyn, readAtDyn, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, cmpTWord,
-    cmpTagHiIR, foundIR4, eqTWord, eqTag4IR, NoLoopT]
-
-theorem outs_lookSepDyn (bX pLAddr t : ℕ) : outs (lookSepDyn bX pLAddr) t = 0 := by
-  simp [lookSepDyn, lookPre4Dyn, readAtDyn, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, cmpTWord,
-    cmpTagHiIR, foundIR4, eqTWord, eqTag4IR, outs]
-
-theorem hasOut_lookSepDyn (bX pLAddr : ℕ) : hasOut (lookSepDyn bX pLAddr) = false := by
-  simp [lookSepDyn, lookPre4Dyn, readAtDyn, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, cmpTWord,
-    cmpTagHiIR, foundIR4, eqTWord, eqTag4IR, hasOut]
+/-! ## 7. Structural properties, costs, and exact semantics of `lookMchgDyn` -/
 
 theorem wf_ansLtMchgBody : WF ansLtMchgBody := by
-  simp +decide [ansLtMchgBody, aposIR, ceil8Ps, mchgMaskPs, cmpTWord, WF, Prim.dst,
-    rQL, rKc, rT1, rT2, rPa, rAd, rHa, rKa, rMkM, rF, rG, rH]
+  simp +decide [ansLtMchgBody, aposIR, ceil8Ps, cmpTWord2Mchg, cmpTWord, WF, Prim.dst,
+    rQL, rKc, rT1, rT2, rPa, rAd, rHa, rKa, rF, rG, rH]
 
 theorem wf_ansLtMchgIR (st : ℕ) : WF (ansLtMchgIR st) := by
   match st with
@@ -2135,32 +2583,32 @@ theorem wf_bsBodyMchg (st bX : ℕ) : WF (bsBodyMchg st bX) := by
 theorem lo_bsBodyMchg (st bX : ℕ) : Lo (bsBodyMchg st bX) := by
   match st with
   | 0 | 1 | _ + 2 =>
-    simp +decide [bsBodyMchg, ansLtMchgIR, ansLtMchgBody, tagLtMchgPs, aposIR, ceil8Ps, mchgMaskPs,
-      cmpTWord, Lo, Prim.dst, regs, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rHa, rKa, rMkM,
+    simp +decide [bsBodyMchg, ansLtMchgIR, ansLtMchgBody, tagLtMchgPs, aposIR, ceil8Ps,
+      cmpTWord2Mchg, cmpTWord, Lo, Prim.dst, regs, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rHa, rKa,
       rF, rG, rH, rLo, rLn]
 
 theorem wf_foundMchgIR (st bX : ℕ) : WF (foundMchgIR st bX) := by
-  simp +decide [foundMchgIR, aposIR, ceil8Ps, eqTWord, mchgMaskPs, WF, Prim.dst,
+  simp +decide [foundMchgIR, aposIR, ceil8Ps, eqTWord, mchgMask2Ps, mchgMaskPs, mchgMaskRegPs, WF, Prim.dst,
     rKc, rAd, rX, rQL, rT1, rT2, rPa, rHa, rFd, rH, rKa, rMkM]
 
 theorem lo_foundMchgIR (st bX : ℕ) : Lo (foundMchgIR st bX) := by
-  simp +decide [foundMchgIR, aposIR, ceil8Ps, eqTWord, mchgMaskPs, Lo, Prim.dst, regs,
+  simp +decide [foundMchgIR, aposIR, ceil8Ps, eqTWord, mchgMask2Ps, mchgMaskPs, mchgMaskRegPs, Lo, Prim.dst, regs,
     rKc, rAd, rX, rQL, rT1, rT2, rPa, rHa, rFd, rH, rKa, rMkM]
 
 theorem wf_lookMchgDyn (st bX pLAddr : ℕ) : WF (lookMchgDyn st bX pLAddr) := by
   match st with
   | 0 | 1 | _ + 2 =>
     simp +decide [lookMchgDyn, lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody,
-      tagLtMchgPs, foundMchgIR, aposIR, ceil8Ps, eqTWord, cmpTWord, mchgMaskPs, WF, Writes, Prim.dst,
-      rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rHa, rKa, rMkM,
+      tagLtMchgPs, foundMchgIR, aposIR, ceil8Ps, eqTWord, cmpTWord2Mchg, cmpTWord, mchgMask2Ps, mchgMaskPs, mchgMaskRegPs,
+      WF, Writes, Prim.dst, rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rHa, rKa, rMkM, rV,
       rF, rG, rH, rFd, cTmp, regs]
 
 theorem loK_lookMchgDyn (st bX pLAddr : ℕ) : LoK (lookMchgDyn st bX pLAddr) := by
   match st with
   | 0 | 1 | _ + 2 =>
     simp +decide [lookMchgDyn, lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody,
-      tagLtMchgPs, foundMchgIR, aposIR, ceil8Ps, eqTWord, cmpTWord, mchgMaskPs, LoK, Prim.dst, regs,
-      rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rHa, rKa, rMkM,
+      tagLtMchgPs, foundMchgIR, aposIR, ceil8Ps, eqTWord, cmpTWord2Mchg, cmpTWord, mchgMask2Ps, mchgMaskPs, mchgMaskRegPs,
+      LoK, Prim.dst, regs, rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rHa, rKa, rMkM, rV,
       rF, rG, rH, rFd]
 
 theorem nw_lookMchgDyn (st bX pLAddr : ℕ) {r : ℕ} (hr : 117 ≤ r) (h1 : r ≠ rHa) (h2 : r ≠ rMkM) :
@@ -2171,10 +2619,10 @@ theorem nw_lookMchgDyn (st bX pLAddr : ℕ) {r : ℕ} (hr : 117 ≤ r) (h1 : r �
   match st with
   | 0 | 1 | _ + 2 =>
     simp only [lookMchgDyn, lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody,
-      tagLtMchgPs, foundMchgIR, aposIR, ceil8Ps, eqTWord, cmpTWord, mchgMaskPs, Writes, Prim.dst,
-      List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, and_false, false_and,
+      tagLtMchgPs, foundMchgIR, aposIR, ceil8Ps, eqTWord, cmpTWord2Mchg, cmpTWord, mchgMask2Ps, mchgMaskPs, mchgMaskRegPs,
+      Writes, Prim.dst, List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, and_false, false_and,
       or_and_right, exists_or, exists_eq_left, exists_false,
-      rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rHa, rKa, rMkM,
+      rN, rA, rLo, rLn, rNB, rCB, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rHa, rKa, rMkM, rV,
       rF, rG, rH, rFd, cTmp] at hw
     omega
 
@@ -2182,911 +2630,45 @@ theorem noLoopT_lookMchgDyn (st bX pLAddr : ℕ) : NoLoopT (lookMchgDyn st bX pL
   match st with
   | 0 | 1 | _ + 2 =>
     simp [lookMchgDyn, lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody,
-      foundMchgIR, aposIR, eqTWord, cmpTWord, NoLoopT]
+      foundMchgIR, aposIR, eqTWord, cmpTWord2Mchg, cmpTWord, NoLoopT]
 
 theorem outs_lookMchgDyn (st bX pLAddr t : ℕ) : outs (lookMchgDyn st bX pLAddr) t = 0 := by
   match st with
   | 0 | 1 | _ + 2 =>
     simp [lookMchgDyn, lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody,
-      foundMchgIR, aposIR, eqTWord, cmpTWord, outs]
+      foundMchgIR, aposIR, eqTWord, cmpTWord2Mchg, cmpTWord, outs]
 
 theorem hasOut_lookMchgDyn (st bX pLAddr : ℕ) : hasOut (lookMchgDyn st bX pLAddr) = false := by
   match st with
   | 0 | 1 | _ + 2 =>
     simp [lookMchgDyn, lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody,
-      foundMchgIR, aposIR, eqTWord, cmpTWord, hasOut]
+      foundMchgIR, aposIR, eqTWord, cmpTWord2Mchg, cmpTWord, hasOut]
 
-def lookTIRSize (mode : ℕ) : ℕ := sizeIR (lookTIR mode 0 0)
-def lookTIRCost (mode : ℕ) : ℕ := cost (lookTIR mode 0 0) 0
-def lookSepDynSize : ℕ := sizeIR (lookSepDyn 0 0)
-def lookSepDynCost : ℕ := cost (lookSepDyn 0 0) 0
 def lookMchgDynSize (st : ℕ) : ℕ := sizeIR (lookMchgDyn st 0 0)
 def lookMchgDynCost (st : ℕ) : ℕ := cost (lookMchgDyn st 0 0) 0
-
-theorem sizeIR_lookTIR (mode bX pL : ℕ) : sizeIR (lookTIR mode bX pL) = lookTIRSize mode := by
-  unfold lookTIRSize lookTIR; split_ifs <;>
-    simp [lookPre4, readAt, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, ceil8Ps, cmpTWord, cmpTagHiIR,
-      tagPs, foundIR4, foundProjectedIR, eqTWord, eqProjectedWord, eqTag3IR, sizeIR, blkSteps]
-
-theorem cost_lookTIR (mode bX pL t : ℕ) : cost (lookTIR mode bX pL) t = lookTIRCost mode := by
-  unfold lookTIRCost lookTIR; split_ifs <;>
-    simp [lookPre4, readAt, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, ceil8Ps, cmpTWord, cmpTagHiIR,
-      tagPs, foundIR4, foundProjectedIR, eqTWord, eqProjectedWord, eqTag3IR, cost, blkSteps]
-
-theorem sizeIR_lookSepDyn (bX pLAddr : ℕ) : sizeIR (lookSepDyn bX pLAddr) = lookSepDynSize := by
-  unfold lookSepDynSize lookSepDyn
-  simp [lookPre4Dyn, readAtDyn, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, ceil8Ps, cmpTWord, cmpTagHiIR,
-    tagPs, foundIR4, eqTWord, eqTag4IR, sizeIR, blkSteps]
-
-theorem cost_lookSepDyn (bX pLAddr t : ℕ) : cost (lookSepDyn bX pLAddr) t = lookSepDynCost := by
-  unfold lookSepDynCost lookSepDyn
-  simp [lookPre4Dyn, readAtDyn, bsBodyHi, ansLtHiIR, ansLtIR, aposIR, ceil8Ps, cmpTWord, cmpTagHiIR,
-    tagPs, foundIR4, eqTWord, eqTag4IR, cost, blkSteps]
 
 theorem sizeIR_lookMchgDyn (st bX pLAddr : ℕ) : sizeIR (lookMchgDyn st bX pLAddr) = lookMchgDynSize st := by
   unfold lookMchgDynSize lookMchgDyn
   match st with
   | 0 | 1 | _ + 2 =>
     simp [lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody, tagLtMchgPs, foundMchgIR,
-      aposIR, ceil8Ps, eqTWord, cmpTWord, mchgMaskPs, sizeIR, blkSteps]
+      aposIR, ceil8Ps, eqTWord, cmpTWord2Mchg, cmpTWord, mchgMask2Ps, mchgMaskPs, mchgMaskRegPs, sizeIR, blkSteps]
 
 theorem cost_lookMchgDyn (st bX pLAddr t : ℕ) : cost (lookMchgDyn st bX pLAddr) t = lookMchgDynCost st := by
   unfold lookMchgDynCost lookMchgDyn
   match st with
   | 0 | 1 | _ + 2 =>
     simp [lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody, tagLtMchgPs, foundMchgIR,
-      aposIR, ceil8Ps, eqTWord, cmpTWord, mchgMaskPs, cost, blkSteps]
-
-/-! ### Semantics of `lookTIR` and `lookSepDyn` (`st ∈ {3, 4}`) -/
-
-def ltTHi (I : Array Word) (X : ℕ → Word) (st : ℕ) (T : List Word) (a : ℕ) : Bool :=
-  lexW (sortTagW (I.getD (X a).toNat 0) :: ansW I (X a)) (toWord st :: T)
-
-private theorem cmpTagHiIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (st : ℕ) {p : Bool}
-    (hp : Lvm.X.rd s.M rF = bW p) :
-    Lvm.X.rd (semXIR I (cmpTagHiIR st) s).M rF =
-      bW (decide (sortTagW (I.getD (Lvm.X.rd s.M rX).toNat 0) < toWord st) ||
-          (decide (sortTagW (I.getD (Lvm.X.rd s.M rX).toNat 0) = toWord st) && p)) := by
-  have hs := hM.1; simp only [regs] at hs
-  have hwf1 : WF (.input rQL rX) := by simp +decide [WF, rQL]
-  have hM1 := inv_sem I hwf1 hM
-  have hQL1 : Lvm.X.rd (semXIR I (.input rQL rX) s).M rQL = I.getD (Lvm.X.rd s.M rX).toNat 0 := by
-    simp only [semXIR]; exact rd_set_self (by unfold rQL; omega)
-  have hF1 : Lvm.X.rd (semXIR I (.input rQL rX) s).M rF = bW p := by
-    simp only [semXIR]; rw [rd_set_ne (by decide), hp]
-  rw [cmpTagHiIR, semXIR_seq]
-  generalize semXIR I (.input rQL rX) s = s1 at hM1 hQL1 hF1
-  have hSplit : semXIR I (.blk (tagPs rKa rQL ++
-      [.const rKc (toWord st), .op .ltu rG rKa rKc, .op .eq rH rKa rKc, .op .and rH rH rF, .op .or rF rG rH])) s1 =
-      semXIR I (.blk [.const rKc (toWord st), .op .ltu rG rKa rKc, .op .eq rH rKa rKc, .op .and rH rH rF, .op .or rF rG rH])
-        (semXIR I (.blk (tagPs rKa rQL)) s1) := by
-    simp only [semXIR, runPrims, List.foldl_append]
-  rw [hSplit]
-  have hwfT : WF (.blk (tagPs rKa rQL)) := wf_tagPs rKa rQL (by decide)
-  have hKa := (tagPs_sem I s1 hM1 (.inr (.inr rfl))).trans (by rw [hQL1])
-  have hF2 : Lvm.X.rd (semXIR I (.blk (tagPs rKa rQL)) s1).M rF = bW p :=
-    (frame I _ s1 hwfT hM1 rF (by decide) (nw_tagPs _ _ _ (by decide) (by decide) (by decide) (by decide))).trans hF1
-  have hM2 := inv_sem I hwfT hM1
-  generalize semXIR I (.blk (tagPs rKa rQL)) s1 = s2 at hKa hF2 hM2
-  have hs2 := hM2.1; simp only [regs] at hs2
-  simp only [semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [hKa, hF2]
-  exact fold_bW _ _ p
-
-private theorem ansLtHiIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (st : ℕ) :
-    Lvm.X.rd (semXIR I (ansLtHiIR st) s).M rF =
-      bW (lexW (sortTagW (I.getD (Lvm.X.rd s.M rX).toNat 0) :: ansW I (Lvm.X.rd s.M rX))
-        (toWord st :: [Lvm.X.rd s.M rQ0, Lvm.X.rd s.M rQ1, Lvm.X.rd s.M rQ2, Lvm.X.rd s.M rQ3])) := by
-  have hF1 := ansLtIR_sem I s hM
-  have hX1 : Lvm.X.rd (semXIR I ansLtIR s).M rX = Lvm.X.rd s.M rX :=
-    frame I _ s wf_ansLtIR hM rX (by decide)
-      (by simp +decide [ansLtIR, aposIR, ceil8Ps, cmpTWord, Writes, Prim.dst,
-            rQL, rKc, rT2, rPa, rAd, rKa, rG, rH, rF, rX])
-  have hM1 := inv_sem I wf_ansLtIR hM
-  rw [ansLtHiIR, semXIR_seq, cmpTagHiIR_sem I _ hM1 st hF1, hX1]
-  rfl
-
-private theorem nw_ansLtHiIR (st : ℕ) : ∀ r ∈ [rHf, rMd] ++ srL, ¬ Writes (ansLtHiIR st) r := by
-  intro r hr
-  have h1 : ¬ Writes ansLtIR r := by
-    simp only [srL, ansLtIR, aposIR, ceil8Ps, cmpTWord, Writes, List.cons_append, List.nil_append] at hr ⊢
-    revert r hr; decide
-  have h2 : ¬ Writes (cmpTagHiIR st) r := by
-    simp only [srL, List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp +decide [cmpTagHiIR, tagPs, Writes, Prim.dst, rQL, rKc, rT1, rT2, rKa, rG, rH, rF,
-        rHf, rMd, rLo, rLn, rN, rQ0, rQ1, rQ2, rQ3]
-  exact not_or.mpr ⟨h1, h2⟩
-
-private theorem bsBodyHi_sem {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60)
-    (I : Array Word) (s : St) (hM : Inv s.M) (st : ℕ) {n lo len : ℕ} {T : List Word}
-    {X : ℕ → Word} (hR : SRegs s.M n lo len T) (hb : lo + len ≤ n) (hn : n < 2 ^ 62)
-    (hX : ∀ a < n, Lvm.X.rd s.M (bX + a) = X a) :
-    SRegs (semXIR I (bsBodyHi st bX) s).M n (bsStep (ltTHi I X st T) (lo, len)).1
-      (bsStep (ltTHi I X st T) (lo, len)).2 T := by
-  have hs := hM.1; simp only [regs] at hs
-  rw [bsBodyHi, semXIR_ite, hR.len]
-  by_cases h0 : len = 0
-  · subst h0; simp only [show toWord 0 = 0 from rfl, ↓reduceIte, bsStep]; exact hR
-  have hne : toWord len ≠ 0 := fun h => h0 (by
-    have := congrArg BitVec.toNat h; rwa [toNat_toWord (by omega)] at this)
-  rw [if_neg hne]
-  have e : bsStep (ltTHi I X st T) (lo, len) = if ltTHi I X st T (lo + len / 2) = true then
-      (lo + len / 2 + 1, len - len / 2 - 1) else (lo, len / 2) := by simp [bsStep, h0]
-  rw [e]
-  have hwf1 : WF (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
-      .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) := by
-    simp +decide [WF, Prim.dst, rKc, rHf, rMd, rAd]
-  have h1 : Lvm.X.rd (semXIR I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
-        .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rHf = toWord (len / 2) ∧
-      Lvm.X.rd (semXIR I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
-        .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rMd = toWord (lo + len / 2) ∧
-      Lvm.X.rd (semXIR I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
-        .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rAd = toWord (lo + len / 2 + bX) := by
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    refine ⟨?_, ?_, ?_⟩ <;>
-    simp (disch := first | decide | (simp only [size_set, rKc, rHf, rMd, rAd]; omega)) only [rd_set_self, rd_set_ne] <;>
-    rw [hR.len, shr_one_toWord (by omega)]
-    · rw [hR.lo, add_toWord]
-    · rw [hR.lo, add_toWord]; exact add_toWord _ _
-  have hR1 := hR.sem (I := I) hM hwf1 (by simp +decide [srL, Writes, Prim.dst, rKc, rHf, rMd, rAd, rLo, rLn, rN, rQ0, rQ1, rQ2, rQ3])
-  have hM1 := inv_sem I hwf1 hM
-  have hH1 := hframe I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
-    .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s (by simp +decide [Lo, Prim.dst, regs, rKc, rHf, rMd, rAd])
-  rw [semXIR_seq]
-  generalize semXIR I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
-    .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s = s1 at h1 hR1 hM1 hH1
-  obtain ⟨hf1, hd1, ha1⟩ := h1; have hs1 := hM1.1; simp only [regs] at hs1
-  have hx2 : Lvm.X.rd (semXIR I (.load rX rAd) s1).M rX = X (lo + len / 2) := by
-    simp only [semXIR]
-    rw [rd_set_self (by unfold rX; omega), ha1, toNat_toWord (by omega),
-      hH1 _ (by simp only [regs] at hbX ⊢; omega), Nat.add_comm (lo + len / 2) bX, hX _ (by omega)]
-  have hfr2 : ∀ q ∈ [rHf, rMd] ++ srL, Lvm.X.rd (semXIR I (.load rX rAd) s1).M q = Lvm.X.rd s1.M q := fun q hq => by
-    simp only [semXIR]; exact rd_set_ne ((by decide : ∀ r ∈ [rHf, rMd] ++ srL, rX ≠ r) q hq)
-  have hR2 := hR1.sem (I := I) (P := .load rX rAd) hM1 (by simp +decide [WF, rX])
-    (by simp +decide [srL, Writes, rX, rLo, rLn, rN, rQ0, rQ1, rQ2, rQ3])
-  have hM2 := inv_sem I (P := .load rX rAd) (by simp +decide [WF, rX]) hM1
-  rw [semXIR_seq]
-  generalize semXIR I (.load rX rAd) s1 = s2 at hx2 hfr2 hR2 hM2
-  have hF3 : Lvm.X.rd (semXIR I (ansLtHiIR st) s2).M rF = bW (ltTHi I X st T (lo + len / 2)) := by
-    rw [ansLtHiIR_sem I s2 hM2 st, hx2, hR2.q]; rfl
-  have hfr3 : ∀ q ∈ [rHf, rMd] ++ srL, Lvm.X.rd (semXIR I (ansLtHiIR st) s2).M q = Lvm.X.rd s2.M q := fun q hq =>
-    frame I _ s2 (wf_ansLtHiIR st) hM2 q ((by decide : ∀ r ∈ [rHf, rMd] ++ srL, r < regs) q hq) (nw_ansLtHiIR st q hq)
-  have hR3 := hR2.sem (I := I) (P := ansLtHiIR st) hM2 (wf_ansLtHiIR st)
-    (fun r hr => nw_ansLtHiIR st r (List.mem_append_right _ hr))
-  have hM3 := inv_sem I (wf_ansLtHiIR st) hM2
-  have hhf3 : Lvm.X.rd (semXIR I (ansLtHiIR st) s2).M rHf = toWord (len / 2) := by rw [hfr3 _ (by simp), hfr2 _ (by simp), hf1]
-  have hmd3 : Lvm.X.rd (semXIR I (ansLtHiIR st) s2).M rMd = toWord (lo + len / 2) := by rw [hfr3 _ (by simp), hfr2 _ (by simp), hd1]
-  rw [semXIR_seq]
-  generalize semXIR I (ansLtHiIR st) s2 = s3 at hF3 hR3 hM3 hhf3 hmd3
-  have hs3 := hM3.1; have hc3 : Lvm.X.rd s3.M cOne = 1 := hM3.2 0 (by decide); simp only [regs] at hs3
-  rw [semXIR_ite, hF3]
-  by_cases hp : ltTHi I X st T (lo + len / 2) = true
-  · rw [hp, if_neg bW_ne_zero, if_pos rfl]
-    refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp only [semXIR, runPrims, List.foldl, Prim.run] <;>
-    simp (disch := first | decide | (simp only [size_set, rLo, rLn]; omega)) only [rd_set_self, rd_set_ne]
-    · rw [hmd3, hc3, add_one_toWord]
-    · rw [hR3.len, hhf3, hc3, sub_toWord (by omega) (by omega), show (1 : Word) = toWord 1 from rfl, sub_toWord (by omega) (by omega)]
-    · exact hR3.n
-    · exact hR3.q
-  · rw [(Bool.not_eq_true _).mp hp, if_pos bW_false, if_neg (by simp)]
-    refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp only [semXIR, runPrims, List.foldl, Prim.run] <;>
-    simp (disch := first | decide | (simp only [size_set, rLn]; omega)) only [rd_set_self, rd_set_ne]
-    · exact hR3.lo
-    · rw [hhf3, or_self_eval]
-    · exact hR3.n
-    · exact hR3.q
-
-private theorem bsLoopHi {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60)
-    (I : Array Word) (st : ℕ) {n : ℕ} {T : List Word} {X : ℕ → Word} (hn : n < 2 ^ 62) :
-    ∀ (m : ℕ) (s : St) (lo len : ℕ), Inv s.M → SRegs s.M n lo len T → lo + len ≤ n →
-      (∀ a < n, Lvm.X.rd s.M (bX + a) = X a) →
-      Inv (iterL (semXIR I (bsBodyHi st bX)) rCB m s).M ∧
-      SRegs (iterL (semXIR I (bsBodyHi st bX)) rCB m s).M n (bsRun (ltTHi I X st T) m (lo, len)).1
-        (bsRun (ltTHi I X st T) m (lo, len)).2 T ∧
-      ∀ x, regs ≤ x → Lvm.X.rd (iterL (semXIR I (bsBodyHi st bX)) rCB m s).M x = Lvm.X.rd s.M x
-  | 0, _, _, _, hM, hR, _, _ => ⟨hM, hR, fun _ _ => rfl⟩
-  | m + 1, s, lo, len, hM, hR, hb, hX => by
-    have h1 := bsBodyHi_sem hbX hbX2 I s hM st hR hb hn hX
-    have hH := hframe I (bsBodyHi st bX) s (lo_bsBodyHi st bX)
-    have hM1 := inv_sem I (wf_bsBodyHi st bX) hM
-    have hM' : Inv (decS rCB (semXIR I (bsBodyHi st bX) s)).M := inv_of_frame hM1 (size_decS ..)
-      fun i hi => rd_decS (by simp only [rCB]; omega) _
-    have hH' : ∀ x, regs ≤ x → Lvm.X.rd (decS rCB (semXIR I (bsBodyHi st bX) s)).M x = Lvm.X.rd s.M x :=
-      fun x hx => (rd_decS (by simp only [rCB, regs] at hx ⊢; omega) _).trans (hH x hx)
-    obtain ⟨a, b, c⟩ := bsLoopHi hbX hbX2 I st hn m _ _ _ hM' h1.decS (bsStep_le hb)
-      (fun a ha => by rw [hH' _ (by simp only [regs] at hbX ⊢; omega), hX a ha])
-    simp only [iterL, bsRun]
-    exact ⟨a, b, fun x hx => (c x hx).trans (hH' x hx)⟩
-
-private theorem foundIR4_rX {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60)
-    (I : Array Word) (s : St) (hM : Inv s.M) {n lo len : ℕ} {T : List Word}
-    (hR : SRegs s.M n lo len T) (hlo : lo ≤ n) (hn : n < 2 ^ 62) :
-    Lvm.X.rd (semXIR I (foundIR4 bX) s).M rX = Lvm.X.rd s.M (bX + lo) := by
-  have hs := hM.1; simp only [regs] at hs
-  let pre : XIR := .seq (.blk [.const rKc (BitVec.ofNat 64 bX), .op .add rAd rLo rKc]) (.load rX rAd)
-  let post : XIR := .seq (aposIR rPa rX) (.seq (.blk [.op .ltu rFd rLo rN])
-      (.seq (eqTWord 0 rQ0) (.seq (eqTWord 1 rQ1) (.seq (eqTWord 2 rQ2) (eqTWord 3 rQ3)))))
-  have hwf1 : WF pre := by simp +decide [pre, WF, Prim.dst, rKc, rAd, rX]
-  have hwf2 : WF post := by simp +decide [post, aposIR, ceil8Ps, eqTWord, WF, Prim.dst, rQL, rKc, rT2, rPa, rFd, rAd, rKa, rH]
-  have hx1 : Lvm.X.rd (semXIR I pre s).M rX = Lvm.X.rd s.M (bX + lo) := by
-    simp only [pre, semXIR, runPrims, List.foldl, Prim.run]
-    rw [rd_set_self (by simp only [size_set, rX]; omega)]
-    simp (disch := first | decide | (simp only [size_set, rKc, rAd]; omega)) only [rd_set_self, rd_set_ne]
-    rw [hR.lo, show XOp.add.eval (toWord lo) (BitVec.ofNat 64 bX) = toWord (lo + bX) from add_toWord _ _,
-      toNat_toWord (by omega), rd_set_ne (by simp only [rAd, regs] at hbX ⊢; omega),
-      rd_set_ne (by simp only [rKc, regs] at hbX ⊢; omega), Nat.add_comm lo bX]
-  have hfr2 : Lvm.X.rd (semXIR I post (semXIR I pre s)).M rX = Lvm.X.rd (semXIR I pre s).M rX :=
-    frame I post _ hwf2 (inv_sem I hwf1 hM) rX (by decide)
-      (by simp +decide [post, aposIR, ceil8Ps, eqTWord, Writes, Prim.dst, rQL, rKc, rT2, rPa, rFd, rAd, rKa, rH, rX])
-  exact hfr2.trans hx1
-
-private theorem foundProjectedIR_rX {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60)
-    (I : Array Word) (s : St) (hM : Inv s.M) {n lo len : ℕ} {T : List Word}
-    (hR : SRegs s.M n lo len T) (hlo : lo ≤ n) (hn : n < 2 ^ 62) :
-    Lvm.X.rd (semXIR I (foundProjectedIR bX) s).M rX = Lvm.X.rd s.M (bX + lo) := by
-  have hs := hM.1; simp only [regs] at hs
-  let pre : XIR := .seq (.blk [.const rKc (BitVec.ofNat 64 bX), .op .add rAd rLo rKc]) (.load rX rAd)
-  let post : XIR := .seq (aposIR rPa rX) (.seq (.blk [.op .ltu rFd rLo rN])
-      (.seq (eqTWord 0 rQ0) (.seq (eqTWord 1 rQ1) (.seq (eqTWord 2 rQ2) eqProjectedWord))))
-  have hwf1 : WF pre := by simp +decide [pre, WF, Prim.dst, rKc, rAd, rX]
-  have hwf2 : WF post := by simp +decide [post, aposIR, ceil8Ps, eqTWord, eqProjectedWord, WF, Prim.dst, rQL, rKc, rT2, rPa, rFd, rAd, rKa, rH]
-  have hx1 : Lvm.X.rd (semXIR I pre s).M rX = Lvm.X.rd s.M (bX + lo) := by
-    simp only [pre, semXIR, runPrims, List.foldl, Prim.run]
-    rw [rd_set_self (by simp only [size_set, rX]; omega)]
-    simp (disch := first | decide | (simp only [size_set, rKc, rAd]; omega)) only [rd_set_self, rd_set_ne]
-    rw [hR.lo, show XOp.add.eval (toWord lo) (BitVec.ofNat 64 bX) = toWord (lo + bX) from add_toWord _ _,
-      toNat_toWord (by omega), rd_set_ne (by simp only [rAd, regs] at hbX ⊢; omega),
-      rd_set_ne (by simp only [rKc, regs] at hbX ⊢; omega), Nat.add_comm lo bX]
-  have hfr2 : Lvm.X.rd (semXIR I post (semXIR I pre s)).M rX = Lvm.X.rd (semXIR I pre s).M rX :=
-    frame I post _ hwf2 (inv_sem I hwf1 hM) rX (by decide)
-      (by simp +decide [post, aposIR, ceil8Ps, eqTWord, eqProjectedWord, Writes, Prim.dst, rQL, rKc, rT2, rPa, rFd, rAd, rKa, rH, rX])
-  exact hfr2.trans hx1
+      aposIR, ceil8Ps, eqTWord, cmpTWord2Mchg, cmpTWord, mchgMask2Ps, mchgMaskPs, mchgMaskRegPs, cost, blkSteps]
 
 private theorem ltu_bW (a b : Word) : XOp.ltu.eval a b = bW (decide (a < b)) := by
   simp only [XOp.eval, bW]; by_cases h : a < b <;> simp [h]
-
-private theorem eqTag3IR_sem (I : Array Word) (s : St) (hM : Inv s.M) {p : Bool} (hp : Lvm.X.rd s.M rFd = bW p) :
-    Lvm.X.rd (semXIR I eqTag3IR s).M rFd =
-      bW (p && decide (sortTagW (I.getD (Lvm.X.rd s.M rX).toNat 0) = toWord 3)) ∧
-    Lvm.X.rd (semXIR I eqTag3IR s).M rLo = Lvm.X.rd s.M rLo ∧
-    Lvm.X.rd (semXIR I eqTag3IR s).M rX = Lvm.X.rd s.M rX := by
-  have hs := hM.1; simp only [regs] at hs
-  have hlo : Lvm.X.rd (semXIR I eqTag3IR s).M rLo = Lvm.X.rd s.M rLo :=
-    frame I eqTag3IR s wf_eqTag3IR hM rLo (by decide) (by simp +decide [eqTag3IR, Writes, Prim.dst, rQL, rKc, rH, rT2, rFd, rLo])
-  have hx : Lvm.X.rd (semXIR I eqTag3IR s).M rX = Lvm.X.rd s.M rX :=
-    frame I eqTag3IR s wf_eqTag3IR hM rX (by decide) (by simp +decide [eqTag3IR, Writes, Prim.dst, rQL, rKc, rH, rT2, rFd, rX])
-  refine ⟨?_, hlo, hx⟩
-  simp only [eqTag3IR, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [hp]
-  set v := I.getD (Lvm.X.rd s.M rX).toNat 0
-  have htag : XOp.or.eval (XOp.or.eval (XOp.or.eval (XOp.eq.eval v 64) (XOp.eq.eval v 216)) (XOp.eq.eval v 256))
-      (XOp.eq.eval v 512) = bW (decide (sortTagW v = toWord 3)) := by
-    by_cases h64 : v = 64; · rw [h64]; decide
-    by_cases h216 : v = 216; · rw [h216]; decide
-    by_cases h256 : v = 256; · rw [h256]; decide
-    by_cases h512 : v = 512; · rw [h512]; decide
-    have n64 : v.toNat ≠ 64 := fun h => h64 (word_eq_of_toNat (by decide) h)
-    have n216 : v.toNat ≠ 216 := fun h => h216 (word_eq_of_toNat (by decide) h)
-    have n256 : v.toNat ≠ 256 := fun h => h256 (word_eq_of_toNat (by decide) h)
-    have n512 : v.toNat ≠ 512 := fun h => h512 (word_eq_of_toNat (by decide) h)
-    have hne : sortTagW v ≠ toWord 3 := by
-      intro heq
-      have h1 := congrArg BitVec.toNat heq
-      have hlt5 := sortTagLen_lt v.toNat
-      simp only [sortTagW, toNat_toWord (show sortTagLen v.toNat < 2 ^ 64 by omega),
-        toNat_toWord (show 3 < 2 ^ 64 by decide)] at h1
-      have h2 := (sortTagLen_eq_3_iff v.toNat).mp h1
-      unfold qTagLen at h2
-      split_ifs at h2 with h
-      · rcases h with h | h | h | h <;> omega
-      · exact absurd h2 (by decide)
-      · exact absurd h2 (by decide)
-    simp only [XOp.eval, bW, hne, decide_false, ↓reduceIte]
-    rw [ite_eq_right h64, ite_eq_right h216, ite_eq_right h256, ite_eq_right h512]
-    decide
-  rw [htag, bW_and]
-
-private theorem eqTag4IR_sem (I : Array Word) (s : St) (hM : Inv s.M) {p : Bool} (hp : Lvm.X.rd s.M rFd = bW p) :
-    Lvm.X.rd (semXIR I eqTag4IR s).M rFd =
-      bW (p && decide (sortTagW (I.getD (Lvm.X.rd s.M rX).toNat 0) = toWord 4)) ∧
-    Lvm.X.rd (semXIR I eqTag4IR s).M rLo = Lvm.X.rd s.M rLo ∧
-    Lvm.X.rd (semXIR I eqTag4IR s).M rX = Lvm.X.rd s.M rX := by
-  have hlo : Lvm.X.rd (semXIR I eqTag4IR s).M rLo = Lvm.X.rd s.M rLo :=
-    frame I eqTag4IR s wf_eqTag4IR hM rLo (by decide) (by simp +decide [eqTag4IR, tagPs, Writes, Prim.dst, rQL, rKc, rT1, rT2, rKa, rH, rFd, rLo])
-  have hx : Lvm.X.rd (semXIR I eqTag4IR s).M rX = Lvm.X.rd s.M rX :=
-    frame I eqTag4IR s wf_eqTag4IR hM rX (by decide) (by simp +decide [eqTag4IR, tagPs, Writes, Prim.dst, rQL, rKc, rT1, rT2, rKa, rH, rFd, rX])
-  refine ⟨?_, hlo, hx⟩
-  have hs := hM.1; simp only [regs] at hs
-  have hwf1 : WF (.input rQL rX) := by simp +decide [WF, rQL]
-  have hM1 := inv_sem I hwf1 hM
-  have hQL1 : Lvm.X.rd (semXIR I (.input rQL rX) s).M rQL = I.getD (Lvm.X.rd s.M rX).toNat 0 := by
-    simp only [semXIR]; exact rd_set_self (by unfold rQL; omega)
-  have hFd1 : Lvm.X.rd (semXIR I (.input rQL rX) s).M rFd = bW p := by
-    simp only [semXIR]; rw [rd_set_ne (by decide), hp]
-  rw [eqTag4IR, semXIR_seq]
-  generalize semXIR I (.input rQL rX) s = s1 at hM1 hQL1 hFd1
-  have hSplit : semXIR I (.blk (tagPs rKa rQL ++ [.const rKc 4, .op .eq rH rKa rKc, .op .and rFd rFd rH])) s1 =
-      semXIR I (.blk [.const rKc 4, .op .eq rH rKa rKc, .op .and rFd rFd rH])
-        (semXIR I (.blk (tagPs rKa rQL)) s1) := by
-    simp only [semXIR, runPrims, List.foldl_append]
-  rw [hSplit]
-  have hwfT : WF (.blk (tagPs rKa rQL)) := wf_tagPs rKa rQL (by decide)
-  have hKa := (tagPs_sem I s1 hM1 (.inr (.inr rfl))).trans (by rw [hQL1])
-  have hFd2 : Lvm.X.rd (semXIR I (.blk (tagPs rKa rQL)) s1).M rFd = bW p :=
-    (frame I _ s1 hwfT hM1 rFd (by decide) (nw_tagPs _ _ _ (by decide) (by decide) (by decide) (by decide))).trans hFd1
-  have hM2 := inv_sem I hwfT hM1
-  generalize semXIR I (.blk (tagPs rKa rQL)) s1 = s2 at hKa hFd2 hM2
-  have hs2 := hM2.1; simp only [regs] at hs2
-  simp only [semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [hKa, hFd2]
-  rw [eq_bW, bW_and]; rfl
-
-private theorem ltTHi_eq_keyPrefixT {I : Array Word} {X : ℕ → Word} {st : ℕ} (hst : st = 3 ∨ st = 4)
-    (T : List Word) (hT : T.length = 4) (a : ℕ) :
-    ltTHi I X st T a = lexW (keyPrefixT I (X a)) (toWord st :: 0 :: T) := by
-  unfold ltTHi keyPrefixT
-  set tg := sortTagW (I.getD (X a).toNat 0)
-  simp only [lexW]
-  by_cases hlt : tg < toWord st
-  · simp [hlt]
-  · by_cases heq : tg = toWord st
-    · have hgt2 : ¬ sortTagLen (I.getD (X a).toNat 0).toNat ≤ 2 := by
-        have h1 := congrArg BitVec.toNat heq
-        have hlt5 := sortTagLen_lt (I.getD (X a).toNat 0).toNat
-        simp only [tg, sortTagW, toNat_toWord (show sortTagLen (I.getD (X a).toNat 0).toNat < 2 ^ 64 by omega),
-          toNat_toWord (by rcases hst with rfl | rfl <;> decide : st < 2 ^ 64)] at h1
-        omega
-      obtain ⟨hh, ha⟩ := ansWMchg_of_gt2 hgt2
-      simp [hlt, heq, hh, ha]
-    · simp [hlt, heq]
 
 private theorem lookPre4Dyn_eq (I : Array Word) (s : St) (hM : Inv s.M) {pL pLAddr : ℕ}
     (hpR : regs ≤ pLAddr) (hp64 : pLAddr < 2 ^ 64) (hPL : Lvm.X.rd s.M pLAddr = toWord pL) :
     semXIR I (lookPre4Dyn pLAddr) s = semXIR I (lookPre4 pL) s := by
   unfold lookPre4Dyn lookPre4
   rw [semXIR_seq, semXIR_seq, readAtDyn_eq_readAt I s hM hpR hp64 hPL]
-
-private theorem lookHi_core {bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
-    (I : Array Word) (s : St) (hM : Inv s.M) (st : ℕ) {n : ℕ} {T : List Word} {X : ℕ → Word}
-    (hn : I.getD pL 0 = toWord n) (hn2 : n < 2 ^ 62)
-    (hT : [Lvm.X.rd s.M rQ0, Lvm.X.rd s.M rQ1, Lvm.X.rd s.M rQ2, Lvm.X.rd s.M rQ3] = T)
-    (hX : ∀ a < n, Lvm.X.rd s.M (bX + a) = X a) :
-    let s1 := semXIR I (.seq (lookPre4 pL) (.loopK rCB rNB 64 (bsBodyHi st bX))) s
-    Inv s1.M ∧
-    SRegs s1.M n (bsRun (ltTHi I X st T) 64 (0, n)).1 (bsRun (ltTHi I X st T) 64 (0, n)).2 T ∧
-    (∀ x, regs ≤ x → Lvm.X.rd s1.M x = Lvm.X.rd s.M x) := by
-  have hs := hM.1; simp only [regs] at hs
-  have hwf0 : WF (lookPre4 pL) := by simp +decide [lookPre4, readAt, WF, Prim.dst, rN, rA, rLo, rLn, rNB]
-  have hlo0 : Lo (lookPre4 pL) := by simp +decide [lookPre4, readAt, Lo, Prim.dst, regs, rN, rA, rLo, rLn, rNB]
-  have hR0 : SRegs (semXIR I (lookPre4 pL) s).M n 0 n T ∧ Lvm.X.rd (semXIR I (lookPre4 pL) s).M rNB = 64 := by
-    have hN := rd_readAt I s hM (d := rN) (pos := pL) (by decide) (by omega)
-    have hwfr : WF (readAt rN pL) := by simp +decide [readAt, WF, Prim.dst, rN, rA]
-    have hM' := inv_sem I hwfr hM
-    have hq' : [Lvm.X.rd (semXIR I (readAt rN pL) s).M rQ0, Lvm.X.rd (semXIR I (readAt rN pL) s).M rQ1,
-        Lvm.X.rd (semXIR I (readAt rN pL) s).M rQ2, Lvm.X.rd (semXIR I (readAt rN pL) s).M rQ3] = T := by
-      have hf := fun r (hr : r ∈ [rQ0, rQ1, rQ2, rQ3]) => Lvm.X.frame I _ s hwfr hM r
-        ((by decide : ∀ r ∈ [rQ0, rQ1, rQ2, rQ3], r < regs) r hr) (by
-          simp only [List.mem_cons, List.mem_nil_iff, or_false] at hr
-          rcases hr with rfl | rfl | rfl | rfl <;> simp +decide [readAt, Writes, Prim.dst, rN, rA, rQ0, rQ1, rQ2, rQ3])
-      rw [hf rQ0 (by simp), hf rQ1 (by simp), hf rQ2 (by simp), hf rQ3 (by simp)]; exact hT
-    rw [hn] at hN; rw [lookPre4, semXIR_seq]
-    generalize semXIR I (readAt rN pL) s = s' at hN hM' hq'
-    have hs' := hM'.1; simp only [regs] at hs'
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩ <;>
-    simp (disch := first | decide | (simp only [size_set, rLo, rLn, rNB]; omega)) only [rd_set_self, rd_set_ne]
-    · rfl
-    · rw [hN, or_self_eval]
-    · exact hN
-    · exact hq'
-  have hM0 := inv_sem I hwf0 hM
-  have hH0 := hframe I (lookPre4 pL) s hlo0
-  dsimp only; rw [semXIR_seq]
-  generalize semXIR I (lookPre4 pL) s = s0 at hR0 hM0 hH0
-  obtain ⟨hR0, hB0⟩ := hR0
-  have e : semXIR I (.loopK rCB rNB 64 (bsBodyHi st bX)) s0 =
-      iterL (semXIR I (bsBodyHi st bX)) rCB 64 ⟨entryK rCB rNB 64 s0.M, s0.o⟩ := by
-    simp only [semXIR, entryKB hM0 hB0]; rfl
-  rw [e]
-  have hE : ∀ i, i ≠ rCB → i ≠ cTmp → Lvm.X.rd (entryK rCB rNB 64 s0.M) i = Lvm.X.rd s0.M i :=
-    fun i h1 h2 => entryK_frame _ (Ne.symm h1) (Ne.symm h2)
-  have hME : Inv (entryK rCB rNB 64 s0.M) := inv_of_frame hM0 (size_entryK ..)
-    fun i hi => hE i (by simp only [rCB]; omega) (by simp only [cTmp]; omega)
-  have hRE : SRegs (entryK rCB rNB 64 s0.M) n 0 n T :=
-    ⟨(hE _ (by decide) (by decide)).trans hR0.lo, (hE _ (by decide) (by decide)).trans hR0.len,
-      (hE _ (by decide) (by decide)).trans hR0.n, by
-        rw [hE rQ0 (by decide) (by decide), hE rQ1 (by decide) (by decide),
-          hE rQ2 (by decide) (by decide), hE rQ3 (by decide) (by decide)]; exact hR0.q⟩
-  have hHE : ∀ x, regs ≤ x → Lvm.X.rd (entryK rCB rNB 64 s0.M) x = Lvm.X.rd s.M x := fun x hx => by
-    rw [hE x (by simp only [rCB, regs] at hx ⊢; omega) (by simp only [cTmp, regs] at hx ⊢; omega), hH0 x hx]
-  obtain ⟨l1, l2, l3⟩ := bsLoopHi hbX hbX2 I st (X := X) hn2 64 ⟨entryK rCB rNB 64 s0.M, s0.o⟩ 0 n
-    (by exact hME) (by exact hRE) (by omega)
-    (fun a ha => by rw [hHE (bX + a) (by simp only [regs] at hbX ⊢; omega), hX a ha])
-  exact ⟨l1, l2, fun x hx => (l3 x hx).trans (hHE x hx)⟩
-
-private theorem lookup_pureHi_full {pL : ℕ} (c : Digest) (π : Proof) (L : Log)
-    (hD : RdDom pL c π L) {X : ℕ → Word} (hX : SortedT4 pL (crTape c π L) L X)
-    {st : ℕ} (hst : st = 3 ∨ st = 4) (t : Digest) :
-    let I := crTape c π L
-    let T := packBytes t.toList
-    let qt : Fin 4 := if st = 3 then 0 else 3
-    let idx := L.findIdx? fun e => decide (qTag e.1 = qt ∧ e.2 = t)
-    (∀ a b, a < b → b < L.length → ltTHi I X st T b = true → ltTHi I X st T a = true) ∧
-    ∀ b ≤ L.length,
-      (∀ a < b, ltTHi I X st T a = true) →
-      (∀ a, b ≤ a → a < L.length → ltTHi I X st T a = false) →
-      (∀ k, idx = some k → b < L.length ∧ X b = toWord (posE4 pL L k) ∧
-        sortTagW (I.getD (X b).toNat 0) = toWord st ∧ ansW I (X b) = T) ∧
-      (idx = none → ∀ a < L.length,
-        ¬ (sortTagW (I.getD (X a).toNat 0) = toWord st ∧ ansW I (X a) = T)) := by
-  set I := crTape c π L
-  set T := packBytes t.toList
-  have hTlen : T.length = 4 := by simp [T, packBytes_digest_length]
-  have hKeySplit : ∀ a b, a < b → b < L.length →
-      lexW (keyPrefixT I (X a)) (keyPrefixT I (X b)) = true ∨
-      (keyPrefixT I (X a) = keyPrefixT I (X b) ∧ X a < X b) := fun a b hab hb => by
-    have := hX.srt a b hab hb
-    rw [keyLtT, keyWT, keyWT, lexW_append (keyPrefixT I (X a)) (keyPrefixT I (X b)) (by simp)] at this
-    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at this
-    exact this
-  have hmono : ∀ a b, a < b → b < L.length → ltTHi I X st T b = true → ltTHi I X st T a = true := by
-    intro a b hab hb h
-    rw [ltTHi_eq_keyPrefixT hst T hTlen] at h ⊢
-    rcases hKeySplit a b hab hb with h' | ⟨h', -⟩
-    · exact lexW_trans _ _ _ h' h
-    · rwa [h']
-  have hTagEq : ∀ {k : ℕ} (hk : k < L.length),
-      sortTagW (I.getD (toWord (posE4 pL L k)).toNat 0) = toWord st ↔
-      qTag L[k].1 = (if st = 3 then 0 else 3) := fun {k} hk => by
-    rw [tagW_entry4 c π L hD.hs hD.hq hD.ht hk]
-    have hlt := sortTagLen_lt L[k].1.size
-    constructor
-    · intro h
-      have h1 := congrArg BitVec.toNat h
-      rw [toNat_toWord (by omega), toNat_toWord (by rcases hst with rfl | rfl <;> decide)] at h1
-      rcases hst with rfl | rfl
-      · simp only [↓reduceIte]; exact (sortTagLen_eq_3_iff _).mp h1
-      · simp only [show (4 : ℕ) ≠ 3 by decide, ↓reduceIte]; exact (sortTagLen_eq_4_iff _).mp h1
-    · intro h
-      rcases hst with rfl | rfl
-      · simp only [↓reduceIte] at h; exact congrArg toWord ((sortTagLen_eq_3_iff _).mpr h)
-      · simp only [show (4 : ℕ) ≠ 3 by decide, ↓reduceIte] at h; exact congrArg toWord ((sortTagLen_eq_4_iff _).mpr h)
-  have hMatch : ∀ {k : ℕ} (hk : k < L.length),
-      keyPrefixT I (toWord (posE4 pL L k)) = toWord st :: 0 :: T ↔
-      (qTag L[k].1 = (if st = 3 then 0 else 3) ∧ L[k].2 = t) := fun {k} hk => by
-    constructor
-    · intro h
-      have htg : sortTagW (I.getD (toWord (posE4 pL L k)).toNat 0) = toWord st := by
-        simpa [keyPrefixT] using congrArg List.head? h
-      have hgt2 : ¬ sortTagLen (I.getD (toWord (posE4 pL L k)).toNat 0).toNat ≤ 2 := by
-        have h1 := congrArg BitVec.toNat htg
-        have hlt5 := sortTagLen_lt (I.getD (toWord (posE4 pL L k)).toNat 0).toNat
-        rw [sortTagW, toNat_toWord (a := sortTagLen _) (by omega),
-          toNat_toWord (a := st) (by rcases hst with rfl | rfl <;> decide)] at h1
-        omega
-      have ⟨_, ha⟩ := ansWMchg_of_gt2 hgt2
-      have haEq : ansW I (toWord (posE4 pL L k)) = T := by
-        have := congrArg (fun l => l.drop 2) h
-        simpa [keyPrefixT, ha] using this
-      rw [ansW_entry4 c π L hD.hs hD.hq hD.ht hk] at haEq
-      exact ⟨(hTagEq hk).mp htg, packBytes_digest_inj haEq⟩
-    · rintro ⟨hqt, hdig⟩
-      have htg := (hTagEq hk).mpr hqt
-      have hgt2 : ¬ sortTagLen (I.getD (toWord (posE4 pL L k)).toNat 0).toNat ≤ 2 := by
-        have h1 := congrArg BitVec.toNat htg
-        have hlt5 := sortTagLen_lt (I.getD (toWord (posE4 pL L k)).toNat 0).toNat
-        rw [sortTagW, toNat_toWord (a := sortTagLen _) (by omega),
-          toNat_toWord (a := st) (by rcases hst with rfl | rfl <;> decide)] at h1
-        omega
-      obtain ⟨hh, ha⟩ := ansWMchg_of_gt2 hgt2
-      unfold keyPrefixT
-      rw [htg, hh, ha, ansW_entry4 c π L hD.hs hD.hq hD.ht hk, hdig]
-  refine ⟨hmono, fun b hbn hlo hhi => ⟨fun k hk => ?_, fun hn a ha ⟨htg, hans⟩ => ?_⟩⟩
-  · obtain ⟨hkl, hkt, hfirst⟩ := List.findIdx?_eq_some_iff_getElem.mp hk
-    simp only [decide_eq_true_eq] at hkt
-    obtain ⟨a0, ha0, e0⟩ := hX.all k hkl
-    have hP0 : keyPrefixT I (X a0) = toWord st :: 0 :: T := by rw [e0]; exact (hMatch hkl).mpr hkt
-    have hf0 : ltTHi I X st T a0 = false := by rw [ltTHi_eq_keyPrefixT hst T hTlen, hP0, lexW_irrefl]
-    have ht0 : ∀ a < a0, ltTHi I X st T a = true := fun a ha => by
-      rw [ltTHi_eq_keyPrefixT hst T hTlen]
-      rcases hKeySplit a a0 ha ha0 with h' | ⟨h', hlt⟩
-      · rwa [hP0] at h'
-      · exfalso
-        obtain ⟨k', hk', e'⟩ := hX.cov a (by omega)
-        have hkt' := (hMatch hk').mp (by rw [← e', h', hP0])
-        rw [e', e0, BitVec.lt_def, toNat_toWord (posE_lt4 c π L hD.hs hD.ht hk'),
-          toNat_toWord (posE_lt4 c π L hD.hs hD.ht hkl)] at hlt
-        have hkk : k' < k := by
-          by_contra hge
-          rcases Nat.lt_or_ge k k' with h2 | h2
-          · have := entryOff_lt L h2 hk'.le; simp only [posE4] at hlt; omega
-          · have : k = k' := by omega
-            subst this; omega
-        have := hfirst k' hkk; simp [hkt'] at this
-    have hb1 : b ≤ a0 := by by_contra h; exact absurd (hlo a0 (by omega)) (by rw [hf0]; decide)
-    have hb2 : a0 ≤ b := by by_contra h; exact absurd (ht0 b (by omega)) (by rw [hhi b le_rfl (by omega)]; decide)
-    have hba : b = a0 := by omega
-    subst hba
-    exact ⟨ha0, e0, by rw [e0]; exact (hTagEq hkl).mpr hkt.1, by rw [e0, ansW_entry4 c π L hD.hs hD.hq hD.ht hkl, hkt.2]⟩
-  · obtain ⟨k, hk, ek⟩ := hX.cov a ha
-    have h1 := (hTagEq hk).mp (by rwa [← ek])
-    rw [ek, ansW_entry4 c π L hD.hs hD.hq hD.ht hk] at hans
-    have h2 := packBytes_digest_inj hans
-    have := List.findIdx?_eq_none_iff.mp hn L[k] (List.getElem_mem hk)
-    simp [h1, h2] at this
-
-theorem lookSepDyn_spec {bX pL pLAddr : ℕ} {c : Digest} {π : Proof} {L : Log}
-    (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
-    (hpR : regs ≤ pLAddr) (hp64 : pLAddr < 2 ^ 64)
-    (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : SortedT4 pL (crTape c π L) L Xi)
-    (s : St) (hM : Inv s.M) (hPL : Lvm.X.rd s.M pLAddr = toWord pL)
-    (hXs : ∀ a < L.length, Lvm.X.rd s.M (bX + a) = Xi a) (t : Digest)
-    (hT : [Lvm.X.rd s.M rQ0, Lvm.X.rd s.M rQ1, Lvm.X.rd s.M rQ2, Lvm.X.rd s.M rQ3] = packBytes t.toList) :
-    let s' := semXIR (crTape c π L) (lookSepDyn bX pLAddr) s
-    let idx := L.findIdx? fun e => decide (qTag e.1 = 3 ∧ e.2 = t)
-    (∀ k, idx = some k → ∃ b < L.length,
-      Lvm.X.rd s'.M rLo = toWord b ∧ Lvm.X.rd s'.M rFd = 1 ∧ Lvm.X.rd s'.M rX = toWord (posE4 pL L k) ∧
-      Xi b = toWord (posE4 pL L k)) ∧
-    (idx = none → Lvm.X.rd s'.M rFd = 0) ∧
-    (∀ x, regs ≤ x → Lvm.X.rd s'.M x = Lvm.X.rd s.M x) ∧
-    Inv s'.M ∧
-    (∀ r, 117 ≤ r → r < regs → Lvm.X.rd s'.M r = Lvm.X.rd s.M r) := by
-  set I := crTape c π L
-  have hn : I.getD pL 0 = toWord L.length := by
-    show (extractorInput c π L).toArray.getD pL 0 = _; rw [getD_toArray]; exact tape_getD_posL4 c π L hD.hs
-  have hn2 : L.length < 2 ^ 62 := by
-    have := tape_entries_end4 c π L hD.hs
-    have h5 : 5 * L.length ≤ entryOff L L.length := by
-      have := length_logEntries L; rwa [entries_length, ← entryOff_length] at this
-    have := hD.ht; omega
-  have heq : semXIR I (lookSepDyn bX pLAddr) s =
-      semXIR I (.seq (.seq (lookPre4 pL) (.loopK rCB rNB 64 (bsBodyHi 4 bX))) (.seq (foundIR4 bX) eqTag4IR)) s := by
-    unfold lookSepDyn
-    simp only [semXIR_seq, lookPre4Dyn_eq I s hM hpR hp64 hPL]
-  obtain ⟨hM1, hR1, hH1⟩ := lookHi_core hbX hbX2 hpL I s hM 4 hn hn2 hT hXs
-  set s1 := semXIR I (.seq (lookPre4 pL) (.loopK rCB rNB 64 (bsBodyHi 4 bX))) s
-  set b := (bsRun (ltTHi I Xi 4 (packBytes t.toList)) 64 (0, L.length)).1
-  have hle := bsRun_le (p := ltTHi I Xi 4 (packBytes t.toList)) (n := L.length) 64 0 L.length (by omega)
-  have hbl : b ≤ L.length := le_trans (Nat.le_add_right _ _) hle
-  obtain ⟨hf1, hf2⟩ := foundIR4_sem hbX hbX2 hpL I s1 hM1 hR1 hbl hn2
-  have hfx := foundIR4_rX hbX hbX2 I s1 hM1 hR1 hbl hn2
-  have hwfF : WF (foundIR4 bX) := by simp +decide [foundIR4, aposIR, ceil8Ps, eqTWord, WF, Prim.dst, rKc, rAd, rX, rQL, rT2, rPa, rFd, rKa, rH]
-  have hM2 := inv_sem I hwfF hM1
-  obtain ⟨he1, he2, he3⟩ := eqTag4IR_sem I (semXIR I (foundIR4 bX) s1) hM2 hf1
-  obtain ⟨hmono, hpure⟩ := lookup_pureHi_full c π L hD hX (.inr rfl) t
-  obtain ⟨_, hloS, hhiS⟩ := bsRun_spec (show L.length < 2 ^ 64 by omega) hmono
-  obtain ⟨hSome, hNone⟩ := hpure b hbl hloS hhiS
-  have hS' : semXIR I (lookSepDyn bX pLAddr) s = semXIR I eqTag4IR (semXIR I (foundIR4 bX) s1) := by
-    rw [heq, semXIR_seq, semXIR_seq]
-  have hMemEq : Lvm.X.rd s1.M (bX + b) = Lvm.X.rd s.M (bX + b) := hH1 _ (by simp only [regs] at hbX ⊢; omega)
-  refine ⟨fun k hk => ?_, fun hno => ?_,
-    fun x hx => hframeK I (lookSepDyn bX pLAddr) s (loK_lookSepDyn bX pLAddr) x hx,
-    inv_sem I (wf_lookSepDyn bX pLAddr) hM,
-    fun r hr1 hr2 => frame I (lookSepDyn bX pLAddr) s (wf_lookSepDyn bX pLAddr) hM r hr2 (nw_lookSepDyn bX pLAddr hr1)⟩
-  · obtain ⟨hblt, hXb, htg, hans⟩ := hSome k hk
-    have hXeq : Lvm.X.rd s1.M (bX + b) = Xi b := by rw [hMemEq, hXs b hblt]
-    refine ⟨b, hblt, ?_, ?_, ?_, hXb⟩
-    · rw [hS', he2, hf2]
-    · rw [hS', he1, hfx, hXeq, htg, hans]; simp [hblt, bW]
-    · rw [hS', he3, hfx, hXeq, hXb]
-  · rw [hS', he1, hfx]
-    by_cases hblt : b < L.length
-    · have hXeq : Lvm.X.rd s1.M (bX + b) = Xi b := by rw [hMemEq, hXs b hblt]
-      have hbad := hNone hno b hblt
-      rw [hXeq]
-      by_cases h1 : ansW I (Xi b) = packBytes t.toList
-      · have h2 : sortTagW (I.getD (Xi b).toNat 0) ≠ toWord 4 := fun ht => hbad ⟨ht, h1⟩
-        simp only [hblt, h1, h2, decide_true, decide_false, Bool.true_and, Bool.and_false, bW]; rfl
-      · simp [hblt, h1, bW]
-    · simp [hblt, bW]
-
-theorem lookTIR_spec_full {bX pL : ℕ} {c : Digest} {π : Proof} {L : Log}
-    (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
-    (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : SortedT4 pL (crTape c π L) L Xi)
-    (s : St) (hM : Inv s.M) (hXs : ∀ a < L.length, Lvm.X.rd s.M (bX + a) = Xi a) (t : Digest)
-    (hT : [Lvm.X.rd s.M rQ0, Lvm.X.rd s.M rQ1, Lvm.X.rd s.M rQ2, Lvm.X.rd s.M rQ3] = packBytes t.toList) :
-    let s' := semXIR (crTape c π L) (lookTIR 0 bX pL) s
-    let idx := L.findIdx? fun e => decide (qTag e.1 = 0 ∧ e.2 = t)
-    (∀ k, idx = some k → ∃ b < L.length,
-      Lvm.X.rd s'.M rLo = toWord b ∧ Lvm.X.rd s'.M rFd = 1 ∧ Xi b = toWord (posE4 pL L k)) ∧
-    (idx = none → Lvm.X.rd s'.M rFd = 0) ∧
-    (∀ x, regs ≤ x → Lvm.X.rd s'.M x = Lvm.X.rd s.M x) ∧
-    Inv s'.M ∧
-    (∀ r, 117 ≤ r → r < regs → Lvm.X.rd s'.M r = Lvm.X.rd s.M r) := by
-  set I := crTape c π L
-  have hn : I.getD pL 0 = toWord L.length := by
-    show (extractorInput c π L).toArray.getD pL 0 = _; rw [getD_toArray]; exact tape_getD_posL4 c π L hD.hs
-  have hn2 : L.length < 2 ^ 62 := by
-    have := tape_entries_end4 c π L hD.hs
-    have h5 : 5 * L.length ≤ entryOff L L.length := by
-      have := length_logEntries L; rwa [entries_length, ← entryOff_length] at this
-    have := hD.ht; omega
-  obtain ⟨hM1, hR1, hH1⟩ := lookHi_core hbX hbX2 hpL I s hM 3 hn hn2 hT hXs
-  set s1 := semXIR I (.seq (lookPre4 pL) (.loopK rCB rNB 64 (bsBodyHi 3 bX))) s
-  set b := (bsRun (ltTHi I Xi 3 (packBytes t.toList)) 64 (0, L.length)).1
-  have hle := bsRun_le (p := ltTHi I Xi 3 (packBytes t.toList)) (n := L.length) 64 0 L.length (by omega)
-  have hbl : b ≤ L.length := le_trans (Nat.le_add_right _ _) hle
-  obtain ⟨hf1, hf2⟩ := foundIR4_sem hbX hbX2 hpL I s1 hM1 hR1 hbl hn2
-  have hfx := foundIR4_rX hbX hbX2 I s1 hM1 hR1 hbl hn2
-  have hwfF : WF (foundIR4 bX) := by simp +decide [foundIR4, aposIR, ceil8Ps, eqTWord, WF, Prim.dst, rKc, rAd, rX, rQL, rT2, rPa, rFd, rKa, rH]
-  have hM2 := inv_sem I hwfF hM1
-  obtain ⟨he1, he2, _⟩ := eqTag3IR_sem I (semXIR I (foundIR4 bX) s1) hM2 hf1
-  obtain ⟨hmono, hpure⟩ := lookup_pureHi_full c π L hD hX (.inl rfl) t
-  obtain ⟨_, hloS, hhiS⟩ := bsRun_spec (show L.length < 2 ^ 64 by omega) hmono
-  obtain ⟨hSome, hNone⟩ := hpure b hbl hloS hhiS
-  have hS' : semXIR I (lookTIR 0 bX pL) s = semXIR I eqTag3IR (semXIR I (foundIR4 bX) s1) := by
-    simp only [lookTIR, ↓reduceIte, s1, semXIR_seq]
-  have hMemEq : Lvm.X.rd s1.M (bX + b) = Lvm.X.rd s.M (bX + b) := hH1 _ (by simp only [regs] at hbX ⊢; omega)
-  refine ⟨fun k hk => ?_, fun hno => ?_,
-    fun x hx => hframeK I (lookTIR 0 bX pL) s (loK_lookTIR 0 bX pL) x hx,
-    inv_sem I (wf_lookTIR 0 bX pL) hM,
-    fun r hr1 hr2 => frame I (lookTIR 0 bX pL) s (wf_lookTIR 0 bX pL) hM r hr2 (nw_lookTIR 0 bX pL hr1)⟩
-  · obtain ⟨hblt, hXb, htg, hans⟩ := hSome k hk
-    have hXeq : Lvm.X.rd s1.M (bX + b) = Xi b := by rw [hMemEq, hXs b hblt]
-    refine ⟨b, hblt, ?_, ?_, hXb⟩
-    · rw [hS', he2, hf2]
-    · rw [hS', he1, hfx, hXeq, htg, hans]; simp [hblt, bW]
-  · rw [hS', he1, hfx]
-    by_cases hblt : b < L.length
-    · have hXeq : Lvm.X.rd s1.M (bX + b) = Xi b := by rw [hMemEq, hXs b hblt]
-      have hbad := hNone hno b hblt
-      rw [hXeq]
-      by_cases h1 : ansW I (Xi b) = packBytes t.toList
-      · have h2 : sortTagW (I.getD (Xi b).toNat 0) ≠ toWord 3 := fun ht => hbad ⟨ht, h1⟩
-        simp only [hblt, h1, h2, decide_true, decide_false, Bool.true_and, Bool.and_false, bW]; rfl
-      · simp [hblt, h1, bW]
-    · simp [hblt, bW]
-
-private theorem wordLabel_le (w : Word) : wordLabel w ≤ w := by
-  change (wordLabel w).toNat ≤ w.toNat
-  unfold wordLabel
-  simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
-  have hle : w.toNat / 2 ^ trimBits * 2 ^ trimBits ≤ w.toNat := Nat.div_mul_le_self _ _
-  have hlt : w.toNat < 2 ^ 64 := w.isLt
-  rw [Nat.mod_eq_of_lt (by omega)]
-  exact hle
-
-private theorem lexW_ansW_of_lanesLabel_eq {a b : List Word} (ha : a.length = 4) (hb : b.length = 4)
-    (heq : lanesLabel a = b) (hfix : lanesLabel b = b) : lexW a b = false := by
-  match a, ha, b, hb with
-  | [a0, a1, a2, a3], _, [b0, b1, b2, b3], _ =>
-    simp only [lanesLabel, List.take_succ_cons, List.take_zero, List.cons_append, List.nil_append,
-      List.getD_cons_succ, List.getD_cons_zero, List.cons.injEq, and_true] at heq
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
-    have hle : wordLabel a3 ≤ a3 := wordLabel_le a3
-    have hnotlt : ¬ (a3 < wordLabel a3) := by rw [BitVec.lt_def]; change ¬ a3.toNat < (wordLabel a3).toNat; have : (wordLabel a3).toNat ≤ a3.toNat := hle; omega
-    simp [lexW, hnotlt]
-
-private theorem lexW_lanesLabel_lt {a b : List Word} (ha : a.length = 4) (hb : b.length = 4)
-    (hlt : lexW a b = true) (hfix : lanesLabel b = b) :
-    lanesLabel a ≠ b := by
-  intro heq
-  have h1 := lexW_ansW_of_lanesLabel_eq ha hb heq hfix
-  rw [h1] at hlt; exact absurd hlt (by decide)
-
-private theorem lanesLabel_eq_of_between {a b t : List Word} (ha : a.length = 4) (hb : b.length = 4)
-    (ht : t.length = 4) (hL0 : lanesLabel b = t) (hnotltT : lexW a t = false) (hltA : lexW a b = true) :
-    lanesLabel a = t := by
-  match a, ha, b, hb, t, ht with
-  | [b0, b1, b2, b3], _, [a00, a01, a02, a03], _, [t0, t1, t2, t3], _ =>
-    simp only [lanesLabel, List.take_succ_cons, List.take_zero, List.cons_append, List.nil_append,
-      List.getD_cons_succ, List.getD_cons_zero, List.cons.injEq, and_true] at hL0 ⊢
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := hL0
-    simp only [lexW, Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not,
-      Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hnotltT hltA
-    have he0 : b0 = a00 := by
-      apply BitVec.eq_of_toNat_eq
-      have hnl := hnotltT.1; rw [BitVec.lt_def] at hnl
-      rcases hltA with h | ⟨rfl, _⟩
-      · rw [BitVec.lt_def] at h; omega
-      · rfl
-    subst he0
-    have hnotlt1 := hnotltT.2.resolve_left (by simp)
-    have hltA1 := (hltA.resolve_left (by rw [BitVec.lt_def]; omega)).2
-    have he1 : b1 = a01 := by
-      apply BitVec.eq_of_toNat_eq
-      have hnl := hnotlt1.1; rw [BitVec.lt_def] at hnl
-      rcases hltA1 with h | ⟨rfl, _⟩
-      · rw [BitVec.lt_def] at h; omega
-      · rfl
-    subst he1
-    have hnotlt2 := hnotlt1.2.resolve_left (by simp)
-    have hltA2 := (hltA1.resolve_left (by rw [BitVec.lt_def]; omega)).2
-    have he2 : b2 = a02 := by
-      apply BitVec.eq_of_toNat_eq
-      have hnl := hnotlt2.1; rw [BitVec.lt_def] at hnl
-      rcases hltA2 with h | ⟨rfl, _⟩
-      · rw [BitVec.lt_def] at h; omega
-      · rfl
-    subst he2
-    have hnotlt3 := hnotlt2.2.resolve_left (by simp)
-    have hltA3 := (hltA2.resolve_left (by rw [BitVec.lt_def]; omega)).2
-    have hge3 : ¬ b3 < wordLabel a03 := hnotlt3.1
-    have hlt3 : b3 < a03 := by rcases hltA3 with h | ⟨_, h⟩; exact h; exact absurd h (by decide)
-    refine ⟨rfl, rfl, rfl, ?_⟩
-    apply BitVec.eq_of_toNat_eq
-    unfold wordLabel
-    simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
-    have haLt := a03.isLt; have hbLt := b3.isLt
-    have h1' : a03.toNat / 2 ^ trimBits * 2 ^ trimBits ≤ b3.toNat := by
-      rw [BitVec.lt_def] at hge3
-      have hwl : (wordLabel a03).toNat = a03.toNat / 2 ^ trimBits * 2 ^ trimBits := by
-        unfold wordLabel
-        simp only [BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
-        exact Nat.mod_eq_of_lt (by have := Nat.div_mul_le_self a03.toNat (2 ^ trimBits); omega)
-      omega
-    have h2' : b3.toNat < a03.toNat := by rw [BitVec.lt_def] at hlt3; exact hlt3
-    have hdiv : b3.toNat / 2 ^ trimBits = a03.toNat / 2 ^ trimBits := by
-      simp only [trimBits] at h1' h2' ⊢; omega
-    rw [hdiv]
-
-theorem lookTIR_spec_proj {bX pL : ℕ} {c : Digest} {π : Proof} {L : Log}
-    (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
-    (hlabels : ∀ k1 (hk1 : k1 < L.length) k2 (hk2 : k2 < L.length), qTag L[k1].1 = 0 → qTag L[k2].1 = 0 →
-      trimDigest L[k1].2 = trimDigest L[k2].2 → L[k1].2 = L[k2].2)
-    (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : SortedT4 pL (crTape c π L) L Xi)
-    (s : St) (hM : Inv s.M) (hXs : ∀ a < L.length, Lvm.X.rd s.M (bX + a) = Xi a) (t : Digest)
-    (hfix : trimDigest t = t)
-    (hT : [Lvm.X.rd s.M rQ0, Lvm.X.rd s.M rQ1, Lvm.X.rd s.M rQ2, Lvm.X.rd s.M rQ3] = packBytes t.toList) :
-    let s' := semXIR (crTape c π L) (lookTIR 1 bX pL) s
-    let idx := L.findIdx? fun e => decide (qTag e.1 = 0 ∧ trimDigest e.2 = t)
-    (∀ k, idx = some k → ∃ b < L.length,
-      Lvm.X.rd s'.M rLo = toWord b ∧ Lvm.X.rd s'.M rFd = 1 ∧ Xi b = toWord (posE4 pL L k)) ∧
-    (idx = none → Lvm.X.rd s'.M rFd = 0) ∧
-    (∀ x, regs ≤ x → Lvm.X.rd s'.M x = Lvm.X.rd s.M x) ∧
-    Inv s'.M ∧
-    (∀ r, 117 ≤ r → r < regs → Lvm.X.rd s'.M r = Lvm.X.rd s.M r) := by
-  set I := crTape c π L
-  set T := packBytes t.toList
-  have hTlen : T.length = 4 := by simp [T, packBytes_digest_length]
-  have hTfix : lanesLabel T = T := by
-    change lanesLabel (Multiproof.TruncatedMerkle.lanes t) = Multiproof.TruncatedMerkle.lanes t
-    rw [lanesLabel_digest, hfix]
-  have hn : I.getD pL 0 = toWord L.length := by
-    show (extractorInput c π L).toArray.getD pL 0 = _; rw [getD_toArray]; exact tape_getD_posL4 c π L hD.hs
-  have hn2 : L.length < 2 ^ 62 := by
-    have := tape_entries_end4 c π L hD.hs
-    have h5 : 5 * L.length ≤ entryOff L L.length := by
-      have := length_logEntries L; rwa [entries_length, ← entryOff_length] at this
-    have := hD.ht; omega
-  obtain ⟨hM1, hR1, hH1⟩ := lookHi_core hbX hbX2 hpL I s hM 3 hn hn2 hT hXs
-  have hS' : semXIR I (lookTIR 1 bX pL) s =
-      semXIR I eqTag3IR (semXIR I (foundProjectedIR bX) (semXIR I (.seq (lookPre4 pL) (.loopK rCB rNB 64 (bsBodyHi 3 bX))) s)) := by
-    simp only [lookTIR, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte, semXIR_seq]
-  generalize semXIR I (.seq (lookPre4 pL) (.loopK rCB rNB 64 (bsBodyHi 3 bX))) s = s1 at hM1 hR1 hH1 hS'
-  have hle := bsRun_le (p := ltTHi I Xi 3 T) (n := L.length) 64 0 L.length (by omega)
-  have hbl : (bsRun (ltTHi I Xi 3 T) 64 (0, L.length)).1 ≤ L.length := le_trans (Nat.le_add_right _ _) hle
-  obtain ⟨hf1, hf2⟩ := foundProjectedIR_sem hbX hbX2 I s1 hM1 hR1 hbl hn2
-  have hfx := foundProjectedIR_rX hbX hbX2 I s1 hM1 hR1 hbl hn2
-  have hwfF : WF (foundProjectedIR bX) := by
-    simp +decide [foundProjectedIR, aposIR, ceil8Ps, eqTWord, eqProjectedWord, WF, Prim.dst, rKc, rAd, rX, rQL, rT2, rPa, rFd, rKa, rH]
-  have hM2 := inv_sem I hwfF hM1
-  obtain ⟨he1, he2, _⟩ := eqTag3IR_sem I (semXIR I (foundProjectedIR bX) s1) hM2 hf1
-  obtain ⟨hmono, _⟩ := lookup_pureHi_full c π L hD hX (.inl rfl) t
-  obtain ⟨_, hlo, hhi⟩ := bsRun_spec (show L.length < 2 ^ 64 by omega) hmono
-  change ∀ a < (bsRun (ltTHi I Xi 3 T) 64 (0, L.length)).1, ltTHi I Xi 3 T a = true at hlo
-  change ∀ a, (bsRun (ltTHi I Xi 3 T) 64 (0, L.length)).1 ≤ a → a < L.length → ltTHi I Xi 3 T a = false at hhi
-  generalize (bsRun (ltTHi I Xi 3 T) 64 (0, L.length)).1 = b at hR1 hbl hf1 hf2 hfx he1 hlo hhi
-  have hTagEq : ∀ {k : ℕ} (hk : k < L.length),
-      sortTagW (I.getD (toWord (posE4 pL L k)).toNat 0) = toWord 3 ↔ qTag L[k].1 = 0 := fun {k} hk => by
-    rw [tagW_entry4 c π L hD.hs hD.hq hD.ht hk]
-    have hlt := sortTagLen_lt L[k].1.size
-    constructor
-    · intro h; have h1 := congrArg BitVec.toNat h
-      rw [toNat_toWord (by omega), toNat_toWord (by decide)] at h1
-      exact (sortTagLen_eq_3_iff _).mp h1
-    · intro h; exact congrArg toWord ((sortTagLen_eq_3_iff _).mpr h)
-  have hKeySplit : ∀ a1 a2, a1 < a2 → a2 < L.length →
-      lexW (keyPrefixT I (Xi a1)) (keyPrefixT I (Xi a2)) = true ∨
-      (keyPrefixT I (Xi a1) = keyPrefixT I (Xi a2) ∧ Xi a1 < Xi a2) := fun a1 a2 hab hb2 => by
-    have := hX.srt a1 a2 hab hb2
-    rw [keyLtT, keyWT, keyWT, lexW_append (keyPrefixT I (Xi a1)) (keyPrefixT I (Xi a2)) (by simp)] at this
-    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at this
-    exact this
-  have hMemEq : Lvm.X.rd s1.M (bX + b) = Lvm.X.rd s.M (bX + b) := hH1 _ (by simp only [regs] at hbX ⊢; omega)
-  refine ⟨fun k hk => ?_, fun hno => ?_,
-    fun x hx => hframeK I (lookTIR 1 bX pL) s (loK_lookTIR 1 bX pL) x hx,
-    inv_sem I (wf_lookTIR 1 bX pL) hM,
-    fun r hr1 hr2 => frame I (lookTIR 1 bX pL) s (wf_lookTIR 1 bX pL) hM r hr2 (nw_lookTIR 1 bX pL hr1)⟩
-  · obtain ⟨hkl, hkt, hfirst⟩ := List.findIdx?_eq_some_iff_getElem.mp hk
-    simp only [decide_eq_true_eq] at hkt
-    obtain ⟨a0, ha0, e0⟩ := hX.all k hkl
-    have htg0 : sortTagW (I.getD (Xi a0).toNat 0) = toWord 3 := by rw [e0]; exact (hTagEq hkl).mpr hkt.1
-    have hA0 : ansW I (Xi a0) = packBytes L[k].2.toList := by rw [e0]; exact ansW_entry4 c π L hD.hs hD.hq hD.ht hkl
-    have hL0 : lanesLabel (ansW I (Xi a0)) = T := by
-      rw [hA0]; change lanesLabel (Multiproof.TruncatedMerkle.lanes L[k].2) = Multiproof.TruncatedMerkle.lanes t; rw [lanesLabel_digest, hkt.2]
-    have hf0 : ltTHi I Xi 3 T a0 = false := by
-      unfold ltTHi; rw [htg0]; simp only [lexW, lt_irrefl, decide_false, Bool.false_or, decide_true, Bool.true_and]
-      exact lexW_ansW_of_lanesLabel_eq (ansW_length ..) hTlen hL0 hTfix
-    have hb1 : b ≤ a0 := by by_contra h; exact absurd (hlo a0 (by omega)) (by rw [hf0]; decide)
-    have hlt_b : b < L.length := by omega
-    have hba : b = a0 := by
-      by_contra hne
-      have hblta0 : b < a0 := by omega
-      have hbf : ltTHi I Xi 3 T b = false := hhi b le_rfl hlt_b
-      obtain ⟨k', hk', eb⟩ := hX.cov b hlt_b
-      -- `Xi b` has `(sortTag, ansW) ≥ (3, T)` and `< keyWT (Xi a0)`
-      have htg_le : sortTagW (I.getD (Xi b).toNat 0) = toWord 3 := by
-        have hgt : ¬ (sortTagW (I.getD (Xi b).toNat 0) < toWord 3) := by
-          intro hlt; unfold ltTHi at hbf; simp only [lexW, hlt, decide_true, Bool.true_or] at hbf; exact absurd hbf (by decide)
-        have hle3 : ¬ (toWord 3 < sortTagW (I.getD (Xi b).toNat 0)) := by
-          intro hlt
-          rcases hKeySplit b a0 hblta0 ha0 with h' | ⟨h', _⟩
-          · simp only [keyPrefixT, htg0, lexW, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h'
-            rcases h' with h1 | ⟨h1, _⟩
-            · rw [BitVec.lt_def] at hlt h1; omega
-            · rw [h1, BitVec.lt_def] at hlt; omega
-          · have := congrArg List.head? h'; simp only [keyPrefixT, htg0, List.head?_cons, Option.some.injEq] at this
-            rw [this, BitVec.lt_def] at hlt; omega
-        apply BitVec.eq_of_toNat_eq; rw [BitVec.lt_def] at hgt hle3; omega
-      have hqt' : qTag L[k'].1 = 0 := (hTagEq hk').mp (by rwa [← eb])
-      have hAb : ansW I (Xi b) = packBytes L[k'].2.toList := by rw [eb]; exact ansW_entry4 c π L hD.hs hD.hq hD.ht hk'
-      have hgt2b : ¬ sortTagLen (I.getD (Xi b).toNat 0).toNat ≤ 2 := by
-        have h1 := congrArg BitVec.toNat htg_le
-        have hlt5 := sortTagLen_lt (I.getD (Xi b).toNat 0).toNat
-        rw [sortTagW, toNat_toWord (by omega), toNat_toWord (by decide)] at h1; omega
-      have hgt20 : ¬ sortTagLen (I.getD (Xi a0).toNat 0).toNat ≤ 2 := by
-        have h1 := congrArg BitVec.toNat htg0
-        have hlt5 := sortTagLen_lt (I.getD (Xi a0).toNat 0).toNat
-        rw [sortTagW, toNat_toWord (by omega), toNat_toWord (by decide)] at h1; omega
-      obtain ⟨hhb, hab⟩ := ansWMchg_of_gt2 hgt2b
-      obtain ⟨hh0, ha0'⟩ := ansWMchg_of_gt2 hgt20
-      have hnotltT : lexW (ansW I (Xi b)) T = false := by
-        unfold ltTHi at hbf; rw [htg_le] at hbf; simpa [lexW] using hbf
-      rcases hKeySplit b a0 hblta0 ha0 with h' | ⟨h', hltPos⟩
-      · have hltA : lexW (ansW I (Xi b)) (ansW I (Xi a0)) = true := by
-          rw [keyPrefixT, keyPrefixT, htg_le, htg0, hhb, hh0, hab, ha0'] at h'
-          simp only [lexW, BitVec.lt_def, lt_irrefl, decide_false, Bool.false_or, decide_true, Bool.true_and] at h'
-          exact h'
-        -- `T ≤ ansW b < ansW a0` with `lanesLabel (ansW a0) = T` forces `lanesLabel (ansW b) = T`!
-        have hLb : lanesLabel (ansW I (Xi b)) = T :=
-          lanesLabel_eq_of_between (ansW_length I (Xi b)) (ansW_length I (Xi a0)) hTlen hL0 hnotltT hltA
-        have htrim' : trimDigest L[k'].2 = t := by
-          apply packBytes_digest_inj
-          change Multiproof.TruncatedMerkle.lanes (trimDigest L[k'].2) = T
-          rw [← lanesLabel_digest]
-          change lanesLabel (packBytes L[k'].2.toList) = T
-          rw [← hAb, hLb]
-        have hdigEq := hlabels k' hk' k hkl hqt' hkt.1 (by rw [htrim', hkt.2])
-        rw [hAb, hA0, hdigEq, lexW_irrefl] at hltA
-        exact absurd hltA (by decide)
-      · have hAEq : ansW I (Xi b) = ansW I (Xi a0) := by
-          have := congrArg (fun l => l.drop 2) h'; simpa [keyPrefixT, hab, ha0'] using this
-        have hdigEq : L[k'].2 = L[k].2 := packBytes_digest_inj (by rw [← hAb, hAEq, hA0])
-        rw [eb, e0, BitVec.lt_def, toNat_toWord (posE_lt4 c π L hD.hs hD.ht hk'),
-          toNat_toWord (posE_lt4 c π L hD.hs hD.ht hkl)] at hltPos
-        have hkk : k' < k := by
-          by_contra hge
-          rcases Nat.lt_or_ge k k' with h2 | h2
-          · have := entryOff_lt L h2 hk'.le; simp only [posE4] at hltPos; omega
-          · have : k = k' := by omega
-            subst this; omega
-        have := hfirst k' hkk; simp [hqt', hdigEq, hkt.2] at this
-    subst hba
-    have hXeq : Lvm.X.rd s1.M (bX + b) = Xi b := by rw [hMemEq, hXs b ha0]
-    refine ⟨b, ha0, ?_, ?_, e0⟩
-    · rw [hS', he2, hf2]
-    · rw [hS', he1, hfx, hXeq, htg0, hL0]; simp [ha0, bW]
-  · rw [hS', he1, hfx]
-    by_cases hblt : b < L.length
-    · have hXeq : Lvm.X.rd s1.M (bX + b) = Xi b := by rw [hMemEq, hXs b hblt]
-      obtain ⟨k, hk, ek⟩ := hX.cov b hblt
-      rw [hXeq]
-      by_cases h1 : lanesLabel (ansW I (Xi b)) = T
-      · have h2 : sortTagW (I.getD (Xi b).toNat 0) ≠ toWord 3 := by
-          intro htg
-          have hqt := (hTagEq hk).mp (by rwa [← ek])
-          have htrim : trimDigest L[k].2 = t := by
-            apply packBytes_digest_inj
-            change Multiproof.TruncatedMerkle.lanes (trimDigest L[k].2) = T
-            rw [← lanesLabel_digest]
-            change lanesLabel (packBytes L[k].2.toList) = T
-            rw [← ansW_entry4 c π L hD.hs hD.hq hD.ht hk, ← ek, h1]
-          have := List.findIdx?_eq_none_iff.mp hno L[k] (List.getElem_mem hk)
-          simp [hqt, htrim] at this
-        simp only [hblt, h1, h2, decide_true, decide_false, Bool.true_and, Bool.and_false, bW]; rfl
-      · simp [hblt, h1, bW]
-    · simp [hblt, bW]
 
 /-! ### Semantics of `lookMchgDyn` (`st ∈ {0, 1, 2}`, ZERO `Nodup`, exact `L.take jSep` freeze) -/
 
@@ -3109,7 +2691,9 @@ private theorem sortTagW_eq_iff_targetLen {st : ℕ} (hst : st ≤ 2) (v : Word)
     exact congrArg toWord ((sortTagLen_eq_mchg hst _).mpr rfl)
 
 private theorem ansLtMchgBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
-    (hsz : sortTagLen (I.getD (Lvm.X.rd s.M rX).toNat 0).toNat ≤ 2) :
+    (hsz : sortTagLen (I.getD (Lvm.X.rd s.M rX).toNat 0).toNat ≤ 2)
+    (hMk : Lvm.X.rd s.M rMkM = mchgMask64 ((Lvm.X.rd s.M rHdr).toNat % 16))
+    (hV : Lvm.X.rd s.M rV = mchgMask2_64 ((Lvm.X.rd s.M rHdr).toNat % 16)) :
     Lvm.X.rd (semXIR I ansLtMchgBody s).M rF =
       bW (lexW (mchgHdrKey I (Lvm.X.rd s.M rX) :: ansWMchg I (Lvm.X.rd s.M rX))
         (Lvm.X.rd s.M rHdr :: [Lvm.X.rd s.M rQ0, Lvm.X.rd s.M rQ1, Lvm.X.rd s.M rQ2, Lvm.X.rd s.M rQ3])) := by
@@ -3118,19 +2702,19 @@ private theorem ansLtMchgBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     unfold mchgHdrKey; rw [ite_eq_left hsz]
   have hM1 := inv_sem I wf_aposIR' hM
   have ha1 := aposIR_sem I s hM (.inl ⟨rfl, rfl⟩)
-  have hfr1 : ∀ q ∈ [rHdr, rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I (aposIR rPa rX) s).M q = Lvm.X.rd s.M q := fun q hq =>
-    frame I _ s wf_aposIR' hM q ((by decide : ∀ r ∈ [rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
+  have hfr1 : ∀ q ∈ [rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I (aposIR rPa rX) s).M q = Lvm.X.rd s.M q := fun q hq =>
+    frame I _ s wf_aposIR' hM q ((by decide : ∀ r ∈ [rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
-      rcases hq with rfl | rfl | rfl | rfl | rfl <;>
-        simp +decide [aposIR, ceil8Ps, Writes, Prim.dst, rQL, rKc, rT2, rPa, rHdr, rQ0, rQ1, rQ2, rQ3])
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp +decide [aposIR, ceil8Ps, Writes, Prim.dst, rQL, rKc, rT2, rPa, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3])
   rw [ansLtMchgBody, semXIR_seq]
   generalize semXIR I (aposIR rPa rX) s = s1 at hM1 ha1 hfr1
   -- Load `rHa := I[rPa - 1]`
   let pHa : XIR := .seq (.blk [.op .sub rAd rPa cOne]) (.input rHa rAd)
   let pA3 : XIR := .seq (.blk [.const rKc 3, .op .add rAd rPa rKc]) (.input rKa rAd)
-  let pRest : XIR := .seq (.blk (mchgMaskPs rKa rHa))
+  let pRest : XIR := .seq (.blk [.op .and rKa rKa rMkM])
     (.seq (.blk [.op .ltu rF rKa rQ3])
-      (.seq (cmpTWord 2 rQ2) (.seq (cmpTWord 1 rQ1) (.seq (cmpTWord 0 rQ0)
+      (.seq cmpTWord2Mchg (.seq (cmpTWord 1 rQ1) (.seq (cmpTWord 0 rQ0)
         (.blk [.op .ltu rG rHa rHdr, .op .eq rH rHa rHdr, .op .and rH rH rF, .op .or rF rG rH])))))
   have hwfHa : WF pHa := by simp +decide [pHa, WF, Prim.dst, rAd, rHa]
   have hM2 := inv_sem I hwfHa hM1
@@ -3138,11 +2722,11 @@ private theorem ansLtMchgBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     have hs1 := hM1.1; have hc1 : Lvm.X.rd s1.M cOne = 1 := hM1.2 0 (by decide); simp only [regs] at hs1
     simp only [pHa, semXIR, runPrims, List.foldl, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [ha1, hc1]
     exact hHdrVal
-  have hfr2 : ∀ q ∈ [rPa, rHdr, rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I pHa s1).M q = Lvm.X.rd s1.M q := fun q hq =>
-    frame I pHa s1 hwfHa hM1 q ((by decide : ∀ r ∈ [rPa, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
+  have hfr2 : ∀ q ∈ [rPa, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I pHa s1).M q = Lvm.X.rd s1.M q := fun q hq =>
+    frame I pHa s1 hwfHa hM1 q ((by decide : ∀ r ∈ [rPa, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
-      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl <;>
-        simp +decide [pHa, Writes, Prim.dst, rAd, rHa, rPa, rHdr, rQ0, rQ1, rQ2, rQ3])
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp +decide [pHa, Writes, Prim.dst, rAd, rHa, rPa, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3])
   have hDec1 : semXIR I (.seq (.blk [.op .sub rAd rPa cOne]) (.seq (.input rHa rAd)
       (.seq (.blk [.const rKc 3, .op .add rAd rPa rKc]) (.seq (.input rKa rAd) pRest)))) s1 =
       semXIR I pRest (semXIR I pA3 (semXIR I pHa s1)) := by
@@ -3156,44 +2740,47 @@ private theorem ansLtMchgBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
     have hs2 := hM2.1; simp only [regs] at hs2
     simp only [pA3, semXIR, runPrims, List.foldl, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [hfr2 rPa (by simp), ha1, XOp.eval]
     exact (ansW_getD I x (by decide : 3 < 4)).symm
-  have hfr3 : ∀ q ∈ [rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I pA3 s2).M q = Lvm.X.rd s2.M q := fun q hq =>
-    frame I pA3 s2 hwfA3 hM2 q ((by decide : ∀ r ∈ [rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
+  have hfr3 : ∀ q ∈ [rPa, rHa, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I pA3 s2).M q = Lvm.X.rd s2.M q := fun q hq =>
+    frame I pA3 s2 hwfA3 hM2 q ((by decide : ∀ r ∈ [rPa, rHa, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
-      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        simp +decide [pA3, Writes, Prim.dst, rKc, rAd, rKa, rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3])
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp +decide [pA3, Writes, Prim.dst, rKc, rAd, rKa, rPa, rHa, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3])
   generalize semXIR I pA3 s2 = s3 at hM3 hKa3 hfr3 ⊢
-  -- Mask `rKa := mchgMaskWord rHa rKa`
-  have hwfMk : WF (.blk (mchgMaskPs rKa rHa)) := wf_mchgMaskPs rKa rHa (by decide)
+  -- Mask `rKa := rKa &&& rMkM = mchgMaskWord (Lvm.X.rd s.M rHdr) rKa` (using hoisted `rMkM`)
+  have hwfMk : WF (.blk [.op .and rKa rKa rMkM]) := by simp +decide [WF, Prim.dst, rKa]
   have hM4 := inv_sem I hwfMk hM3
-  have hKa4 : Lvm.X.rd (semXIR I (.blk (mchgMaskPs rKa rHa)) s3).M rKa =
-      mchgMaskWord (mchgHdrKey I x) ((ansW I x).getD 3 0) := by
-    rw [mchgMaskPs_sem I s3 hM3 (.inl rfl) (.inl rfl), hfr3 rHa (by simp), hHa2, hKa3]
-  have hfr4 : ∀ q ∈ [rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3],
-      Lvm.X.rd (semXIR I (.blk (mchgMaskPs rKa rHa)) s3).M q = Lvm.X.rd s3.M q := fun q hq =>
-    frame I _ s3 hwfMk hM3 q ((by decide : ∀ r ∈ [rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
+  have hKa4 : Lvm.X.rd (semXIR I (.blk [.op .and rKa rKa rMkM]) s3).M rKa =
+      mchgMaskWord (Lvm.X.rd s.M rHdr) ((ansW I x).getD 3 0) := by
+    have hs3 := hM3.1; simp only [regs] at hs3
+    simp only [semXIR, runPrims, List.foldl, Prim.run, rd_set_self (show rKa < s3.M.size by unfold rKa; omega),
+      hKa3, hfr3 rMkM (by simp), hfr2 rMkM (by simp), hfr1 rMkM (by simp), hMk]
+    rfl
+  have hfr4 : ∀ q ∈ [rPa, rHa, rV, rHdr, rQ0, rQ1, rQ2, rQ3],
+      Lvm.X.rd (semXIR I (.blk [.op .and rKa rKa rMkM]) s3).M q = Lvm.X.rd s3.M q := fun q hq =>
+    frame I _ s3 hwfMk hM3 q ((by decide : ∀ r ∈ [rPa, rHa, rV, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
-      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        exact nw_mchgMaskPs _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide))
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp +decide [Writes, Prim.dst, rKa, rPa, rHa, rV, rHdr, rQ0, rQ1, rQ2, rQ3])
   unfold pRest; rw [semXIR_seq]
-  generalize semXIR I (.blk (mchgMaskPs rKa rHa)) s3 = s4 at hM4 hKa4 hfr4 ⊢
+  generalize semXIR I (.blk [.op .and rKa rKa rMkM]) s3 = s4 at hM4 hKa4 hfr4 ⊢
   -- `rF := rKa < rQ3`
   have hwfLt3 : WF (.blk [.op .ltu rF rKa rQ3]) := by simp +decide [WF, Prim.dst, rF]
   have hM5 := inv_sem I hwfLt3 hM4
   have hF5 : Lvm.X.rd (semXIR I (.blk [.op .ltu rF rKa rQ3]) s4).M rF =
-      bW (decide (mchgMaskWord (mchgHdrKey I x) ((ansW I x).getD 3 0) < Lvm.X.rd s.M rQ3)) := by
+      bW (decide (mchgMaskWord (Lvm.X.rd s.M rHdr) ((ansW I x).getD 3 0) < Lvm.X.rd s.M rQ3)) := by
     have hs4 := hM4.1; simp only [regs] at hs4
     simp only [semXIR, runPrims, List.foldl, Prim.run, rd_set_self (show rF < s4.M.size by unfold rF; omega),
       hKa4, hfr4 rQ3 (by simp), hfr3 rQ3 (by simp), hfr2 rQ3 (by simp), hfr1 rQ3 (by simp)]
     exact ltu_bW _ _
-  have hfr5 : ∀ q ∈ [rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3],
+  have hfr5 : ∀ q ∈ [rPa, rHa, rV, rHdr, rQ0, rQ1, rQ2, rQ3],
       Lvm.X.rd (semXIR I (.blk [.op .ltu rF rKa rQ3]) s4).M q = Lvm.X.rd s4.M q := fun q hq =>
-    frame I _ s4 hwfLt3 hM4 q ((by decide : ∀ r ∈ [rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
+    frame I _ s4 hwfLt3 hM4 q ((by decide : ∀ r ∈ [rPa, rHa, rV, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
-      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        simp +decide [Writes, Prim.dst, rF, rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3])
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp +decide [Writes, Prim.dst, rF, rPa, rHa, rV, rHdr, rQ0, rQ1, rQ2, rQ3])
   rw [semXIR_seq]
   generalize semXIR I (.blk [.op .ltu rF rKa rQ3]) s4 = s5 at hM5 hF5 hfr5
-  -- Fold words `2, 1, 0`
+  -- Fold masked word `2` via `cmpTWord2Mchg`, then words `1, 0` via `cmpTWord`
   have step : ∀ (s' : St), Inv s'.M → Lvm.X.rd s'.M rPa = aposW I x →
       Lvm.X.rd s'.M rHa = mchgHdrKey I x → Lvm.X.rd s'.M rHdr = Lvm.X.rd s.M rHdr →
       (∀ q ∈ [rQ0, rQ1, rQ2, rQ3], Lvm.X.rd s'.M q = Lvm.X.rd s.M q) →
@@ -3217,15 +2804,40 @@ private theorem ansLtMchgBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
       rw [cmpTWord_sem I s' hM' hw hr, ha, hf, hrq, ansW_getD I x hw, fold_bW]
   have ha5 : Lvm.X.rd s5.M rPa = aposW I x := by rw [hfr5 rPa (by simp), hfr4 rPa (by simp), hfr3 rPa (by simp), hfr2 rPa (by simp), ha1]
   have hha5 : Lvm.X.rd s5.M rHa = mchgHdrKey I x := by rw [hfr5 rHa (by simp), hfr4 rHa (by simp), hfr3 rHa (by simp), hHa2]
+  have hV5 : Lvm.X.rd s5.M rV = mchgMask2_64 ((Lvm.X.rd s.M rHdr).toNat % 16) := by
+    rw [hfr5 rV (by simp), hfr4 rV (by simp), hfr3 rV (by simp), hfr2 rV (by simp), hfr1 rV (by simp), hV]
   have hhdr5 : Lvm.X.rd s5.M rHdr = Lvm.X.rd s.M rHdr := by rw [hfr5 rHdr (by simp), hfr4 rHdr (by simp), hfr3 rHdr (by simp), hfr2 rHdr (by simp), hfr1 rHdr (by simp)]
   have hq5 : ∀ q ∈ [rQ0, rQ1, rQ2, rQ3], Lvm.X.rd s5.M q = Lvm.X.rd s.M q := fun q hq => by
-    have hq' : q ∈ [rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3] := by rcases (by simpa using hq : q = rQ0 ∨ q = rQ1 ∨ q = rQ2 ∨ q = rQ3) with rfl | rfl | rfl | rfl <;> simp
-    have hq2 : q ∈ [rPa, rHdr, rQ0, rQ1, rQ2, rQ3] := by rcases (by simpa using hq : q = rQ0 ∨ q = rQ1 ∨ q = rQ2 ∨ q = rQ3) with rfl | rfl | rfl | rfl <;> simp
-    have hq1 : q ∈ [rHdr, rQ0, rQ1, rQ2, rQ3] := by rcases (by simpa using hq : q = rQ0 ∨ q = rQ1 ∨ q = rQ2 ∨ q = rQ3) with rfl | rfl | rfl | rfl <;> simp
-    rw [hfr5 q hq', hfr4 q hq', hfr3 q hq', hfr2 q hq2, hfr1 q hq1]
+    have hq' : q ∈ [rPa, rHa, rV, rHdr, rQ0, rQ1, rQ2, rQ3] := by rcases (by simpa using hq : q = rQ0 ∨ q = rQ1 ∨ q = rQ2 ∨ q = rQ3) with rfl | rfl | rfl | rfl <;> simp
+    have hq3 : q ∈ [rPa, rHa, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3] := by rcases (by simpa using hq : q = rQ0 ∨ q = rQ1 ∨ q = rQ2 ∨ q = rQ3) with rfl | rfl | rfl | rfl <;> simp
+    have hq2 : q ∈ [rPa, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3] := by rcases (by simpa using hq : q = rQ0 ∨ q = rQ1 ∨ q = rQ2 ∨ q = rQ3) with rfl | rfl | rfl | rfl <;> simp
+    have hq1 : q ∈ [rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3] := by rcases (by simpa using hq : q = rQ0 ∨ q = rQ1 ∨ q = rQ2 ∨ q = rQ3) with rfl | rfl | rfl | rfl <;> simp
+    rw [hfr5 q hq', hfr4 q hq', hfr3 q hq3, hfr2 q hq2, hfr1 q hq1]
   rw [semXIR_seq]
-  obtain ⟨f2, m2, a2, ha2', hd2, q2⟩ := step s5 hM5 ha5 hha5 hhdr5 hq5 2 rQ2 _ (by decide) (.inr (.inr (.inl rfl))) hF5
-  generalize semXIR I (cmpTWord 2 rQ2) s5 = s6 at f2 m2 a2 ha2' hd2 q2
+  have hwfW2 : WF cmpTWord2Mchg := by simp +decide [cmpTWord2Mchg, WF, Prim.dst, rKc, rAd, rKa, rG, rH, rF]
+  have m2 : Inv (semXIR I cmpTWord2Mchg s5).M := inv_sem I hwfW2 hM5
+  have hfrW2 : ∀ q ∈ [rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3],
+      Lvm.X.rd (semXIR I cmpTWord2Mchg s5).M q = Lvm.X.rd s5.M q := fun q hq =>
+    frame I _ s5 hwfW2 hM5 q ((by decide : ∀ z ∈ [rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3], z < regs) q hq) (by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp +decide [cmpTWord2Mchg, Writes, Prim.dst, rKc, rAd, rKa, rG, rH, rF, rPa, rHa, rHdr, rQ0, rQ1, rQ2, rQ3])
+  have f2 : Lvm.X.rd (semXIR I cmpTWord2Mchg s5).M rF =
+      bW (decide (mchgMask2Word (Lvm.X.rd s.M rHdr) ((ansW I x).getD 2 0) < Lvm.X.rd s.M rQ2) ||
+        (decide (mchgMask2Word (Lvm.X.rd s.M rHdr) ((ansW I x).getD 2 0) = Lvm.X.rd s.M rQ2) &&
+          decide (mchgMaskWord (Lvm.X.rd s.M rHdr) ((ansW I x).getD 3 0) < Lvm.X.rd s.M rQ3))) := by
+    have hs5 := hM5.1; simp only [regs] at hs5
+    simp only [cmpTWord2Mchg, semXIR_seq, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]
+    simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rV, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne, rQ2]); omega)) only [rd_set_self, rd_set_ne]
+    simp only [ha5, hV5, hq5 rQ2 (by simp), hF5, XOp.eval]
+    rw [← ansW_getD I x (by decide : 2 < 4)]
+    exact fold_bW _ _ _
+  have a2 : Lvm.X.rd (semXIR I cmpTWord2Mchg s5).M rPa = aposW I x := (hfrW2 rPa (by simp)).trans ha5
+  have ha2' : Lvm.X.rd (semXIR I cmpTWord2Mchg s5).M rHa = mchgHdrKey I x := (hfrW2 rHa (by simp)).trans hha5
+  have hd2 : Lvm.X.rd (semXIR I cmpTWord2Mchg s5).M rHdr = Lvm.X.rd s.M rHdr := (hfrW2 rHdr (by simp)).trans hhdr5
+  have q2 : ∀ q ∈ [rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I cmpTWord2Mchg s5).M q = Lvm.X.rd s.M q := fun q hq =>
+    (hfrW2 q (by rcases (by simpa using hq : q = rQ0 ∨ q = rQ1 ∨ q = rQ2 ∨ q = rQ3) with rfl | rfl | rfl | rfl <;> simp)).trans (hq5 q hq)
+  generalize semXIR I cmpTWord2Mchg s5 = s6 at f2 m2 a2 ha2' hd2 q2
   rw [semXIR_seq]
   obtain ⟨f1, m1, a1, ha1', hd1, q1⟩ := step s6 m2 a2 ha2' hd2 q2 1 rQ1 _ (by decide) (.inr (.inl rfl)) f2
   generalize semXIR I (cmpTWord 1 rQ1) s6 = s7 at f1 m1 a1 ha1' hd1 q1
@@ -3238,9 +2850,14 @@ private theorem ansLtMchgBody_sem (I : Array Word) (s : St) (hM : Inv s.M)
   unfold ansWMchg
   have hl := ansW_length I x
   match hA : ansW I x, hl with
-  | [w0, w1, w2, w3], _ => simp [lexW]
+  | [w0, w1, w2, w3], _ =>
+    by_cases hhe : mchgHdrKey I x = Lvm.X.rd s.M rHdr
+    · rw [hhe]; simp [lexW]
+    · simp [lexW, hhe]
 
-private theorem ansLtMchgIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {st : ℕ} (hst : st ≤ 2) :
+private theorem ansLtMchgIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {st : ℕ} (hst : st ≤ 2)
+    (hMk : Lvm.X.rd s.M rMkM = mchgMask64 ((Lvm.X.rd s.M rHdr).toNat % 16))
+    (hV : Lvm.X.rd s.M rV = mchgMask2_64 ((Lvm.X.rd s.M rHdr).toNat % 16)) :
     Lvm.X.rd (semXIR I (ansLtMchgIR st) s).M rF =
       bW (lexW (keyPrefixT I (Lvm.X.rd s.M rX))
         (toWord st :: Lvm.X.rd s.M rHdr :: [Lvm.X.rd s.M rQ0, Lvm.X.rd s.M rQ1, Lvm.X.rd s.M rQ2, Lvm.X.rd s.M rQ3])) := by
@@ -3254,11 +2871,11 @@ private theorem ansLtMchgIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {st : �
     simp only [pre, semXIR, runPrims, List.foldl, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
   have hH1 : Lvm.X.rd (semXIR I pre s).M rH = bW (decide (v = toWord (targetLenMchg st))) := by
     simp only [pre, semXIR, runPrims, List.foldl, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; exact eq_bW _ _
-  have hfr1 : ∀ q ∈ [rX, rHdr, rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I pre s).M q = Lvm.X.rd s.M q := fun q hq =>
-    frame I pre s hwfPre hM q ((by decide : ∀ r ∈ [rX, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
+  have hfr1 : ∀ q ∈ [rX, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I pre s).M q = Lvm.X.rd s.M q := fun q hq =>
+    frame I pre s hwfPre hM q ((by decide : ∀ r ∈ [rX, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3], r < regs) q hq) (by
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
-      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl <;>
-        simp +decide [pre, Writes, Prim.dst, rQL, rKc, rH, rX, rHdr, rQ0, rQ1, rQ2, rQ3])
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp +decide [pre, Writes, Prim.dst, rQL, rKc, rH, rX, rMkM, rV, rHdr, rQ0, rQ1, rQ2, rQ3])
   rw [show semXIR I (ansLtMchgIR st) s = semXIR I (.ite rH ansLtMchgBody (.blk (tagLtMchgPs st))) (semXIR I pre s) from by
     simp [ansLtMchgIR, pre, semXIR_seq]]
   generalize semXIR I pre s = s1 at hM1 hQL1 hH1 hfr1
@@ -3270,7 +2887,11 @@ private theorem ansLtMchgIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {st : �
       have h1 := congrArg BitVec.toNat htg
       have hlt5 := sortTagLen_lt v.toNat
       rw [sortTagW, toNat_toWord (by omega), toNat_toWord (by omega)] at h1; omega
-    rw [ansLtMchgBody_sem I s1 hM1 (by rw [hfr1 rX (by simp)]; exact hsz),
+    have hMk1 : Lvm.X.rd s1.M rMkM = mchgMask64 ((Lvm.X.rd s1.M rHdr).toNat % 16) := by
+      rw [hfr1 rMkM (by simp), hfr1 rHdr (by simp)]; exact hMk
+    have hV1 : Lvm.X.rd s1.M rV = mchgMask2_64 ((Lvm.X.rd s1.M rHdr).toNat % 16) := by
+      rw [hfr1 rV (by simp), hfr1 rHdr (by simp)]; exact hV
+    rw [ansLtMchgBody_sem I s1 hM1 (by rw [hfr1 rX (by simp)]; exact hsz) hMk1 hV1,
       hfr1 rX (by simp), hfr1 rHdr (by simp), hfr1 rQ0 (by simp), hfr1 rQ1 (by simp),
       hfr1 rQ2 (by simp), hfr1 rQ3 (by simp)]
     unfold keyPrefixT; rw [htg]; simp only [lexW, BitVec.lt_def, lt_irrefl, decide_false, Bool.false_or, decide_true, Bool.true_and]; rfl
@@ -3315,36 +2936,43 @@ private theorem ansLtMchgIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {st : �
       · rw [decide_eq_false h1, decide_eq_false h2, decide_eq_false (fun h => by rcases hiff.mpr h with h' | h' <;> contradiction)]; rfl
 
 private theorem nw_ansLtMchgIR (st : ℕ) :
-    ∀ r ∈ [rHf, rMd, rHdr, crSep] ++ srL, ¬ Writes (ansLtMchgIR st) r := by
+    ∀ r ∈ [rHf, rMd, rHdr, crSep, rMkM, rV] ++ srL, ¬ Writes (ansLtMchgIR st) r := by
   intro r hr
   simp only [srL, List.cons_append, List.nil_append, List.mem_cons, List.mem_nil_iff, or_false] at hr
   match st with
   | 0 | 1 | _ + 2 =>
-    rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp +decide [ansLtMchgIR, ansLtMchgBody, tagLtMchgPs, aposIR, ceil8Ps, mchgMaskPs, cmpTWord,
-        Writes, Prim.dst, rQL, rKc, rT1, rT2, rPa, rAd, rHa, rKa, rMkM, rF, rG, rH,
+    rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp +decide [ansLtMchgIR, ansLtMchgBody, tagLtMchgPs, aposIR, ceil8Ps, cmpTWord2Mchg, cmpTWord,
+        Writes, Prim.dst, rQL, rKc, rT1, rT2, rPa, rAd, rHa, rKa, rMkM, rV, rF, rG, rH,
         rHf, rMd, rHdr, crSep, rLo, rLn, rN, rQ0, rQ1, rQ2, rQ3]
 
 private theorem bsBodyMchg_sem {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60)
     (I : Array Word) (s : St) (hM : Inv s.M) {st : ℕ} (hst : st ≤ 2)
     {n lo len : ℕ} {hdr sep : Word} {T : List Word} {X : ℕ → Word}
     (hR : SRegs s.M n lo len T) (hHdr : Lvm.X.rd s.M rHdr = hdr) (hSep : Lvm.X.rd s.M crSep = sep)
+    (hMk : Lvm.X.rd s.M rMkM = mchgMask64 (hdr.toNat % 16))
+    (hV : Lvm.X.rd s.M rV = mchgMask2_64 (hdr.toNat % 16))
     (hb : lo + len ≤ n) (hn : n < 2 ^ 62) (hX : ∀ a < n, Lvm.X.rd s.M (bX + a) = X a) :
     SRegs (semXIR I (bsBodyMchg st bX) s).M n (bsStep (ltTMchg I X st hdr T) (lo, len)).1
       (bsStep (ltTMchg I X st hdr T) (lo, len)).2 T ∧
     Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rHdr = hdr ∧
-    Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M crSep = sep := by
+    Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M crSep = sep ∧
+    Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rMkM = mchgMask64 (hdr.toNat % 16) ∧
+    Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rV = mchgMask2_64 (hdr.toNat % 16) := by
   have hKeep : Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rHdr = hdr ∧
-      Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M crSep = sep := by
-    have hf : ∀ r, (r = rHdr ∨ r = crSep) → Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M r = Lvm.X.rd s.M r := fun r hr =>
-      frame I _ s (wf_bsBodyMchg st bX) hM r (by rcases hr with rfl | rfl <;> decide) (by
+      Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M crSep = sep ∧
+      Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rMkM = mchgMask64 (hdr.toNat % 16) ∧
+      Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rV = mchgMask2_64 (hdr.toNat % 16) := by
+    have hf : ∀ r, (r = rHdr ∨ r = crSep ∨ r = rMkM ∨ r = rV) → Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M r = Lvm.X.rd s.M r := fun r hr =>
+      frame I _ s (wf_bsBodyMchg st bX) hM r (by rcases hr with rfl | rfl | rfl | rfl <;> decide) (by
         match st with
         | 0 | 1 | _ + 2 =>
-          rcases hr with rfl | rfl <;>
+          rcases hr with rfl | rfl | rfl | rfl <;>
             simp +decide [bsBodyMchg, ansLtMchgIR, ansLtMchgBody, tagLtMchgPs, aposIR, ceil8Ps,
-              mchgMaskPs, cmpTWord, Writes, Prim.dst, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2,
-              rPa, rHa, rKa, rMkM, rF, rG, rH, rLo, rLn, rHdr, crSep])
-    exact ⟨(hf _ (.inl rfl)).trans hHdr, (hf _ (.inr rfl)).trans hSep⟩
+              cmpTWord2Mchg, cmpTWord, Writes, Prim.dst, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2,
+              rPa, rHa, rKa, rMkM, rV, rF, rG, rH, rLo, rLn, rHdr, crSep])
+    exact ⟨(hf _ (.inl rfl)).trans hHdr, (hf _ (.inr (.inl rfl))).trans hSep,
+      (hf _ (.inr (.inr (.inl rfl)))).trans hMk, (hf _ (.inr (.inr (.inr rfl)))).trans hV⟩
   refine ⟨?_, hKeep⟩
   have hs := hM.1; simp only [regs] at hs
   rw [bsBodyMchg, semXIR_ite, hR.len]
@@ -3366,14 +2994,20 @@ private theorem bsBodyMchg_sem {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^
       Lvm.X.rd (semXIR I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
         .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rAd = toWord (lo + len / 2 + bX) ∧
       Lvm.X.rd (semXIR I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
-        .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rHdr = hdr := by
+        .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rHdr = hdr ∧
+      Lvm.X.rd (semXIR I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
+        .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rMkM = mchgMask64 (hdr.toNat % 16) ∧
+      Lvm.X.rd (semXIR I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
+        .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rV = mchgMask2_64 (hdr.toNat % 16) := by
     simp only [semXIR, runPrims, List.foldl, Prim.run]
-    refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp (disch := first | decide | (simp only [size_set, rKc, rHf, rMd, rAd, rHdr]; omega)) only [rd_set_self, rd_set_ne]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp (disch := first | decide | (simp only [size_set, rKc, rHf, rMd, rAd, rHdr, rMkM, rV]; omega)) only [rd_set_self, rd_set_ne]
     · rw [hR.len, shr_one_toWord (by omega)]
     · rw [hR.len, shr_one_toWord (by omega), hR.lo, add_toWord]
     · rw [hR.len, shr_one_toWord (by omega), hR.lo, add_toWord]; exact add_toWord _ _
     · exact hHdr
+    · exact hMk
+    · exact hV
   have hR1 := hR.sem (I := I) hM hwf1 (by simp +decide [srL, Writes, Prim.dst, rKc, rHf, rMd, rAd, rLo, rLn, rN, rQ0, rQ1, rQ2, rQ3])
   have hM1 := inv_sem I hwf1 hM
   have hH1 := hframe I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
@@ -3381,22 +3015,26 @@ private theorem bsBodyMchg_sem {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^
   rw [semXIR_seq]
   generalize semXIR I (.blk [.const rKc 1, .op .shr rHf rLn rKc, .op .add rMd rLo rHf,
     .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s = s1 at h1 hR1 hM1 hH1
-  obtain ⟨hf1, hd1, ha1, hhdr1⟩ := h1; have hs1 := hM1.1; simp only [regs] at hs1
+  obtain ⟨hf1, hd1, ha1, hhdr1, hmk1, hv1⟩ := h1; have hs1 := hM1.1; simp only [regs] at hs1
   have hx2 : Lvm.X.rd (semXIR I (.load rX rAd) s1).M rX = X (lo + len / 2) := by
     simp only [semXIR]
     rw [rd_set_self (by unfold rX; omega), ha1, toNat_toWord (by omega),
       hH1 _ (by simp only [regs] at hbX ⊢; omega), Nat.add_comm (lo + len / 2) bX, hX _ (by omega)]
-  have hfr2 : ∀ q ∈ [rHf, rMd, rHdr] ++ srL, Lvm.X.rd (semXIR I (.load rX rAd) s1).M q = Lvm.X.rd s1.M q := fun q hq => by
-    simp only [semXIR]; exact rd_set_ne ((by decide : ∀ r ∈ [rHf, rMd, rHdr] ++ srL, rX ≠ r) q hq)
+  have hfr2 : ∀ q ∈ [rHf, rMd, rHdr, rMkM, rV] ++ srL, Lvm.X.rd (semXIR I (.load rX rAd) s1).M q = Lvm.X.rd s1.M q := fun q hq => by
+    simp only [semXIR]; exact rd_set_ne ((by decide : ∀ r ∈ [rHf, rMd, rHdr, rMkM, rV] ++ srL, rX ≠ r) q hq)
   have hR2 := hR1.sem (I := I) (P := .load rX rAd) hM1 (by simp +decide [WF, rX])
     (by simp +decide [srL, Writes, rX, rLo, rLn, rN, rQ0, rQ1, rQ2, rQ3])
   have hM2 := inv_sem I (P := .load rX rAd) (by simp +decide [WF, rX]) hM1
   rw [semXIR_seq]
   generalize semXIR I (.load rX rAd) s1 = s2 at hx2 hfr2 hR2 hM2
+  have hMk2 : Lvm.X.rd s2.M rMkM = mchgMask64 ((Lvm.X.rd s2.M rHdr).toNat % 16) := by
+    rw [hfr2 rMkM (by simp), hfr2 rHdr (by simp), hhdr1]; exact hmk1
+  have hV2 : Lvm.X.rd s2.M rV = mchgMask2_64 ((Lvm.X.rd s2.M rHdr).toNat % 16) := by
+    rw [hfr2 rV (by simp), hfr2 rHdr (by simp), hhdr1]; exact hv1
   have hF3 : Lvm.X.rd (semXIR I (ansLtMchgIR st) s2).M rF = bW (ltTMchg I X st hdr T (lo + len / 2)) := by
-    rw [ansLtMchgIR_sem I s2 hM2 hst, hx2, hfr2 rHdr (by simp), hhdr1, hR2.q]; rfl
-  have hfr3 : ∀ q ∈ [rHf, rMd, rHdr, crSep] ++ srL, Lvm.X.rd (semXIR I (ansLtMchgIR st) s2).M q = Lvm.X.rd s2.M q := fun q hq =>
-    frame I _ s2 (wf_ansLtMchgIR st) hM2 q ((by decide : ∀ r ∈ [rHf, rMd, rHdr, crSep] ++ srL, r < regs) q hq) (nw_ansLtMchgIR st q hq)
+    rw [ansLtMchgIR_sem I s2 hM2 hst hMk2 hV2, hx2, hfr2 rHdr (by simp), hhdr1, hR2.q]; rfl
+  have hfr3 : ∀ q ∈ [rHf, rMd, rHdr, crSep, rMkM, rV] ++ srL, Lvm.X.rd (semXIR I (ansLtMchgIR st) s2).M q = Lvm.X.rd s2.M q := fun q hq =>
+    frame I _ s2 (wf_ansLtMchgIR st) hM2 q ((by decide : ∀ r ∈ [rHf, rMd, rHdr, crSep, rMkM, rV] ++ srL, r < regs) q hq) (nw_ansLtMchgIR st q hq)
   have hR3 := hR2.sem (I := I) (P := ansLtMchgIR st) hM2 (wf_ansLtMchgIR st)
     (fun r hr => nw_ansLtMchgIR st r (List.mem_append_right _ hr))
   have hM3 := inv_sem I (wf_ansLtMchgIR st) hM2
@@ -3428,7 +3066,9 @@ private theorem bsLoopMchg {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60)
     (I : Array Word) {st : ℕ} (hst : st ≤ 2) {n : ℕ} {hdr sep : Word} {T : List Word} {X : ℕ → Word}
     (hn : n < 2 ^ 62) :
     ∀ (m : ℕ) (s : St) (lo len : ℕ), Inv s.M → SRegs s.M n lo len T →
-      Lvm.X.rd s.M rHdr = hdr → Lvm.X.rd s.M crSep = sep → lo + len ≤ n →
+      Lvm.X.rd s.M rHdr = hdr → Lvm.X.rd s.M crSep = sep →
+      Lvm.X.rd s.M rMkM = mchgMask64 (hdr.toNat % 16) →
+      Lvm.X.rd s.M rV = mchgMask2_64 (hdr.toNat % 16) → lo + len ≤ n →
       (∀ a < n, Lvm.X.rd s.M (bX + a) = X a) →
       Inv (iterL (semXIR I (bsBodyMchg st bX)) rCB m s).M ∧
       SRegs (iterL (semXIR I (bsBodyMchg st bX)) rCB m s).M n (bsRun (ltTMchg I X st hdr T) m (lo, len)).1
@@ -3436,9 +3076,9 @@ private theorem bsLoopMchg {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60)
       Lvm.X.rd (iterL (semXIR I (bsBodyMchg st bX)) rCB m s).M rHdr = hdr ∧
       Lvm.X.rd (iterL (semXIR I (bsBodyMchg st bX)) rCB m s).M crSep = sep ∧
       ∀ x, regs ≤ x → Lvm.X.rd (iterL (semXIR I (bsBodyMchg st bX)) rCB m s).M x = Lvm.X.rd s.M x
-  | 0, _, _, _, hM, hR, hHdr, hSep, _, _ => ⟨hM, hR, hHdr, hSep, fun _ _ => rfl⟩
-  | m + 1, s, lo, len, hM, hR, hHdr, hSep, hb, hX => by
-    obtain ⟨h1, hH', hS'⟩ := bsBodyMchg_sem hbX hbX2 I s hM hst hR hHdr hSep hb hn hX
+  | 0, _, _, _, hM, hR, hHdr, hSep, _, _, _, _ => ⟨hM, hR, hHdr, hSep, fun _ _ => rfl⟩
+  | m + 1, s, lo, len, hM, hR, hHdr, hSep, hMk, hV, hb, hX => by
+    obtain ⟨h1, hH', hS', hMk', hV'⟩ := bsBodyMchg_sem hbX hbX2 I s hM hst hR hHdr hSep hMk hV hb hn hX
     have hH := hframe I (bsBodyMchg st bX) s (lo_bsBodyMchg st bX)
     have hM1 := inv_sem I (wf_bsBodyMchg st bX) hM
     have hM' : Inv (decS rCB (semXIR I (bsBodyMchg st bX) s)).M := inv_of_frame hM1 (size_decS ..)
@@ -3447,6 +3087,7 @@ private theorem bsLoopMchg {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60)
       fun x hx => (rd_decS (by simp only [rCB, regs] at hx ⊢; omega) _).trans (hH x hx)
     obtain ⟨a, b, c, d, e⟩ := bsLoopMchg hbX hbX2 I hst hn m _ _ _ hM' h1.decS
       ((rd_decS (by decide) _).trans hH') ((rd_decS (by decide) _).trans hS')
+      ((rd_decS (by decide) _).trans hMk') ((rd_decS (by decide) _).trans hV')
       (bsStep_le hb) (fun a ha => by rw [hHeap _ (by simp only [regs] at hbX ⊢; omega), hX a ha])
     simp only [iterL, bsRun]
     exact ⟨a, b, c, d, fun x hx => (e x hx).trans (hHeap x hx)⟩
@@ -3470,13 +3111,16 @@ private theorem foundMchgIR_sem {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 
       .const rKc (toWord (targetLenMchg st)), .op .eq rH rQL rKc, .op .and rFd rFd rH,
       .op .eq rH rHa rHdr, .op .and rFd rFd rH,
       .op .ltu rH rX crSep, .op .and rFd rFd rH]
+  let pW2 : XIR := .seq (.blk [.const rKc 2, .op .add rAd rPa rKc]) (.input rKa rAd)
+  let pEq2 : XIR := .blk [.op .eq rH rKa rQ2, .op .and rFd rFd rH]
   let pW3 : XIR := .seq (.blk [.const rKc 3, .op .add rAd rPa rKc]) (.input rKa rAd)
   let pEnd : XIR := .blk [.op .eq rH rKa rQ3, .op .and rFd rFd rH]
   have hDecF : semXIR I (foundMchgIR st bX) s =
       semXIR I pEnd (semXIR I (.blk (mchgMaskPs rKa rHa)) (semXIR I pW3
-        (semXIR I (eqTWord 2 rQ2) (semXIR I (eqTWord 1 rQ1) (semXIR I (eqTWord 0 rQ0)
-          (semXIR I p4 (semXIR I p3 (semXIR I (aposIR rPa rX) (semXIR I p1 s))))))))) := by
-    unfold foundMchgIR; simp only [p1, p3, p4, pW3, pEnd, semXIR_seq]
+        (semXIR I pEq2 (semXIR I (.blk (mchgMask2Ps rKa rHa)) (semXIR I pW2
+          (semXIR I (eqTWord 1 rQ1) (semXIR I (eqTWord 0 rQ0)
+            (semXIR I p4 (semXIR I p3 (semXIR I (aposIR rPa rX) (semXIR I p1 s))))))))))) := by
+    unfold foundMchgIR; simp only [p1, p3, p4, pW2, pEq2, pW3, pEnd, semXIR_seq]
   rw [hDecF]
   have hwf1 : WF p1 := by simp +decide [p1, WF, Prim.dst, rKc, rAd, rX]
   have hx1 : Lvm.X.rd (semXIR I p1 s).M rX = x := by
@@ -3557,8 +3201,56 @@ private theorem foundMchgIR_sem {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 
   generalize semXIR I (eqTWord 0 rQ0) s4 = s5 at f0 m0 q0 ⊢
   obtain ⟨f1, m1, q1⟩ := step s5 m0 q0 1 rQ1 _ (by decide) (.inr (.inl rfl)) f0
   generalize semXIR I (eqTWord 1 rQ1) s5 = s6 at f1 m1 q1 ⊢
-  obtain ⟨f2, m2, q2⟩ := step s6 m1 q1 2 rQ2 _ (by decide) (.inr (.inr (.inl rfl))) f1
-  generalize semXIR I (eqTWord 2 rQ2) s6 = s7 at f2 m2 q2 ⊢
+  -- Masked word 2 check
+  have hwfW2 : WF pW2 := by simp +decide [pW2, WF, Prim.dst, rKc, rAd, rKa]
+  have hM6a := inv_sem I hwfW2 m1
+  have hKa6a : Lvm.X.rd (semXIR I pW2 s6).M rKa = (ansW I x).getD 2 0 := by
+    have hs6 := m1.1; simp only [regs] at hs6
+    simp only [pW2, semXIR, runPrims, List.foldl, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [q1 rPa (by decide), hfr3 rPa (by decide), ha2, XOp.eval]
+    exact (ansW_getD I x (by decide : 2 < 4)).symm
+  have hfr6a : ∀ q ∈ [rFd, rPa, rX, rHa, rLo, rQ2, rQ3], Lvm.X.rd (semXIR I pW2 s6).M q = Lvm.X.rd s6.M q := fun q hq =>
+    frame I pW2 s6 hwfW2 m1 q ((by decide : ∀ z ∈ [rFd, rPa, rX, rHa, rLo, rQ2, rQ3], z < regs) q hq) (by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp +decide [pW2, Writes, Prim.dst, rKc, rAd, rKa, rFd, rPa, rX, rHa, rLo, rQ2, rQ3])
+  generalize semXIR I pW2 s6 = s6a at hM6a hKa6a hfr6a ⊢
+  have hwfMk2 : WF (.blk (mchgMask2Ps rKa rHa)) := wf_mchgMask2Ps rKa rHa (by decide)
+  have hM6b := inv_sem I hwfMk2 hM6a
+  have hKa6b : Lvm.X.rd (semXIR I (.blk (mchgMask2Ps rKa rHa)) s6a).M rKa =
+      mchgMask2Word (I.getD (aposW I x - 1).toNat 0) ((ansW I x).getD 2 0) := by
+    rw [mchgMask2Ps_sem I s6a hM6a (.inl rfl) (.inl rfl), hfr6a rHa (by simp), q1 rHa (by decide), hHa3, hKa6a]
+  have hfr6b : ∀ q ∈ [rFd, rPa, rX, rHa, rLo, rQ2, rQ3], Lvm.X.rd (semXIR I (.blk (mchgMask2Ps rKa rHa)) s6a).M q = Lvm.X.rd s6a.M q := fun q hq =>
+    frame I _ s6a hwfMk2 hM6a q ((by decide : ∀ z ∈ [rFd, rPa, rX, rHa, rLo, rQ2, rQ3], z < regs) q hq) (by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
+      rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        exact nw_mchgMask2Ps _ _ _ (by decide) (by decide) (by decide) (by decide) (by decide))
+  generalize semXIR I (.blk (mchgMask2Ps rKa rHa)) s6a = s6b at hM6b hKa6b hfr6b ⊢
+  have hwfEq2 : WF pEq2 := by simp +decide [pEq2, WF, Prim.dst, rH, rFd]
+  have m2 := inv_sem I hwfEq2 hM6b
+  have f2 : Lvm.X.rd (semXIR I pEq2 s6b).M rFd =
+      bW (decide (lo < n) && decide (I.getD x.toNat 0 = toWord (targetLenMchg st)) &&
+          decide (I.getD (aposW I x - 1).toNat 0 = hdr) && decide (x < sep) &&
+          decide ((ansW I x).getD 0 0 = Lvm.X.rd s3.M rQ0) &&
+          decide ((ansW I x).getD 1 0 = Lvm.X.rd s3.M rQ1) &&
+          decide (mchgMask2Word (I.getD (aposW I x - 1).toNat 0) ((ansW I x).getD 2 0) = Lvm.X.rd s3.M rQ2)) := by
+    have hs6b := hM6b.1; simp only [regs] at hs6b
+    simp only [pEq2, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]
+    simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne, rQ2]); omega)) only [rd_set_self, rd_set_ne]
+    simp only [hfr6b rFd (by simp), hfr6a rFd (by simp), f1, hKa6b, hfr6b rQ2 (by simp), hfr6a rQ2 (by simp), q1 rQ2 (by decide), eq_bW, bW_and]
+  have q2 : ∀ q ∈ [rPa, rX, rHa, rLo, rQ3], Lvm.X.rd (semXIR I pEq2 s6b).M q = Lvm.X.rd s3.M q := fun q hq => by
+    have hfrEq2 : Lvm.X.rd (semXIR I pEq2 s6b).M q = Lvm.X.rd s6b.M q :=
+      frame I pEq2 s6b hwfEq2 hM6b q ((by decide : ∀ z ∈ [rPa, rX, rHa, rLo, rQ3], z < regs) q hq) (by
+        simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
+        rcases hq with rfl | rfl | rfl | rfl | rfl <;>
+          simp +decide [pEq2, Writes, Prim.dst, rH, rFd, rPa, rX, rHa, rLo, rQ3])
+    have hq' : q ∈ [rFd, rPa, rX, rHa, rLo, rQ2, rQ3] := by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
+      rcases hq with rfl | rfl | rfl | rfl | rfl <;> simp
+    have hq1 : q ∈ [rPa, rX, rHa] ++ srL := by
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at hq
+      rcases hq with rfl | rfl | rfl | rfl | rfl <;> decide
+    rw [hfrEq2, hfr6b q hq', hfr6a q hq', q1 q hq1]
+  generalize semXIR I pEq2 s6b = s7 at f2 m2 q2 ⊢
   -- Masked word 3 check
   have hwfW3 : WF pW3 := by simp +decide [pW3, WF, Prim.dst, rKc, rAd, rKa]
   have hM8 := inv_sem I hwfW3 m2
@@ -3613,12 +3305,14 @@ private theorem foundMchgIR_sem {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 
         simp only [decide_true, Bool.and_true, List.take_succ_cons, List.take_zero, List.cons_append,
           List.nil_append, List.getD_cons_succ, List.getD_cons_zero, List.cons.injEq, true_and]
         cases decide (lo < n) <;> cases decide (x < sep) <;>
-          by_cases he0 : hv = hdr <;>
+          by_cases he0 : hv = hdr
+        all_goals (
+          try subst he0
           by_cases he1 : w0 = Lvm.X.rd s3.M rQ0 <;> by_cases he2 : w1 = Lvm.X.rd s3.M rQ1 <;>
-          by_cases he3 : w2 = Lvm.X.rd s3.M rQ2 <;>
+          by_cases he3 : mchgMask2Word hv w2 = Lvm.X.rd s3.M rQ2 <;>
           by_cases he4 : mchgMaskWord hv w3 = Lvm.X.rd s3.M rQ3 <;>
-          simp only [he0, he1, he2, he3, he4, decide_true, decide_false, Bool.true_and, Bool.false_and,
-            Bool.and_true, Bool.and_false, true_and, false_and, and_true, and_false, not_false_eq_true]
+          simp only [*, decide_true, decide_false, Bool.true_and, Bool.false_and,
+            Bool.and_true, Bool.and_false, true_and, false_and, and_true, and_false, not_false_eq_true])
       · have hneW : sortTagW (I.getD x.toNat 0) ≠ toWord st := fun h => htg ((sortTagW_eq_iff_targetLen hst _).mp h)
         unfold keyPrefixT
         simp only [htg, hneW, decide_false, Bool.and_false, Bool.false_and, List.cons.injEq, false_and]
@@ -3628,223 +3322,5 @@ private theorem foundMchgIR_sem {bX : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 
   · simp only [semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run, size_set,
       rd_set_ne (show rFd ≠ rX by decide), rd_set_ne (show rH ≠ rX by decide),
       hfr9 rX (by simp), hfr8 rX (by simp), q2 rX (by decide), hX3]
-
-/-- Predicate matching a log entry for MCHG `(isInt, tree, d, j, t)` (matches `canonEntry`). -/
-def mchgEntryPred (isInt : Bool) (tree d j : ℕ) (t : Digest) (e : ByteArray × Digest) : Bool :=
-  decide (mchgMeta e.1 = some (isInt, tree, d, j, mchgBytes tree d) ∧ trimMchg (mchgBytes tree d) e.2 = t)
-
-theorem lookMchgDyn_spec {bX pL pLAddr : ℕ} {c : Digest} {π : Proof} {L : Log}
-    (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
-    (hpR : regs ≤ pLAddr) (hp64 : pLAddr < 2 ^ 64)
-    (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : SortedT4 pL (crTape c π L) L Xi)
-    (isInt : Bool) (tree d j jSep : ℕ)
-    (htree : tree < 3) (hd : if isInt then d < mchgTreeHt tree else d = mchgTreeHt tree)
-    (hj : j < 2 ^ d) (hjSep : jSep < L.length)
-    (s : St) (hM : Inv s.M) (hPL : Lvm.X.rd s.M pLAddr = toWord pL)
-    (hSep : Lvm.X.rd s.M crSep = toWord (posE4 pL L jSep))
-    (hHdr : Lvm.X.rd s.M rHdr = hdr5Word (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree) (mchgNodeId tree d j))
-    (hXs : ∀ a < L.length, Lvm.X.rd s.M (bX + a) = Xi a) (t : Digest)
-    (hT : [Lvm.X.rd s.M rQ0, Lvm.X.rd s.M rQ1, Lvm.X.rd s.M rQ2, Lvm.X.rd s.M rQ3] = packBytes t.toList) :
-    let st := mchgSortTag isInt tree
-    let s' := semXIR (crTape c π L) (lookMchgDyn st bX pLAddr) s
-    let idx := (L.take jSep).findIdx? (mchgEntryPred isInt tree d j t)
-    (∀ k, idx = some k → k < jSep ∧ ∃ b < L.length,
-      Lvm.X.rd s'.M rLo = toWord b ∧ Lvm.X.rd s'.M rFd = 1 ∧ Xi b = toWord (posE4 pL L k)) ∧
-    (idx = none → Lvm.X.rd s'.M rFd = 0) ∧
-    (∀ x, regs ≤ x → Lvm.X.rd s'.M x = Lvm.X.rd s.M x) ∧
-    Inv s'.M ∧
-    (∀ r, 117 ≤ r → r < regs → r ≠ rHa → r ≠ rMkM → Lvm.X.rd s'.M r = Lvm.X.rd s.M r) := by
-  set I := crTape c π L
-  set st := mchgSortTag isInt tree
-  set hdr := hdr5Word (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree) (mchgNodeId tree d j)
-  set sep := toWord (posE4 pL L jSep)
-  set T := packBytes t.toList
-  have hst : st ≤ 2 := by unfold st mchgSortTag; split_ifs <;> omega
-  have hn : I.getD pL 0 = toWord L.length := by
-    show (extractorInput c π L).toArray.getD pL 0 = _; rw [getD_toArray]; exact tape_getD_posL4 c π L hD.hs
-  have hn2 : L.length < 2 ^ 62 := by
-    have := tape_entries_end4 c π L hD.hs
-    have h5 : 5 * L.length ≤ entryOff L L.length := by
-      have := length_logEntries L; rwa [entries_length, ← entryOff_length] at this
-    have := hD.ht; omega
-  -- Run `lookPre4Dyn` (= `lookPre4`) + `bsLoopMchg` + `foundMchgIR`
-  have hwf0 : WF (lookPre4 pL) := by simp +decide [lookPre4, readAt, WF, Prim.dst, rN, rA, rLo, rLn, rNB]
-  have hlo0 : Lo (lookPre4 pL) := by simp +decide [lookPre4, readAt, Lo, Prim.dst, regs, rN, rA, rLo, rLn, rNB]
-  have hR0 : SRegs (semXIR I (lookPre4 pL) s).M L.length 0 L.length T ∧
-      Lvm.X.rd (semXIR I (lookPre4 pL) s).M rNB = 64 ∧
-      Lvm.X.rd (semXIR I (lookPre4 pL) s).M rHdr = hdr ∧
-      Lvm.X.rd (semXIR I (lookPre4 pL) s).M crSep = sep := by
-    have hN := rd_readAt I s hM (d := rN) (pos := pL) (by decide) (by omega)
-    have hwfr : WF (readAt rN pL) := by simp +decide [readAt, WF, Prim.dst, rN, rA]
-    have hM' := inv_sem I hwfr hM
-    have hfr' : ∀ r ∈ [rHdr, crSep, rQ0, rQ1, rQ2, rQ3], Lvm.X.rd (semXIR I (readAt rN pL) s).M r = Lvm.X.rd s.M r := fun r hr =>
-      frame I _ s hwfr hM r ((by decide : ∀ z ∈ [rHdr, crSep, rQ0, rQ1, rQ2, rQ3], z < regs) r hr) (by
-        simp only [List.mem_cons, List.mem_nil_iff, or_false] at hr
-        rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;>
-          simp +decide [readAt, Writes, Prim.dst, rN, rA, rHdr, crSep, rQ0, rQ1, rQ2, rQ3])
-    rw [hn] at hN; rw [lookPre4, semXIR_seq]
-    generalize semXIR I (readAt rN pL) s = s' at hN hM' hfr'
-    have hs' := hM'.1; simp only [regs] at hs'
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
-    simp (disch := first | decide | (simp only [size_set, rLo, rLn, rNB, rHdr, crSep]; omega)) only [rd_set_self, rd_set_ne]
-    · rfl
-    · rw [hN, or_self_eval]
-    · exact hN
-    · rw [hfr' rQ0 (by simp), hfr' rQ1 (by simp), hfr' rQ2 (by simp), hfr' rQ3 (by simp)]; exact hT
-    · rw [hfr' rHdr (by simp), hHdr]
-    · rw [hfr' crSep (by simp), hSep]
-  have hM0 := inv_sem I hwf0 hM
-  have hH0 := hframe I (lookPre4 pL) s hlo0
-  have heq : semXIR I (lookMchgDyn st bX pLAddr) s =
-      semXIR I (foundMchgIR st bX) (semXIR I (.loopK rCB rNB 64 (bsBodyMchg st bX)) (semXIR I (lookPre4 pL) s)) := by
-    unfold lookMchgDyn; simp only [semXIR_seq, lookPre4Dyn_eq I s hM hpR hp64 hPL]
-  generalize semXIR I (lookPre4 pL) s = s0 at hR0 hM0 hH0 heq
-  obtain ⟨hR0, hB0, hHdr0, hSep0⟩ := hR0
-  have eLoop : semXIR I (.loopK rCB rNB 64 (bsBodyMchg st bX)) s0 =
-      iterL (semXIR I (bsBodyMchg st bX)) rCB 64 ⟨entryK rCB rNB 64 s0.M, s0.o⟩ := by
-    simp only [semXIR, entryKB hM0 hB0]; rfl
-  have hE : ∀ i, i ≠ rCB → i ≠ cTmp → Lvm.X.rd (entryK rCB rNB 64 s0.M) i = Lvm.X.rd s0.M i :=
-    fun i h1 h2 => entryK_frame _ (Ne.symm h1) (Ne.symm h2)
-  have hME : Inv (entryK rCB rNB 64 s0.M) := inv_of_frame hM0 (size_entryK ..)
-    fun i hi => hE i (by simp only [rCB]; omega) (by simp only [cTmp]; omega)
-  have hRE : SRegs (entryK rCB rNB 64 s0.M) L.length 0 L.length T :=
-    ⟨(hE _ (by decide) (by decide)).trans hR0.lo, (hE _ (by decide) (by decide)).trans hR0.len,
-      (hE _ (by decide) (by decide)).trans hR0.n, by
-        rw [hE rQ0 (by decide) (by decide), hE rQ1 (by decide) (by decide),
-          hE rQ2 (by decide) (by decide), hE rQ3 (by decide) (by decide)]; exact hR0.q⟩
-  have hHE : ∀ x, regs ≤ x → Lvm.X.rd (entryK rCB rNB 64 s0.M) x = Lvm.X.rd s.M x := fun x hx => by
-    rw [hE x (by simp only [rCB, regs] at hx ⊢; omega) (by simp only [cTmp, regs] at hx ⊢; omega), hH0 x hx]
-  obtain ⟨l1, l2, lHdr, lSep, lHeap⟩ := bsLoopMchg hbX hbX2 I hst (X := Xi) hn2 64
-    ⟨entryK rCB rNB 64 s0.M, s0.o⟩ 0 L.length (by exact hME) (by exact hRE)
-    ((hE _ (by decide) (by decide)).trans hHdr0) ((hE _ (by decide) (by decide)).trans hSep0) (by omega)
-    (fun a ha => by rw [hHE (bX + a) (by simp only [regs] at hbX ⊢; omega), hXs a ha])
-  have hS' : semXIR I (lookMchgDyn st bX pLAddr) s =
-      semXIR I (foundMchgIR st bX) (iterL (semXIR I (bsBodyMchg st bX)) rCB 64 ⟨entryK rCB rNB 64 s0.M, s0.o⟩) := by
-    rw [heq, eLoop]
-  generalize iterL (semXIR I (bsBodyMchg st bX)) rCB 64 ⟨entryK rCB rNB 64 s0.M, s0.o⟩ = s1 at l1 l2 lHdr lSep lHeap hS'
-  have hle := bsRun_le (p := ltTMchg I Xi st hdr T) (n := L.length) 64 0 L.length (by omega)
-  have hbl : (bsRun (ltTMchg I Xi st hdr T) 64 (0, L.length)).1 ≤ L.length := le_trans (Nat.le_add_right _ _) hle
-  obtain ⟨hf1, hf2, _⟩ := foundMchgIR_sem hbX hbX2 I s1 l1 hst l2 lHdr lSep hbl hn2
-  -- Pure key correspondence: `keyPrefixT I (posE4 k) = [st, hdr, T] ↔ mchgEntryPred L[k]`
-  have hMatch : ∀ {k : ℕ} (hk : k < L.length),
-      keyPrefixT I (toWord (posE4 pL L k)) = toWord st :: hdr :: T ↔
-      mchgEntryPred isInt tree d j t L[k] = true := fun {k} hk => by
-    unfold mchgEntryPred
-    simp only [decide_eq_true_eq]
-    constructor
-    · intro h
-      have htg : sortTagW (I.getD (toWord (posE4 pL L k)).toNat 0) = toWord st := by
-        simpa [keyPrefixT] using congrArg List.head? h
-      have htagLen : sortTagLen L[k].1.size = st := by
-        rw [tagW_entry4 c π L hD.hs hD.hq hD.ht hk] at htg
-        have h1 := congrArg BitVec.toNat htg
-        rwa [toNat_toWord (by have := sortTagLen_lt L[k].1.size; omega), toNat_toWord (by omega)] at h1
-      have hsz_in : L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 365 :=
-        (sortTagLen_le_2_iff _).mp (by omega)
-      have hhdrEq : mchgHdrKey I (toWord (posE4 pL L k)) = hdr := by
-        have := congrArg (fun l => l.getD 1 0) h; simpa [keyPrefixT] using this
-      rw [mchgHdrKey_entry4 c π L hD.hs hD.hq hD.ht hk, ite_eq_left hsz_in] at hhdrEq
-      have hmeta : mchgMeta L[k].1 = some (isInt, tree, d, j, mchgBytes tree d) :=
-        mchgMeta_of_sortTag_hdr htree hd hj htagLen hhdrEq
-      obtain ⟨_, _, hA⟩ := ansWMchg_entry4_mchg c π L hD.hs hD.hq hD.ht hk hmeta
-      have hAEq : ansWMchg I (toWord (posE4 pL L k)) = T := by
-        have := congrArg (fun l => l.drop 2) h; simpa [keyPrefixT] using this
-      rw [hA] at hAEq
-      exact ⟨hmeta, packBytes_digest_inj hAEq⟩
-    · rintro ⟨hmeta, htrim⟩
-      obtain ⟨h1, h2, h3⟩ := ansWMchg_entry4_mchg c π L hD.hs hD.hq hD.ht hk hmeta
-      unfold keyPrefixT; rw [h1, h2, h3, htrim]; rfl
-  -- Monotonicity & lower-bound boundary of `ltTMchg` on `SortedT4`
-  have hKeySplit : ∀ a1 a2, a1 < a2 → a2 < L.length →
-      lexW (keyPrefixT I (Xi a1)) (keyPrefixT I (Xi a2)) = true ∨
-      (keyPrefixT I (Xi a1) = keyPrefixT I (Xi a2) ∧ Xi a1 < Xi a2) := fun a1 a2 hab hb2 => by
-    have := hX.srt a1 a2 hab hb2
-    rw [keyLtT, keyWT, keyWT, lexW_append (keyPrefixT I (Xi a1)) (keyPrefixT I (Xi a2)) (by simp)] at this
-    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at this
-    exact this
-  have hmono : ∀ a1 a2, a1 < a2 → a2 < L.length →
-      ltTMchg I Xi st hdr T a2 = true → ltTMchg I Xi st hdr T a1 = true := fun a1 a2 hab hb2 h => by
-    rcases hKeySplit a1 a2 hab hb2 with h' | ⟨h', -⟩
-    · exact lexW_trans _ _ _ h' h
-    · simpa [ltTMchg, h'] using h
-  obtain ⟨_, hlo, hhi⟩ := bsRun_spec (show L.length < 2 ^ 64 by omega) hmono
-  generalize (bsRun (ltTMchg I Xi st hdr T) 64 (0, L.length)).1 = b at hbl hf1 hf2 hlo hhi
-  clear hle l2 eLoop heq
-  have hMemEq : Lvm.X.rd s1.M (bX + b) = Lvm.X.rd s.M (bX + b) :=
-    (lHeap _ (by simp only [regs] at hbX ⊢; omega)).trans (hHE _ (by simp only [regs] at hbX ⊢; omega))
-  -- Key property of `b`: if ANY `k < L.length` matches, then `b` points to the MINIMUM matching `k`!
-  have hMin : ∀ k (hkl : k < L.length), mchgEntryPred isInt tree d j t L[k] = true →
-      (∀ k' (hk' : k' < k), mchgEntryPred isInt tree d j t (L[k']'(lt_trans hk' hkl)) = false) →
-      b < L.length ∧ Xi b = toWord (posE4 pL L k) := fun k hkl hkt hfirst => by
-    obtain ⟨a0, ha0, e0⟩ := hX.all k hkl
-    have hP0 : keyPrefixT I (Xi a0) = toWord st :: hdr :: T := by rw [e0]; exact (hMatch hkl).mpr hkt
-    have hf0 : ltTMchg I Xi st hdr T a0 = false := by simp [ltTMchg, hP0, lexW_irrefl]
-    have ht0 : ∀ a < a0, ltTMchg I Xi st hdr T a = true := fun a ha => by
-      rcases hKeySplit a a0 ha ha0 with h' | ⟨h', hlt⟩
-      · simpa [ltTMchg, hP0] using h'
-      · exfalso
-        obtain ⟨k', hk', e'⟩ := hX.cov a (by omega)
-        have hkt' := (hMatch hk').mp (by rw [← e', h', hP0])
-        rw [e', e0, BitVec.lt_def, toNat_toWord (posE_lt4 c π L hD.hs hD.ht hk'),
-          toNat_toWord (posE_lt4 c π L hD.hs hD.ht hkl)] at hlt
-        have hkk : k' < k := by
-          by_contra hge
-          rcases Nat.lt_or_ge k k' with h2 | h2
-          · have := entryOff_lt L h2 hk'.le; simp only [posE4] at hlt; omega
-          · have : k = k' := by omega
-            subst this; omega
-        have := hfirst k' hkk; rw [this] at hkt'; exact absurd hkt' (by decide)
-    have hb1 : b ≤ a0 := by by_contra h; exact absurd (hlo a0 (by omega)) (by rw [hf0]; decide)
-    have hb2 : a0 ≤ b := by by_contra h; exact absurd (ht0 b (by omega)) (by rw [hhi b le_rfl (by omega)]; decide)
-    have hba : b = a0 := by omega
-    subst hba; exact ⟨ha0, e0⟩
-  refine ⟨fun k hk => ?_, fun hno => ?_,
-    fun x hx => hframeK I (lookMchgDyn st bX pLAddr) s (loK_lookMchgDyn st bX pLAddr) x hx,
-    inv_sem I (wf_lookMchgDyn st bX pLAddr) hM,
-    fun r hr1 hr2 hne1 hne2 =>
-      frame I (lookMchgDyn st bX pLAddr) s (wf_lookMchgDyn st bX pLAddr) hM r hr2 (nw_lookMchgDyn st bX pLAddr hr1 hne1 hne2)⟩
-  · obtain ⟨hktk, hpred, hfirst⟩ := List.findIdx?_eq_some_iff_getElem.mp hk
-    have hkj : k < jSep := by simp only [List.length_take] at hktk; omega
-    have hkl : k < L.length := lt_trans hkj hjSep
-    rw [List.getElem_take] at hpred
-    have hfirst' : ∀ k' (hk' : k' < k), mchgEntryPred isInt tree d j t (L[k']'(lt_trans hk' hkl)) = false := fun k' hk' => by
-      have := hfirst k' hk'; simpa [List.getElem_take] using this
-    obtain ⟨hblt, hXb⟩ := hMin k hkl hpred hfirst'
-    have hXeq : Lvm.X.rd s1.M (bX + b) = Xi b := by rw [hMemEq, hXs b hblt]
-    have hltSep : Xi b < sep := by
-      rw [hXb, BitVec.lt_def, toNat_toWord (posE_lt4 c π L hD.hs hD.ht hkl),
-        toNat_toWord (posE_lt4 c π L hD.hs hD.ht hjSep)]
-      have := entryOff_lt L hkj hjSep.le
-      simp only [posE4]; omega
-    refine ⟨hkj, b, hblt, ?_, ?_, hXb⟩
-    · rw [hS', hf2]
-    · rw [hS', hf1, hXeq, hXb, (hMatch hkl).mpr hpred, ← hXb]
-      simp [hblt, hltSep, bW]
-  · rw [hS', hf1]
-    by_cases hblt : b < L.length
-    · have hXeq : Lvm.X.rd s1.M (bX + b) = Xi b := by rw [hMemEq, hXs b hblt]
-      obtain ⟨k, hk, ek⟩ := hX.cov b hblt
-      rw [hXeq]
-      by_cases hP : keyPrefixT I (Xi b) = toWord st :: hdr :: T
-      · have hpred := (hMatch hk).mp (by rwa [← ek])
-        have hkge : jSep ≤ k := by
-          by_contra hlt
-          have hmem : L[k] ∈ L.take jSep := by
-            rw [List.mem_iff_getElem]
-            exact ⟨k, by simp only [List.length_take]; omega, by simp [List.getElem_take]⟩
-          have := List.findIdx?_eq_none_iff.mp hno L[k] hmem
-          rw [hpred] at this; exact absurd this (by decide)
-        have hnotlt : ¬ (Xi b < sep) := by
-          rw [ek, BitVec.lt_def, toNat_toWord (posE_lt4 c π L hD.hs hD.ht hk),
-            toNat_toWord (posE_lt4 c π L hD.hs hD.ht hjSep)]
-          have hleOff : entryOff L jSep ≤ entryOff L k := by
-            rcases Nat.eq_or_lt_of_le hkge with rfl | hlt
-            · exact le_rfl
-            · exact (entryOff_lt L hlt hk.le).le
-          simp only [posE4]; omega
-        simp [hblt, hP, hnotlt, bW]
-      · simp [hblt, hP, bW]
-    · simp [hblt, bW]
 
 end Lvm.Bip

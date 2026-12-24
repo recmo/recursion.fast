@@ -1,0 +1,12 @@
+--- a/Lvm6QltF.lean
++++ b/Lvm6QltF.lean
+@@ -65,8 +65,7 @@
+     (lay.sb + q, lay.sb + q + 1, padLane H q))
+ 
+ theorem qltEntries6F_eq (P : List PE6) (lay : Layout6) : qltEntries6F P lay = qltEntries6 P lay := by
+-  simp only [qltEntries6F, qltEntries6, ansLaneF_eq, eLaneF_eq]
+-  rfl
++  simp only [qltEntries6F, qltEntries6, ansLaneF_eq, eLaneF_eq] <;> rfl
+ 
+ /-- **`qltData6`, fast** (`qltEntries6F` once). -/
+ def qltData6F (P : List PE6) (lay : Layout6) : List FK :=
