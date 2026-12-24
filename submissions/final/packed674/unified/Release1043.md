@@ -66,3 +66,24 @@ fixture provided a directly observable 450,199-byte signed packet for
 the two projection tests. The certified badge accepted that packet for
 A and B and rejected F and both modified arguments. The full terminal run
 only exports F.
+
+## Official result and correction
+
+[Yukon rejected the entry on timed step 16](https://github.com/Layr-Labs/recursion.fast/actions/runs/51533019966).
+The [diagnostic archive](https://nightly.link/Layr-Labs/recursion.fast/actions/runs/51533019966/benchmark-diagnostics-final.zip)
+records successful certification. Build, comparator, gate and badge took
+754.6, 566.9, 83.3 and 126.4 seconds, leaving 445.4, 33.1, 36.7 and 53.6
+seconds. Setup selected v4 in 17.590 s. The first 15 requests totaled
+18.428 s, with a 1.341 s maximum. The checkpoint was 613,952 bytes signed.
+The oracle signed 30 traces and refused none. Step 16 did not finish in
+20 s. No official secure replay, proof size, verifier time or score exists.
+
+The accelerated terminal in this release still targeted x86-64-v2 with
+PCLMULQDQ. Its four workers used scalar Keccak. The local timed opening
+search took 469.456 s of 502.358 s. Applying a whole-step factor from a
+different search budget substantially understated that cost. The official
+service calibration was 19,076,155 calls/s at 64 bytes. At that rate the
+223-chunk nominal budget alone would require about 392 s in secure replay.
+The old first-eligible schedule would still require an expected 1.036
+billion calls (54 s). These are estimates for the secure service, which
+was never reached. The timeout does not identify a precise timed subphase.
