@@ -3477,9 +3477,9 @@ mod ev544_c5_budget_tests {
 
 #[cfg(feature = "p17")]
 pub mod balanced {
-//! Balanced v1 terminal equations. Coefficients use the reference novel
-//! basis and the same coefficient-major lane order as open6::Dense.
-#[cfg(test)]
+//! Balanced terminal equations in coefficient-major lane order.
+//! The monomial feature only changes the random-domain terminal opening.
+#[cfg(all(test, not(feature = "monomial")))]
 use super::K;
 use super::{F64, F128, Transcript};
 
@@ -3508,6 +3508,39 @@ pub const LEVELS: [Level; 3] = [
 ];
 
 
+/// Keep the degree-growth slot. Only the even lane of each pair is multiplied by X.
+fn terminal_xf(d: &super::Dense) -> Vec<Vec<F128>> {
+    #[cfg(not(feature = "monomial"))]
+    { d.xf() }
+    #[cfg(feature = "monomial")]
+    {
+        parallel::map_collect(d.stride / 2, |m| {
+            let mut shifted = Vec::with_capacity(d.f.len() / d.stride + 1);
+            shifted.push(F128::ZERO);
+            shifted.extend(d.f.chunks_exact(d.stride).map(|row| row[2 * m]));
+            shifted
+        })
+    }
+}
+
+/// Build X^i in blocks, using X^(2^j) for bit j. The final block includes
+/// the overflow from the affine folds and need not be a power of two.
+#[cfg(feature = "monomial")]
+pub fn basis(mut z: F128, count: usize) -> Vec<F128> {
+    let mut powers = Vec::with_capacity(count);
+    if count > 0 {
+        powers.push(F128::ONE);
+    }
+    while powers.len() < count {
+        for j in 0..powers.len().min(count - powers.len()) {
+            powers.push(powers[j] * z);
+        }
+        z = z * z;
+    }
+    powers
+}
+
+#[cfg(not(feature = "monomial"))]
 /// X_i(z) for i in [0,count). Includes the high coefficients produced by
 /// the affine folds, even when count is not a power of two.
 pub fn basis(z: F128, count: usize) -> Vec<F128> {
@@ -3635,7 +3668,9 @@ pub fn draw_samples(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Dense, FoldRound, Subspace, novel_basis};
+    use super::super::{Dense, FoldRound};
+    #[cfg(not(feature = "monomial"))]
+    use super::super::{Subspace, novel_basis};
     use super::*;
 
     fn element(i: usize) -> F128 {
@@ -3644,6 +3679,28 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "monomial")]
+    fn balanced_monomial_powers_and_shift() {
+        for z in [F128::ZERO, F128::ONE, element(19)] {
+            for n in [0, 1, 2, 132, 2052, 32772] {
+                let powers = basis(z, n);
+                assert_eq!(powers.len(), n);
+                let mut expected = F128::ONE;
+                for x in powers {
+                    assert_eq!(x, expected);
+                    expected = expected * z;
+                }
+            }
+        }
+        let d = Dense { f: (0..12).map(element).collect(), w: vec![], stride: 4 };
+        assert_eq!(terminal_xf(&d), vec![
+            vec![F128::ZERO, element(0), element(4), element(8)],
+            vec![F128::ZERO, element(2), element(6), element(10)],
+        ]);
+    }
+
+    #[test]
+    #[cfg(not(feature = "monomial"))]
     fn balanced_basis_agrees_with_reference() {
         for len in [1, 2, 3, 259, 4100, 65542] {
             let z = K(0x84baf109357fdc23);
@@ -3683,7 +3740,7 @@ mod tests {
                     }
                     let advice: Vec<_> = live.iter().map(|s| s.advice(&dense.f)).collect();
                     words += advice.len();
-                    let xf = dense.xf();
+                    let xf = terminal_xf(&dense);
                     let table = dense.table(&xf);
                     let r = FoldRound {
                         alpha: element(60000 + 2 * round),
@@ -3710,7 +3767,7 @@ mod tests {
             assert_eq!(round, l.folds);
             assert_eq!(dense.stride, 1);
         }
-        assert_eq!(words, 116);
+        assert_eq!(words, 140);
     }
 }
 
@@ -3763,7 +3820,7 @@ pub fn prove_folds(
         }
         for (j, &t) in block.fold.iter().enumerate() {
             assert_eq!(live.len(), block.active[j]);
-            let xf = d.xf();
+            let xf = terminal_xf(&d);
             let table = d.table(&xf);
             tr.absorb_e(&table.map(F128::to_limbs));
             let advice = parallel::map_collect(live.len(), |i| live[i].advice(&d.f));
@@ -4377,8 +4434,8 @@ fn balanced_terminal_fixture() {
                 assert!(!verify(&padded));
             }
         }
-        // 116 check fields, four table fields per fold, 18 raw u64 nonces.
-        assert_eq!(size, 116 * 16 + 14 * 64 + 18 * 8);
+        // 140 check fields, four table fields per fold, 17 raw u64 nonces.
+        assert_eq!(size, 140 * 16 + 14 * 64 + 17 * 8);
     }
 
     #[test]
@@ -4485,6 +4542,9 @@ mod switches {
             for j in 0..l.queries {
                 let x = F64((101 * j + 7) as u64);
                 let mut row = vec![F128::ZERO; stride];
+                #[cfg(feature = "monomial")]
+                let xs = std::iter::successors(Some(F64(1)), |t| Some(*t * x));
+                #[cfg(not(feature = "monomial"))]
                 let xs =
                     super::super::novel_basis(&super::super::Subspace::new(l.log_k).at(K(x.0)), k);
                 for (coeffs, t) in f.chunks_exact(stride).zip(xs) {
@@ -4943,6 +5003,7 @@ mod packed {
             let cols = parallel::map_collect(columns.len(), |i| {
                 let mut a = columns[i].clone();
                 assert_eq!(a.len(), k);
+                #[cfg(not(feature = "monomial"))]
                 monomial(&mut a);
                 a.reverse();
                 a.resize(2 * k, ZERO);
@@ -5035,6 +5096,7 @@ mod packed {
 
     #[cfg(test)]
     fn check_block(log: usize) {
+        #[cfg(not(feature = "monomial"))]
         use super::super::{K, Subspace, novel_basis};
         let k = 1 << log;
         let rand = |i: usize| F((i as u64 + 1).wrapping_mul(0x9e3779b97f4a7c15));
@@ -5048,17 +5110,22 @@ mod packed {
         let mut rows = vec![ZERO; 3 * k];
         let prepared = Prepared::new(&cols);
         prepared.block(&points, &mut rows);
+        #[cfg(not(feature = "monomial"))]
         let sp = Subspace::new(log);
         for i in 0..k {
             if k > 256 && i > 4 && i % 2039 != 0 && i < k - 2 {
                 continue;
             }
+            #[cfg(not(feature = "monomial"))]
             let xs = novel_basis(&sp.at(K(points[i].0)), k);
             for j in 0..cols.len() {
+                #[cfg(not(feature = "monomial"))]
                 let want = cols[j]
                     .iter()
                     .zip(&xs)
                     .fold(ZERO, |a, (&v, x)| a + v * F(x.0));
+                #[cfg(feature = "monomial")]
+                let want = cols[j].iter().rev().fold(ZERO, |a, &v| a * points[i] + v);
                 assert_eq!(rows[3 * i + j], want, "k={k} row={i} col={j}");
             }
         }

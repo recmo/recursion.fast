@@ -2570,6 +2570,7 @@ mod packed {
             let cols = parallel::map_collect(columns.len(), |i| {
                 let mut a = columns[i].clone();
                 assert_eq!(a.len(), k);
+                #[cfg(not(feature = "monomial"))]
                 monomial(&mut a);
                 a.reverse();
                 a.resize(2 * k, ZERO);
@@ -2792,6 +2793,7 @@ mod packed {
 
     #[cfg(test)]
     fn check_block(log: usize) {
+        #[cfg(not(feature = "monomial"))]
         use super::super::{K, Subspace, novel_basis};
         let k = 1 << log;
         let rand = |i: usize| F((i as u64 + 1).wrapping_mul(0x9e3779b97f4a7c15));
@@ -2805,17 +2807,22 @@ mod packed {
         let mut rows = vec![ZERO; 3 * k];
         let prepared = Prepared::new(&cols);
         prepared.block(&points, &mut rows);
+        #[cfg(not(feature = "monomial"))]
         let sp = Subspace::new(log);
         for i in 0..k {
             if k > 256 && i > 4 && i % 2039 != 0 && i < k - 2 {
                 continue;
             }
+            #[cfg(not(feature = "monomial"))]
             let xs = novel_basis(&sp.at(K(points[i].0)), k);
             for j in 0..cols.len() {
+                #[cfg(not(feature = "monomial"))]
                 let want = cols[j]
                     .iter()
                     .zip(&xs)
                     .fold(ZERO, |a, (&v, x)| a + v * F(x.0));
+                #[cfg(feature = "monomial")]
+                let want = cols[j].iter().rev().fold(ZERO, |a, &v| a * points[i] + v);
                 assert_eq!(rows[3 * i + j], want, "k={k} row={i} col={j}");
             }
         }

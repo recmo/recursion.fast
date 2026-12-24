@@ -21,3 +21,4 @@ verifier.workspace = true
 [features]
 p17 = ["fs6/p17"]
 every = ["fs6/every"]
+monomial = ["p17"]

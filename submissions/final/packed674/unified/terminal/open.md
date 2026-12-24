@@ -26,6 +26,54 @@ query order. The test rechecks every answer under its own test key and
 writes unsigned `terminal.bin` and `terminal.trace`. This local check does
 not certify the verifier or exercise service signing for the outer proof.
 
+## Monomial messages
+
+The optional `monomial` feature interprets coefficient row `i` as the
+coefficient of `X^i` in each lane. The CRT encoder skips the subspace
+conversion. Multiplying an even lane by `X` prepends zero and retains its
+last coefficient. Sample weights use powers of the evaluation point,
+including the four extra terms after four folds. The recursive additive
+FFT path keeps its original basis.
+
+Run the two kernel configurations from the repository root in the Nix shell.
+
+```bash
+for feature in p17 monomial; do
+    ps -eo pid,etime,rss,comm --sort=-rss | head
+    cargo test --offline --manifest-path submissions/final/prover-src/Cargo.toml \
+        -p r3core --features "$feature" -j2 --lib balanced_
+done
+```
+
+For the packed prover, use the [pinned inputs](../../YUKON.md) and a fresh
+stage. The stage carries the feature through to the separate terminal driver.
+
+```bash
+export PACKED674_STAGE="$PWD/.lake/monomial-stage"
+PACKED674_MONOMIAL=1 PACKED674_PREPARE_ONLY=1 bash submissions/final/packed674/build.sh
+bash "$t/check-open.sh" "$out/monomial" "$out/term-matrix.packed" "$signed"
+```
+
+The dense fixture uses the 21,736-byte fixed prefix. With the compiled
+joint tree and unified modules from the development build, run the Lean
+checks below. The repacked `PackedBundle0301` must precede the joint modules
+on the search path.
+
+```bash
+python3 -B "$t/monomial.py" > "$out/CheckMonomial.lean"
+export LEAN_PATH="$out/repacked:$out/terminal:$out:$tree/.lake/build/lib/lean:$(lake env printenv LEAN_PATH)"
+ps -eo pid,etime,rss,comm --sort=-rss | head
+lean -j1 -s131072 "$t/Monomial.lean"
+lean -j1 -s524288 --run "$out/CheckMonomial.lean" "$out/monomial"
+```
+
+[Monomial.lean](Monomial.lean) proves the shift and fold identities and
+the coefficient order required by the extractor's Horner table.
+[monomial.py](monomial.py) generates a development reader for the dense
+opening equation. The certified assembly and Lean submission still use
+the original basis. Monomial commitments change the transcript, so a
+release needs a matching extractor program and end-to-end certificate.
+
 ## Wire schedule
 
 The 840-byte logical header, 4,000-byte six-segment sponge and conjugate
