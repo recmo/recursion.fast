@@ -1,6 +1,6 @@
 # Using the tighter L0 list bound
 
-The three Lean bounds from the master worktree's `submissions/final/rs-guess` apply to 8,388,608 random coordinates and degree at most 32,773. All three cover the required tuple widths on a common injective support. They change the agreement threshold or the list cap. The extra 658 positions come from the Merkle collision allowance and do not scale with the list cap. The other 20 positions also remain charged.
+The original three Lean bounds and the later width-sensitive bound from the master worktree's `submissions/final/rs-guess` apply to 8,388,608 random coordinates and degree at most 32,773. All four cover the required tuple widths on a common injective support. They change the agreement threshold or the list cap. The extra 658 positions come from the Merkle collision allowance and do not scale with the list cap. The other 20 positions also remain charged.
 
 ## First eligible and adaptive search
 
@@ -12,6 +12,9 @@ Run [list_screen.py](list_screen.py) with the 17/11/9 PMF cache as its argument.
 | 139,937 | 44 | 77,010,469,981 | 1.207 B | 4.339 B | 39,457.76 |
 | 135,000 | 57 | 141,392,860,623 | 1.098 B | 4.200 B | 39,396.19 |
 | 132,000 | 65 | 206,778,922,038 | 1.056 B | 4.152 B | 39,359.62 |
+| 130,000 | 65 | 267,698,353,477 | 1.036 B | 4.130 B | 39,335.47 |
+
+The newer 130,000 profile requires a different width-sensitive pruning proof. It saves a further 24.15 expected bytes relative to 132,000 at 223 chunks. Its 16-opening alternative still takes 21.434 billion p99 trials, so the opening count decision is unchanged.
 
 First-eligible proof size stays at 40,134.21 expected bytes because the position draws are independent of ticket success. With optional search, more eligible tickets give the prover a larger choice of paths for the same work. The preferred bound saves **98.14 expected bytes** at 223 chunks. The model's p99.9 work falls from 8.893 to 8.738 billion trials. At 192 chunks the tighter profile predicts 39,403.23 bytes, saving 54.54 bytes against the previous 223-chunk configuration and cutting the nominal trial budget by 13.9%.
 

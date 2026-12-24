@@ -8,7 +8,7 @@ from nine_adaptive import Layer, optimize
 from nine_pmf import BATCH, counts, work_law
 from schedule_screen import DEN, WIDTH, layer, ticket
 
-PROFILES = [(139937, 65), (139937, 44), (135000, 57), (132000, 65)]
+PROFILES = [(139937, 65), (139937, 44), (135000, 57), (132000, 65), (130000, 65)]
 DOMAIN = SCHEDULE[0][0]
 
 
