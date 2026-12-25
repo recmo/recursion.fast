@@ -630,7 +630,10 @@ theorem step_all (xs : List Future) (q : ByteArray) (a : Digest)
 
 structure Plan where
   issue : Log → ByteArray → Digest → Future
-  cost : ∀ L q, Issued L q (fun a => (issue L q a).risk)
+  excess : Log → ByteArray → ℝ≥0 := fun _ _ => 0
+  cost : ∀ L q, ¬ FullBad L →
+    ∑ a : Digest, (issue L q a).risk ≤
+      (if Quiet L q then Lvm6.Inner4Ary.Whir4Ext.ε4_nn + excess L q else 0) * 2^256
 
 def track (p : Plan) (L : Log) : List Future :=
   L.reverseRecOn [] fun pre e xs =>
@@ -645,7 +648,8 @@ def book (p : Plan) (L : Log) := ledger (track p L)
 
 attribute [local irreducible] Lvm6.Balanced.PackedTable.risk
 set_option linter.constructorNameAsVariable false in
-theorem accounted (p : Plan) : Accounted (book p) where
+theorem accounted (p : Plan) (hp : ∀ L q, Issued L q (fun a => (p.issue L q a).risk)) :
+    Accounted (book p) where
   initial := by simp [book,track,List.reverseRecOn,ledger,Ledger.value,reserve]
   seed := by
     intro q a _
@@ -653,7 +657,7 @@ theorem accounted (p : Plan) : Accounted (book p) where
     simp [book,nil,ledger,Ledger.value,reserve]
   transition := by
     intro L q ne _ _ h _
-    refine ⟨_,p.cost L q,fun a _ => ?_⟩
+    refine ⟨_,hp L q,fun a _ => ?_⟩
     rw [book,track_add,ite_eq_right ne]
     apply (join _ _).trans
     rw [add_comm]

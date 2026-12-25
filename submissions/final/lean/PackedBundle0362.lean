@@ -40,7 +40,7 @@ structure Funded (L : Log) (k : Fin 3) (v : Wire.State) (b : Block) (W : Weight)
 
 structure Bound (L : Log) (k : Fin 3) (root : Digest) (req : Request) (pre : Log)
     (extra : Extras) : Prop where
-  small : (extra k (drawPrefix L req) root).card ≤ Future.slack (tree k)
+  small : (extra k (drawPrefix L req) root).card ≤ Binding.truncHitWeight (tree k).idx (drawPrefix L req)
   paths : ∀ {last : Digest} {ps : List Nat},
     Wire.Anchored L req.state →
     ((tree k).draw req.state req.nonce).runLog L = some (some (ps,last)) →
@@ -54,7 +54,7 @@ attribute [local irreducible] JointAssigned coordinates initialLayer BEEP.select
 theorem Paid.last (h : Paid a L π vk c u extra) (e : Roots a L) :
     Funded L 2 a.exec.b a.exec.last (a.exec.finalWeight a.weight) (terminalPoly a.exec.poly)
       a.exec.request (e.pre 2) u extra := by
-  refine ⟨h.valid.draw₂ (packedPolicies extra u (primary u)) (primary u) extra rfl e.last,?_⟩
+  refine ⟨h.valid.draw₂ (packedPolicies extra u (primary u)) (primary u) extra (by simp [packedPolicies]) e.last,?_⟩
   exact h.valid.last_posts (packedPolicies extra) e.last rfl (h.good 2).1 (h.good 2).2 (lastWeightAt u)
     (fun _ tr hist => h.valid.last_at tr (by decide) hist (h.points 0) (h.points 1)) (fun _ => rfl)
 
@@ -64,7 +64,7 @@ theorem Paid.middle (h : Paid a L π vk c u extra) (e : Roots a L) :
       a.exec.middle.request (e.pre 1) u extra := by
   obtain ⟨_,_,folded⟩ := h.valid.run.last.fold
   rw [Inputs.message,folded.input]
-  refine ⟨h.valid.draw₁ (packedPolicies extra u (primary u)) (primary u) extra rfl e.middle e.last rfl,?_⟩
+  refine ⟨h.valid.draw₁ (packedPolicies extra u (primary u)) (primary u) extra (by simp [packedPolicies]) e.middle e.last rfl,?_⟩
   exact h.valid.middle_posts (packedPolicies extra) e.middle rfl (h.good 1).1 (h.good 1).2 (middleWeightAt u)
     (fun _ tr hist => h.valid.middle_at tr (by decide) hist (h.points 0)) (fun _ => rfl)
 
@@ -74,7 +74,7 @@ theorem Paid.first (h : Paid a L π vk c u extra) (e : Roots a L) :
       a.exec.first.request (e.pre 0) u extra := by
   obtain ⟨_,_,folded,_⟩ := h.valid.run.middle.fold
   rw [Inputs.message,folded.input]
-  refine ⟨h.valid.draw₀ (packedPolicies extra u (primary u)) (primary u) extra rfl e.first e.middle rfl,?_⟩
+  refine ⟨h.valid.draw₀ (packedPolicies extra u (primary u)) (primary u) extra (by simp [packedPolicies]) e.first e.middle rfl,?_⟩
   exact h.valid.first_posts (packedPolicies extra) e.first rfl (h.good 0).1 (h.good 0).2 (fun _ => rfl)
 
 end Packet
@@ -269,7 +269,7 @@ theorem Paid.task (h : Paid a L π vk c u extra) (e : Roots a L)
     (root : a.roots k = v.1.1) :
     Task k (prefixReader r (e.index k) succ) (e.inputs u) v b W P req := by
   refine task_of_assignments k _ _ _ _ _ _ _ ?_ (h.points k) (h.good k).2 _
-    bd.small _ (primary u) h.live ?_ vis f.each
+    _ bd.small _ (primary u) h.live ?_ vis f.each
   · change rowsBefore L k _ (a.roots k) = rowsBefore L k _ v.1.1
     rw [root]
     rfl
@@ -857,11 +857,21 @@ theorem joint_arithmetic (p x y a b r c z u m : ℝ≥0) (h : x + y + a + b ≤ 
   have h' := mul_le_mul_of_nonneg_right (add_le_add (le_refl (p+u)) h) (show 0 ≤ z from zero_le)
   convert h' using 1 <;> ring
 
+theorem joint_release_arithmetic (s₁ p q e r c z s u : ℝ≥0)
+    (hp : s₁ ≤ (p + q + e) * z) (hrel : s + e * z ≤ u * z) :
+    s₁ + r * z + c * z + s ≤ (p + r + c + u + q) * z := by
+  calc s₁ + r * z + c * z + s
+      ≤ (p + q + e) * z + r * z + c * z + s :=
+        add_le_add (add_le_add (add_le_add hp le_rfl) le_rfl) le_rfl
+    _ = (p + r + c + q) * z + (s + e * z) := by ring
+    _ ≤ (p + r + c + q) * z + u * z := add_le_add le_rfl hrel
+    _ = (p + r + c + u + q) * z := by ring
+
 theorem jointLaw (extra : Chain.Extras) (retro : Log → Prop) (hr : RetroLaw retro) :
     MaskLaw (jointPotential extra (bindingCost retro)) where
   empty := by
     rw [jointPotential,withDomain,Plans.zero _ _ (by simp),bindingCost]
-    simp [ragNot_badTop28_nil,hr.empty,ragSumHMchg_nil]
+    simp [ragNot_badTop28_nil,hr.empty,bankMchg_nil]
   step := by
     intro L q hl hb hs hf
     let r := packedPolicies extra
@@ -879,9 +889,39 @@ theorem jointLaw (extra : Chain.Extras) (retro : Log → Prop) (hr : RetroLaw re
       · exact zero_le
       · simp [jointPotential,withDomain,r]
     rw [sum_add_distrib,sum_add_distrib,sum_add_distrib,mean,flat]
-    apply le_trans (add_le_add (add_le_add (add_le_add (plans_step r hb hf) le_rfl) le_rfl)
-      (binding_step hr hl hb hc hf))
-    exact joint_arithmetic _ _ _ _ _ _ _ _ _ _ (joint_debit L q)
+    have hp := plans_step_mc r (fun u => packedPolicies_excess_le extra u L q) hb hf
+    by_cases hne : L = []
+    · have hdm : planDebitMc L q = planDebit L q := by simp [planDebitMc, planDebit, hne]
+      rw [hdm] at hp
+      apply le_trans (add_le_add (add_le_add (add_le_add hp le_rfl) le_rfl)
+        (binding_step hr hl hb hc hf))
+      exact joint_arithmetic _ _ _ _ _ _ _ _ _ _ (joint_debit L q)
+    · by_cases heq : classify q = none
+      · have hrel := binding_step_release hr hl hb hc hf heq
+        have hdeb : planDebitMc L q ≤ (if Quiet L q then maskRate L else 0) + logExcess L := by
+          simp only [planDebitMc, ite_eq_right hne, ite_eq_left heq]
+          split_ifs <;> [exact le_rfl; exact zero_le]
+        have hp' : ∑ d : Digest, Plans.value (policies r) (L ++ [(q,d)]) ≤
+            (Plans.value (policies r) L + (if Quiet L q then maskRate L else 0) + logExcess L) * 2^256 := by
+          refine hp.trans (mul_le_mul_of_nonneg_right ?_ zero_le)
+          rw [add_assoc]; exact add_le_add le_rfl hdeb
+        have hj := joint_release_arithmetic
+          (∑ d : Digest, Plans.value (policies r) (L ++ [(q,d)]))
+          (Plans.value (policies r) L)
+          (if Quiet L q then maskRate L else 0)
+          (logExcess L)
+          (risk L)
+          (3 / 2^528 : ℝ≥0)
+          ((2 : ℝ≥0) ^ 256)
+          (∑ d : Digest, bindingCost retro (L ++ [(q,d)]))
+          (bindingCost retro L)
+          hp' hrel
+        simpa only [jointPotential, withDomain, ite_eq_right hne, r] using hj
+      · have hdm : planDebitMc L q = planDebit L q := by simp [planDebitMc, planDebit, hne, heq]
+        rw [hdm] at hp
+        apply le_trans (add_le_add (add_le_add (add_le_add hp le_rfl) le_rfl)
+          (binding_step hr hl hb hc hf))
+        exact joint_arithmetic _ _ _ _ _ _ _ _ _ _ (joint_debit L q)
 
 end
 end Packed674.Machine
@@ -953,15 +993,13 @@ theorem bind_tree (clean : ¬FullBad L) (safe : ¬Packed674.Late.Bad L)
     (cap : L.length ≤ logCap) (dh : DrawHistory L v k req t)
     (seed : Seeded L k initial c w) (atSeed : At L v (seedIndex k+30) w.st)
     (entry : RootEntry (tree k) L initial.1 j)
-    (top : ¬ragBadTop28 L) (low : ¬ragBadMchg L) (no : ¬retro L) :
+    (top : ¬ragBadTop28 L) (no : ¬retro L) :
     Packet.Bound L k initial.1 req (L.take (j.val+1)) extra := by
   have sub : List.IsPrefix (drawPrefix L req) L := List.takeWhile_prefix _
   constructor
-  · apply exceptions_card
-    · obtain ⟨ys,he⟩ := sub
-      exact ragNot_badTop28_of_append (he.symm ▸ top)
-    · obtain ⟨ys,he⟩ := sub
-      exact fun h => low (he ▸ ragBadMchg_mono h)
+  · apply exceptions_le_truncHitWeight
+    obtain ⟨ys,he⟩ := sub
+    exact ragNot_badTop28_of_append (he.symm ▸ top)
   · intro last ps _ run _ p _ miss row op
     obtain ⟨d,draw,pay⟩ := paid_draw run
     have le := prefix_cut clean dh seed atSeed entry draw

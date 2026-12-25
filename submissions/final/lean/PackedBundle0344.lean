@@ -25,7 +25,7 @@ theorem recover_sites (k : Fin 3) (r : Reader c π L) (root : Digest)
     (consistent : ∀ j : Position k, ∀ z, ((tree k).point j.val).runLog L = some z → z = (x j).toNat)
     (hr : ¬ Repeats 16 x) (cs : Array (FE2 × FE2)) (P : E2[X]) (tb : Tables k cs P s.M)
     (extra : Finset Nat)
-    (small : extra.card ≤ Future.slack (tree k))
+    (H : Nat) (small : extra.card ≤ H)
     {plan : Future.Plan} {vk : Digest} {logical : Proof} (live : LiveTranscript (Future.book plan) L vk c logical)
     {poly : Array FE2} {state last : Digest} {nonce : ByteArray} {ps : List Nat}
     {u : Wire.Cursor} {out : Array Sample}
@@ -33,7 +33,7 @@ theorem recover_sites (k : Fin 3) (r : Reader c π L) (root : Digest)
     (evidence : Wire.Evidence (tree k) root L cs poly ps u #[] out)
     (assigned : ∀ pre a tail, L = (pre ++ [(digestBytes state ++ nonce,a)]) ++ tail →
       pre ≠ [] ∧ plan.issue pre (digestBytes state ++ nonce) =
-        Future.test (tree k) ((sites k (L.take r.cutoff) root x cs P).image Fin.val ∪ extra))
+        Future.testMc (tree k) H ((sites k (L.take r.cutoff) root x cs P).image Fin.val ∪ extra))
     (sampled : ∀ j : Position k, j.val ∈ ps → ∃ row,
       (tree k).Opened root L j.val row ∧ RowFold.result (x j) cs row = P.eval (embed (x j)))
     (early : ∀ j : Position k, j.val ∈ ps → j.val ∉ extra → ∀ row,
@@ -53,7 +53,7 @@ theorem recover_sites (k : Fin 3) (r : Reader c π L) (root : Digest)
       ∀ a < 32, ∀ j ≤ Recovery.degree k, rdK t.M (Decoder.destination k a+j) =
         Samples.project k a ((lanesPoly T (Recovery.slot a)).coeff j) := by
   refine recover_drawn k r root s hs x stage (fun j z h => consistent j z ((points j).symm.trans h))
-    hr cs P tb (sites k (L.take r.cutoff) root x cs P) extra small live hd evidence assigned ?_
+    hr cs P tb (sites k (L.take r.cutoff) root x cs P) extra H small live hd evidence assigned ?_
     (fun j hj => (sites_hit (r := r) hj).2) ?_ B A good
   · intro j hj row op
     by_cases ex : j ∈ extra
@@ -345,15 +345,27 @@ theorem funds_live (p : Plans) (u : Assignment keys) (L : Log) (h : funds p u L 
   exact lt_of_le_of_lt (single_le_sum (f := fun i => Future.capital (p u i) L)
     (fun _ _ => zero_le) (mem_univ i)) h
 
-theorem funds_step (p : Plans) (u : Assignment keys) {L : Log} {q : ByteArray}
+theorem funds_step_with (p : Plans) (u : Assignment keys) {L : Log} {q : ByteArray}
+    {E : ℝ≥0} (hE : ∑ i, (p u i).excess L q ≤ E)
     (ne : L ≠ []) (cleanL : ¬FullBad L) :
     ∑ d : Digest, funds p u (L ++ [(q,d)]) ≤
-      (funds p u L + if Quiet L q then (maskLimit u : ℝ≥0) * ε4_nn else 0) * 2^256 := by
+      (funds p u L + if Quiet L q then (maskLimit u : ℝ≥0) * ε4_nn + E else 0) * 2^256 := by
   unfold funds
   rw [sum_comm]
   apply (sum_le_sum (fun i _ => Future.capital_step (p u i) q ne cleanL)).trans
-  rw [← sum_mul,sum_add_distrib,sum_const,card_univ,Fintype.card_fin,nsmul_eq_mul]
-  split <;> simp
+  rw [← sum_mul,sum_add_distrib]
+  refine mul_le_mul_of_nonneg_right (add_le_add le_rfl ?_) zero_le
+  by_cases hq : Quiet L q
+  · simp only [ite_eq_left hq, sum_add_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    exact add_le_add le_rfl hE
+  · simp [ite_eq_right hq]
+
+theorem funds_step (p : Plans) (hz : ∀ u i L q, (p u i).excess L q = 0)
+    (u : Assignment keys) {L : Log} {q : ByteArray}
+    (ne : L ≠ []) (cleanL : ¬FullBad L) :
+    ∑ d : Digest, funds p u (L ++ [(q,d)]) ≤
+      (funds p u L + if Quiet L q then (maskLimit u : ℝ≥0) * ε4_nn else 0) * 2^256 := by
+  simpa only [add_zero] using funds_step_with p u (E := 0) (by simp [hz]) ne cleanL
 
 theorem reveal (p : Plans) (sep : ∀ u i, Future.Separate (p u i)) (L : Log) (q : ByteArray)
     (fresh : q ∉ L.map Prod.fst) (hq : q ∈ keys) :
@@ -374,19 +386,30 @@ theorem reveal (p : Plans) (sep : ∀ u i, Future.Separate (p u i)) (L : Log) (q
     complete_fresh L u ⟨q,hq⟩ d none]
   exact sum_le_sum fun i _ => sep _ i L q d hq
 
-theorem outside (p : Plans) {L : Log} {q : ByteArray} (ne : L ≠ [])
+theorem outside_with (p : Plans) {L : Log} {q : ByteArray} {E : ℝ≥0}
+    (hE : ∀ u, ∑ i, (p u i).excess L q ≤ E) (ne : L ≠ [])
     (valid : ¬FullBad L) (hq : q ∉ keys) :
     ∑ d : Digest, value p (L ++ [(q,d)]) ≤
-      (value p L + if Quiet L q then maskRate L else 0) * 2^256 := by
+      (value p L + if Quiet L q then maskRate L + E else 0) * 2^256 := by
+  let N := Fintype.card (Assignment keys)
+  have hn : (N : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
   unfold value
   simp only [complete_other L _ _ hq]
   rw [← sum_div,sum_comm]
   apply le_trans (div_le_div_of_nonneg_right (sum_le_sum (fun u _ =>
-    funds_step p (complete L u) (q := q) ne valid)) zero_le)
+    funds_step_with p (complete L u) (q := q) (hE _) ne valid)) zero_le)
   rw [← sum_mul,sum_add_distrib,mul_div_right_comm,add_div]
   by_cases h : Quiet L q
-  · simp only [ite_eq_left h,maskRate,le_refl]
+  · have hn' : ((Fintype.card (Assignment keys) : ℕ) : ℝ≥0) ≠ 0 := hn
+    simp only [ite_eq_left h, sum_add_distrib, sum_const, card_univ, nsmul_eq_mul,
+      add_div, mul_div_cancel_left₀ _ hn', maskRate, le_refl]
   · simp only [ite_eq_right h,sum_const_zero,zero_div,le_refl]
+
+theorem outside (p : Plans) (hz : ∀ u i L q, (p u i).excess L q = 0) {L : Log} {q : ByteArray} (ne : L ≠ [])
+    (valid : ¬FullBad L) (hq : q ∉ keys) :
+    ∑ d : Digest, value p (L ++ [(q,d)]) ≤
+      (value p L + if Quiet L q then maskRate L else 0) * 2^256 := by
+  simpa only [add_zero] using outside_with p (E := 0) (fun _ => by simp [hz]) ne valid hq
 
 end Plans
 end
@@ -679,7 +702,8 @@ theorem Plans.zero (p : Plans) (L : Log) (short : L.length ≤ 1) : Plans.value 
   unfold Plans.funds
   exact sum_eq_zero fun i _ => by simp only [Future.capital,empty,Future.totalRisk,List.map_nil,List.sum_nil]
 
-theorem Plans.law (p : Plans) (sep : ∀ u i, Future.Separate (p u i)) :
+theorem Plans.law (p : Plans) (sep : ∀ u i, Future.Separate (p u i))
+    (hz : ∀ u i L q, (p u i).excess L q = 0) :
     MaskLaw (withDomain risk (Plans.value p)) where
   empty := by rw [withDomain,ite_eq_left rfl,Plans.zero p _ (by simp),zero_add]
   step := by
@@ -703,7 +727,7 @@ theorem Plans.law (p : Plans) (sep : ∀ u i, Future.Separate (p u i)) :
       refine add_le_add ?_ le_rfl
       by_cases hq : q ∈ keys
       · exact (Plans.reveal p sep L q hf hq).trans (mul_le_mul_of_nonneg_right le_self_add zero_le)
-      · exact Plans.outside p hn hb hq
+      · exact Plans.outside p hz hn hb hq
 
 end
 end Packed674.Machine

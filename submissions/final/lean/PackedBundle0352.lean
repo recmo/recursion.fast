@@ -370,7 +370,7 @@ theorem recover_settled (k : Fin 3) (r : Reader c π L) (v : Wire.State)
     (consistent : ∀ j : Position k, ∀ z, ((tree k).point j.val).runLog L = some z → z = (x j).toNat)
     (hr : ¬ Repeats 16 x) (tb : Tables k b.challenges P s.M)
     (extra : Finset Nat)
-    (small : extra.card ≤ Future.slack (tree k))
+    (H : Nat) (small : extra.card ≤ H)
     {m : Nat} (plan : Fin m → Future.Plan) (ix : Fin m)
     {vk : Digest} {logical : Proof} (live : ∀ i, LiveTranscript (Future.book (plan i)) L vk c logical)
     (draws : ∀ {poly : Array FE2} {last : Digest} {ps : List Nat}
@@ -380,7 +380,7 @@ theorem recover_settled (k : Fin 3) (r : Reader c π L) (v : Wire.State)
       Wire.Evidence (tree k) v.1.1 L b.challenges poly ps u #[] out →
       (∀ pre a tail, L = (pre ++ [(req.query,a)]) ++ tail →
       pre ≠ [] ∧ (plan ix).issue pre req.query =
-        Future.test (tree k) ((sites k (L.take r.cutoff) v.1.1 x b.challenges P).image Fin.val ∪ extra))
+        Future.testMc (tree k) H ((sites k (L.take r.cutoff) v.1.1 x b.challenges P).image Fin.val ∪ extra))
       ∧ (∀ j : Position k, j.val ∈ ps → j.val ∉ extra → ∀ row,
       (tree k).Opened v.1.1 L j.val row →
       (tree k).Opened v.1.1 (L.take r.cutoff) j.val row ∧ (tree k).Clear r v.1.1 j.val))
@@ -398,7 +398,7 @@ theorem recover_settled (k : Fin 3) (r : Reader c π L) (v : Wire.State)
   obtain ⟨poly,ps,last,u,out,anchor,hd,len,ev,sampled⟩ := settled.draws
   obtain ⟨assigned,early⟩ := draws anchor hd len ev
   let B := fun T => ¬Candidate k x (rawRow k r v.1.1) W v.2.1.toE2 b.first.data.cs T
-  have h := recover_beep k r v.1.1 s hs x stage points consistent hr b.challenges P tb extra small
+  have h := recover_beep k r v.1.1 s hs x stage points consistent hr b.challenges P tb extra H small
     plan ix live hd ev assigned (sampled x consistent) early hidden B b settled.observed rfl settled.holds
     (by
       intro R hR
@@ -443,11 +443,11 @@ theorem sites_pure (j : Position k) (h : j ∈ sites k pre root x b.challenges P
   rw [pureData,hit,Option.getD_some,eq]
 
 theorem pure_quota {p : Future.Plan} (clean : ¬FullBad L) (live : (Future.book p L).failed = false)
-    (extra : Finset Nat) (small : extra.card ≤ Future.slack (tree k))
+    (extra : Finset Nat) (H : Nat) (small : extra.card ≤ H)
     {ps : List Nat} {last : Digest}
     (hd : ((tree k).draw req.state req.nonce).runLog L = some (some (ps,last)))
     (assigned : ∀ log a tail, L = (log ++ [(req.query,a)]) ++ tail →
-      log ≠ [] ∧ p.issue log req.query = Future.test (tree k)
+      log ≠ [] ∧ p.issue log req.query = Future.testMc (tree k) H
         ((sites k pre root x b.challenges P).image Fin.val ∪ extra))
     (sampled : ∀ j : Position k, j.val ∈ ps → ∃ row,
       (tree k).Opened root L j.val row ∧ RowFold.result (x j) b.challenges row = P.eval (embed (x j)))
@@ -478,7 +478,7 @@ theorem pure_quota {p : Future.Plan} (clean : ¬FullBad L) (live : (Future.book 
   have miss : (S \ ((List.finRange _).filter (fun _ => true)).toFinset).card ≤ Future.slack (tree k) := by
     rw [sdiff_eq_empty_iff_subset.mpr (by intro j _; simp)]
     simp
-  exact (Future.draw_quota S extra small _ miss ne clean live hd issue pos).1
+  exact (Future.draw_quota S extra H small _ miss ne clean live hd issue pos).1
 
 end
 end Packed674.Machine
@@ -663,11 +663,11 @@ theorem pure_recover_settled (settled : BEEP.Settled L k v b W P req)
     (deg : P.natDegree ≤ Recovery.degree k) (clean : ¬FullBad L)
     (consistent : ∀ j : Position k, ∀ z, ((tree k).point j.val).runLog L = some z → z = (x j).toNat)
     (hr : ¬ Repeats 16 x)
-    (extra : Finset Nat) (small : extra.card ≤ Future.slack (tree k))
+    (extra : Finset Nat) (H : Nat) (small : extra.card ≤ H)
     {m : Nat} (plan : Fin m → Future.Plan) (ix : Fin m)
     (live : ∀ i, (Future.book (plan i) L).failed = false)
     (assigned : ∀ log a tail, L = (log ++ [(req.query,a)]) ++ tail →
-      log ≠ [] ∧ (plan ix).issue log req.query = Future.test (tree k)
+      log ≠ [] ∧ (plan ix).issue log req.query = Future.testMc (tree k) H
         ((sites k pre v.1.1 x b.challenges P).image Fin.val ∪ extra))
     (early : ∀ {poly : Array FE2} {last : Digest} {ps : List Nat}
       {u : Wire.Cursor} {out : Array Sample},
@@ -683,7 +683,7 @@ theorem pure_recover_settled (settled : BEEP.Settled L k v b W P req)
     DegLE (Recovery.degree k) T ∧ Candidate k x (pureData k pre v.1.1) W v.2.1.toE2 b.first.data.cs T := by
   obtain ⟨poly,ps,last,u,out,anchor,hd,len,ev,sampled⟩ := settled.draws
   obtain ⟨i,scheduled⟩ := each ∅ (by simp [Charts.choices])
-  have large := pure_quota (b := b) clean (live ix) extra small hd assigned (sampled x consistent)
+  have large := pure_quota (b := b) clean (live ix) extra H small hd assigned (sampled x consistent)
     (positions_bound ev) (early anchor hd len ev)
   exact pure_candidate settled deg clean hr large (live i) scheduled
 

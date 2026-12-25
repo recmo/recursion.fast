@@ -25,7 +25,7 @@ variable {L : Log} {k : Fin 3} {b : BEEP.Block} {pre : Log} {v : Wire.State}
 theorem pure_layer (d : BEEP.Inputs) (data : d.data k = pureData k pre v.1.1) (clean : ¬FullBad L)
     (consistent : ∀ j : Position k, ∀ z, ((tree k).point j.val).runLog L = some z → z = (d.x k j).toNat)
     (hr : ¬ Repeats 16 (d.x k))
-    (extra : Extras) (small : (extra k (drawPrefix L req) v.1.1).card ≤ Future.slack (tree k))
+    (extra : Extras) (small : (extra k (drawPrefix L req) v.1.1).card ≤ Binding.truncHitWeight (tree k).idx (drawPrefix L req))
     {m : Nat} (plan : Fin m → Future.Plan) (ix : Fin m)
     (live : ∀ i, (Future.book (plan i) L).failed = false)
     (assigned : PositionsAssigned k L req (plan ix) pre v.1.1 (d.x k) b.challenges P extra)
@@ -43,7 +43,7 @@ theorem pure_layer (d : BEEP.Inputs) (data : d.data k = pureData k pre v.1.1) (c
   intro settled deg
   unfold BEEP.PureObtained BEEP.Inputs.message
   rw [data]
-  exact pure_recover_settled settled deg clean consistent hr _ small plan ix live assigned early each
+  exact pure_recover_settled settled deg clean consistent hr _ _ small plan ix live assigned early each
 
 end
 end Packed674.Machine
@@ -129,14 +129,14 @@ theorem pool_bound (target : Target) (hi : i ∈ band (tree k)) :
     simpa using sum_le_sum (s := charges (tree k) L) (fun j _ => one j)
 
 theorem pool_price (target : Target) (hi : i ∈ band (tree k)) :
-    (pool k target L i).card * 2^139 ≤ 1893 * 2^(8 * (tree k).width i) :=
+    (pool k target L i).card * 2^139 ≤ 10 * 2^(8 * (tree k).width i) :=
   (Nat.mul_le_mul_right _ (pool_bound target hi)).trans (load_price hi)
 
 open Lvm.Bip Multiproof.TruncatedMerkle
 open scoped NNReal
 theorem pool_rate (target : Target) (hi : i ∈ band (tree k)) :
     ((satisfying fun a => trimMchg ((tree k).width i) a ∈ pool k target L i).card : ℝ≥0) ≤
-      (1893 * (2 : ℝ≥0)⁻¹ ^ 139) * 2^256 :=
+      (10 * (2 : ℝ≥0)⁻¹ ^ 139) * 2^256 :=
   fiber_rate hi _ (pool_bound target hi)
 
 end
@@ -821,7 +821,7 @@ theorem retro_law : RetroLaw retro where
     simp only [List.length_singleton] at h
     omega
   step := by
-    intro L q _ _ _ _ safe _
+    intro L q _ _ _ safe _
     refine (retro_bound safe).trans ?_
     unfold charge retroUnits
     cases he : classify q with

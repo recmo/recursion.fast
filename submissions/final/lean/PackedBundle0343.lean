@@ -1,6 +1,7 @@
 import PackedBundle0342
 import PackedBundle0328
 import PackedBundle0335
+import PackedBundle0304
 import Batteries.Tactic.OpenPrivate
 
 section ScopePackedDrawRun
@@ -142,12 +143,12 @@ def capital (p : Plan) (L : Log) := totalRisk (track p L)
 
 theorem capital_step (p : Plan) {L : Log} (q : ByteArray) (ne : L ≠ []) (cleanL : ¬FullBad L) :
     ∑ a : Digest, capital p (L ++ [(q,a)]) ≤
-      (capital p L + if Quiet L q then ε4_nn else 0) * 2^256 := by
+      (capital p L + if Quiet L q then ε4_nn + p.excess L q else 0) * 2^256 := by
   simp only [capital,track_add,ite_eq_right ne,
     show ∀ x xs, totalRisk (x::xs) = x.risk + totalRisk xs from fun _ _ => by simp [totalRisk],
     sum_add_distrib,total_mean,add_mul]
   rw [add_comm]
-  exact add_le_add le_rfl ((p.cost L q).bound cleanL)
+  exact add_le_add le_rfl (p.cost L q cleanL)
 
 -- Plans using a completed domain table may read it as auxiliary input,
 -- but never charge a domain reveal or use it to settle a pending test.
@@ -269,7 +270,7 @@ theorem reveal (p : Family) (sep : ∀ u, Separate (p u)) (L : Log) (q : ByteArr
     complete_fresh L u ⟨q,hq⟩ d none]
   exact sep _ L q d hq
 
-theorem outside (p : Family) {L : Log} {q : ByteArray} (ne : L ≠ [])
+theorem outside (p : Family) (hz : ∀ u L q, (p u).excess L q = 0) {L : Log} {q : ByteArray} (ne : L ≠ [])
     (valid : ¬FullBad L) (hq : q ∉ keys) :
     ∑ d : Digest, average p (L ++ [(q,d)]) ≤
       (average p L + if Quiet L q then ε4_nn else 0) * 2^256 := by
@@ -278,13 +279,17 @@ theorem outside (p : Family) {L : Log} {q : ByteArray} (ne : L ≠ [])
   unfold average
   simp only [complete_other L _ _ hq]
   rw [← sum_div,sum_comm]
-  apply le_trans (div_le_div_of_nonneg_right (sum_le_sum (fun u _ =>
-    capital_step (p (complete L u)) q ne valid)) zero_le)
+  have hstep (u : Assignment keys) :
+      ∑ d : Digest, capital (p (complete L u)) (L ++ [(q,d)]) ≤
+        (capital (p (complete L u)) L + if Quiet L q then ε4_nn else 0) * 2^256 := by
+    simpa only [hz, add_zero] using capital_step (p (complete L u)) q ne valid
+  apply le_trans (div_le_div_of_nonneg_right (sum_le_sum (fun u _ => hstep u)) zero_le)
   rw [← sum_mul,sum_add_distrib,sum_const,card_univ,nsmul_eq_mul,mul_div_right_comm,
     add_div,mul_div_cancel_left₀ _ hn]
 
 attribute [local irreducible] Lvm6.Balanced.PackedTable.risk
-theorem averaged_law (p : Family) (sep : ∀ u, Separate (p u)) :
+theorem averaged_law (p : Family) (sep : ∀ u, Separate (p u))
+    (hz : ∀ u L q, (p u).excess L q = 0) :
     RemainingLaw Lvm6.Balanced.PackedTable.risk (average p) where
   empty := by
     unfold average
@@ -305,7 +310,7 @@ theorem averaged_law (p : Family) (sep : ∀ u, Separate (p u)) :
       split <;> simp
     by_cases hq : q ∈ keys
     · exact (reveal p sep L q fresh hq).trans (mul_le_mul_of_nonneg_right le_self_add zero_le)
-    · exact outside p ne valid hq
+    · exact outside p hz ne valid hq
 
 end
 end Packed674.Machine.Future
@@ -323,13 +328,21 @@ set_option maxRecDepth 6000
 set_option maxHeartbeats 370000
 set_option exponentiation.threshold 2048
 
-def allowance : Layer → Nat | .first => 130000+658+20 | .middle => 12000+49+20 | .last => 1000+21+20
+def allowance : Layer → Nat | .first => 130020 | .middle => 12020 | .last => 1020
 
 def total (l : Layer) (m : Nat) :=
   (m*l.bucket)^4 * l.threshold * 256^4 * capacity l m l.extra 4
 
 theorem total_limit (l : Layer) :
     total l (allowance l) * 2^139 ≤ 1895 * 2^256 * (2^256)^l.extra := by cases l <;> decide
+
+theorem total_homog (l : Layer) (m : Nat) :
+    total l m * (allowance l) ^ l.draws = total l (allowance l) * m ^ l.draws := by
+  cases l <;>
+    simp only [total, capacity, Layer.extra, Layer.draws,
+      show min 6 13 = 6 by decide, show min 6 7 = 6 by decide,
+      show min 6 1 = 1 by decide, show min 6 5 = 5 by decide] <;>
+    ring
 
 theorem total_mono (l : Layer) {m n : Nat} (h : m ≤ n) : total l m ≤ total l n := by
   have cap (j k : Nat) : capacity l m j k ≤ capacity l n j k := by
@@ -367,25 +380,44 @@ theorem draw_mass (l : Layer) (S : Finset Nat) :
     exact mul_le_mul_left (by exact_mod_cast first_card l S :
       ((l.firstBlock S).card : ℝ≥0) ≤ ((S.card*l.bucket)^4*l.threshold*256^4 : Nat)) C
 
-theorem draw_price (l : Layer) (S : Finset Nat) (size : S.card ≤ allowance l) :
-    ∑ a : Digest, (draw l (inside S) a).risk ≤ (1895 : ℝ≥0) / 2^139 * 2^256 := by
-  have bd := (Nat.mul_le_mul_right (2^139) (total_mono l size)).trans (total_limit l)
-  have lim : (total l S.card : ℝ≥0) * 2^139 ≤ 1895 * 2^256 * (2^256)^l.extra := by exact_mod_cast bd
+theorem draw_price_mc (l : Layer) (H : Nat) (S : Finset Nat) (size : S.card ≤ allowance l + H) :
+    ∑ a : Digest, (draw l (inside S) a).risk ≤
+      (Binding.εDraw * Binding.bankMult l.idx H) * 2^256 := by
+  have hbase_eq : Binding.baseAllow l.idx = allowance l := by cases l <;> decide
+  have hdraws_eq : Binding.drawsOf l.idx = l.draws := by cases l <;> decide
+  have hbase_pos : (0 : ℝ≥0) < (allowance l : ℝ≥0) ^ l.draws := by
+    have : 0 < allowance l := by cases l <;> decide
+    exact_mod_cast Nat.pow_pos this
+  have htot : (total l S.card : ℝ≥0) * 2^139 * (allowance l : ℝ≥0) ^ l.draws ≤
+      1895 * ((allowance l + H : Nat) : ℝ≥0) ^ l.draws * 2^256 * (2^256)^l.extra := by
+    have hm := total_mono l size
+    have hh := total_homog l (allowance l + H)
+    have hlim := total_limit l
+    have hnat : total l S.card * 2^139 * (allowance l)^l.draws ≤
+        1895 * (allowance l + H)^l.draws * 2^256 * (2^256)^l.extra := by
+      calc total l S.card * 2^139 * (allowance l)^l.draws
+          ≤ total l (allowance l + H) * 2^139 * (allowance l)^l.draws :=
+            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hm)
+        _ = (total l (allowance l + H) * (allowance l)^l.draws) * 2^139 := by ring
+        _ = (total l (allowance l) * (allowance l + H)^l.draws) * 2^139 := by rw [hh]
+        _ = (total l (allowance l) * 2^139) * (allowance l + H)^l.draws := by ring
+        _ ≤ (1895 * 2^256 * (2^256)^l.extra) * (allowance l + H)^l.draws :=
+            Nat.mul_le_mul_right _ hlim
+        _ = 1895 * (allowance l + H)^l.draws * 2^256 * (2^256)^l.extra := by ring
+    exact_mod_cast hnat
   have mass := draw_mass l S
-  apply le_of_mul_le_mul_right _ (show (0 : ℝ≥0) < (2^256)^l.extra by positivity)
-  apply mass.trans
-  rw [div_mul_eq_mul_div,div_mul_eq_mul_div,le_div_iff₀ (by positivity)]
-  exact lim
-
-theorem draw_cost {L : Log} {q : ByteArray} (hq : Quiet L q) (l : Layer) (S : Finset Nat)
-    (size : S.card ≤ allowance l) : Issued L q (fun a => (draw l (inside S) a).risk) := by
-  apply Issued.bounded hq
-  apply (draw_price l S size).trans
-  apply mul_le_mul_left
-  unfold ε4_nn
-  rw [← NNReal.coe_le_coe]
-  push_cast
-  norm_num [epsIBNum4_120]
+  apply le_of_mul_le_mul_right _ (show (0 : ℝ≥0) < (2^256 : ℝ≥0)^l.extra by positivity)
+  refine mass.trans ?_
+  apply le_of_mul_le_mul_right _ (show (0 : ℝ≥0) < 2^139 * (allowance l : ℝ≥0)^l.draws by positivity)
+  have hrhs : (Binding.εDraw * Binding.bankMult l.idx H * 2^256 * (2^256)^l.extra) *
+      (2^139 * (allowance l : ℝ≥0)^l.draws) =
+      1895 * ((allowance l + H : Nat) : ℝ≥0)^l.draws * 2^256 * (2^256)^l.extra := by
+    unfold Binding.εDraw Binding.bankMult
+    rw [hbase_eq, hdraws_eq, div_pow, inv_pow]
+    have h2 : ((2 : ℝ≥0)^139) ≠ 0 := by positivity
+    field_simp [hbase_pos.ne', h2]
+  rw [hrhs, ← mul_assoc]
+  exact htot
 
 end
 end Packed674.Machine.Future
@@ -497,11 +529,12 @@ theorem certificate_of_family (setup : Fin 3 → XIR) (finish : XIR)
     (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
       cost finish t ≤ 250000000000000 + 309*t)
     (p : Digest → Future.Family) (sep : ∀ vk u, Future.Separate (p vk u))
+    (hex : ∀ vk u L q, (p vk u).excess L q = 0)
     (recover : ∀ vk, JointRecovery (indexed (ingest setup) finish) (p vk) vk) :
     CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) :=
   certificate_of_probe setup finish hs ho hf hout hz hc
     (fun vk => Future.average (p vk))
-    (fun vk => Future.averaged_law (p vk) (sep vk))
+    (fun vk => Future.averaged_law (p vk) (sep vk) (hex vk))
     (fun vk => (recover vk).extract)
 
 end
@@ -576,10 +609,11 @@ theorem certificate_of_plan (setup : Fin 3 → XIR) (finish : XIR)
     (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
       cost finish t ≤ 250000000000000 + 309*t)
     (plan : Digest → Plan)
+    (hp : ∀ vk L q, Issued L q (fun a => ((plan vk).issue L q a).risk))
     (recover : ∀ vk, Recovers (indexed (ingest setup) finish) (book (plan vk)) vk) :
     CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) :=
   certificate_of_ledger setup finish hs ho hf hout hz hc (fun vk => book (plan vk))
-    (fun vk => accounted (plan vk)) recover
+    (fun vk => accounted (plan vk) (hp vk)) recover
 
 end
 end Packed674.Machine.Future
@@ -833,43 +867,55 @@ set_option maxRecDepth 6000
 
 def slack : Layer → Nat | .first => 658 | .middle => 49 | .last => 21
 
-def smallSet (l : Layer) (S : Finset Nat) :=
-  if S.card ≤ allowance l then S else ∅
+def smallSetMc (l : Layer) (H : Nat) (S : Finset Nat) :=
+  if S.card ≤ allowance l + H then S else ∅
 
-def test (l : Layer) (S : Finset Nat) := draw l (inside (smallSet l S))
+def testMc (l : Layer) (H : Nat) (S : Finset Nat) := draw l (inside (smallSetMc l H S))
 
-theorem test_cost {L : Log} {q : ByteArray} (quiet : Quiet L q) (l : Layer) (S : Finset Nat) :
-    Issued L q (fun a => (test l S a).risk) := by
-  apply draw_cost quiet
-  unfold smallSet
-  split
-  · assumption
-  · simp
+theorem testMc_risk_le (l : Layer) (L : Log) (S : Finset Nat) :
+    ∑ a : Digest, (testMc l (Binding.truncHitWeight l.idx L) S a).risk ≤
+      (Lvm6.Inner4Ary.Whir4Ext.ε4_nn + Binding.logExcess L) * 2^256 := by
+  have hsize : (smallSetMc l (Binding.truncHitWeight l.idx L) S).card ≤
+      allowance l + Binding.truncHitWeight l.idx L := by
+    unfold smallSetMc; split <;> [assumption; simp]
+  have hp := draw_price_mc l (Binding.truncHitWeight l.idx L) _ hsize
+  refine hp.trans (mul_le_mul_of_nonneg_right ?_ zero_le)
+  have h1 : Binding.εDraw * Binding.bankMult l.idx (Binding.truncHitWeight l.idx L) =
+      Binding.εDraw + Binding.treeExcess l.idx L := by
+    unfold Binding.treeExcess
+    have hge := Binding.one_le_bankMult l.idx (Binding.truncHitWeight l.idx L)
+    rw [mul_tsub, mul_one, add_tsub_cancel_of_le (le_mul_of_one_le_right zero_le hge)]
+  rw [h1]
+  have hε : Binding.εDraw ≤ Lvm6.Inner4Ary.Whir4Ext.ε4_nn := by
+    unfold Binding.εDraw Lvm6.Inner4Ary.Whir4Ext.ε4_nn
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num [Lvm6.Inner4Ary.epsIBNum4_120]
+  have hlt : l.idx < 3 := by cases l <;> decide
+  exact add_le_add hε (Binding.treeExcess_le_logExcess hlt L)
 
 theorem quota_bound (k : Fin 3) : Rows.quota k + 15 + slack (tree k) ≤ agreement k + 21 := by
   fin_cases k <;> decide
 
 theorem draw_quota {p : Plan} {pre tail : Log} {a state last : Digest} {nonce : ByteArray}
     {k : Fin 3} {ps : List Nat} (S : Finset (Position k)) (exceptions : Finset Nat)
-    (small : exceptions.card ≤ slack (tree k)) (ok : Position k → Bool)
+    (H : Nat) (small : exceptions.card ≤ H) (ok : Position k → Bool)
     (miss : (S \ ((List.finRange _).filter ok).toFinset).card ≤ slack (tree k))
     (ne : pre ≠ []) (clean : ¬FullBad ((pre ++ [(digestBytes state ++ nonce,a)]) ++ tail))
     (live : (book p ((pre ++ [(digestBytes state ++ nonce,a)]) ++ tail)).failed = false)
     (runDraw : ((tree k).draw state nonce).runLog ((pre ++ [(digestBytes state ++ nonce,a)]) ++ tail)
       = some (some (ps,last)))
     (selected : p.issue pre (digestBytes state ++ nonce) =
-      test (tree k) (S.image Fin.val ∪ exceptions))
+      testMc (tree k) H (S.image Fin.val ∪ exceptions))
     (covered : ∀ j ∈ ps, j ∈ S.image Fin.val ∪ exceptions) :
     agreement k + 21 ≤ S.card ∧
     Rows.quota k + 15 + (S \ ((List.finRange _).filter ok).toFinset).card ≤ S.card := by
   have large : agreement k + 21 ≤ S.card := by
     by_contra! h
-    have low : (S.image Fin.val ∪ exceptions).card ≤ allowance (tree k) := by
-      have amount : allowance (tree k) = agreement k + slack (tree k) + 20 := by fin_cases k <;> decide
+    have low : (S.image Fin.val ∪ exceptions).card ≤ allowance (tree k) + H := by
+      have amount : allowance (tree k) = agreement k + 20 := by fin_cases k <;> decide
       have b := card_union_le (S.image Fin.val) exceptions
       have c : (S.image Fin.val).card ≤ S.card := card_image_le
       omega
-    unfold test smallSet at selected
+    unfold testMc smallSetMc at selected
     rw [ite_eq_left low] at selected
     obtain ⟨j,hj,bad⟩ := escape _ ne clean live runDraw selected
     exact bad (covered j hj)
@@ -977,7 +1023,7 @@ theorem recover_drawn (k : Fin 3) (r : Reader c π L) (root : Digest)
     (points : ∀ j : Position k, ∀ z, DomainLog.point s.M k.val j.val = some z → z = (x j).toNat)
     (hr : ¬ Repeats 16 x) (cs : Array (FE2 × FE2)) (P : E2[X]) (tb : Tables k cs P s.M)
     (S : Finset (Position k)) (extra : Finset Nat)
-    (small : extra.card ≤ Future.slack (tree k))
+    (H : Nat) (small : extra.card ≤ H)
     {plan : Future.Plan} {vk : Digest} {logical : Proof} (live : LiveTranscript (Future.book plan) L vk c logical)
     {poly : Array FE2} {state last : Digest} {nonce : ByteArray} {ps : List Nat}
     {u : Wire.Cursor} {out : Array Sample}
@@ -985,7 +1031,7 @@ theorem recover_drawn (k : Fin 3) (r : Reader c π L) (root : Digest)
     (evidence : Wire.Evidence (tree k) root L cs poly ps u #[] out)
     (assigned : ∀ pre a tail, L = (pre ++ [(digestBytes state ++ nonce,a)]) ++ tail →
       pre ≠ [] ∧ plan.issue pre (digestBytes state ++ nonce) =
-        Future.test (tree k) (S.image Fin.val ∪ extra))
+        Future.testMc (tree k) H (S.image Fin.val ∪ extra))
     (cover : ∀ j ∈ ps, ∀ row, (tree k).Opened root L j row → j ∈ S.image Fin.val ∪ extra)
     (matched : ∀ j ∈ S, RowFold.result (x j) cs (rawRow k r root j) = P.eval (embed (x j)))
     (hidden : (S \ S.filter (fun j => present k r root s.M j = true)).card ≤ Future.slack (tree k))
@@ -1038,7 +1084,7 @@ theorem recover_drawn (k : Fin 3) (r : Reader c π L) (root : Digest)
     apply List.mem_toFinset.mpr
     exact List.mem_filter.mpr ⟨List.mem_finRange _,Bool.and_eq_true_iff.mpr
       ⟨vis,decide_eq_true (matched j mem)⟩⟩
-  have quota := Future.draw_quota S extra small _ miss ne clean alive hd issue pos
+  have quota := Future.draw_quota S extra H small _ miss ne clean alive hd issue pos
   exact recover_layer k r root s hs x _ _ (coverage stage points) hr cs P tb S _ le_rfl quota.2 B A
     fun R hR => good R hR (Charts.folded_agreement x hr R S quota.1 _ cs tb.ch.1 P matched)
 
@@ -1080,8 +1126,8 @@ theorem more_away (l : Layer) (bad : List Nat → Prop) (n : Nat) (d : Digest) (
     rw [more,Away]
     exact ⟨digest_away d,fun a => ih _ _⟩
 
-theorem test_away (l : Layer) (S : Finset Nat) (d : Digest) : Away (test l S d) := by
-  unfold test draw
+theorem testMc_away (l : Layer) (H : Nat) (S : Finset Nat) (d : Digest) : Away (testMc l H S d) := by
+  unfold testMc draw
   split
   · exact more_away ..
   · rw [Away]; trivial

@@ -440,15 +440,15 @@ theorem band_mem {l : Layer} {i : Nat} (hi : 0 < i) (top : i < 2*l.count) (short
 def load (l : Layer) (_ : Nat) := passing l
 
 theorem load_price {l : Layer} {i : Nat} (_hi : i ∈ band l) :
-    load l i.log2 * 2^139 ≤ 1893 * 2^(8 * l.width i) := by
+    load l i.log2 * 2^139 ≤ 10 * 2^(8 * l.width i) := by
   have hw : 29 ≤ l.width i := by cases l <;> simp only [width] <;> split_ifs <;> decide
-  have h : passing l * 2^139 ≤ 1893 * 2^(8*29) := by cases l <;> decide +kernel
-  exact h.trans (Nat.mul_le_mul_left 1893 (Nat.pow_le_pow_right (by decide)
+  have h : passing l * 2^139 ≤ 10 * 2^(8*29) := by cases l <;> decide +kernel
+  exact h.trans (Nat.mul_le_mul_left 10 (Nat.pow_le_pow_right (by decide)
     (Nat.mul_le_mul_left 8 hw)))
 
 theorem fiber_price {l : Layer} {i : Nat} (hi : i ∈ band l)
     (s : Finset Digest) (bound : s.card ≤ load l i.log2) :
-    (satisfying fun a => trimMchg (l.width i) a ∈ s).card * 2^139 ≤ 1893 * 2^256 := by
+    (satisfying fun a => trimMchg (l.width i) a ∈ s).card * 2^139 ≤ 10 * 2^256 := by
   have hw : 23 ≤ l.width i ∧ l.width i ≤ 32 := by
     cases l <;> simp only [width] <;> split_ifs <;> decide
   have h := card_filter_mem_le (trimMchg (l.width i)) s _ (card_trimMchg_fiber hw.1)
@@ -461,7 +461,7 @@ theorem fiber_price {l : Layer} {i : Nat} (hi : i ∈ band l)
 theorem fiber_rate {l : Layer} {i : Nat} (hi : i ∈ band l)
     (s : Finset Digest) (bound : s.card ≤ load l i.log2) :
     ((satisfying fun a => trimMchg (l.width i) a ∈ s).card : ℝ≥0) ≤
-      (1893 * (2 : ℝ≥0)⁻¹ ^ 139) * 2^256 := by
+      (10 * (2 : ℝ≥0)⁻¹ ^ 139) * 2^256 := by
   rw [inv_pow,←div_eq_mul_inv,div_mul_eq_mul_div,le_div_iff₀ (by positivity)]
   exact_mod_cast fiber_price hi s bound
 

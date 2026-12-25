@@ -15,7 +15,7 @@ variable {L pre tail t : Log} {q : ByteArray} {a root : Digest} {k : Fin 3} {i :
     {j : Fin L.length}
 
 
-attribute [local irreducible] ragSumHMchg ragMTop PTop ragBadTop28 retro ragBadMchg
+attribute [local irreducible] bankMchg ragMTop PTop ragBadTop28 retro
 theorem opening (vk : Digest) :
     OpeningLaw vk extra Packed674.Late.Bad (bindingCost retro) := by
   intro L c π a e book cost safe live h
@@ -26,21 +26,19 @@ theorem opening (vk : Digest) :
   rw [bindingCost,ite_eq_right good] at cost
   have top : ¬ragBadTop28 L := fun bad => good (.inl bad)
   have no : ¬retro L := fun bad => good (.inr bad)
-  have rest : ragSumHMchg L < 1 := lt_of_le_of_lt (show ragSumHMchg L ≤ PTop (ragMTop L) + ragSumHMchg L from le_add_self) cost
-  have low := ragNot_badMchg_of_sumHMchg_lt_one (L := L) rest
   constructor
   · obtain ⟨_,_,_,_,seed,_⟩ := h.run.lastSeed
     obtain ⟨t,dh,_⟩ := final_draw_history h.view h.run.last h.hist.last h.ver
-    exact bind_tree live.clean safe live.cap dh seed h.hist.right.beforeDraw e.last top low no
+    exact bind_tree live.clean safe live.cap dh seed h.hist.right.beforeDraw e.last top no
   · obtain ⟨_,_,_,_,seed,_⟩ := h.run.middleSeed
     obtain ⟨t,dh⟩ := early_draw_history (k := 1) (req := a.exec.middle.request) (by decide)
       h.hist.right.draw h.ver
-    exact bind_tree live.clean safe live.cap dh seed h.hist.left.beforeDraw e.middle top low no
+    exact bind_tree live.clean safe live.cap dh seed h.hist.left.beforeDraw e.middle top no
   · have seed : Seeded L 0 a.initial {pi := π,st := a.st,k := Front.packedSize} a.u :=
       ⟨⟨h.seed,h.anchored⟩⟩
     obtain ⟨t,dh⟩ := early_draw_history (k := 0) (req := a.exec.first.request) (by decide)
       h.hist.left.draw h.ver
-    exact bind_tree live.clean safe live.cap dh seed h.before e.first top low no
+    exact bind_tree live.clean safe live.cap dh seed h.before e.first top no
 
 theorem small (G : OProg (Digest × Proof)) (n : Nat) (bound : ∀ H, (G.queries H).length ≤ n)
     (_ : n ≤ logCap) :

@@ -198,11 +198,12 @@ theorem certificate_of_masks (setup : Fin 3 → XIR) (finish : XIR)
     (small : ∀ (G : OProg (Digest × Proof)) (n : Nat), (∀ H, (G.queries H).length ≤ n) → n ≤ logCap →
       prob (fun _ L => off L) G [] ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 141)
     (p : Digest → Plans) (sep : ∀ vk u i, Future.Separate (p vk u i))
+    (hex : ∀ vk u i L q, (p vk u i).excess L q = 0)
     (recover : ∀ vk, MaskRecovery off (indexed (ingest setup) finish) (p vk) vk) :
     CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) := by
   obtain ⟨ok,size⟩ := probe_resources setup finish hs ho hf hout hz hc
   exact certificate_of_ks _ ok size fun vk =>
-    mask_ks (load_budget small) _ vk (Plans.law (p vk) (sep vk)) (recover vk).extract
+    mask_ks (load_budget small) _ vk (Plans.law (p vk) (sep vk) (hex vk)) (recover vk).extract
 
 end Packed674.Machine
 
@@ -757,20 +758,31 @@ set_option linter.constructorNameAsVariable false
 -- The scheduler is evaluated on the past log and the request, never its response.
 structure Test where
   run : Digest → Future
-  cost : ∀ L q, Quiet L q → Issued L q (fun a => (run a).risk)
+  excess : ℝ≥0 := 0
+  cost : ∀ L q, Quiet L q → ¬ FullBad L →
+    ∑ a : Digest, (run a).risk ≤ (Lvm6.Inner4Ary.Whir4Ext.ε4_nn + excess) * 2^256
   away : ∀ a, Away (run a)
 
-def Test.positions (l : Layer) (S : Finset Nat) : Test :=
-  ⟨test l S,fun _ _ h => test_cost h l S,test_away l S⟩
+def Test.positionsMc (l : Layer) (L₀ : Log) (S : Finset Nat) : Test where
+  run := testMc l (Binding.truncHitWeight l.idx L₀) S
+  excess := Binding.logExcess L₀
+  cost _ _ _ _ := testMc_risk_le l L₀ S
+  away := testMc_away l (Binding.truncHitWeight l.idx L₀) S
 
 def Test.fields {n : Nat} (price : Nat) (bad : Finset (Fin (n+1) → E2))
-    (h : bad.card * 2^128 ≤ price * (2^128)^(n+1)) : Test :=
-  ⟨vector (fieldEvent price bad),fun _ _ quiet => vector_cost quiet price bad h,
-    fun a => follow_away _ a⟩
+    (h : bad.card * 2^128 ≤ price * (2^128)^(n+1)) : Test where
+  run := vector (fieldEvent price bad)
+  excess := 0
+  cost L q quiet cleanL := by
+    have hb := (vector_cost quiet price bad h).bound cleanL
+    rwa [ite_eq_left quiet, ← add_zero Lvm6.Inner4Ary.Whir4Ext.ε4_nn] at hb
+  away a := follow_away _ a
 
-def Test.skip : Test := ⟨fun _ => .done false,fun L q _ => by
-  simpa only [Future.risk,Bool.false_eq_true,ite_false] using (Issued.none (L := L) (q := q)),
-  fun _ => by rw [Away]; trivial⟩
+def Test.skip : Test where
+  run := fun _ => .done false
+  excess := 0
+  cost _ _ _ _ := by simp [Future.risk]
+  away _ := by rw [Away]; trivial
 
 abbrev Demand := Log → ByteArray → Test → Prop
 
@@ -782,13 +794,16 @@ def selectTest (d : Demand) (pre : Log) (q : ByteArray) :=
 
 def schedule (d : Demand) : Plan where
   issue L q := (selectTest d L q).run
+  excess L q := (selectTest d L q).excess
   cost := by
-    intro L q
+    intro L q cleanL
     unfold selectTest
     split
-    next h => exact (chooseTest d L q).cost L q h.1
-    next => simpa only [Test.skip,Future.risk,Bool.false_eq_true,ite_false] using
-      (Issued.none (L := L) (q := q))
+    next h =>
+      rw [ite_eq_left h.1]
+      exact (chooseTest d L q).cost L q h.1 cleanL
+    next =>
+      simp only [Test.skip, Future.risk, Bool.false_eq_true, ite_false, sum_const_zero, zero_le]
 
 theorem schedule_separate (d : Demand) : Separate (schedule d) := by
   apply separate_of_away
@@ -842,56 +857,52 @@ set_option maxRecDepth 7000
 variable {l : Layer} {i p : Nat} {q : ByteArray} {L : Log} {a root : Digest}
 
 
--- Adapted from the capped depth count in #674.
-theorem hits_le {L : Log} (h28 : ¬ ragBadTop28 L) (hM : ¬ ragBadMchg L)
-    {tree d : ℕ} (ht : tree < 3) (hd1 : 1 ≤ d) (hd2 : d ≤ height tree) :
-    ragMchgNodeHits tree d L ≤ cap tree d - 1 := by
-  by_cases hlt : bytes tree d < mchgTopBytes
-  · have hmem := ragMem_mchgTruncDepths ht hd1 hd2 hlt
-    have hnot : ¬ cap tree d ≤ ragMchgNodeHits tree d L := fun hge => hM ⟨(tree, d), hmem, hge⟩
-    omega
-  · have h28eq : bytes tree d = mchgTopBytes := by
-      have hle : bytes tree d ≤ mchgTopBytes := by
-        have hcheck : (List.range 3).all (fun t =>
-            (List.range (height t)).all (fun k => decide (bytes t (k + 1) ≤ mchgTopBytes))) = true := by decide +kernel
-        have h1 := List.all_eq_true.mp hcheck tree (List.mem_range.mpr ht)
-        have h2 := List.all_eq_true.mp h1 (d - 1) (List.mem_range.mpr (by omega))
-        have hd' : d - 1 + 1 = d := by omega
-        rw [hd'] at h2
-        exact of_decide_eq_true h2
-      omega
-    have hempty : ragMchgHitNodes tree d L = ∅ := by
-      unfold ragMchgHitNodes
-      rw [Finset.filter_eq_empty_iff]
-      intro j _ ⟨t, htl, hm⟩
-      rw [List.getElem?_eq_getElem htl] at hm
-      obtain ⟨isInt, hmq, hmem⟩ := hm
-      exact h28 ⟨t, htl, tree, d, hd1, h28eq, isInt, j, hmq, hmem⟩
-    simp [ragMchgNodeHits, hempty]
-
-theorem exceptions_card (l : Layer) (top : ¬ragBadTop28 L) (low : ¬ragBadMchg L) :
-    (exceptions l L).card ≤ Machine.Future.slack l := by
+theorem exceptions_le_truncHitWeight (l : Layer) (top : ¬ragBadTop28 L) :
+    (exceptions l L).card ≤ truncHitWeight l.idx L := by
   have sub : (exceptions l L).image (slot l) ⊆ expandedHits l L := by
     intro x h
     obtain ⟨p,hp,rfl⟩ := mem_image.mp h
     exact (mem_filter.mp hp).2
   rw [← card_image_of_injective _ (slot_inj l)]
   refine (card_le_card sub).trans ?_
-  have eq : ∑ k ∈ range (height l.idx), (cap l.idx (k+1)-1)*2^(height l.idx-(k+1)) =
-      Machine.Future.slack l := by
-    have sum_eq (n : Nat) (f : Nat → Nat) : ∑ k ∈ range n, f k = ((List.range n).map f).sum := by
-      induction n with
-      | zero => simp
-      | succ n ih => rw [sum_range_succ,List.range_succ,List.map_append,List.sum_append,ih]; simp
-    rw [sum_eq]
-    cases l <;> decide +kernel
-  rw [← eq]
-  unfold expandedHits
-  refine card_biUnion_le.trans (sum_le_sum fun k hk => ?_)
-  have lt := mem_range.mp hk
-  refine (card_biUnion_le_card_mul _ _ (2^(height l.idx-(k+1))) fun _ _ => ?_).trans ?_
-  · exact card_image_le.trans (by rw [card_range])
-  · exact Nat.mul_le_mul_right _ (hits_le top low (by cases l <;> decide) (by omega) (by omega))
+  have ht : l.idx < 3 := by cases l <;> decide
+  have htop_zero : ∀ k ∈ range (height l.idx), ¬ bytes l.idx (k + 1) < 31 →
+      ragMchgNodeHits l.idx (k + 1) L = 0 := by
+    intro k hk hge
+    have lt := mem_range.mp hk
+    have h28eq : bytes l.idx (k + 1) = mchgTopBytes := by
+      have hle : bytes l.idx (k + 1) ≤ mchgTopBytes := by
+        have hcheck : (List.range 3).all (fun t =>
+            (List.range (height t)).all (fun r => decide (bytes t (r + 1) ≤ mchgTopBytes))) = true := by decide +kernel
+        have h1 := List.all_eq_true.mp hcheck l.idx (List.mem_range.mpr ht)
+        exact of_decide_eq_true (List.all_eq_true.mp h1 k (List.mem_range.mpr lt))
+      change ¬ bytes l.idx (k + 1) < 31 at hge
+      have hm : mchgTopBytes = 31 := by decide
+      omega
+    have hempty : ragMchgHitNodes l.idx (k + 1) L = ∅ := by
+      unfold ragMchgHitNodes
+      rw [Finset.filter_eq_empty_iff]
+      intro j _ ⟨t, htl, hm⟩
+      rw [List.getElem?_eq_getElem htl] at hm
+      obtain ⟨isInt, hmq, hmem⟩ := hm
+      exact top ⟨t, htl, l.idx, k + 1, by omega, h28eq, isInt, j, hmq, hmem⟩
+    simp [ragMchgNodeHits, hempty]
+  unfold expandedHits truncHitWeight
+  have hz : ∑ k ∈ (range (height l.idx)).filter (fun k => ¬ bytes l.idx (k + 1) < 31),
+      ((ragMchgHitNodes l.idx (k+1) L).biUnion fun j =>
+        (range (2^(height l.idx-(k+1)))).image fun r =>
+          (2^(k+1)+j)*2^(height l.idx-(k+1)) + r).card = 0 := by
+    refine Finset.sum_eq_zero fun k hk => ?_
+    obtain ⟨hk_r, hk_nb⟩ := Finset.mem_filter.mp hk
+    have h0 := htop_zero k hk_r hk_nb
+    have hemp : ragMchgHitNodes l.idx (k + 1) L = ∅ := Finset.card_eq_zero.mp h0
+    simp [hemp]
+  refine card_biUnion_le.trans ?_
+  rw [← Finset.sum_filter_add_sum_filter_not (range (height l.idx)) (fun k => bytes l.idx (k + 1) < 31)]
+  rw [hz, add_zero]
+  refine Finset.sum_le_sum fun k hk => ?_
+  refine (card_biUnion_le_card_mul _ _ (2^(height l.idx-(k+1))) fun _ _ => ?_).trans le_rfl
+  exact card_image_le.trans (by rw [card_range])
 
 end
 end Packed674.Binding
@@ -1178,7 +1189,7 @@ theorem recover_beep (k : Fin 3) (r : Reader c π L) (root : Digest)
     (consistent : ∀ j : Position k, ∀ z, ((tree k).point j.val).runLog L = some z → z = (x j).toNat)
     (hr : ¬ Repeats 16 x) (cs : Array (FE2 × FE2)) (P : E2[X]) (tb : Tables k cs P s.M)
     (extra : Finset Nat)
-    (small : extra.card ≤ Future.slack (tree k))
+    (H : Nat) (small : extra.card ≤ H)
     {m : Nat} (plan : Fin m → Future.Plan) (ix : Fin m)
     {vk : Digest} {logical : Proof} (live : ∀ i, LiveTranscript (Future.book (plan i)) L vk c logical)
     {poly : Array FE2} {state last : Digest} {nonce : ByteArray} {ps : List Nat}
@@ -1187,7 +1198,7 @@ theorem recover_beep (k : Fin 3) (r : Reader c π L) (root : Digest)
     (evidence : Wire.Evidence (tree k) root L cs poly ps u #[] out)
     (assigned : ∀ pre a tail, L = (pre ++ [(digestBytes state ++ nonce,a)]) ++ tail →
       pre ≠ [] ∧ (plan ix).issue pre (digestBytes state ++ nonce) =
-        Future.test (tree k) ((sites k (L.take r.cutoff) root x cs P).image Fin.val ∪ extra))
+        Future.testMc (tree k) H ((sites k (L.take r.cutoff) root x cs P).image Fin.val ∪ extra))
     (sampled : ∀ j : Position k, j.val ∈ ps → ∃ row,
       (tree k).Opened root L j.val row ∧ RowFold.result (x j) cs row = P.eval (embed (x j)))
     (early : ∀ j : Position k, j.val ∈ ps → j.val ∉ extra → ∀ row,
@@ -1206,7 +1217,7 @@ theorem recover_beep (k : Fin 3) (r : Reader c π L) (root : Digest)
     X.Inv t.M ∧ Retains s.M t.M ∧ ∃ T : Tup E2 4, DegLE (Recovery.degree k) T ∧ ¬ B T ∧
       ∀ a < 32, ∀ j ≤ Recovery.degree k, rdK t.M (Decoder.destination k a+j) =
         Samples.project k a ((lanesPoly T (Recovery.slot a)).coeff j) := by
-  refine recover_sites k r root s hs x stage points consistent hr cs P tb extra small
+  refine recover_sites k r root s hs x stage points consistent hr cs P tb extra H small
     (live ix) hd evidence assigned sampled early hidden B (BEEP.floor k) ?_
   intro R hR enough
   obtain ⟨i,a,word,reject,scheduled,start,eq⟩ := each R hR

@@ -539,22 +539,183 @@ open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery Layer Polynomial Finset
 open PackedTable Table Chain
 open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir
-open scoped Classical
+open scoped NNReal Classical
 set_option autoImplicit false
 set_option maxHeartbeats 650000
 set_option maxRecDepth 7000
 noncomputable section
+
+def primary (u : Assignment keys) : Fin (maskLimit u) :=
+  ⟨0,by unfold maskLimit; split_ifs <;> decide⟩
 
 def packedPolicies (extra : Extras) : Policies := fun u i =>
   { feed := fun k => seedFeed (coordinates u k) (seedIndex k)
       (layerBase i k (![firstWeightAt, middleWeightAt u, lastWeightAt u] k))
     mix := ![firstMix (Chain.messageAt 0 (coordinates u 0)), laterMix u 0 1 firstWeightAt,
       laterMix u 1 2 (middleWeightAt u)]
-    draw := drawPlan u extra
+    draw := if i = primary u then drawPlan u extra else fun _ _ _ _ => Test.skip
     grid := BEEP.Grid.dispatch u }
 
-def primary (u : Assignment keys) : Fin (maskLimit u) :=
-  ⟨0,by unfold maskLimit; split_ifs <;> decide⟩
+private theorem test_fields_excess {n : Nat} (price : Nat) (bad : Finset (Fin (n + 1) → E2))
+    (h : bad.card * 2 ^ 128 ≤ price * (2 ^ 128) ^ (n + 1)) :
+    (Test.fields price bad h).excess = 0 := rfl
+
+private theorem test_skip_excess : Test.skip.excess = 0 := rfl
+
+private theorem sampleTest_excess {α : Type} {P pre post : _} (S : _) (h : _) (n : Nat) :
+    (BEEP.Grid.sampleTest (α := α) (P := P) (pre := pre) (post := post) S h n).excess = 0 := rfl
+
+private theorem grid_choose_excess_zero (x : _) (s : _) (h' : _) (n : Nat) :
+    (BEEP.Grid.choose x s h' n).excess = 0 := by
+  unfold BEEP.Grid.choose
+  split
+  · split
+    · exact sampleTest_excess _ _ _
+    · exact test_skip_excess
+  · exact test_skip_excess
+
+private theorem grid_parse_excess_zero' (test : _ → Nat → Test)
+    (ht : ∀ h' n, (test h' n).excess = 0) :
+    ∀ (gs : List BEEP.Grid.Group) h k xs q, (BEEP.Grid.parse test gs h k xs q).excess = 0
+  | [], _, _, _, _ => test_skip_excess
+  | (_, n) :: gs, h, k, xs, q => by
+      unfold BEEP.Grid.parse
+      dsimp only
+      split
+      · exact ht _ _
+      · exact grid_parse_excess_zero' test ht gs _ _ _ _
+
+private theorem grid_dispatch_excess_zero (u : Assignment keys) (pre : Log) (q : ByteArray) (t : Log) :
+    (BEEP.Grid.dispatch u pre q t).excess = 0 := by
+  unfold BEEP.Grid.dispatch
+  exact grid_parse_excess_zero' _ (grid_choose_excess_zero _ _) _ _ _ _ _
+
+private theorem jointSeedTest_excess {k : Fin 3} (x : Position k → Word)
+    (hm : ¬ MarkedFamily x) (hr : ¬ Repeats 16 x) (R : Finset (Position k))
+    (pre : Log) (q : ByteArray) (t : Log) :
+    (jointSeedTest x hm hr R pre q t).excess = 0 := by
+  unfold jointSeedTest
+  exact test_fields_excess _ _ _
+
+private theorem jointSeedPlan_excess_zero (u : Assignment keys) (i : Fin (maskLimit u))
+    (pre : Log) (q : ByteArray) (t : Log) :
+    (jointSeedPlan u i pre q t).excess = 0 := by
+  unfold jointSeedPlan
+  dsimp only
+  split
+  · split
+    · exact jointSeedTest_excess _ _ _ _ _ _ _
+    · exact test_skip_excess
+  · exact test_skip_excess
+
+private theorem foldTest_excess_zero {k : Fin 3} (x : Position k → Word)
+    (f : BEEP.Feed x 4) (j : Fin 4) (pre : Log) (q : ByteArray) (t : Log) :
+    (BEEP.foldTest x f j pre q t).excess = 0 := by
+  fin_cases j <;> rfl
+
+private theorem firstMix_excess_zero (msg : Log → Log → Tup E2 4)
+    (pre : Log) (q : ByteArray) (t : Log) :
+    (firstMix msg pre q t).excess = 0 := by
+  unfold firstMix
+  split
+  · unfold firstTest; exact test_fields_excess _ _ _
+  · exact test_skip_excess
+
+private theorem priceSwitch_excess_zero (price : Nat) (bad : Finset (Fin 1 → E2)) :
+    (priceSwitch price bad).excess = 0 := by
+  unfold priceSwitch
+  split
+  · exact test_fields_excess _ _ _
+  · exact test_skip_excess
+
+private theorem switchTest_excess_zero (k : Fin 3) (a : MixInput) (P : E2[X]) :
+    (switchTest k a P).excess = 0 := by
+  unfold switchTest
+  exact priceSwitch_excess_zero _ _
+
+private theorem laterMix_excess_zero (u : Assignment keys) (k l : Fin 3)
+    (prior : Log → Weight × E2) (pre : Log) (q : ByteArray) (t : Log) :
+    (laterMix u k l prior pre q t).excess = 0 :=
+  switchTest_excess_zero _ _ _
+
+private theorem vec3_dispatch_excess_zero (f₀ f₁ f₂ : Dispatch) (k : Fin 3)
+    (pre : Log) (q : ByteArray) (t : Log)
+    (h₀ : (f₀ pre q t).excess = 0) (h₁ : (f₁ pre q t).excess = 0) (h₂ : (f₂ pre q t).excess = 0) :
+    ((![f₀, f₁, f₂] k) pre q t).excess = 0 := by
+  fin_cases k
+  · exact h₀
+  · exact h₁
+  · exact h₂
+
+private theorem mix_excess_zero (u : Assignment keys) (k : Fin 3)
+    (pre : Log) (q : ByteArray) (t : Log) :
+    ((![firstMix (Chain.messageAt 0 (coordinates u 0)), laterMix u 0 1 firstWeightAt,
+      laterMix u 1 2 (middleWeightAt u)] k) pre q t).excess = 0 :=
+  vec3_dispatch_excess_zero _ _ _ k pre q t
+    (firstMix_excess_zero _ _ _ _)
+    (laterMix_excess_zero _ _ _ _ _ _ _)
+    (laterMix_excess_zero _ _ _ _ _ _ _)
+
+private theorem drawPlan_excess_eq (u : Assignment keys) (extra : Extras) (k : Fin 3)
+    (pre : Log) (q : ByteArray) (t : Log) :
+    (drawPlan u extra k pre q t).excess = Binding.logExcess pre := by
+  fin_cases k <;> rfl
+
+private theorem schedule_demands_excess_le (f : Dispatch) (L : Log) (q : ByteArray) {E : ℝ≥0}
+    (hf : ∀ t, (f L q t).excess ≤ E) :
+    (Machine.schedule (demands f)).excess L q ≤ E := by
+  change (selectTest (demands f) L q).excess ≤ E
+  unfold selectTest
+  split
+  next =>
+    set t₀ : Test :=
+      if q.size = 69 ∨ q.size = 261 then Test.skip
+      else if Chain L q then f L q (history L q) else Test.skip
+    have hex : ∃ t, demands f L q t := ⟨t₀, rfl⟩
+    rw [chooseTest, dite_eq_left hex]
+    have hspec : hex.choose = t₀ := hex.choose_spec
+    rw [hspec]
+    dsimp only [t₀]
+    split
+    · exact zero_le
+    · split
+      · exact hf _
+      · exact zero_le
+  next => exact zero_le
+
+theorem packedPolicies_excess_le (extra : Extras) (u : Assignment keys) (L : Log) (q : ByteArray) :
+    ∑ i : Fin (maskLimit u), (policies (packedPolicies extra) u i).excess L q ≤ Binding.logExcess L := by
+  have hmem : primary u ∈ (Finset.univ : Finset (Fin (maskLimit u))) := Finset.mem_univ _
+  rw [← Finset.add_sum_erase _ _ hmem]
+  have hother : ∀ i ∈ (Finset.univ : Finset (Fin (maskLimit u))).erase (primary u),
+      (policies (packedPolicies extra) u i).excess L q = 0 := by
+    intro i hi
+    have hne : i ≠ primary u := Finset.ne_of_mem_erase hi
+    refine le_antisymm (schedule_demands_excess_le _ L q fun t => ?_) zero_le
+    unfold Routing.issue
+    split_ifs with h
+    · cases hc : h.choose with
+      | seed k => simp [Routing.atCharge, jointSeedPlan_excess_zero]
+      | mix k =>
+          rw [Routing.atCharge]
+          dsimp only [packedPolicies]
+          exact (mix_excess_zero _ _ _ _ _).le
+      | fold k j => simp [Routing.atCharge, packedPolicies, foldTest_excess_zero]
+      | draw k => simp [Routing.atCharge, packedPolicies, hne, Test.skip]
+    · simp [packedPolicies, grid_dispatch_excess_zero]
+  rw [Finset.sum_eq_zero hother, add_zero]
+  refine schedule_demands_excess_le _ L q fun t => ?_
+  unfold Routing.issue
+  split_ifs with h
+  · cases hc : h.choose with
+    | seed k => simp [Routing.atCharge, jointSeedPlan_excess_zero]
+    | mix k =>
+        rw [Routing.atCharge]
+        dsimp only [packedPolicies]
+        exact (mix_excess_zero _ _ _ _ _).le.trans zero_le
+    | fold k j => simp [Routing.atCharge, packedPolicies, foldTest_excess_zero]
+    | draw k => simp [Routing.atCharge, packedPolicies, drawPlan_excess_eq]
+  · simp [packedPolicies, grid_dispatch_excess_zero]
 
 theorem completed_points (L : Log) (u : Assignment keys) (k : Fin 3) :
     PointsOK (Table.complete L u) L k := by

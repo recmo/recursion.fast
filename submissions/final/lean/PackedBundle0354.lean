@@ -209,7 +209,7 @@ theorem task_of_assignments (k : Fin 3) (r : Reader c π L) (d : BEEP.Inputs) (v
     (consistent : ∀ j : Position k, ∀ z, ((tree k).point j.val).runLog L = some z → z = (d.x k j).toNat)
     (hr : ¬ Repeats 16 (d.x k))
     (extra : Finset Nat)
-    (small : extra.card ≤ Future.slack (tree k))
+    (H : Nat) (small : extra.card ≤ H)
     {m : Nat} (plan : Fin m → Future.Plan) (ix : Fin m)
     {vk : Digest} {logical : Proof} (live : ∀ i, LiveTranscript (Future.book (plan i)) L vk c logical)
     (draws : ∀ {poly : Array FE2} {last : Digest} {ps : List Nat}
@@ -219,7 +219,7 @@ theorem task_of_assignments (k : Fin 3) (r : Reader c π L) (d : BEEP.Inputs) (v
       Wire.Evidence (tree k) v.1.1 L b.challenges poly ps u #[] out →
       (∀ pre a tail, L = (pre ++ [(req.query,a)]) ++ tail →
       pre ≠ [] ∧ (plan ix).issue pre req.query =
-        Future.test (tree k) ((sites k (L.take r.cutoff) v.1.1 (d.x k) b.challenges P).image Fin.val ∪ extra))
+        Future.testMc (tree k) H ((sites k (L.take r.cutoff) v.1.1 (d.x k) b.challenges P).image Fin.val ∪ extra))
       ∧ (∀ j : Position k, j.val ∈ ps → j.val ∉ extra → ∀ row,
       (tree k).Opened v.1.1 L j.val row →
       (tree k).Opened v.1.1 (L.take r.cutoff) j.val row ∧ (tree k).Clear r v.1.1 j.val))
@@ -233,7 +233,7 @@ theorem task_of_assignments (k : Fin 3) (r : Reader c π L) (d : BEEP.Inputs) (v
   intro settled s inv st points tables
   obtain ⟨hi,fr,deg,cand,decoded⟩ :=
     recover_settled k r v b W P req settled s inv (d.x k) st points consistent hr tables
-      extra small plan ix live draws hidden each
+      extra H small plan ix live draws hidden each
   refine ⟨?_,fr⟩
   unfold BEEP.Obtained BEEP.Inputs.message
   rw [raw]
@@ -689,16 +689,20 @@ theorem window_rate : density (window S h n) ≤ ε4_nn := by
 
 def sampleTest : Test where
   run := vector (window S h n)
+  excess := 0
   away := fun a => follow_away _ a
   cost := by
-    intro L q quiet
-    apply Issued.bounded quiet
-    apply le_of_mul_le_mul_right _ (show (0:ℝ≥0) < (2^256)^n by positivity)
-    rw [vector_mass]
-    have rate := window_rate S h n
-    rw [density,Fintype.card_fun,Fintype.card_fin,fintype_card_digest,
-      Nat.cast_pow,Nat.cast_pow,Nat.cast_ofNat,pow_succ',div_le_iff₀ (by positivity)] at rate
-    rwa [mul_assoc]
+    intro L q quiet cleanL
+    have hb : Issued L q (fun a => (vector (window S h n) a).risk) := by
+      apply Issued.bounded quiet
+      apply le_of_mul_le_mul_right _ (show (0:ℝ≥0) < (2^256)^n by positivity)
+      rw [vector_mass]
+      have rate := window_rate S h n
+      rw [density,Fintype.card_fun,Fintype.card_fin,fintype_card_digest,
+        Nat.cast_pow,Nat.cast_pow,Nat.cast_ofNat,pow_succ',div_le_iff₀ (by positivity)] at rate
+      rwa [mul_assoc]
+    have hbd := hb.bound cleanL
+    rwa [ite_eq_left quiet, ← add_zero ε4_nn] at hbd
 
 end
 end Packed674.BEEP.Grid
@@ -799,11 +803,12 @@ theorem certificate_of_routing
     (small : ∀ (G : OProg (Digest × Proof)) (n : Nat), (∀ H, (G.queries H).length ≤ n) → n ≤ logCap →
       prob (fun _ L => off L) G [] ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 141)
     (r : Digest → Policies)
+    (hex : ∀ vk u i L q, (policies (r vk) u i).excess L q = 0)
     (recover : ∀ vk, MaskRecovery off packedProgram (policies (r vk)) vk) :
     CertificateR XB.declared6B (candidate packedProgram) := by
   exact certificate_of_ks _ packed_resources.1 packed_resources.2 fun vk =>
     mask_ks (load_budget small) _ vk (Plans.law (policies (r vk))
-      (plans_separate (fun u i => demands ((r vk u i).issue i)))) (recover vk).extract
+      (plans_separate (fun u i => demands ((r vk u i).issue i))) (hex vk)) (recover vk).extract
 
 end Packed674.Machine
 
@@ -1014,7 +1019,11 @@ theorem merkle_plans (r : Policies) (ne : L ≠ []) (h : classify q ≠ none) :
 def planDebit (L : Log) (q : ByteArray) : ℝ≥0 :=
   if L = [] then 0 else if classify q = none then (if Quiet L q then maskRate L else 0) else 0
 
-theorem plans_step (r : Policies) (hb : ¬FullBad L) (hf : q ∉ L.map Prod.fst) :
+def planDebitMc (L : Log) (q : ByteArray) : ℝ≥0 :=
+  if L = [] then 0 else if classify q = none then (if Quiet L q then maskRate L + logExcess L else 0) else 0
+
+theorem plans_step (r : Policies) (hz : ∀ u i L q, (policies r u i).excess L q = 0)
+    (hb : ¬FullBad L) (hf : q ∉ L.map Prod.fst) :
     ∑ d : Digest, Plans.value (policies r) (L ++ [(q,d)]) ≤
       (Plans.value (policies r) L + planDebit L q) * 2^256 := by
   by_cases ne : L = []
@@ -1028,7 +1037,26 @@ theorem plans_step (r : Policies) (hb : ¬FullBad L) (hf : q ∉ L.map Prod.fst)
     · have sep : ∀ u i, Future.Separate (policies r u i) :=
         plans_separate (fun u i => demands ((r u i).issue i))
       exact (Plans.reveal _ sep L q hf hq).trans (mul_le_mul_of_nonneg_right le_self_add zero_le)
-    · exact Plans.outside _ ne hb hq
+    · exact Plans.outside _ hz ne hb hq
+  · rw [ite_eq_right eq,add_zero,merkle_plans r ne eq]
+
+theorem plans_step_mc (r : Policies)
+    (hE : ∀ u, ∑ i, (policies r u i).excess L q ≤ logExcess L)
+    (hb : ¬FullBad L) (hf : q ∉ L.map Prod.fst) :
+    ∑ d : Digest, Plans.value (policies r) (L ++ [(q,d)]) ≤
+      (Plans.value (policies r) L + planDebitMc L q) * 2^256 := by
+  by_cases ne : L = []
+  · subst L
+    simp only [List.nil_append,Plans.zero _ [(q,_)] (by simp),sum_const_zero]
+    exact zero_le
+  rw [planDebitMc,ite_eq_right ne]
+  by_cases eq : classify q = none
+  · rw [ite_eq_left eq]
+    by_cases hq : q ∈ keys
+    · have sep : ∀ u i, Future.Separate (policies r u i) :=
+        plans_separate (fun u i => demands ((r u i).issue i))
+      exact (Plans.reveal _ sep L q hf hq).trans (mul_le_mul_of_nonneg_right le_self_add zero_le)
+    · exact Plans.outside_with _ hE ne hb hq
   · rw [ite_eq_right eq,add_zero,merkle_plans r ne eq]
 
 end

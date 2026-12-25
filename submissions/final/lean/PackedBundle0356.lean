@@ -794,7 +794,7 @@ def drawTest (k : Fin 3) (x : Position k → Word) (extra : Extras) (poly : Draw
     let root := rootAt past k
     let pre₀ := frozenPrefix pre root
     let cs := challengesAt past (blockIndex k)
-    Test.positions (tree k) ((sites k pre₀ root x cs (poly pre t)).image Fin.val ∪ extra k pre root)
+    Test.positionsMc (tree k) pre ((sites k pre₀ root x cs (poly pre t)).image Fin.val ∪ extra k pre root)
 
 structure DrawHistory (L : Log) (v : Proof) (k : Fin 3) (req : Request) (t : Log) : Prop where
   hist : History L req.query t
@@ -831,7 +831,8 @@ def PositionsAssigned (k : Fin 3) (L : Log) (req : Request) (plan : Future.Plan)
     (P : E2[X]) (extra : Extras) :=
   ∀ pre a tail, L = (pre ++ [(req.query,a)]) ++ tail →
     pre ≠ [] ∧ plan.issue pre req.query =
-      Future.test (tree k) ((sites k pre₀ root x cs P).image Fin.val ∪ extra k (drawPrefix L req) root)
+      Future.testMc (tree k) (Binding.truncHitWeight (tree k).idx (drawPrefix L req))
+        ((sites k pre₀ root x cs P).image Fin.val ∪ extra k (drawPrefix L req) root)
 
 theorem draw_late (k : Fin 3) : seedIndex k + 30 ≤ drawSpan k ∧ blockIndex k + 17 ≤ drawSpan k := by
   fin_cases k <;> decide
@@ -865,7 +866,7 @@ theorem DrawHistory.assigned (h : DrawHistory L v k req t) (clean : ¬FullBad L)
   rw [r.hit i (.draw k) _ _ _ h.len]
   change (r.draw k pre req.query t).run = _
   rw [post]
-  simp only [drawTest,hp,hf,hr,hc,Test.positions]
+  simp only [drawTest,hp,hf,hr,hc,Test.positionsMc]
 
 end
 end Packed674.Machine.Chain
