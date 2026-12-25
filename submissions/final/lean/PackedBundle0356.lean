@@ -23,12 +23,12 @@ def firstTest (T : Tup E2 4) (q : ByteArray) (cl : FClaim) :=
     (mixLoss_price T (frontWord cl) cl.v.toE2 _)
 
 def firstMix (msg : Log → Log → Tup E2 4) : Dispatch := fun pre q t =>
-  if h : ∃ cl, Chain.FrontData t 211 cl then firstTest (msg pre t) q h.choose else Test.skip
+  if h : ∃ cl, Chain.FrontData t 203 cl then firstTest (msg pre t) q h.choose else Test.skip
 
 namespace Packet
 variable {a : Packet} {L : Log} {π : Proof}
 
-theorem target_separate {v : Proof} (hv : 18264 ≤ v.size) {p : Nat} (hp : 0 < p) (s : Digest) :
+theorem target_separate {v : Proof} (hv : 17888 ≤ v.size) {p : Nat} (hp : 0 < p) (s : Digest) :
     (Chain.target v p s).size ≠ 69 ∧ (Chain.target v p s).size ≠ 261 := by
   obtain ⟨_,div,cap⟩ := Chain.span_valid p
   rw [Chain.target,ite_eq_right hp.ne',ByteArray.size_append,
@@ -37,22 +37,22 @@ theorem target_separate {v : Proof} (hv : 18264 ≤ v.size) {p : Nat} (hp : 0 < 
 
 theorem Valid.mix_query (h : a.Valid L π) :
     let q := (groupSeg a.exec.u a.exec.v).query
-    q = Chain.target (a.tape π) 211 a.last.st ∧ q.extract 32 80 = a.exec.answers := by
+    q = Chain.target (a.tape π) 203 a.last.st ∧ q.extract 32 80 = a.exec.answers := by
   obtain ⟨_,fp,kp,_⟩ := Wire.seed_run h.seed h.anchored
-  change a.u.k = 6344 at kp
+  change a.u.k = 5936 at kp
   change a.u.pi = π at fp
   obtain ⟨_,content,_,hu⟩ := Wire.take_ok h.run.answers
   have empty : a.last.buf = .empty := by simpa [ByteArray.isEmpty] using h.empty
   have head : (groupSeg a.exec.u a.exec.v).query =
-      digestBytes a.last.st ++ π.extract 6344 6400 := by
+      digestBytes a.last.st ++ π.extract 5936 5992 := by
     simp only [groupSeg,hu,content,empty,ByteArray.empty_append,kp,fp,ByteArray.extract_append_extract,
-      Nat.min_eq_left (by decide : 6344 ≤ 6344+48),
-      Nat.max_eq_right (by decide : 6344+48 ≤ 6344+48+8)]
+      Nat.min_eq_left (by decide : 5936 ≤ 5936+48),
+      Nat.max_eq_right (by decide : 5936+48 ≤ 5936+48+8)]
   dsimp only
   rw [head]
   constructor
   · rw [Chain.target,ite_eq_right (by decide),Chain.schedule_fit.mix]
-    exact congrArg (digestBytes a.last.st ++ ·) (Chain.on_disk h.view 6344 56 (by decide) (by decide)).symm
+    exact congrArg (digestBytes a.last.st ++ ·) (Chain.on_disk h.view 5936 56 (by decide) (by decide)).symm
   · have size : (digestBytes a.last.st).size = 32 := a.last.st.size_toArray
     rw [ByteArray.extract_append_right_exact _ _ _ _ size.le,size,ByteArray.extract_extract,content]
     simp only [kp,fp]; rfl
@@ -61,12 +61,12 @@ attribute [local irreducible] mixLoss frontWord groupSeg Chain.target Routing.is
 theorem first_post {u : Assignment keys} (r : Routing u) (i : Fin (maskLimit u))
     {msg : Log → Log → Tup E2 4} (route : r.mix 0 = firstMix msg)
     {t pre : Log} {q : ByteArray} {cl : FClaim} {T : Tup E2 4} {v : ByteArray}
-    (len : t.length = 211) (data : Chain.FrontData t 211 cl)
+    (len : t.length = 203) (data : Chain.FrontData t 203 cl)
     (e : msg pre t = T) (eq : q.extract 32 80 = v) :
     r.issue i pre q t = Test.fields 4 (mixLoss T (frontWord cl) cl.v.toE2 v)
       (mixLoss_price T (frontWord cl) cl.v.toE2 v) := by
   subst v T
-  have ex : ∃ c, Chain.FrontData t 211 c := ⟨cl,data⟩
+  have ex : ∃ c, Chain.FrontData t 203 c := ⟨cl,data⟩
   have slot : t.length = (Charge.mix 0).index := len.trans (by decide)
   exact (r.hit i (.mix 0) pre q t slot).trans (by
     change r.mix 0 pre q t = _
@@ -77,7 +77,7 @@ theorem Valid.first_assigned (h : a.Valid L π)
     {u : Assignment keys} (r : Routing u) (i : Fin (maskLimit u))
     (msg : Log → Log → Tup E2 4) (route : r.mix 0 = firstMix msg) (T : Tup E2 4)
     (chosen : ∀ pre tail t, L = pre ++ tail → History pre (groupSeg a.exec.u a.exec.v).query t →
-      Chain.Trail L (a.tape π) t 211 a.last.st → msg pre t = T) :
+      Chain.Trail L (a.tape π) t 203 a.last.st → msg pre t = T) :
     (groupSeg a.exec.u a.exec.v).Assigned L (Machine.schedule (demands (r.issue i))) 4
       (mixLoss T (frontWord a.cl) a.cl.v.toE2 a.exec.answers) := by
   obtain ⟨t,hist,tr⟩ := h.atMix.trail h.ver
@@ -181,11 +181,11 @@ theorem Trail.after_seed {e : Early} {st z : Wire.State} {q : ByteArray}
 theorem Trail.first_samples {u : Wire.Cursor}
     (h : Trail L v t m s) (clean : ¬FullBad L) (view : View π front v)
     (hi : 32 < m) (seed : Seeded L 0 initial c u) (a : At L v 32 u.st)
-    (buf : u.pending = π.extract 6248 6344) :
+    (buf : u.pending = π.extract 5840 5936) :
     Chain.samplesAt t 2 = initial.2 :=
   by
     have hp : seedIndex 0 = 2 := rfl
-    have hs : sampleOffset 0 = 6248 := rfl
+    have hs : sampleOffset 0 = 5840 := rfl
     rw [← hp]
     exact h.seed_samples (k := 0) clean view (by rw [hp]; exact hi) seed
       (by rw [hp]; exact a) (by rw [hs]; exact buf)
@@ -786,7 +786,7 @@ abbrev Extras := Fin 3 → Log → Digest → Finset Nat
 abbrev DrawPoly := Log → Log → E2[X]
 
 def drawPast (k : Fin 3) (t : Log) : Log := if k = 2 then t.tail else t
-def drawSpan (k : Fin 3) : Nat := if k = 2 then 334 else drawIndex k
+def drawSpan (k : Fin 3) : Nat := if k = 2 then 326 else drawIndex k
 
 def drawTest (k : Fin 3) (x : Position k → Word) (extra : Extras) (poly : DrawPoly) : Dispatch :=
   fun pre _ t =>
@@ -826,7 +826,7 @@ theorem drawPrefix_eq {pre tail : Log} {a : Digest} (clean : ¬FullBad L)
   rw [eq,List.append_assoc]
   exact aux pre absent
 
-def PositionsAssigned (k : Fin 3) (L : Log) (req : Request) (plan : Plan)
+def PositionsAssigned (k : Fin 3) (L : Log) (req : Request) (plan : Future.Plan)
     (pre₀ : Log) (root : Digest) (x : Position k → Word) (cs : Array (FE2 × FE2))
     (P : E2[X]) (extra : Extras) :=
   ∀ pre a tail, L = (pre ++ [(req.query,a)]) ++ tail →
@@ -889,8 +889,8 @@ set_option maxRecDepth 7000
 
 def firstWeightAt (t : Log) : Weight × E2 :=
   if h : ∃ cl, FrontData t t.length cl then
-    let r := Wire.fieldOf (Chain.digestAt t 211)
-    (frontWeight (frontWord h.choose) r, firstBatch h.choose.v.toE2 ((queryAt t 211).extract 32 80) r)
+    let r := Wire.fieldOf (Chain.digestAt t 203)
+    (frontWeight (frontWord h.choose) r, firstBatch h.choose.v.toE2 ((queryAt t 203).extract 32 80) r)
   else (0,0)
 
 def messageAt {k : Fin 3} (x : Position k → Word) (pre t : Log) :=
@@ -909,20 +909,20 @@ theorem Valid.seeded (h : a.Valid L π) :
     Seeded L 0 a.initial {pi := π,st := a.st,k := Front.packedSize} a.u :=
   ⟨⟨h.seed,h.anchored⟩⟩
 
-theorem Valid.mix_at (h : a.Valid L π) (tr : Trail L (a.tape π) t n s) (hi : 212 ≤ n)
+theorem Valid.mix_at (h : a.Valid L π) (tr : Trail L (a.tape π) t n s) (hi : 204 ≤ n)
     (hist : History L q t) :
-    queryAt t 211 = (groupSeg a.exec.u a.exec.v).query ∧
-    Wire.fieldOf (Chain.digestAt t 211) = a.eq.lambda.toE2 := by
-  obtain ⟨z,d,get,ans⟩ := tr.data 211 hi
+    queryAt t 203 = (groupSeg a.exec.u a.exec.v).query ∧
+    Wire.fieldOf (Chain.digestAt t 203) = a.eq.lambda.toE2 := by
+  obtain ⟨z,d,get,ans⟩ := tr.data 203 hi
   have eq : d = a.exec.v.st := Option.some.inj (ans.symm.trans h.hist.first.state.answer)
-  have mem := hist.sub _ (List.mem_reverse.mp (List.mem_iff_getElem?.mpr ⟨211,get⟩))
+  have mem := hist.sub _ (List.mem_reverse.mp (List.mem_iff_getElem?.mpr ⟨203,get⟩))
   obtain ⟨_,read,_,field,_⟩ := Wire.group_ok h.run.mix
   have nd : (L.map Prod.snd).Nodup := of_not_not fun bad => h.clean (.inr (.inl bad))
   rw [queryAt,Chain.digestAt,get,Option.getD_some]
   exact ⟨congrArg Prod.fst (List.inj_on_of_nodup_map nd mem read eq),
     (congrArg Wire.fieldOf eq).trans field⟩
 
-theorem Valid.weight_at (h : a.Valid L π) (tr : Trail L (a.tape π) t n s) (hi : 212 ≤ n)
+theorem Valid.weight_at (h : a.Valid L π) (tr : Trail L (a.tape π) t n s) (hi : 204 ≤ n)
     (hist : History L q t) : firstWeightAt t = (a.weight,a.start.2.1.toE2) := by
   have fd : FrontData t t.length a.cl := by rw [tr.len]; exact h.frontData tr hist
   have ex : ∃ cl, FrontData t t.length cl := ⟨a.cl,fd⟩
@@ -1100,7 +1100,7 @@ theorem history_tail {q : ByteArray} {pair : ByteArray × Digest} (h : History L
 
 theorem final_draw_history {st z : Wire.State} {b : Block} {c w : Wire.Cursor}
     (h : View π front v) (run : FinalRun L st z c w b req)
-    (a : CursorAt L v π 317 15632 0 c)
+    (a : CursorAt L v π 309 15224 0 c)
     (ver : (piece v (span 1)).data.getD 7 0 = 3) :
     ∃ t, DrawHistory L v 2 req t ∧ terminalAt t = z.2.2.2.2.2 := by
   obtain ⟨ss,u,high,fold,read,poly⟩ := run.terminalLink
@@ -1110,7 +1110,7 @@ theorem final_draw_history {st z : Wire.State} {b : Block} {c w : Wire.Cursor}
   have pen : req.cursor.pending = high := by
     rw [eq]; exact (congrArg (· ++ high) empty).trans ByteArray.empty_append
   obtain ⟨rows,au⟩ := run.auth
-  have atEnd : At L v 334 req.cursor.st := by rw [eq]; exact endFold.state
+  have atEnd : At L v 326 req.cursor.st := by rw [eq]; exact endFold.state
   have size : (digestBytes req.cursor.st).size = 32 := req.cursor.st.size_toArray
   have cap : (digestBytes req.cursor.st ++ req.cursor.pending).size ≤ queryCap := by
     rw [ByteArray.size_append,size,pen,len]; decide

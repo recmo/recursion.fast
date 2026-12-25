@@ -1,6 +1,6 @@
 //! Terminal typed witness. The same sparse matrix drives assignment and
 //! the final check on values read back through the physical placement.
-use crate::stack::{self, MD_Y, ONE_Y, PUB_Y, WORDS};
+use super::stack::{self, MD_Y, ONE_Y, PUB_Y, WORDS};
 use primitives::field::{F64 as K, F128 as E};
 
 const Y: usize = WORDS * 2;
@@ -33,7 +33,8 @@ pub fn unpack(bytes: &[u8]) -> Vec<u8> {
     assert_eq!(&bytes[..8], b"UniTy002");
     let n = word(&bytes[8..]) as usize;
     let m = word(&bytes[16..]) as usize;
-    assert_eq!((n, m), (2104722, 3312));
+    assert!(matches!(n, 2104722 | 1988475));
+    assert_eq!(m, 3312);
     let end = 24 * (1 + n + m);
     let at = 24 * (1 + m);
     let mut out = Vec::with_capacity(end);
@@ -76,6 +77,10 @@ pub fn unpack(bytes: &[u8]) -> Vec<u8> {
 
 impl Matrix {
     pub fn decode(bytes: &[u8]) -> Self {
+        Self::decode_terms(bytes, 2104722)
+    }
+
+    pub fn decode_terms(bytes: &[u8], expected: usize) -> Self {
         let expanded;
         let bytes = if bytes.starts_with(b"UniTy002") {
             expanded = unpack(bytes);
@@ -86,7 +91,7 @@ impl Matrix {
         assert_eq!(&bytes[..8], b"UniTy001");
         let n = word(&bytes[8..]) as usize;
         let m = word(&bytes[16..]) as usize;
-        assert_eq!(n, 2104722);
+        assert_eq!(n, expected);
         assert!(m < 16384);
         assert_eq!(bytes.len(), 24 * (1 + n + m));
         let (aux, data) = bytes[24..].split_at(24 * m);

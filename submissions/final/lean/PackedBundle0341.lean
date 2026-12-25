@@ -14,13 +14,13 @@ set_option maxRecDepth 10000
 
 attribute [local irreducible] slots
 
-def virtual (π front : Proof) := virtualPrefix π front ++ π.extract 18264 π.size
+def virtual (π front : Proof) := virtualPrefix π front ++ π.extract 17888 π.size
 
-theorem virtualPrefix_size {π front : Proof} (hp : 17248 ≤ π.size) (hf : front.size = 7224) :
-    (virtualPrefix π front).size = 18264 := by
+theorem virtualPrefix_size {π front : Proof} (hp : 16840 ≤ π.size) (hf : front.size = 6848) :
+    (virtualPrefix π front).size = 17888 := by
   simp only [virtualPrefix,ByteArray.size_append,ByteArray.size_extract]; omega
 
-theorem virtual_size {π front : Proof} (hp : 18264 ≤ π.size) (hf : front.size = 7224) :
+theorem virtual_size {π front : Proof} (hp : 17888 ≤ π.size) (hf : front.size = 6848) :
     (virtual π front).size = π.size := by
   rw [virtual,ByteArray.size_append,virtualPrefix_size (by omega) hf,ByteArray.size_extract]
   omega
@@ -28,14 +28,14 @@ theorem virtual_size {π front : Proof} (hp : 18264 ≤ π.size) (hf : front.siz
 /-- Keep the physical length and log pointer on the machine tape. Only
     the fixed-size prefix is used in the chain's target function. -/
 def sparseVirtual (π front : Proof) :=
-  virtualPrefix (sparseRestore π) front ++ π.extract 18264 π.size
+  virtualPrefix (sparseRestore π) front ++ π.extract 17888 π.size
 
-theorem sparse_min (π : Proof) (hp : 17248 ≤ π.size) : 17248 ≤ (sparseRestore π).size := by
+theorem sparse_min (π : Proof) (hp : 16840 ≤ π.size) : 16840 ≤ (sparseRestore π).size := by
   obtain ⟨ha,hb,hc⟩ := sparse_sizes π hp
   simp only [sparseRestore,ByteArray.size_append,ha,hb,hc]
   omega
 
-theorem sparse_answers {π front : Proof} (hp : 17248 ≤ π.size) (hf : front.size = 7224)
+theorem sparse_answers {π front : Proof} (hp : 16840 ≤ π.size) (hf : front.size = 6848)
     {L : Log} {M : Array Word} (h : Answers L (sparseVirtual π front) M) :
     Answers L (virtual (sparseRestore π) front) M := by
   have len := virtualPrefix_size (sparse_min π hp) hf
@@ -54,21 +54,21 @@ theorem sparse_answers {π front : Proof} (hp : 17248 ≤ π.size) (hf : front.s
   rwa [← same]
 
 theorem recover_sem (c : Digest) (p front : Proof) (L : Log) (s : St)
-    (hp : shortFrontBytes + 16 ≤ p.size) (hs : Inv s.M) (hz : denseBase + 2283 ≤ s.M.size)
-    (h : Front.expand p = some front) (sz : front.size = 7224) :
+    (hp : shortFrontBytes + 16 ≤ p.size) (hs : Inv s.M) (hz : denseBase + 2236 ≤ s.M.size)
+    (h : Front.expand p = some front) (sz : front.size = 6848) :
     let v := semXIR (extractorInput c p L).toArray recover s
     Dense.virtualOf p v = sparseVirtual p front ∧
-    ∀ z, regs ≤ z → (z < denseBase ∨ denseBase + 2283 ≤ z) → rd v.M z = rd s.M z := by
+    ∀ z, regs ≤ z → (z < denseBase ∨ denseBase + 2236 ≤ z) → rd v.M z = rd s.M z := by
   let I := (extractorInput c p L).toArray
   let v := semXIR I recover s
-  have hp' : 17248 ≤ p.size := by unfold shortFrontBytes at hp; omega
+  have hp' : 16840 ≤ p.size := by unfold shortFrontBytes at hp; omega
   have len := virtualPrefix_size (sparse_min p hp') sz
   have he : Dense.prefixWords v = packBytes (virtualPrefix (sparseRestore p) front).data.toList := by
     apply List.ext_getElem
     · rw [Dense.prefixWords_length,packBytes_length,Array.length_toList,ByteArray.size_data,len]
     intro j hj hk
     rw [Dense.prefixWords_length] at hj
-    change j < 2283 at hj
+    change j < 2236 at hj
     rw [← List.getD_eq_getElem _ 0 hk,alignedWord _ (by omega),← full_prefix p front hp' h sz,
       extract_unpacked _ _ (by rw [slots_length]; exact hj)]
     simp only [Dense.prefixWords,List.getElem_map,List.getElem_range]
@@ -113,33 +113,33 @@ set_option maxHeartbeats 550000
 set_option maxRecDepth 10000
 
 structure View (π front v : Proof) : Prop where
-  hp : 18264 ≤ π.size
-  hf : front.size = 7224
+  hp : 17888 ≤ π.size
+  hf : front.size = 6848
   size : v.size = π.size
   header : v.extract 0 840 = front.extract 0 840
-  seed : ∀ a b, 6208 ≤ a → a ≤ b → b ≤ 6344 →
-    v.extract (a-5368) (b-5368) = π.extract a b
-  body : ∀ a b, 840 ≤ a → a ≤ b → b ≤ 7224 →
+  seed : ∀ a b, 5800 ≤ a → a ≤ b → b ≤ 5936 →
+    v.extract (a-4960) (b-4960) = π.extract a b
+  body : ∀ a b, 840 ≤ a → a ≤ b → b ≤ 6848 →
     v.extract (a+136) (b+136) = front.extract a b
-  disk : ∀ a b, 6344 ≤ a → a ≤ b → b ≤ 17248 →
-    v.extract (a+1016) (b+1016) = π.extract a b
+  disk : ∀ a b, 5936 ≤ a → a ≤ b → b ≤ 16840 →
+    v.extract (a+1048) (b+1048) = π.extract a b
 
 theorem extract_inside (π : Proof) (a b x y : Nat) (h1 : a ≤ x) (h2 : x ≤ y) (h3 : y ≤ b)
     (_h4 : b ≤ π.size) : (π.extract a b).extract (x-a) (y-a) = π.extract x y := by
   rw [ByteArray.extract_extract,Nat.add_sub_of_le h1,Nat.add_sub_of_le (h1.trans h2),Nat.min_eq_left h3]
 
-theorem virtual_view {π front : Proof} (hp : 18264 ≤ π.size) (hf : front.size = 7224) :
+theorem virtual_view {π front : Proof} (hp : 17888 ≤ π.size) (hf : front.size = 6848) :
     View π front (virtual π front) := by
   let a := front.extract 0 840
-  let b := π.extract 6208 6344
-  let c := front.extract 840 7224
-  let d := π.extract 6344 17248
-  let r := π.extract 18264 π.size
+  let b := π.extract 5800 5936
+  let c := front.extract 840 6848
+  let d := π.extract 5936 16840
+  let r := π.extract 17888 π.size
   have ha : a.size = 840 := by unfold a; rw [ByteArray.size_extract]; omega
   have hb : (a ++ b).size = 976 := by unfold b; rw [ByteArray.size_append,ha,ByteArray.size_extract]; omega
-  have hc : (a ++ b ++ c).size = 7360 := by unfold c; rw [ByteArray.size_append,hb,ByteArray.size_extract]; omega
-  have hd : (a ++ b ++ c ++ d).size = 18264 := virtualPrefix_size (by omega) hf
-  have reduce (i j : Nat) (h : j ≤ 18264) :
+  have hc : (a ++ b ++ c).size = 6984 := by unfold c; rw [ByteArray.size_append,hb,ByteArray.size_extract]; omega
+  have hd : (a ++ b ++ c ++ d).size = 17888 := virtualPrefix_size (by omega) hf
+  have reduce (i j : Nat) (h : j ≤ 17888) :
       (virtual π front).extract i j = (a ++ b ++ c ++ d).extract i j :=
     ByteArray.extract_append_left_exact (a ++ b ++ c ++ d) r _ _ (by omega)
   refine ⟨hp,hf,virtual_size hp hf,?_,?_,?_,?_⟩
@@ -152,7 +152,7 @@ theorem virtual_view {π front : Proof} (hp : 18264 ≤ π.size) (hf : front.siz
     rw [reduce _ _ (by omega),ByteArray.extract_append_left_exact _ _ _ _ (by omega),
       ByteArray.extract_append_left_exact _ _ _ _ (by omega),
       ByteArray.extract_append_right_exact _ _ _ _ (by omega),ha,
-      show x-5368-840 = x-6208 by omega,show y-5368-840 = y-6208 by omega]
+      show x-4960-840 = x-5800 by omega,show y-4960-840 = y-5800 by omega]
     exact extract_inside π _ _ _ _ lo xy hi (by omega)
   · intro x y lo xy hi
     rw [reduce _ _ (by omega),ByteArray.extract_append_left_exact _ _ _ _ (by omega),
@@ -161,7 +161,7 @@ theorem virtual_view {π front : Proof} (hp : 18264 ≤ π.size) (hf : front.siz
     exact extract_inside front _ _ _ _ lo xy hi (by omega)
   · intro x y lo xy hi
     rw [reduce _ _ (by omega),ByteArray.extract_append_right_exact _ _ _ _ (by omega),hc,
-      show x+1016-7360 = x-6344 by omega,show y+1016-7360 = y-6344 by omega]
+      show x+1048-6984 = x-5936 by omega,show y+1048-6984 = y-5936 by omega]
     exact extract_inside π _ _ _ _ lo xy hi (by omega)
 
 end Packed674.Machine.Chain
@@ -184,7 +184,7 @@ variable {L : Log} {π front v : Proof} {s : NS} {k : NS → OProg Bool} {o b : 
 structure Buffered (v : Proof) (s : NS) (o b : Nat) : Prop where
   offset : o = s.off+136
   start : 840 ≤ s.off
-  bound : s.off ≤ 7224
+  bound : s.off ≤ 6848
   len : b ≤ o
   buf : s.buf = v.extract (o-b) o
 
@@ -196,7 +196,7 @@ theorem read_one (h : View π front v) (hs : Buffered v s o b) (n : Nat)
   · cases run
   next room =>
     obtain ⟨eq,start,bound,len,buf⟩ := hs
-    have fit : s.off+n ≤ 7224 := by have := h.hf; omega
+    have fit : s.off+n ≤ 6848 := by have := h.hf; omega
     refine ⟨_,run,⟨by dsimp; omega,by dsimp; omega,fit,by omega,?_⟩,rfl⟩
     dsimp only
     rw [buf,← h.body s.off (s.off+n) start (by omega) fit,← eq,
@@ -294,14 +294,14 @@ theorem drive_route (h : View π front v) (items : List V.Item) (simple : items.
     | _ => cases hi
 
 theorem front_route (h : View π front v) {u : Wire.Cursor} {last : NS}
-    (pending : u.pending = π.extract 6248 6344)
+    (pending : u.pending = π.extract 5840 5936)
     (drive : ∀ k : NS → OProg Bool, (k last).runLog L = some true →
       (driveN front [] Front.schedule (Front.startState u) k).runLog L = some true) :
     Route L v frontSpans u.st last.st := by
   let k := fun t : NS => OProg.ret (decide (t.st = last.st))
   have run := drive k (by simp [k,OProg.runLog])
   have hs : Buffered v (Front.startState u) 976 96 :=
-    ⟨rfl,le_rfl,by change 840 ≤ 7224; decide,by decide,pending.trans (h.seed 6248 6344 (by decide)
+    ⟨rfl,le_rfl,by change 840 ≤ 6848; decide,by decide,pending.trans (h.seed 5840 5936 (by decide)
       (by decide) (by decide)).symm⟩
   obtain ⟨t,ht,rt⟩ := drive_route h _ Front.simple_schedule hs run
   simp [k,OProg.runLog] at ht
@@ -343,8 +343,8 @@ variable {L : Log} {c t : Cursor} {π front v : Proof} {p o b : Nat}
 theorem round_trace {price j : Nat} {s : RState} {out : ForInStep RState}
     (h : View π front v) (run : Success L (roundStep price s) c out t)
     (range : s.2.2.2 = [j:4]) (small : j < 4)
-    (low : 6344 ≤ o) (high : o+payload j b ≤ 17248)
-    (fit : Fits p (draws (o+1016) (payload j b) (1+restCount j))) (a : CursorAt L v π p o b c) :
+    (low : 5936 ≤ o) (high : o+payload j b ≤ 16840)
+    (fit : Fits p (draws (o+1048) (payload j b) (1+restCount j))) (a : CursorAt L v π p o b c) :
     ∃ z ab, out = .yield z ∧ z.2.2.2 = [j+1:4] ∧ z.1 = s.1.push ab ∧
       Queried L v p ab ∧ CursorAt L v π (p+2+restCount j) (o+payload j b) (if j < 3 then 16 else 0) t := by
   have nxt : Std.Stream.next? s.2.2.2 = some (j,[j+1:4]) := by
@@ -359,10 +359,10 @@ theorem round_trace {price j : Nat} {s : RState} {out : ForInStep RState}
   obtain ⟨_,hm,_,eq,hp,hk,he⟩ := group_ok hw
   obtain ⟨mem,rfl⟩ := advance_ok hd
   rw [he,ByteArray.append_empty] at mem
-  have body : piece v (o+1016,payload j b) =
+  have body : piece v (o+1048,payload j b) =
       (c.pending ++ c.pi.extract c.k (c.k+(10+j)*16)) ++ c.pi.extract (c.k+(10+j)*16) (c.k+(10+j)*16+8) := by
     dsimp only [piece]
-    rw [show o+1016+payload j b = o+payload j b+1016 by omega,
+    rw [show o+1048+payload j b = o+payload j b+1048 by omega,
       h.disk _ _ low (by omega) high,a.pending,a.file,a.pos,ByteArray.extract_append_extract,
       Nat.min_eq_left (by omega),Nat.max_eq_right (by omega),ByteArray.extract_append_extract,
       Nat.min_eq_left (by omega),Nat.max_eq_right (by omega)]
@@ -388,7 +388,7 @@ theorem round_trace {price j : Nat} {s : RState} {out : ForInStep RState}
     rw [restCount,ite_eq_left lt,Nat.add_comm 1 (3-j),List.replicate_succ] at fit
     have third := second.step fit.tail.tail.head (t := f)
       (by rw [piece_empty,ByteArray.append_empty]; exact logged)
-    obtain ⟨route,pe,ke,empty⟩ := sample_route (v := v) hs rfl (o+1016+payload j b)
+    obtain ⟨route,pe,ke,empty⟩ := sample_route (v := v) hs rfl (o+1048+payload j b)
     have endAt := route _ fit.tail.tail.tail third
     rw [List.length_replicate] at endAt
     unfold field at hy
@@ -707,17 +707,17 @@ variable {L : Log} {c t : Cursor} {π front v : Proof} {p o : Nat}
 theorem folds_trace {l : Layer} {cs : Array (FE2 × FE2)}
     {ss samples : Array Packed674.Sample} {y goal : FE2}
     (h : View π front v) (run : Success L (folds l samples goal) c (cs,ss,y) t)
-    (low : 6344 ≤ o) (high : o+816 ≤ 17248)
-    (fit : Fits p (four (o+1016))) (a : CursorAt L v π p o 0 c) :
+    (low : 5936 ≤ o) (high : o+816 ≤ 16840)
+    (fit : Fits p (four (o+1048))) (a : CursorAt L v π p o 0 c) :
     Captured L v p cs ∧ CursorAt L v π (p+17) (o+816) 0 t := by
   unfold four at fit
-  have fit₀ : Fits p (draws (o+1016) 168 5) := fit.left.left.left
-  have fit₁ : Fits (p+6) (draws (o+168+1016) 200 4) := by
-    rw [show o+168+1016 = o+1016+168 by omega]; exact fit.left.left.right
-  have fit₂ : Fits (p+11) (draws (o+368+1016) 216 3) := by
-    rw [show o+368+1016 = o+1016+368 by omega]; exact fit.left.right
-  have fit₃ : Fits (p+15) (draws (o+584+1016) 232 1) := by
-    rw [show o+584+1016 = o+1016+584 by omega]; exact fit.right
+  have fit₀ : Fits p (draws (o+1048) 168 5) := fit.left.left.left
+  have fit₁ : Fits (p+6) (draws (o+168+1048) 200 4) := by
+    rw [show o+168+1048 = o+1048+168 by omega]; exact fit.left.left.right
+  have fit₂ : Fits (p+11) (draws (o+368+1048) 216 3) := by
+    rw [show o+368+1048 = o+1048+368 by omega]; exact fit.left.right
+  have fit₃ : Fits (p+15) (draws (o+584+1048) 232 1) := by
+    rw [show o+584+1048 = o+1048+584 by omega]; exact fit.right
   unfold folds at run
   obtain ⟨out,last,loop,ret⟩ := success_bind run
   change Success L (forIn (prices l) (#[],samples,goal,[:4]) roundStep) c out last at loop

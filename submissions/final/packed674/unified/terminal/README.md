@@ -1,5 +1,7 @@
 # Terminal arithmetic and matrix checks
 
+For the default prover build and fixture, see [Terminal prover](open.md).
+
 Run these commands from the repository root in the Nix development shell.
 Set `run` to an existing certified joint run containing `work/tree`. The
 native test needs a staged packed Rust source tree and the checkpoint stream

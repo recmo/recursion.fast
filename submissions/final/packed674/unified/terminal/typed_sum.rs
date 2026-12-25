@@ -1,6 +1,6 @@
 //! Single-matrix sumcheck over 20 row and 21 column variables.
 //! No copy selector or second verifier appears in the transcript.
-use crate::{
+use super::{
     sponge,
     typed::{Matrix, Term, Witness},
 };

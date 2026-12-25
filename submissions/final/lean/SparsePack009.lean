@@ -1,3 +1,4 @@
+import CompactColumns
 import TerminalStorage
 import TerminalHeader
 import UnifiedInstance
@@ -159,29 +160,37 @@ private theorem cell {ly : Lay} {c w n : Nat} (h : cellsAtRB ly c w n = true) (z
   change (ly.cst? _).getD (z (ly.wordK _)) = _
   rw [nc,Option.getD_none,addr]
 
+noncomputable def restoredWords (q : Stack) (pub : Nat → K) :=
+  Packed674.Compact.Matrix.restore Packed674.Compact.columns (Placement.view q pub)
+
+theorem restored_public (q : Stack) (pub : Nat → K) (y : Nat) (hy : trY ≤ y) :
+    restoredWords q pub y = words q pub y := by
+  simp [restoredWords,Packed674.Compact.Matrix.restore,Packed674.Compact.public_columns y hy,words]
+
 theorem aliases_sound {ly : Lay} (ok : aliases ly = true) (q : Stack) (pub : Nat → K) :
-    Cells (memOf ly (words q pub)) q pub := by
+    Cells (memOf ly (restoredWords q pub)) q pub := by
   simp only [aliases,Bool.and_eq_true] at ok
   obtain ⟨⟨⟨⟨⟨⟨tr,sg⟩,pb⟩,x⟩,y⟩,md⟩,_⟩ := ok
-  refine ⟨?_,?_,?_,?_,fun i hi => cell sg _ hi,?_⟩
+  refine ⟨?_,?_,?_,?_,fun i hi => (cell sg _ hi).trans (restored_public _ _ _ (by unfold sigY; omega)),?_⟩
   · intro r hr l hl
     have eq : sigI4.xs + 17*r+l = xsC + 17*(60+r)+l := by
       simp only [sigI4,sigI,ksRowOff4]; omega
-    rw [eq,laneCheck_sound x (by decide) _ (by omega) hl,words,
+    rw [eq,laneCheck_sound x (by decide) _ (by omega) hl,restored_public _ _ _ (by unfold xsY pubY sigY; omega),words,
       show xsY+512*l+(60+r) = xsY+(512*l+60+r) by omega,x_view q pub hr hl]
   · intro r hr l hl
     have eq : sigI4.ys + 4*r+l = ysC + 4*(60+r)+l := by
       simp only [sigI4,sigI,ksRowOff4]; omega
-    rw [eq,laneCheck_sound y (by decide) _ (by omega) hl,words,
+    rw [eq,laneCheck_sound y (by decide) _ (by omega) hl,restored_public _ _ _ (by unfold ysY xsY pubY sigY; omega),words,
       show ysY+512*l+(60+r) = ysY+(512*l+60+r) by omega,y_view q pub hr hl]
   · intro l hl
-    have h := laneCheck_sound md (by decide) (words q pub) (by decide : 0 < 1) hl
+    have h := laneCheck_sound md (by decide) (restoredWords q pub) (by decide : 0 < 1) hl
+    rw [restored_public _ _ _ (by unfold mdY ysY xsY pubY sigY; omega)] at h
     simpa only [sigI4,sigI,mul_zero,Nat.add_zero,one_mul,words,digest_view q pub hl] using h
   · intro i hi
-    rw [cell tr _ hi,words,Placement.view,ite_eq_right (by omega),ite_eq_left (by unfold sigY; omega),
+    rw [cell tr _ hi,restored_public _ _ _ (by omega),words,Placement.view,ite_eq_right (by omega),ite_eq_left (by unfold sigY; omega),
       Nat.add_sub_cancel_left]
   · intro i hi
-    rw [cell pb _ hi,words,public_view q pub hi]
+    rw [cell pb _ hi,restored_public _ _ _ (by unfold pubY sigY; omega),words,public_view q pub hi]
 
 end Packed674.Unified.Terminal
 end ScopeTerminalCells

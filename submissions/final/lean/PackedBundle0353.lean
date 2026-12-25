@@ -1,3 +1,4 @@
+import CompactWitness
 import PackedBundle0352
 import PackedBundle0320
 import PackedExtChain
@@ -387,7 +388,7 @@ set_option maxRecDepth 8000
 
 /-- Conditions needed for the unmodified direct tape readers. -/
 structure SparseInput (π : Proof) : Prop where
-  fits : 20728 ≤ π.size
+  fits : 20320 ≤ π.size
   front : Front.expand π = Front.expand (Chain.sparseRestore π)
   roots : ∀ k : Fin 3, π.extract (rootOffset k) (rootOffset k+32) =
     (Chain.sparseRestore π).extract (rootOffset k) (rootOffset k+32)
@@ -395,7 +396,7 @@ structure SparseInput (π : Proof) : Prop where
     (Chain.sparseRestore π).extract (highOffset k) (highOffset k+16*highCount k)
 
 def sparseCheck (π logical : Proof) : Bool :=
-  decide (20728 ≤ π.size) && (Front.expand π == Front.expand logical) &&
+  decide (20320 ≤ π.size) && (Front.expand π == Front.expand logical) &&
   (List.finRange 3).all fun k =>
     (π.extract (rootOffset k) (rootOffset k+32) ==
       logical.extract (rootOffset k) (rootOffset k+32)) &&
@@ -413,14 +414,14 @@ theorem SparseInput.root {π : Proof} (s : SparseInput π) {k : Fin 3} {r : Dige
   refine ⟨{u with pi := π},rfl,ek,?_,?_⟩
   · change u.k+32 ≤ π.size
     rw [ek]
-    exact (by fin_cases k <;> decide : rootOffset k+32 ≤ 20728).trans s.fits
+    exact (by fin_cases k <;> decide : rootOffset k+32 ≤ 20320).trans s.fits
   · rw [←er]
     simp only [Wire.seedRoot,ek,ep,s.roots]
 
 theorem SparseInput.high {π : Proof} (s : SparseInput π) {k : Fin 3} {p : Array FE2}
     (h : HighBytes k (Chain.sparseRestore π) p) : HighBytes k π p := by
   have len : highOffset k + 16 * highCount k ≤ π.size :=
-    (by fin_cases k <;> decide : highOffset k + 16 * highCount k ≤ 20728).trans s.fits
+    (by fin_cases k <;> decide : highOffset k + 16 * highCount k ≤ 20320).trans s.fits
   refine ⟨len,?_⟩
   intro i hi
   rw [←readE_slice π _ _ (16*i) len (by omega),s.tails,
@@ -468,11 +469,11 @@ theorem InitFrame.points {M N : Mem} (frame : InitFrame M N) (k : Fin 3) (j : Po
   rw [f 4 le_rfl,f (j.val%4) (by omega)]
 
 theorem across_chain {M N : Mem} (fr : ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) →
-    (z < denseBase ∨ denseBase + 2283 ≤ z) → Chain.Outside z → rd N z = rd M z)
+    (z < denseBase ∨ denseBase + 2236 ≤ z) → Chain.Outside z → rd N z = rd M z)
     (z : Nat) (hz : z = pLSlot ∨ (2^32 ≤ z ∧ z < challenge 0 0) ∨ XB.mem6B ≤ z) :
     rd N z = rd M z := by
   have p : regs ≤ pLSlot ∧ pLSlot < denseBase ∧ chEnd ≤ pLSlot ∧
-      denseBase + 2283 ≤ 2^32 ∧ pLSlot < 2^32 ∧ 2^32 ≤ XB.mem6B := by decide
+      denseBase + 2236 ≤ 2^32 ∧ pLSlot < 2^32 ∧ 2^32 ≤ XB.mem6B := by decide
   refine fr z (by omega) (.inr (by omega)) (by omega) ?_
   intro k
   rcases hz with h|h|h
@@ -727,7 +728,7 @@ open Lvm6.CompactB
 
 -- A proof-only parser for the same fast front that retains the batched
 -- stack claim rather than discarding its weight.
-def frontWitness := Packed674.Unified.Terminal.Grid.sparseRetained
+def frontWitness := Packed674.Compact.retained
 
 def Observes (v : VF (FE2 × Dot7)) (w : VF (FClaim × Dot7)) : Prop :=
   ∀ pi acc rest t dot, v pi acc = some ((t,dot),rest) →
@@ -749,13 +750,13 @@ theorem Observes.guard {b : Bool} {v : VF (FE2 × Dot7)} {w : VF (FClaim × Dot7
 theorem witness_observes (x : Hdr) (_reg : regChkB tiPure4 tiLeaf4Copy1 = true) :
     Observes (Front.frontClaim x) (frontWitness x) := by
   unfold Front.frontClaim frontWitness
-  rw [Packed674.Unified.Terminal.Grid.sparseDirect_eq]
-  unfold Packed674.Unified.Terminal.Grid.sparseObserved Packed674.Unified.Terminal.Grid.sparseRetained
+  unfold Packed674.Compact.observe Packed674.Compact.retained
   refine Observes.guard (Observes.bind fun a => ?_)
   intro pi acc rest t dot h
-  simp only [Packed674.Unified.Terminal.Grid.Captured.sparseOut_eq, VF.pure,Option.some.injEq,Prod.mk.injEq] at h
+  simp only [Packed674.Compact.Result.outputs_eq, VF.pure,Option.some.injEq,Prod.mk.injEq] at h
   obtain ⟨⟨rfl,rfl⟩,rfl⟩ := h
-  exact ⟨Packed674.Unified.Terminal.Grid.physical (a.claim x),rfl,rfl,a.sparse_agrees x,Packed674.Unified.Terminal.Grid.physical_mle _ (a.mle x)⟩
+  exact ⟨Packed674.Unified.Terminal.Grid.physical (a.claim x),rfl,rfl,a.agrees x,
+    Packed674.Unified.Terminal.Grid.physical_mle _ (a.mle x)⟩
 
 end
 end Packed674.BEEP
@@ -1001,10 +1002,10 @@ open LeanVM.Protocol.Compile hiding Proof Bytes Word
 open Packed674.Unified.Terminal
 
 def frontProgram (x : Hdr) : VerifierProgram StackClaim6 :=
-  Packed674.Unified.Terminal.Grid.front liveLay x
+  Packed674.Unified.Terminal.Grid.Compact.front Packed674.Compact.columns liveLay x
 
 def frontFast (x : Hdr) : VF FClaim :=
-  Packed674.Unified.Terminal.Grid.fastOpt liveCache.eval phiFastPure4 phiFastLeaf4 x
+  Packed674.Unified.Terminal.Grid.Compact.fast Packed674.Compact.eval phiFastPure4 phiFastLeaf4 x
 
 theorem tw_front (x : Hdr) (flag : Lvm6.V.flagB = true) (checked : liveOk = true) :
     TwinF FClaim.dec (frontProgram x) (frontFast x) := by
@@ -1012,10 +1013,8 @@ theorem tw_front (x : Hdr) (flag : Lvm6.V.flagB = true) (checked : liveOk = true
   simp only [Bool.and_eq_true] at flag
   obtain ⟨⟨⟨⟨⟨⟨hg,_⟩,_⟩,kc₀⟩,kc₁⟩,_⟩,_⟩ := flag
   have hi := instOkB_dep_fast hg kc₀ kc₁ x
-  have h := live_sound checked
-  rw [frontFast, Packed674.Unified.Terminal.Grid.fastOpt_eq]
-  exact Packed674.Unified.Terminal.Grid.fast_twin x
-    (Packed674.Unified.Terminal.Matrix.Cache.correct h.1 h.2.2.2) hi.phi0 hi.phi1
+  exact Packed674.Unified.Terminal.Grid.Compact.fast_twin Packed674.Compact.columns x
+    (Packed674.Compact.eval_ok checked) hi.phi0 hi.phi1
 
 end
 end Packed674.BEEP

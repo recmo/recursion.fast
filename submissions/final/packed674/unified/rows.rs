@@ -5,10 +5,14 @@ use crate::keccak::{keccak256, Digest};
 
 fn absorb(rows: &mut Vec<u8>, message: &[u8]) -> Digest {
     rows.extend_from_slice(message);
+    pad(rows);
+    keccak256(message)
+}
+
+fn pad(rows: &mut Vec<u8>) {
     rows.push(1);
     rows.resize(rows.len().next_multiple_of(136), 0);
     *rows.last_mut().unwrap() |= 128;
-    keccak256(message)
 }
 
 pub const PARAMS: [u8;32] = [
@@ -31,15 +35,16 @@ pub fn messages(s: &Signed, vk: Digest, f: Digest) -> Vec<u8> {
     assert_eq!(s.sig.ots.len(), 133);
     assert_eq!(s.sig.path.len(), 16);
     let mut rows = Vec::with_capacity(2560 * 136);
-    let mut stream = vec![b'T'];
+    rows.push(b'T');
     for (q, answer) in &s.tr {
         assert!(q.len() <= crate::format::QUERY_CAP);
-        stream.extend_from_slice(&(q.len() as u64).to_le_bytes());
-        stream.extend_from_slice(q);
-        stream.extend_from_slice(answer);
+        rows.extend_from_slice(&(q.len() as u64).to_le_bytes());
+        rows.extend_from_slice(q);
+        rows.extend_from_slice(answer);
     }
-    assert_eq!(stream.len(), 279000);
-    let m = absorb(&mut rows, &stream);
+    assert_eq!(rows.len(), 279000);
+    let m = keccak256(&rows);
+    pad(&mut rows);
     assert_eq!(rows.len(), 2052 * 136);
     let idx = s.sig.idx;
     assert!(idx < 1 << 16);
@@ -95,7 +100,7 @@ mod tests {
         let mut pi = header(vk,c,d,root,&[0;720]);
         assert_eq!(pi.len(),952);
         pi.resize(166408,0);
-        let s = Signed { pi,tr,sig };
+        let mut s = Signed { pi,tr,sig };
         let rows = messages(&s,vk,f);
         assert_eq!(rows.len(),2560*136);
         assert_eq!(rows[0],b'T');
@@ -108,5 +113,7 @@ mod tests {
         let mut wrong = f;
         wrong[0] ^= 1;
         assert!(std::panic::catch_unwind(|| messages(&s,vk,wrong)).is_err());
+        s.tr[0].1[0] ^= 1;
+        assert!(std::panic::catch_unwind(|| messages(&s,vk,f)).is_err());
     }
 }

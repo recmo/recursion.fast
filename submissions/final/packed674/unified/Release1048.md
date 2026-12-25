@@ -76,5 +76,4 @@ The v4 archive has SHA-256
 Its 483 Lean files match the earlier gated tree byte for byte. The
 assembly linked with the submission compiler. The Yukon upload measured
 24,393,565 bytes. To reconstruct this version use fast11, first-eligible
-search, compact bundling, v4 and the default pipeline. To reconstruct
-the earlier native build set `UNIFIED_PIPELINE=0`.
+search, compact bundling and v4.

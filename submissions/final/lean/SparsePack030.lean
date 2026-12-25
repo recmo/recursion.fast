@@ -67,10 +67,10 @@ attribute [local irreducible] Emit.packet Emit.plan Emit.openings shape schedule
   reassemble4 walk4 replay parse validHeader circuit program beforeOpening
 
 theorem cells_one {ly : Lay} (ok : aliases ly = true) (q : Stack) (pub : Nat → K) :
-    words q pub ly.one = 1 := by
+    restoredWords q pub ly.one = 1 := by
   have a : Placement.aligned ly = true := (Bool.and_eq_true_iff.mp ok).2
   have h : ly.one = oneY := beq_iff_eq.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp a).1).2
-  rw [h]
+  rw [h,restored_public _ _ _ (by decide)]
   rfl
 
 theorem packet_replay {M : Mem} {q : Stack} {pub : Nat → K}
@@ -87,7 +87,7 @@ theorem packet_replay {M : Mem} {q : Stack} {pub : Nat → K}
   exact replay_start Emit.geometry.2.2.1 tr.chain first drop sch (packet_parse c f).2 wire
     (walk_of_arithmetic gs ks tr wire arith)
 
-def memory (ly : Lay) (q : Stack) (x : Lvm6.Hdr) := memOf ly (words q (publicWords x))
+noncomputable def memory (ly : Lay) (q : Stack) (x : Lvm6.Hdr) := memOf ly (restoredWords q (publicWords x))
 
 /-- The arithmetic implication is the only semantic premise left over the
     typed program. Both acceptance checks use this exact signed packet. -/
@@ -95,9 +95,9 @@ theorem checked {a : Packet} {π : Proof} {vk c : Digest} {L : Log} {ly : Lay} {
     (accepted : Packed674.Front.Accepted L vk c π) (valid : a.Valid L π)
     (gs : guardInner4All = true) (ks : ksRegAffInner4B = true)
     (base : guard ly = true) (aliasesOK : aliases ly = true) (s : Sponge q)
-    (good : Lvm6.Ty.WiringRelE program ly (words q (publicWords (hdrView P17B (hdrBytesB a.front)))))
+    (good : Lvm6.Ty.WiringRelE program ly (restoredWords q (publicWords (hdrView P17B (hdrBytesB a.front)))))
     (arith : let M := memory ly q (hdrView P17B (hdrBytesB a.front))
-             Satisfied ly (words q (publicWords (hdrView P17B (hdrBytesB a.front)))) →
+             Satisfied ly (restoredWords q (publicWords (hdrView P17B (hdrBytesB a.front)))) →
              HeaderFacts M sigI4 → TraceFacts (wsOf M) → Arithmetic M (localHeader M (Emit.packet q).π)) :
     ∃ h, Emit.Checked vk c q h := by
   let x := hdrView P17B (hdrBytesB a.front)
@@ -190,7 +190,7 @@ theorem grid_checked {a : Packet} {π : Proof} {vk c : Digest} {L : Log} {ly : L
     (accepted : Packed674.Front.Accepted L vk c π) (valid : a.Valid L π)
     (gs : guardInner4All = true) (ks : ksRegAffInner4B = true)
     (base : guard ly = true) (aliasesOK : aliases ly = true)
-    (good : Grid.good ly (hdrView P17B (hdrBytesB a.front)) q) :
+    (good : Grid.Compact.good Packed674.Compact.columns ly (hdrView P17B (hdrBytesB a.front)) q) :
     ∃ h, Emit.Checked vk c q h := by
   apply checked accepted valid gs ks base aliasesOK good.2.1 good.2.2
   intro M sat _ _

@@ -20,13 +20,6 @@ theorem restore_limb (q : Stack) (i : Nat) (hi : i < 2^21) :
     logical (fun j => q (move src 8192 j)) i = q i := by
   rw [logical,SparsePages.restore _ _ (by decide) hi]
 
-theorem unpack_logical (q : Stack) (i : Nat) :
-    unpackStack32 (logical q) i = unpackStack32 q (move dst 4096 i) := by
-  unfold unpackStack32 logical move
-  rw [show 2*i/8192 = i/4096 by omega, show (2*i+1)/8192 = i/4096 by omega,
-    show dst (i/4096)*8192 + 2*i%8192 = 2*(dst (i/4096)*4096+i%4096) by omega,
-    show dst (i/4096)*8192 + (2*i+1)%8192 = 2*(dst (i/4096)*4096+i%4096)+1 by omega]
-
 /-- Every K page consists of two interleaved components of one column.
     The two low page bits determine the 2048-coefficient slice. -/
 def column (d b : Nat) := 2*(d/4%16)+b
@@ -46,15 +39,35 @@ theorem at_page (T : Tup E2 4) (d b j : Nat) (hd : d < 256) (hb : b < 2) (hj : j
   simp only [stackPacked,interleaved,r,s,column]
   split <;> congr 1 <;> omega
 
+structure Routing where
+  dst : Nat → Nat
+  bound : ∀ i < 256, dst i < 256
+
+namespace Routing
+variable (r : Routing)
+
+def stack (q : Stack) : Stack := fun i => q (move r.dst 8192 i)
+
+theorem unpack_logical (q : Stack) (i : Nat) :
+    unpackStack32 (r.stack q) i = unpackStack32 q (move r.dst 4096 i) := by
+  unfold unpackStack32 stack move
+  rw [show 2*i/8192 = i/4096 by omega, show (2*i+1)/8192 = i/4096 by omega,
+    show r.dst (i/4096)*8192 + 2*i%8192 = 2*(r.dst (i/4096)*4096+i%4096) by omega,
+    show r.dst (i/4096)*8192 + (2*i+1)%8192 = 2*(r.dst (i/4096)*4096+i%4096)+1 by omega]
+
 /-- Slots 232 through 247 hold the two output buffers, in logical order. -/
 theorem child_page (T : Tup E2 4) (p b j : Nat) (hp : p < 16) (hb : b < 2) (hj : j < 2048) :
-    unpackStack32 (logical (stackOf (stackPacked T))) (29*32768+4096*p + 2*j + b) =
-      gridValue 0 (decoded 0 T) (column (dst (232+p)) b) (row (dst (232+p)) j) := by
-  have hd : dst (232+p) < 256 := (pages ⟨232+p,by omega⟩).1
+    unpackStack32 (r.stack (stackOf (stackPacked T))) (29*32768+4096*p + 2*j + b) =
+      gridValue 0 (decoded 0 T) (column (r.dst (232+p)) b) (row (r.dst (232+p)) j) := by
+  have hd : r.dst (232+p) < 256 := r.bound _ (by omega)
   rw [unpack_logical,move,
     show (29*32768+4096*p+2*j+b)/4096 = 232+p by omega,
     show (29*32768+4096*p+2*j+b)%4096 = 2*j+b by omega,
     Nat.mul_comm,← Nat.add_assoc]
   exact at_page T _ b j hd hb hj
+
+end Routing
+
+def routing : Routing := ⟨dst,fun i h => (pages ⟨i,h⟩).1⟩
 
 end Packed674.Machine.Sparse

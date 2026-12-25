@@ -838,57 +838,8 @@ theorem part_eq (cols : LaneColumns) (sp : KClaimF × KClaimF) (o : Wire.FastRes
   simp only [makePart,Part.get,Endpoint.runByPage_eq,runEndpoint_eq,Carry.planeDot_eq,digitPair_eq,orbitPair,physical_eq _ _ _ _ ctx lo b hb hl,partPages,planePages]
   rfl
 
-/- The first seventeen typed pages preserve the low seven address bits.
-   Their table therefore contracts against the digit weights just once. -/
-def Rect (ctx : DotContext) (b : Periodic.Basis) : Prop :=
-  ∀ q < 17, ∀ i < 128, ctx.page (3072+(i+128*q)) = b.digit i * b.high (24+q)
-
-private theorem rect (lo hi : List FE2) (vs : Array FE2) :
-    Rect (compact (sparseContext lo hi vs)).ctx (Periodic.basis (eqAtFB hi) vs) := by
-  intro q hq i hi'
-  simp only [compact,sparseContext_eq,sparsePage,pageDot,Periodic.basis]
-  have move : SparsePages.move SparsePages.dst 32 ((3072+(i+128*q))%8192) =
-      128*(SparsePages.dst (4*(24+q))/4)+i := by
-    unfold SparsePages.move SparsePages.dst SparsePages.packed SparsePages.transpose
-    simp (disch := omega) only [ite_eq_right,ite_eq_left]
-    omega
-  rw [move,Nat.mul_add_div (by decide : 0 < 128),Nat.div_eq_of_lt hi',Nat.add_zero,
-    Nat.mul_add_mod,Nat.mod_eq_of_lt hi',mul_comm]
-
-def prefixRun (r lo : List FE2) (ctx : DotContext) (b : Periodic.Basis) (v t : Pages) :=
-  if ((r.drop 7).take 7).length = 7 then
-    let d := sumRangeFE2 128 fun i => m2B (v i) (b.digit i)
-    let h := sumRangeFE2 17 fun j => m2B (t j) (b.high (24+j))
-    m2B (digitPair 7 r lo) (m2B d h)
-  else pairCache r lo ctx 0 (24*page) (17*page)
-
-private theorem prefixRun_eq (r lo : List FE2) (ctx : DotContext) (b : Periodic.Basis)
-    (h : Rect ctx b) :
-    prefixRun r lo ctx b (eqAtFB ((r.drop 7).take 7)) (eqAtFB ((r.drop 7).drop 7)) =
-      pairCache r lo ctx 0 (24*page) (17*page) := by
-  unfold prefixRun
-  split
-  next hr =>
-    unfold pairCache
-    dsimp only
-    rw [ite_eq_left (by decide : 0%128=0 ∧ (24*page)%128=0)]
-    simp only [show 17*page%128 = 0 by decide,show 17*page/128 = 128*17 by decide,
-      show 24*page/128 = 3072 by decide, Nat.zero_div,Nat.zero_add,splitEq,cacheEq_eq,
-      hr,digitPair_eq,show (2 : Nat)^7 = 128 by rfl,m2B_mul,sumRangeFE2_eq,range_zero,sum_empty,add_zero]
-    rw [sum_range_mulW 128 17]
-    refine congrArg (lowPair id 7 r lo * ·) ?_
-    rw [mul_sum]
-    refine sum_congr rfl fun q hq => ?_
-    rw [sum_mul]
-    refine sum_congr rfl fun i hi => ?_
-    have iq := mem_range.mp hi
-    rw [h q (mem_range.mp hq) i iq,Stripes.eq_period _ hr (i+128*q),
-      show (i+128*q)%128 = i by omega,show (i+128*q)/128 = q by omega]
-    ac_rfl
-  · rfl
-
 /-- Materialize all three equality factors before visiting typed addresses. -/
-def typed (basis : Periodic.Basis) (r lo : List FE2) (ctx : DotContext) (u v t : Pages) : FE2 :=
+def typed (r lo : List FE2) (ctx : DotContext) (u v t : Pages) : FE2 :=
   let n := 2^(r.take 7).length
   let m := 2^((r.drop 7).take 7).length
   let upper := fun i => m2B (v i) (t (i/m))
@@ -901,87 +852,48 @@ def typed (basis : Periodic.Basis) (r lo : List FE2) (ctx : DotContext) (u v t :
         sumRangeFE2 (len%128) (fun j => cell (a+(128*(len/128)+j)) (b+(128*(len/128)+j)))
     else sumRangeFE2 len fun i => cell (a+i) (b+i)
   let slot := fun i => eqAtFB r i * (address i).elim 0 (fun j => ctx.low j * ctx.page (j/128))
-  prefixRun r lo ctx basis v t +
+  run 0 (24*page) (17*page) +
   (run (48*page) (41*page) (5*page) +
   (run trY streamBase 34875 +
   (run sigY sigBase 597 +
   (Stripes.reads u ctx.low upper ctx.page n lo.length
     (sumRangeFE2 4 (fun i => slot (mdY+i)))))))
 
-def scalar (b : Periodic.Basis) (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2) :=
+def scalar (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2) :=
   if o.coeff = 0 then 0 else
-    (1+betaFE2+lo.headD 0) * typed b o.ry lo.tail ctx (eqTable (o.ry.take 7)).read
+    (1+betaFE2+lo.headD 0) * typed o.ry lo.tail ctx (eqTable (o.ry.take 7)).read
       (eqTable ((o.ry.drop 7).take 7)).read (eqTable ((o.ry.drop 7).drop 7)).read
 
 theorem scalar_eq (o : Wire.FastResult) (ctx : DotContext) (lo : List FE2)
-    (h : ctx.low = eqAtFB lo.tail) (b : Periodic.Basis) (hs : Rect ctx b) :
-    scalar b o ctx lo = scalarCache o ctx lo := by
+    (h : ctx.low = eqAtFB lo.tail) :
+    scalar o ctx lo = scalarCache o ctx lo := by
   have hx (l : Nat) : (xsY+512*l+60)%128 ≠ 0 := by unfold xsY pubY sigY trY; omega
   have hy (l : Nat) : (ysY+512*l+60)%128 ≠ 0 := by unfold ysY xsY pubY sigY trY; omega
   simp only [scalar,digitPair_eq,eqTable_eq,scalarCache,typed,typedCache,pairCache,splitEq,tripleEq,
-    h,cacheEq_eq,prefixRun_eq _ _ _ _ hs,Stripes.reads_eq,Stripes.full,hx,hy,false_and,↓reduceIte,m2B_mul]
+    h,cacheEq_eq,Stripes.reads_eq,Stripes.full,hx,hy,false_and,↓reduceIte,m2B_mul]
 
 structure Ready where
-  factor : FE2
   rows : Array (FE2 × Part)
   size : rows.size = 32
 
 def build (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ds : List Digest) (cols : LaneColumns) : Ready :=
-  let out := ringOutB1F ds
+    (weights : Fin 32 → FE2) (cols : LaneColumns) : Ready :=
   let cache := Array.ofFn fun k : Fin 32 =>
-    (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, makePart cols sp o μ k)
-  ⟨out.2,cache,Array.size_ofFn ..⟩
+    (weights k, makePart cols sp o μ k)
+  ⟨cache,Array.size_ofFn ..⟩
 
 def Ready.run (t : Ready) (o : Wire.FastResult) (g : Prepared) (lo : List FE2) (b : Periodic.Basis) :=
   let pads := (padRows g.ctx).read
   let d := Carry.shared g.ctx
-  scalar b o g.ctx lo + t.factor * (∑ i : Fin 4, ∑ j : Fin 8,
-    let k : Fin 32 := ⟨8*i.val+j.val,by omega⟩
+  (∑ k : Fin 32,
     let term := t.rows[k.val]'(by rw [t.size]; exact k.isLt)
-    term.1 * term.2.get g lo b pads d)
-
-theorem run_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ds : List Digest) (cols : LaneColumns) (lo hi : List FE2) (vs : Array FE2) :
-    (build sp o μ ds cols).run o (compact (context lo.tail hi vs)) lo
-      (Periodic.basis (eqTable hi).read vs) =
-      byPages sp o μ ds (laneView cols) (sparseContext lo.tail hi vs) lo := by
-  have hl : (compact (sparseContext lo.tail hi vs)).ctx.low = eqAtFB lo.tail := by
-    rw [sparseContext_eq]; rfl
-  simp only [build,Ready.run,scalar_eq _ _ _ hl _ (rect lo.tail hi vs),byPages,Array.getElem_ofFn,context_eq,eqTable_eq,cacheEq_eq,
-    part_eq _ _ _ _ _ _ _ _ (Periodic.supports lo.tail hi vs) hl]
-  rfl
+    term.1 * term.2.get g lo b pads d) + scalar o g.ctx lo
 
 def launch (o : Wire.FastResult) (t : Ready) : Built Dot7 :=
   ⟨fun lo hi _ vs => t.run o (compact (context lo.tail hi vs)) lo
     (Periodic.basis (eqTable hi).read vs)⟩
 
 end Tables
-
-open Tables in
-def dotBuilt (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (cols : LaneColumns) : Built Dot7 :=
-  if sp.1.point.length = 15 ∧ sp.2.point.length = 15 then
-    launch o (build sp o μ ds cols)
-  else ⟨dotBasis x sp o μ ts ds (laneView cols)⟩
-
-open Tables in
-def dotTables (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (cols : LaneColumns) : Dot7 :=
-  if sp.1.point.length = 15 ∧ sp.2.point.length = 15 then
-    (launch o (build sp o μ ds cols)).read
-  else dotBasis x sp o μ ts ds (laneView cols)
-
-theorem dotTables_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (cols : LaneColumns) :
-    dotTables x sp o μ ts ds cols = dotFused x sp o μ ts ds (laneView cols) := by
-  simp only [dotTables,Tables.launch,Tables.run_eq,dotFused]
-
-theorem dotBuilt_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (cols : LaneColumns) :
-    (dotBuilt x sp o μ ts ds cols).read = dotTables x sp o μ ts ds cols := by
-  unfold dotBuilt dotTables
-  split <;> rfl
 
 end Packed674.Unified.Terminal.Grid
 end ScopeSparseTables
@@ -1020,12 +932,11 @@ theorem planeWeight_eq (r : List FE2) (k : Fin 32) :
 
 /-- Generate the 32 conjugates once before evaluating the four twisted points. -/
 def cachedBuild (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ds : List Digest) (cols : LaneColumns) : Ready :=
-  let out := ringOutB1F ds
+    (weights : Fin 32 → FE2) (cols : LaneColumns) : Ready :=
   let bottom := powerRows sp.1.point.toArray
   let top := powerRows sp.2.point.toArray
   let points := powerRows (o.ry.take 14).toArray
-  let weights := powerRows (Array.ofFn fun i : Fin 64 =>
+  let planeRows := powerRows (Array.ofFn fun i : Fin 64 =>
     eqAtFB ((o.ry.take 14).drop 8) i.val)
   let plane := powerRows (Array.ofFn fun i : Fin 13 => eqAtFB (o.ry.drop 14) (32+i.val))
   let cache := Array.ofFn fun k : Fin 32 =>
@@ -1033,93 +944,16 @@ def cachedBuild (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     let row : Part := ⟨cols k, endpoint false ((bottom.getD k.val #[]).toList.take 12),
       endpoint true ((top.getD k.val #[]).toList.take 12), f μ, f (μ*μ),
       planeWeight (plane.getD k.val #[]), (points.getD k.val #[]).toList,
-      Carry.planeWeights (weights.getD k.val #[])⟩
-    (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, row)
-  ⟨out.2,cache,Array.size_ofFn ..⟩
+      Carry.planeWeights (planeRows.getD k.val #[])⟩
+    (weights k, row)
+  ⟨cache,Array.size_ofFn ..⟩
 
 theorem cachedBuild_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ds : List Digest) (cols : LaneColumns) :
-    cachedBuild sp o μ ds cols = build sp o μ ds cols := by
+    (weights : Fin 32 → FE2) (cols : LaneColumns) :
+    cachedBuild sp o μ weights cols = build sp o μ weights cols := by
   simp only [cachedBuild,build,makePart,powerRows_eq,Array.toList_map,
     coeffRow,Array.map_ofFn,Function.comp_def,planeWeight_eq]
-
-def cachedDot (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (cols : LaneColumns) : Built Dot7 :=
-  if sp.1.point.length = 15 ∧ sp.2.point.length = 15 then
-    launch o (cachedBuild sp o μ ds cols)
-  else ⟨dotBasis x sp o μ ts ds (laneView cols)⟩
-
-theorem cachedDot_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (cols : LaneColumns) :
-    cachedDot x sp o μ ts ds cols = dotBuilt x sp o μ ts ds cols := by
-  simp only [cachedDot,dotBuilt,cachedBuild_eq]
 
 end Tables
 end Packed674.Unified.Terminal.Grid
 end ScopeSparseCached
-
-section ScopeSparseFront
-namespace Packed674.Unified.Terminal.Grid
-open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm.Replay
-open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast
-open Lvm6.PhB Lvm6.Tower32
-set_option autoImplicit false
-set_option maxHeartbeats 650000
-set_option maxRecDepth 8000
-
-def Captured.sparseDot (x : Hdr) (a : Captured) : Dot7 :=
-  dotFused x a.sp a.o a.μ a.ts a.ds (bank a.sp)
-
-theorem Captured.sparse_agrees (x : Hdr) (a : Captured) (lo hi : List FE2) (vs : Array FE2)
-    (hl : lo.length = 8) (hh : hi.length = 6) :
-    a.sparseDot x lo hi vs.toList vs = dot7 (physical (a.claim x)).f lo hi vs.toList := by
-  rw [sparseDot, dotFused_eq x a.sp a.o a.μ a.ts a.ds lo hi vs hl hh, bundleBank_eq]
-  rfl
-
-def Captured.sparseOut (x : Hdr) (a : Captured) : FE2 × Dot7 :=
-  let data := materializeBank a.sp
-  let cols := lookupBank data
-  let fb := bundleBank a.sp a.o a.μ a.ts (laneView cols)
-  let cl := claimOfBHF fb [scalarOpt x a.o] (ringOutB1F a.ds)
-  (cl.v, (Tables.cachedDot x a.sp a.o a.μ a.ts a.ds cols).read)
-
-theorem Captured.sparseOut_eq (x : Hdr) (a : Captured) :
-    a.sparseOut x = ((a.claim x).v, a.sparseDot x) := by
-  simp only [sparseOut, lookupBank_eq, Tables.cachedDot_eq, dotBuilt_eq, dotTables_eq, bundleBank_eq, claim, sparseDot]
-
-def sparseObserved (x : Hdr) : VF (FE2 × Dot7) :=
-  VF.guard liveOk <| VF.bind (capture x) fun a => VF.pure (a.sparseOut x)
-
-def sparseDirect (x : Hdr) : VF (FE2 × Dot7) :=
-  VF.guard liveOk <| VF.bind (captureDirect x) fun a => VF.pure (a.sparseOut x)
-
-theorem sparseDirect_eq (x : Hdr) : sparseDirect x = sparseObserved x := by
-  by_cases h : liveOk = true
-  · have hc : captureDirect x = capturePaired x := by
-      simp only [captureDirect,capturePaired,wireDirect_eq h,wireLookup_eq,TwinRuns.paired_eq]
-    rw [sparseDirect,sparseObserved,hc,capturePaired_eq x h]
-  · funext π tr
-    simp [sparseDirect,sparseObserved,VF.guard,h]
-
-def sparseRetained (x : Hdr) : VF (FClaim × Dot7) :=
-  VF.guard liveOk <| VF.bind (capture x) fun a =>
-    VF.pure (physical (a.claim x), a.sparseDot x)
-
-theorem retained_original {x : Hdr} {raw : ByteArray} {tr : List NV} {cl : FClaim} {dot : Dot7}
-    (checked : liveOk = true) (ok : sparseRetained x raw tr = some ((cl,dot),[])) :
-    ∃ c : FClaim, cl = physical c ∧
-      fastOpt liveCache.eval phiFastPure4 phiFastLeaf4 x raw tr = some (c,[]) := by
-  unfold sparseRetained VF.guard at ok
-  rw [ite_eq_left checked] at ok
-  unfold VF.bind at ok
-  cases e : capture x raw tr with
-  | none => rw [e] at ok; cases ok
-  | some z =>
-    rw [e] at ok
-    simp only [Option.bind_some,VF.pure,Option.some.injEq,Prod.mk.injEq] at ok
-    refine ⟨z.1.claim x,ok.1.1.symm,?_⟩
-    rw [← captured_eq,VF.bind,e]
-    exact congrArg (fun r => some (z.1.claim x,r)) ok.2
-
-end Packed674.Unified.Terminal.Grid
-end ScopeSparseFront

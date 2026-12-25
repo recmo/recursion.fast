@@ -440,10 +440,10 @@ variable {L t : Log} {a : Packet} {π : Proof} {n : Nat} {s : Digest} {q : ByteA
 
 attribute [local irreducible] mixInput exactInput
 theorem Valid.middle_input (h : a.Valid L π) (tr : Trail L (a.tape π) t n s)
-    (hi : 264 ≤ n) (hist : History L q t) (points : PointsOK u L 0) :
+    (hi : 256 ≤ n) (hist : History L q t) (points : PointsOK u L 0) :
     mixInput u 0 1 firstWeightAt t (groupSeg a.exec.first.groupStart a.exec.i).query =
       exactInput a.exec.first a.weight := by
-  refine tr.mix_input hist h.clean h.ver h.view (k := 0) (l := 1) (u := u) (o := 6400) (by decide) (by decide)
+  refine tr.mix_input hist h.clean h.ver h.view (k := 0) (l := 1) (u := u) (o := 5992) (by decide) (by decide)
     schedule_fit.first h.hist.first h.hist.cs₀ h.run.first h.run.middleSeed (by decide) points
     (le_trans (by decide) hi) (le_trans (by decide) hi) h.hist.left.group
     (le_trans (by decide) hi) h.hist.left.beforeDraw ?_ ?_
@@ -451,17 +451,17 @@ theorem Valid.middle_input (h : a.Valid L π) (tr : Trail L (a.tape π) t n s)
   · exact h.weight_at tr (by omega) hist
 
 theorem Valid.middle_at (h : a.Valid L π) (tr : Trail L (a.tape π) t n s)
-    (hi : 265 ≤ n) (hist : History L q t) (points : PointsOK u L 0) :
+    (hi : 257 ≤ n) (hist : History L q t) (points : PointsOK u L 0) :
     middleWeightAt u t = (a.exec.middleWeight a.weight,a.exec.a.2.1.toE2) := by
   obtain ⟨qr,field⟩ := tr.mix_data (l := 1) hist h.clean h.run.first hi h.hist.middle.state
   rw [middleWeightAt,nextWeightAt,qr,field,h.middle_input tr (by omega) hist points]
   exact exactInput_step h.run.first 1 _
 
 theorem Valid.last_input (h : a.Valid L π) (tr : Trail L (a.tape π) t n s)
-    (hi : 316 ≤ n) (hist : History L q t) (first : PointsOK u L 0) (middle : PointsOK u L 1) :
+    (hi : 308 ≤ n) (hist : History L q t) (first : PointsOK u L 0) (middle : PointsOK u L 1) :
     mixInput u 1 2 (middleWeightAt u) t (groupSeg a.exec.middle.groupStart a.exec.j).query =
       exactInput a.exec.middle (a.exec.middleWeight a.weight) := by
-  refine tr.mix_input hist h.clean h.ver h.view (k := 1) (l := 2) (u := u) (o := 11784) (by decide) (by decide)
+  refine tr.mix_input hist h.clean h.ver h.view (k := 1) (l := 2) (u := u) (o := 11376) (by decide) (by decide)
     schedule_fit.middle h.hist.middle h.hist.cs₁ h.run.middle h.run.lastSeed (by decide) middle
     (le_trans (by decide) hi) (le_trans (by decide) hi) h.hist.right.group
     (le_trans (by decide) hi) h.hist.right.beforeDraw ?_ ?_
@@ -470,7 +470,7 @@ theorem Valid.last_input (h : a.Valid L π) (tr : Trail L (a.tape π) t n s)
   · exact h.middle_at tr (by omega) hist first
 
 theorem Valid.last_at (h : a.Valid L π) (tr : Trail L (a.tape π) t n s)
-    (hi : 317 ≤ n) (hist : History L q t) (first : PointsOK u L 0) (middle : PointsOK u L 1) :
+    (hi : 309 ≤ n) (hist : History L q t) (first : PointsOK u L 0) (middle : PointsOK u L 1) :
     lastWeightAt u t = (a.exec.finalWeight a.weight,a.exec.b.2.1.toE2) := by
   obtain ⟨qr,field⟩ := tr.mix_data (l := 2) hist h.clean h.run.middle hi h.hist.last.state
   rw [lastWeightAt,nextWeightAt,qr,field,h.last_input tr (by omega) hist first middle]

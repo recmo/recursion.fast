@@ -2,7 +2,6 @@
 import ast
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 
 here = Path(__file__).resolve().parent
@@ -10,21 +9,10 @@ here = Path(__file__).resolve().parent
 def stage(crates, dest):
     src = crates / "r3core/examples/packed674"
     dest.mkdir(parents=True, exist_ok=True)
-    for name in ("typed", "typed_sum", "sponge", "sponge_gkr", "stack"):
-        s = (here / f"{name}.rs").read_text()
-        # The driver also contains the intermediate reductions under these
-        # names. Only format, rows and keccak are shared at the crate root.
-        if name != "stack":
-            s = s.replace("use crate::", "use super::")
-        (dest / f"{name}.rs").write_text(s)
-    with (dest / "tau.rs").open("w") as f:
-        subprocess.run([sys.executable, "-B", here.parent.parent / "joint/native/tau.py",
-                        crates / "../../submissions/final/lean/Lvm6TowerBridge.lean"], stdout=f, check=True)
+    from stage_fast11 import shared
+    shared(crates, dest)
     main = (src / "main.rs").read_text()
-    main = main[:main.index("mod entry;")]
-    main = main[:main.index("fn transcript(")] + main[main.index("struct Commitment {"):]
-    main = main[:main.index("fn prove(")] + main[main.index("fn open("):]
-    main = main[:main.index("fn verify(")] + main[main.index("fn read_opening("):]
+    main = main[:main.index("fn transcript(")] + (here.parents[1] / "opening.rs").read_text()
     main = main[:main.index("mod bridge;")] + """
 mod bridge;
 mod tree;
@@ -39,8 +27,9 @@ mod sponge;
 mod sponge_gkr;
 """ + main[main.index("const N:"):]
     (dest / "mod.rs").write_text(main + (here / "open.rs").read_text())
-    for name in ("bridge", "tree", "native"):
-        shutil.copyfile(src / f"{name}.rs", dest / f"{name}.rs")
+    for name in ("bridge", "tree"):
+        shutil.copyfile(here.parents[1] / f"{name}.rs", dest / f"{name}.rs")
+    shutil.copyfile(src / "native.rs", dest / "native.rs")
     capture = (src / "signed.rs").read_text().split("struct Replay")[0]
     (dest / "signed.rs").write_text(capture)
 

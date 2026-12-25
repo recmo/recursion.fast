@@ -15,7 +15,7 @@ set_option autoImplicit false
 set_option maxHeartbeats 450000
 set_option maxRecDepth 10000
 def lengthTest : XIR := .seq (readAt 222 4)
-  (.blk [.const 223 (toWord 18264),.op .ltu 223 222 223])
+  (.blk [.const 223 (toWord 17888),.op .ltu 223 222 223])
 
 theorem lengthTest_static : WF lengthTest ∧ Lo lengthTest ∧ NoLoopT lengthTest ∧
     hasOut lengthTest = false ∧ sizeIR lengthTest = 7 ∧ ∀ t, cost lengthTest t = 7 := by
@@ -24,7 +24,7 @@ theorem lengthTest_static : WF lengthTest ∧ Lo lengthTest ∧ NoLoopT lengthTe
 theorem lengthTest_sem (c : Digest) (π : Proof) (log : Log) (s : St) (hs : Inv s.M)
     (hp : π.size < 2^64) :
     let t := semXIR (crTape c π log) lengthTest s
-    Inv t.M ∧ (rd t.M 223 = 0 ↔ 18264 ≤ π.size) ∧
+    Inv t.M ∧ (rd t.M 223 = 0 ↔ 17888 ≤ π.size) ∧
     ∀ z, regs ≤ z → rd t.M z = rd s.M z := by
   let I := crTape c π log
   obtain ⟨hw,hl,_⟩ := lengthTest_static
@@ -34,7 +34,7 @@ theorem lengthTest_sem (c : Digest) (π : Proof) (log : Log) (s : St) (hs : Inv 
   rw [he'] at he
   rw [lengthTest,semXIR_seq,kc_blk_rd (by simp [Prim.dst]) I _ hz,he]
   simp [kcEval,kcStep,upd,XOp.eval,BitVec.lt_def,toNat_toWord hp,
-    toNat_toWord (by decide : 18264 < 2^64)]
+    toNat_toWord (by decide : 17888 < 2^64)]
 
 def startReplay : XIR := .seq dynPLIR resetDenseB
 
@@ -54,28 +54,28 @@ theorem startReplay_sem (c : Digest) (π : Proof) (log : Log) (s : St)
     exact (resetHeapB I v z hr).trans (by simpa only [ite_eq_right hn] using fv z hr)
 
 def scanReplay (tab : List Word) : XIR :=
-  .seq startReplay (Dense.denseChainDyn 334 tab sd6)
+  .seq startReplay (Dense.denseChainDyn 326 tab sd6)
 
 def guardedScan (tab : List Word) : XIR :=
   .seq lengthTest (.ite 223 (.blk []) (scanReplay tab))
 
-theorem guarded_static (tab : List Word) (ht : tab.length = 1340) :
+theorem guarded_static (tab : List Word) (ht : tab.length = 1308) :
     WF (guardedScan tab) ∧ hasOut (guardedScan tab) = false ∧ sizeIR (guardedScan tab) ≤ 14200 ∧
     ∀ t, cost (guardedScan tab) t ≤ 12500 + 240*t := by
   obtain ⟨a,_,_,b,c,d⟩ := lengthTest_static
-  have hw := Dense.wf_denseChainDyn 334 tab
-  have hs := Dense.hasOut_denseChainDyn 334 tab
-  have hz := Dense.size_denseChainDyn_le 334 tab
+  have hw := Dense.wf_denseChainDyn 326 tab
+  have hs := Dense.hasOut_denseChainDyn 326 tab
+  have hz := Dense.size_denseChainDyn_le 326 tab
   refine ⟨⟨a,by simp [WF,scanReplay,startReplay,wf_dynPLIR,wf_resetDenseB,hw]⟩,?_,?_,?_⟩
   · simp [guardedScan,scanReplay,startReplay,hasOut,b,hasOut_dynPLIR,hasOut_resetDenseB,hs]
   · simp only [guardedScan,scanReplay,startReplay,sizeIR,c,sizeIR_dynPLIR,sizeIR_resetDenseB,
       blkSteps,List.length_nil,ite_true]; omega
   · intro t
-    have := Dense.cost_denseChainDyn_le 334 tab t
+    have := Dense.cost_denseChainDyn_le 326 tab t
     simp only [guardedScan,scanReplay,startReplay,cost,d,cost_dynPLIR,cost_resetDenseB,
       blkSteps,List.length_nil,ite_true]; omega
 
-theorem guarded_safe (tab : List Word) (ht : tab.length = 1340) : SafeStage (guardedScan tab) := by
+theorem guarded_safe (tab : List Word) (ht : tab.length = 1308) : SafeStage (guardedScan tab) := by
   refine ⟨(guarded_static tab ht).1,?_⟩
   intro c π log s hp hq htop hs hz
   let I := crTape c π log
@@ -86,7 +86,7 @@ theorem guarded_safe (tab : List Word) (ht : tab.length = 1340) : SafeStage (gua
   rw [BoundsOk]
   split
   next he =>
-    have len : 18264 ≤ π.size := short.mp he
+    have len : 17888 ≤ π.size := short.mp he
     have size : XB.mem6B ≤ u.M.size := by unfold u; rw [size_sem]; omega
     obtain ⟨hv,off,zero,_⟩ := startReplay_sem c π log u hp hu size
     let v := semXIR I startReplay u
@@ -94,7 +94,7 @@ theorem guarded_safe (tab : List Word) (ht : tab.length = 1340) : SafeStage (gua
       unfold v; rw [size_sem]; exact le_trans (by decide) size
     have nl : NoLoopT startReplay := ⟨noLoop_dynPLIR,noLoop_resetDenseB⟩
     exact ⟨boundsOk_of_noLoopT' nl _,
-      Dense.bounds_denseChainDyn c π log 334 tab (by omega) len hq htop v
+      Dense.bounds_denseChainDyn c π log 326 tab (by omega) len hq htop v
         (Dense.virtualOf_model c π log v len hv zero) sz off⟩
   next => trivial
 end Packed674.Machine.Chain

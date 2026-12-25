@@ -59,7 +59,7 @@ theorem obtained (h : a.Valid L (Chain.sparseRestore π)) (wire : SparseInput π
     ∃ d : Inputs, d.message 0 a.exec.first.block = T ∧ Obtained d 0 a.start a.exec.first.block a.weight t := by
   rw [beforeFinish,semXIR_seq,semXIR_seq]
   have prep := initStage_scan c π a.front L hp hq ht
-    ((by decide : 19638 ≤ 20728).trans wire.fits)
+    ((by decide : 19638 ≤ 20320).trans wire.fits)
     h.clean (wire.front.trans h.expanded) h.hist
   dsimp only at prep ⊢
   generalize semXIR (crTape c π L) initStage

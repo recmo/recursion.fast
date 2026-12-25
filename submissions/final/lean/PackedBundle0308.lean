@@ -1,4 +1,5 @@
-import SparsePack023
+import CompactEval
+import CompactProjection
 import UnifiedDotDirect
 import PackedClaim
 import CompactBVerify
@@ -27,14 +28,14 @@ def unaryBody : Array (Nat × Nat) :=
   frontSpec.extract 6 157 ++
     ((List.replicate 20 (3,6)) ++ List.flatten (List.replicate 20 [(0,4),(3,7)]) ++
       [(0,6),(3,7)] ++ List.flatten (List.replicate 21 [(0,4),(3,7)]) ++
-      [(0,2),(3,7),(0,62),(3,20)]).toArray
+      List.flatten (List.replicate 6 [(0,2),(3,7)]) ++ [(3,20)]).toArray
 
 def schedule : List Lvm6.V.Item :=
-  spongePartB P17B ++ unaryTyped ++ P17B.subT.bus ++ ringPartB P17B
+  spongePartB P17B ++ unaryTyped ++ [.G 2] ++ V.rep 5 (rnd 1 1) ++ [.G 0]
 
-def packedSize := 6208
-def dataEnd := 6088
-def logicalSize := 7224
+def packedSize := 5800
+def dataEnd := 5672
+def logicalSize := 6848
 
 set_option maxRecDepth 10000 in
 theorem layout : Lvm6.hdrLen P17B = 840 ∧
@@ -42,7 +43,7 @@ theorem layout : Lvm6.hdrLen P17B = 840 ∧
 
 def expand (pi : ByteArray) : Option ByteArray := do
   guard (pi.size ≥ packedSize)
-  guard (pi[0]! == 0x53 && pi[7]! == 3 && pi[packedSize-3]! < 32 && pi[packedSize-2]! == 0 && pi[packedSize-1]! == 0)
+  guard (pi[0]! == 0x53 && pi[7]! == 3 && pi[packedSize-6]! == 0 && pi[packedSize-5]! == 0 && pi[packedSize-4]! == 0 && pi[packedSize-3]! == 0 && pi[packedSize-2]! == 0 && pi[packedSize-1]! == 0)
   let stream := pi.extract 1 7 ++ pi.extract dataEnd packedSize
   let mut out := ByteArray.mk Cert.magicB.toArray
   out := pushU64LE (pushU64LE out 1) 131072
@@ -57,7 +58,7 @@ def expand (pi : ByteArray) : Option ByteArray := do
       guard (tag = 3)
       out := pushU64LE out (extractBitsU64 stream bit n)
       bit := bit+n
-  guard (off = dataEnd ∧ bit = 989 ∧ out.size = logicalSize)
+  guard (off = dataEnd ∧ bit = 1024 ∧ out.size = logicalSize)
   return out
 
 -- The two OOD claims belonged to the old commitment. Batch only the
@@ -65,7 +66,8 @@ def expand (pi : ByteArray) : Option ByteArray := do
 open Lvm6.Subfield32.Fast
 open Lvm6.Tower32 (betaFE2)
 
-def frontClaim := Packed674.Unified.Terminal.Grid.sparseDirect
+def frontClaim (x : Hdr) := VF.guard Packed674.Unified.Terminal.liveOk
+  (Packed674.Compact.observe Packed674.Compact.eval x)
 
 def finishFactored (target : FE2) (dot : Dot7) (c : Wire.Cursor)
     (initial : Digest × Array Sample) : OProg Bool :=

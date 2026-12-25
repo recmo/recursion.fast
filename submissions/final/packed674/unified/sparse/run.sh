@@ -6,9 +6,12 @@ u=submissions/final/packed674/unified
 crates=$(realpath "${PACKED674_STAGE:-.lake/674work/native-agent/release}/src/crates")
 mkdir -p "$out"
 test ! -e "$out/inplace.bin"
-source_args=()
-if [[ -n ${TERMINAL_SRC:-} ]]; then source_args+=("$TERMINAL_SRC"); fi
-python3 -B "$u/sparse/stage.py" "$crates" "$out" "${source_args[@]}"
+if [[ -z ${TERMINAL_SRC:-} ]]; then
+    TERMINAL_SRC="$out/terminal"
+    ps -eo pid,etime,rss,comm --sort=-rss | head
+    python3 -B "$u/terminal/stage_fast11.py" "$crates" "$TERMINAL_SRC" "${2:?packed matrix}"
+fi
+python3 -B "$u/sparse/stage.py" "$crates" "$out" "$TERMINAL_SRC"
 cat > "$out/Cargo.toml" <<EOF2
 [package]
 name = "unified_sparse_open"

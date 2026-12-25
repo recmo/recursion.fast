@@ -305,14 +305,14 @@ set_option maxRecDepth 8000
 
 def physical (c : FClaim) : FClaim := ⟨reindex c.f,c.v⟩
 
-private theorem ma_sum {n : Nat} {α : Type} (s : Finset α) (f : α → List E2 → E2)
+theorem ma_sum {n : Nat} {α : Type} (s : Finset α) (f : α → List E2 → E2)
     (h : ∀ i, IsMA n (f i)) : IsMA n (fun p => ∑ i ∈ s, f i p) := by
   classical
   induction s using Finset.induction_on with
   | empty => simpa using isMA_const 0 n
   | @insert a s ha ih => simpa only [sum_insert ha] using (h a).add ih
 
-private theorem from_mle {n : Nat} {c : StackClaim6} (h : Ring.Claim.Mle n c) :
+theorem from_mle {n : Nat} {c : StackClaim6} (h : Ring.Claim.Mle n c) :
     IsMA n c.1 := by
   have hm := (multiaffine_iff_mle n c).mpr h
   refine (ma_sum univ (fun i : Fin (2^n) => fun p => c.1 (boolPt n i) * eqPt (boolPt n i) p)

@@ -2114,6 +2114,12 @@ mod packed512 {
                     tb.rows_b.resize(k * width, F(0));
                 }
 
+                // Scratch can still contain a previous, denser commitment.
+                // The same live lanes are overwritten in all eight blocks.
+                let live = 8 * packs8.len() + tail4.iter().map(|p| p.1).sum::<usize>();
+                if live < width {
+                    tb.rows_b[..k * width].fill(F(0));
+                }
                 let Tree8Buf {
                     work8,
                     uv8,
@@ -2556,6 +2562,7 @@ mod packed {
 
     #[allow(dead_code)]
     pub struct Prepared {
+        width: usize,
         twiddles: Vec<F>,
         columns: Vec<Vec<F>>,
         packs8: Vec<Vec<[u64; 8]>>,
@@ -2567,9 +2574,14 @@ mod packed {
             let k = columns[0].len();
             assert!(k.is_power_of_two() && k <= 65536);
             let t = cantor(2 * k);
-            let cols = parallel::map_collect(columns.len(), |i| {
+            // Preserve the leaf stride while omitting trailing zero polynomials.
+            // In the sparse terminal layout this removes eight of 32 columns.
+            let width = columns.len();
+            assert!(columns.iter().all(|c| c.len() == k));
+            let live = columns.iter().rposition(|c| c.iter().any(|&v| v != ZERO))
+                .map_or(0, |i| i + 1);
+            let cols = parallel::map_collect(live, |i| {
                 let mut a = columns[i].clone();
-                assert_eq!(a.len(), k);
                 #[cfg(not(feature = "monomial"))]
                 monomial(&mut a);
                 a.reverse();
@@ -2631,6 +2643,7 @@ mod packed {
             }
             Self {
                 twiddles: t,
+                width,
                 columns: cols,
                 packs8,
                 tail4_for_512,
@@ -2645,8 +2658,11 @@ mod packed {
             let log_k = k.trailing_zeros() as usize;
             let t = &self.twiddles;
             assert_eq!(2 * k, t.len());
-            let width = self.columns.len();
+            let width = self.width;
             assert_eq!(rows.len(), k * width);
+            if self.columns.len() < width {
+                rows.fill(ZERO);
+            }
             #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
             let use_avx512 = !cfg!(test) || std::env::var_os("BALANCED_SCALAR").is_none();
 
@@ -2767,7 +2783,7 @@ mod packed {
 
         pub fn blocks8(&self, points8: &[F], mut on_block: impl FnMut(usize, &[F])) {
             let k = self.twiddles.len() / 2;
-            let width = self.columns.len();
+            let width = self.width;
             assert_eq!(points8.len(), 8 * k);
             #[cfg(all(target_arch = "x86_64", target_feature = "avx512f", target_feature = "avx512bw", target_feature = "vpclmulqdq"))]
             if !cfg!(test) || std::env::var_os("BALANCED_SCALAR").is_none() {
@@ -2827,6 +2843,29 @@ mod packed {
             }
         }
     }
+    #[test]
+    fn balanced_crt_zero_suffix() {
+        let k = 64;
+        let points = vec![ONE; 8 * k];
+        for live in [32, 24, 22, 0, 1, 31] {
+            let mut cols = vec![vec![ZERO; k]; 32];
+            for col in &mut cols[..live] {
+                col[0] = ONE;
+            }
+            let prep = Prepared::new(&cols);
+            let mut expected = [ZERO; 32];
+            expected[..live].fill(ONE);
+            let check = |rows: &[F]| {
+                assert_eq!(rows.len(), 32 * k);
+                assert!(rows.chunks_exact(32).all(|row| row == expected));
+            };
+            let mut rows = vec![ONE; 32 * k];
+            prep.block(&points[..k], &mut rows);
+            check(&rows);
+            prep.blocks8(&points, |_, rows| check(rows));
+        }
+    }
+
     #[test]
     fn balanced_crt() {
         for j in 2..=8 {

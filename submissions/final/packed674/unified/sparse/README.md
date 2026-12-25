@@ -1,50 +1,11 @@
 # Sparse first-layer rows
 
-The first complete offline fixture measured **40,492 proof bytes** with
-1,118 terminal queries. It used the real signed intermediate from the
-shortened stream and a local oracle for BEEP. See [the in-place wire
-and measurements](Transport.md) for what was checked.
-
-## Building the sparse candidate
-
-Start in the repository Nix development shell with the staged native
-sources, static glibc and matrix from [native packaging](../terminal/package.md).
-Set `run` to the prior certified joint run. Use fresh output directories
-for both CPU tiers and the archive. Keep `UNIFIED_WIRE=sparse` set for
-both stages so the native and Lean codecs match. Packaging checks the
-wire marker on each native tier. The candidate sets
-`UNIFIED_BUNDLE=compact` before packaging. The intermediate sources
-remain outside the archive for comparison. Set it to `1` for bundling
-alone, or `0` for the unbundled development tree.
-
-```bash
-u=submissions/final/packed674/unified
-w=$PWD/.lake/674work/unified
-export UNIFIED_WIRE=sparse UNIFIED_BUNDLE=compact
-ps -eo pid,etime,rss,comm --sort=-rss | head
-bash "$u/terminal/package-native.sh" "$w/sparse-native" "$w/term-matrix.packed" "$w/sparse-entry"
-bash "$u/package.sh" "$run" "$w/sparse-entry" "$w/sparse-package"
-(cd "$w/sparse-package" && sha256sum --quiet -c SHA256SUMS)
-```
-
-The [staging script](assemble.py) applies the 17/12/10 opening schedule,
-restores omitted row suffixes and packed nonces, specializes the verifier
-dispatch, then installs the physical stack permutation. The verifier
-checks the restored proof while the extractor reads the physical tape.
-The inverse page map recovers the logical witness for both copies of J.
-The sparse terminal uses 455,671 machine statements and the total is
-1,016,406. Candidates 20 and 24 passed clean certification. A later source
-revision needs a new certificate. See [the release log](../../../plan.md)
-for individual measurements and pending checks.
-
-After `rf-cert final`, set `cert` to the clean run directory. Compare every
-archived Lean file with the compiled source tree, check the assembly
-digests from the linker record, and check the verifier and prover hashes.
-If the replay used a different path, supply its actual executable below.
-
-```bash
-python3 -B "$u/audit_package.py" "$w/sparse-package" "$cert" --replay-binary "$cert/bin/prover"
-```
+The [terminal build](../terminal/open.md) uses 17/11/9 openings and
+packs 169 live pages into 176 available pages. The [release scripts](../README.md#release-staging-and-badge-checks)
+package the checked-in Lean sources with the corresponding assembly.
+The extractor restores the logical witness for both copies of the signed
+intermediate argument. The terminal uses 456,501 machine statements,
+bringing the total to 1,017,236.
 
 ## Compact Lean build
 

@@ -9,7 +9,7 @@ import sys
 
 def pack(raw):
     magic, n, m = struct.unpack_from("<8sQQ", raw)
-    assert magic == b"UniTy001" and n == 2104722 and m == 3312
+    assert magic == b"UniTy001" and n in (2104722, 1988475) and m == 3312
     assert len(raw) == 24 * (1 + n + m)
     at = 24 * (1 + m)
     coeff = {}

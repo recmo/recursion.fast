@@ -309,21 +309,21 @@ theorem draw_route {l : Layer} {a d : Digest} {ps : List Nat}
     · cases hr
   · cases h
 
-theorem on_disk (h : View π front v) (a n : Nat) (lo : 6344 ≤ a) (hi : a+n ≤ 17248) :
-    piece v (a+1016,n) = π.extract a (a+n) := by
+theorem on_disk (h : View π front v) (a n : Nat) (lo : 5936 ≤ a) (hi : a+n ≤ 16840) :
+    piece v (a+1048,n) = π.extract a (a+n) := by
   dsimp only [piece]
-  rw [show a+1016+n = a+n+1016 by omega,h.disk _ _ lo (by omega) hi]
+  rw [show a+1048+n = a+n+1048 by omega,h.disk _ _ lo (by omega) hi]
 
 theorem high_seed {l : Layer} {initial : Digest × Array Packed674.Sample} {u : Cursor}
-    {high : ByteArray} (h : View π front v) (low : 6344 ≤ o) (hi : o+200 ≤ 17248)
+    {high : ByteArray} (h : View π front v) (low : 5936 ≤ o) (hi : o+200 ≤ 16840)
     (a : CursorAt L v π p o 0 c) (read : Success L (takeBytes 64) c high u)
     (seeded : Success L (Wire.seed l) u initial t) :
-    Route L v (draws (o+1016) 104 29) c.st t.st ∧ t.pi = π ∧ t.k = o+200 ∧
+    Route L v (draws (o+1048) 104 29) c.st t.st ∧ t.pi = π ∧ t.k = o+200 ∧
     t.pending = π.extract (o+104) (o+200) := by
   obtain ⟨_,rfl,_,rfl⟩ := take_ok read
   have empty : c.pending = .empty := by simp [a.pending]
   have q : Wire.seedQuery {c with k := c.k+64,pending := c.pending ++ c.pi.extract c.k (c.k+64)} =
-      digestBytes c.st ++ piece v (o+1016,104) := by
+      digestBytes c.st ++ piece v (o+1048,104) := by
     rw [on_disk h _ _ low (by omega)]
     simp only [Wire.seedQuery,empty,ByteArray.empty_append,a.file,a.pos,Nat.add_zero,
       ByteArray.extract_append_extract,Nat.min_eq_left (show o ≤ o+64 by omega),
@@ -335,30 +335,30 @@ theorem high_seed {l : Layer} {initial : Digest × Array Packed674.Sample} {u : 
 
 theorem auth_route {l : Layer} {root : Digest} {cs : Array (FE2 × FE2)} {poly : Array FE2}
     {r : Cursor} {n : Nat} {out : Array Packed674.Sample} {mix : FE2} {price : Nat}
-    (h : View π front v) (lo : 6344 ≤ o) (hi : o+208+l.draws*rowBytes l+8 ≤ 17248)
+    (h : View π front v) (lo : 5936 ≤ o) (hi : o+208+l.draws*rowBytes l+8 ≤ 16840)
     (early : (l == .last) = false) (anchor : Anchored L c.st)
     (file : c.pi = π) (pos : c.k = o+200) (pending : c.pending = π.extract (o+104) (o+200))
     (auth : Success L (authenticate l root cs poly) c (n,out) r)
     (grouped : Success L (Wire.group price) r mix t) :
-    Route L v ([(o+1016+104,96)] ++ draws (o+1016+200) 8 l.extra ++
-      [(o+1016+208,l.draws*rowBytes l+8)]) c.st t.st ∧
-      Route L v ([(o+1016+104,96)] ++ draws (o+1016+200) 8 l.extra) c.st r.st ∧
+    Route L v ([(o+1048+104,96)] ++ draws (o+1048+200) 8 l.extra ++
+      [(o+1048+208,l.draws*rowBytes l+8)]) c.st t.st ∧
+      Route L v ([(o+1048+104,96)] ++ draws (o+1048+200) 8 l.extra) c.st r.st ∧
       t.pi = π ∧ t.k = o+208+l.draws*rowBytes l+8 ∧ t.pending = .empty := by
   obtain ⟨_,pr,_,d,ps,_,mem,draw,_,_⟩ := auth_run auth anchor
   obtain ⟨kr,br⟩ := auth_offsets auth
   obtain ⟨_,mg,_,_,pt,kt,bt⟩ := group_ok grouped
-  have head : Route L v [(o+1016+104,96)] c.st d := by
+  have head : Route L v [(o+1048+104,96)] c.st d := by
     apply Route.one
-    rw [show o+1016+104 = o+104+1016 by omega,on_disk h _ _ (by omega) (by omega)]
+    rw [show o+1048+104 = o+104+1048 by omega,on_disk h _ _ (by omega) (by omega)]
     rw [pending] at mem
     exact mem
-  have mid : Route L v (draws (o+1016+200) 8 l.extra) d r.st := by
+  have mid : Route L v (draws (o+1048+200) 8 l.extra) d r.st := by
     apply draw_route (ps := ps)
-    rw [show o+1016+200 = o+200+1016 by omega,on_disk h _ _ (by omega) (by omega)]
+    rw [show o+1048+200 = o+200+1048 by omega,on_disk h _ _ (by omega) (by omega)]
     rwa [file,pos] at draw
-  have tail : Route L v [(o+1016+208,l.draws*rowBytes l+8)] r.st t.st := by
+  have tail : Route L v [(o+1048+208,l.draws*rowBytes l+8)] r.st t.st := by
     apply Route.one
-    rw [show o+1016+208 = o+208+1016 by omega,on_disk h _ _ (by omega) (by omega)]
+    rw [show o+1048+208 = o+208+1048 by omega,on_disk h _ _ (by omega) (by omega)]
     rw [br,early,pr,file,kr,pos] at mg
     simp only [Bool.false_eq_true,ite_false] at mg
     rw [ByteArray.extract_append_extract,Nat.min_eq_left (by omega),Nat.max_eq_right (by omega)] at mg
@@ -484,7 +484,7 @@ set_option maxHeartbeats 450000
 
 theorem LiveTranscript.execution {book : Log → Ledger} {L : Log} {vk c : Digest} {pi : Proof}
     (h : LiveTranscript book L vk c pi) :
-    6400 ≤ pi.size ∧ ∃ (front : ByteArray) (u : Wire.Cursor) (last : NS), ∃ (initial : Digest × Array Sample), ∃ i target dot sizes eq t, ∃ exec : BEEP.Execution,
+    5992 ≤ pi.size ∧ ∃ (front : ByteArray) (u : Wire.Cursor) (last : NS), ∃ (initial : Digest × Array Sample), ∃ i target dot sizes eq t, ∃ exec : BEEP.Execution,
       Front.expand pi = some front ∧ Wire.Anchored L last.st ∧ FrozenRoot .first L initial.1 i ∧
       (∀ k : NS → OProg Bool, (k last).runLog L = some true →
         (driveN front [] Front.schedule (Front.startState u) k).runLog L = some true) ∧
@@ -497,14 +497,14 @@ theorem LiveTranscript.execution {book : Log → Ledger} {L : Log} {vk c : Diges
         exec.first.block.seed.query = Wire.seedQuery {pi,st,k := Front.packedSize} ∧
         initial.2 = BEEP.seedSamples exec.first.block.seed.draw u.pending) ∧
       (projectWith dot eq == eq.required) = true ∧
-      ∃ d, let q := digestBytes last.st ++ ((last.buf ++ pi.extract 6344 6392) ++ pi.extract 6392 6400)
+      ∃ d, let q := digestBytes last.st ++ ((last.buf ++ pi.extract 5936 5984) ++ pi.extract 5984 5992)
            Chain L q ∧ (q,d) ∈ L ∧ Wire.ticket d < Wire.fee 4 ∧ Wire.fieldOf d = eq.lambda.toE2 := by
   obtain ⟨front,_,st,u,initial,he,_,_,_,_,anchor,seeded,rest⟩ := h.front.start
   obtain ⟨i,frozen⟩ := frozen_seed seeded anchor h.clean (by change 0 + 72 ≤ queryCap; decide)
   obtain ⟨ha,hp,hk,_⟩ := Wire.seed_run seeded anchor
   obtain ⟨last,target,dot,sizes,eq,t,hl,hr,off,buf,claim,op,test⟩ := Front.after_seed rest
   obtain ⟨len,chain,d,hm,paid,field⟩ := Wire.opening_mix op (hl ha)
-  change u.k = 6344 at hk
+  change u.k = 5936 at hk
   change u.pi = pi at hp
   simp only [Wire.mixRequest,hk,hp] at len chain hm
   obtain ⟨exec,run,pin,vals⟩ := BEEP.Execution.run ⟨⟨seeded,anchor⟩⟩ (hl ha) op
@@ -598,7 +598,7 @@ set_option maxRecDepth 10000
 variable {L : Log} {c t : Cursor} {π front v : Proof} {p o : Nat}
 
 def between (k : Fin 3) (o : Nat) :=
-  bridge (o+816+1016) (tree k).extra ((tree k).draws*rowBytes (tree k))
+  bridge (o+816+1048) (tree k).extra ((tree k).draws*rowBytes (tree k))
 
 structure Milestones (L : Log) (v π : Proof) (p o : Nat) (k : Fin 3) (z : Wire.State)
     (e : Early) : Prop where
@@ -610,9 +610,9 @@ structure Milestones (L : Log) (v π : Proof) (p o : Nat) (k : Fin 3) (z : Wire.
 
 theorem early_trace {k : Fin 3} {s z : Wire.State} {e : Early}
     (h : View π front v) (run : EarlyRun L k s z c t e)
-    (lo : 6344 ≤ o) (hi : o+816+208+(tree k).draws*rowBytes (tree k)+8 ≤ 17248)
+    (lo : 5936 ≤ o) (hi : o+816+208+(tree k).draws*rowBytes (tree k)+8 ≤ 16840)
     (early : (tree k == .last) = false) (anchor : Anchored L c.st)
-    (fit : Fits p (four (o+1016))) (link : Fits (p+17) (between k o))
+    (fit : Fits p (four (o+1048))) (link : Fits (p+17) (between k o))
     (a : CursorAt L v π p o 0 c) :
     Captured L v p e.block.challenges ∧ Milestones L v π p o k z e ∧ Anchored L t.st ∧
     CursorAt L v π (p+17+(between k o).length) (o+816+208+(tree k).draws*rowBytes (tree k)+8) 0 t := by
@@ -640,7 +640,7 @@ theorem early_trace {k : Fin 3} {s z : Wire.State} {e : Early}
   · refine beforeDraw.step link.right.head ?_
     have mem := run.auth.mem
     rw [bp] at mem
-    rw [show o+816+1016+104 = o+816+104+1016 by omega,on_disk h _ _ (by omega) (by omega)]
+    rw [show o+816+1048+104 = o+816+104+1048 by omega,on_disk h _ _ (by omega) (by omega)]
     exact mem
   · have rem := link.right
     rw [← List.append_assoc] at rem
@@ -652,19 +652,19 @@ structure ScheduleFit : Prop where
   header : span 1 = (0,840)
   seed : Fits 2 (draws 840 40 29)
   front : Fits 32 frontSpans
-  mix : span 211 = (7360,56)
-  first : Fits 212 (four 7416)
-  left : Fits 229 (between 0 6400)
-  middle : Fits 265 (four 12800)
-  right : Fits 282 (between 1 11784)
-  last : Fits 317 (four 16648)
+  mix : span 203 = (6984,56)
+  first : Fits 204 (four 7040)
+  left : Fits 221 (between 0 5992)
+  middle : Fits 257 (four 12424)
+  right : Fits 274 (between 1 11376)
+  last : Fits 309 (four 16272)
 
 theorem schedule_fit : ScheduleFit := by
   have f := fits_all
   unfold schedule at f
   have initialFact : Fits 0 initialSpans := f.left.left.left.left.left.left.left
   have body : Fits 32 frontSpans := f.left.left.left.left.left.left.right
-  have a : Fits ((initialSpans ++ frontSpans).length+0) [(7360,56)] := by
+  have a : Fits ((initialSpans ++ frontSpans).length+0) [(6984,56)] := by
     simpa only [Nat.zero_add,Nat.add_zero] using f.left.left.left.left.left.right
   have i : initialSpans.length = 32 := rfl
   have x := lengths.1
@@ -685,7 +685,7 @@ theorem starting {st d : Digest} {u : Cursor} {last : V.NS}
       (V.driveN front [] Front.schedule (Front.startState u) k).runLog L = some true)
     (empty : last.buf.isEmpty = true) (anchor : Anchored L last.st)
     (run : e.Run L {u with st := last.st,pending := last.buf} goal initial eq) :
-    At L v 211 last.st ∧ Anchored L e.v.st ∧ CursorAt L v π 212 6400 0 e.v := by
+    At L v 203 last.st ∧ Anchored L e.v.st ∧ CursorAt L v π 204 5992 0 e.v := by
   have sf := schedule_fit
   have beginAt := at_header (v := v) uniq first (st := st) (by
     change (digestBytes d ++ v.extract 0 840,st) ∈ L
@@ -693,51 +693,51 @@ theorem starting {st d : Digest} {u : Cursor} {last : V.NS}
   have q : Wire.seedQuery {pi := π,st,k := Front.packedSize} =
       digestBytes st ++ piece v (840,40) := by
     simp only [Wire.seedQuery,Front.packedSize,ByteArray.empty_append,ByteArray.extract_append_extract,
-      Nat.min_eq_left (by decide : 6208 ≤ 6208+32),Nat.max_eq_right (by decide : 6208+32 ≤ 6208+40)]
-    exact congrArg (digestBytes st ++ ·) (h.seed 6208 6248 (by decide) (by decide) (by decide)).symm
+      Nat.min_eq_left (by decide : 5800 ≤ 5800+32),Nat.max_eq_right (by decide : 5800+32 ≤ 5800+40)]
+    exact congrArg (digestBytes st ++ ·) (h.seed 5800 5840 (by decide) (by decide) (by decide)).symm
   obtain ⟨seed,fp,kp,bp⟩ := seed_route seeded _ _ q
-  change u.k = 6344 at kp
+  change u.k = 5936 at kp
   change u.pi = π at fp
   have frontRoute := front_route h bp drive
   have entered := frontRoute _ sf.front (seed _ sf.seed beginAt)
   rw [lengths.1] at entered
-  change At L v 211 last.st at entered
+  change At L v 203 last.st at entered
   obtain ⟨_,content,_,hu⟩ := take_ok run.answers
   obtain ⟨_,mem,_,_,file,pos,buf⟩ := group_ok run.mix
   have noBuf : last.buf = .empty := by simpa [ByteArray.isEmpty] using empty
-  have query : (digestBytes last.st ++ piece v (7360,56),e.v.st) ∈ L := by
+  have query : (digestBytes last.st ++ piece v (6984,56),e.v.st) ∈ L := by
     rw [hu,content] at mem
     simp only [noBuf,ByteArray.empty_append,kp,fp,ByteArray.extract_append_extract,
-      Nat.min_eq_left (by decide : 6344 ≤ 6344+48),
-      Nat.max_eq_right (by decide : 6344+48 ≤ 6344+48+8)] at mem
-    rw [show piece v (7360,56) = π.extract 6344 6400 from
-      on_disk h 6344 56 (by decide) (by decide)]
+      Nat.min_eq_left (by decide : 5936 ≤ 5936+48),
+      Nat.max_eq_right (by decide : 5936+48 ≤ 5936+48+8)] at mem
+    rw [show piece v (6984,56) = π.extract 5936 5992 from
+      on_disk h 5936 56 (by decide) (by decide)]
     exact mem
   refine ⟨entered,⟨_,anchor.extend _,query⟩,entered.step sf.mix query,?_,?_,by simp [buf]⟩
   · rw [file,hu]; exact fp
   · rw [pos,hu]; change u.k+48+8 = _; rw [kp]
 
 structure HistoryAt (L : Log) (v π : Proof) (e : Execution) : Prop where
-  first : CursorAt L v π 212 6400 0 e.v
-  left : Milestones L v π 212 6400 0 e.a e.first
-  middle : CursorAt L v π 265 11784 0 e.i
-  right : Milestones L v π 265 11784 1 e.b e.middle
-  last : CursorAt L v π 317 15632 0 e.j
-  cs₀ : Captured L v 212 e.first.block.challenges
-  cs₁ : Captured L v 265 e.middle.block.challenges
-  cs₂ : Captured L v 317 e.last.challenges
+  first : CursorAt L v π 204 5992 0 e.v
+  left : Milestones L v π 204 5992 0 e.a e.first
+  middle : CursorAt L v π 257 11376 0 e.i
+  right : Milestones L v π 257 11376 1 e.b e.middle
+  last : CursorAt L v π 309 15224 0 e.j
+  cs₀ : Captured L v 204 e.first.block.challenges
+  cs₁ : Captured L v 257 e.middle.block.challenges
+  cs₂ : Captured L v 309 e.last.challenges
 
 theorem history {e : Execution} {goal : FE2} {initial : Digest × Array Packed674.Sample} {eq : Equation}
     (h : View π front v) (run : e.Run L c goal initial eq)
-    (anchor : Anchored L e.v.st) (a : CursorAt L v π 212 6400 0 e.v) :
+    (anchor : Anchored L e.v.st) (a : CursorAt L v π 204 5992 0 e.v) :
     HistoryAt L v π e := by
   have sf := schedule_fit
   obtain ⟨l₀,b₀,h₁,a₁⟩ := early_trace h run.first (by decide) (by decide) (by decide)
     anchor sf.first sf.left a
-  change CursorAt L v π 265 11784 0 e.i at a₁
+  change CursorAt L v π 257 11376 0 e.i at a₁
   obtain ⟨l₁,b₁,_,a₂⟩ := early_trace h run.middle (by decide) (by decide) (by decide)
     h₁ sf.middle sf.right a₁
-  change CursorAt L v π 317 15632 0 e.j at a₂
+  change CursorAt L v π 309 15224 0 e.j at a₂
   obtain ⟨_,_,_,fold,_⟩ := run.last.terminalLink
   exact ⟨a,b₀,a₁,b₁,a₂,l₀,l₁,(folds_trace h fold.run (by decide) (by decide) sf.last a₂).1⟩
 
@@ -856,7 +856,7 @@ theorem input_layout {L : Log} {pi : Proof} {st : Digest} {u : Cursor}
     (run : e.Run L {u with st := last.st,pending := last.buf} target initial eq) :
     InputLayout pi initial e := by
   obtain ⟨_,pu,ku,_⟩ := seed_run seeded start
-  change u.k = 6344 at ku
+  change u.k = 5936 at ku
   change u.pi = pi at pu
   have root₀ : RootBytes 0 pi initial.1 := by
     refine ⟨{pi,st,k := Front.packedSize},rfl,rfl,?_,(seed_root seeded).symm⟩
@@ -891,7 +891,7 @@ set_option autoImplicit false
 set_option maxHeartbeats 550000
 set_option maxRecDepth 10000
 
-def startAt : Fin 3 → Nat | 0 => 212 | 1 => 265 | 2 => 317
+def startAt : Fin 3 → Nat | 0 => 204 | 1 => 257 | 2 => 309
 def atPair (k : Fin 3) (j : Nat) := startAt k + delta j
 
 def pairCopies (k : Fin 3) (j : Nat) : List (Bool × Nat × Nat) :=
@@ -954,9 +954,9 @@ theorem copied_level {k : Fin 3} {cs : Array (FE2 × FE2)}
   intro j hj
   obtain ⟨a,b,ha,hb,ea,eb⟩ := h.2 ⟨j,hj⟩
   let p := atPair k j
-  have bound : p+1 < 334 := by
+  have bound : p+1 < 326 := by
     have d : delta j ≤ 15 := by unfold delta; split <;> decide
-    have top : startAt k ≤ 317 := by fin_cases k <;> decide
+    have top : startAt k ≤ 309 := by fin_cases k <;> decide
     unfold p atPair; omega
   have ra := answers p (by omega) a ha
   have rb := answers (p+1) bound b hb
@@ -1014,21 +1014,21 @@ theorem Trail.state (a : Trail L v t p s) (b : Trail R w t q d)
     exact Option.some.inj (h.answer.symm.trans (eq.trans g.answer))
 
 theorem Trail.front_eq (a : Trail L v t p s) (b : Trail R w t q d)
-    (view : View π front v) (otherView : View ρ other w) (hi : 211 ≤ p) : front = other := by
-  have pre := a.prefix b 211 hi (by decide)
+    (view : View π front v) (otherView : View ρ other w) (hi : 203 ≤ p) : front = other := by
+  have pre := a.prefix b 203 hi (by decide)
   rw [schedule_fit.mix] at pre
-  change v.extract 0 7360 = w.extract 0 7360 at pre
-  have sub (x y : Nat) (hx : x ≤ y) (hy : y ≤ 7360) : v.extract x y = w.extract x y := by
+  change v.extract 0 6984 = w.extract 0 6984 at pre
+  have sub (x y : Nat) (hx : x ≤ y) (hy : y ≤ 6984) : v.extract x y = w.extract x y := by
     have eq := congrArg (fun z : Proof => z.extract x y) pre
     simpa only [ByteArray.extract_extract,Nat.zero_add,Nat.min_eq_left hy,Nat.min_eq_right hy] using eq
   have head := sub 0 840 (by decide) (by decide)
   rw [view.header,otherView.header] at head
-  have body := sub (840+136) (7224+136) (by decide) (by decide)
-  rw [view.body 840 7224 le_rfl (by decide) le_rfl,
-    otherView.body 840 7224 le_rfl (by decide) le_rfl] at body
+  have body := sub (840+136) (6848+136) (by decide) (by decide)
+  rw [view.body 840 6848 le_rfl (by decide) le_rfl,
+    otherView.body 840 6848 le_rfl (by decide) le_rfl] at body
   have eq := congrArg₂ (fun x y : ByteArray => x ++ y) head body
   rw [ByteArray.extract_append_extract,ByteArray.extract_append_extract,
-    Nat.min_eq_left (by decide : 0 ≤ 840),Nat.max_eq_right (by decide : 840 ≤ 7224)] at eq
+    Nat.min_eq_left (by decide : 0 ≤ 840),Nat.max_eq_right (by decide : 840 ≤ 6848)] at eq
   rw [← view.hf,ByteArray.extract_zero_size,show front.size = other.size from view.hf.trans otherView.hf.symm,
     ByteArray.extract_zero_size] at eq
   exact eq

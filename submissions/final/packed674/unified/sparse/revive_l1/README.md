@@ -29,7 +29,4 @@ cmp regenerated.lean revive_l1/PackedBandLayer1.lean
 ```
 
 The release uses the checked-in grids. No optimizer runs during staging.
-Use `UNIFIED_WIRE=fast11 UNIFIED_SEARCH=first UNIFIED_BUNDLE=compact`
-with the native and Lean packaging scripts. Use `--fast 11` with
-`audit_paths.py` after secure replay. The smaller middle domain 17/12/9
-alternative is `fast12` and uses `--fast 12`.
+Use `--fast 11` with `audit_paths.py` after secure replay.

@@ -2386,13 +2386,13 @@ def frontSpans := msgsAux [] Front.schedule 976 96
 
 def initialSpans : List Span := [(0,0),(0,840)] ++ draws 840 40 29
 
-def schedule : List Span := initialSpans ++ frontSpans ++ [(7360,56)] ++
-  four 7416 ++ bridge 8232 3 4352 ++ four 12800 ++ bridge 13616 2 2816 ++ four 16648
+def schedule : List Span := initialSpans ++ frontSpans ++ [(6984,56)] ++
+  four 7040 ++ bridge 7856 3 4352 ++ four 12424 ++ bridge 13240 2 2816 ++ four 16272
 
-def validSpan (m : Span) : Prop := m.1 % 8 = 0 ∧ m.2 % 8 = 0 ∧ m.1+m.2 ≤ 18264
+def validSpan (m : Span) : Prop := m.1 % 8 = 0 ∧ m.2 % 8 = 0 ∧ m.1+m.2 ≤ 17888
 instance (m : Span) : Decidable (validSpan m) := by unfold validSpan; infer_instance
 
-theorem lengths : frontSpans.length = 179 ∧ schedule.length = 334 := by decide +kernel
+theorem lengths : frontSpans.length = 171 ∧ schedule.length = 326 := by decide +kernel
 theorem aligned : schedule.all (fun m => decide (validSpan m)) := by decide +kernel
 
 attribute [local irreducible] schedule
@@ -2415,26 +2415,26 @@ def target (v : Proof) (p : Nat) (st : Digest) :=
 def replayEntry (p : Nat) : List Word :=
   [toWord (32+(span p).2),toWord (5+(span p).1/8),0,0]
 
-def replayTab : List Word := (List.range 335).flatMap replayEntry
+def replayTab : List Word := (List.range 327).flatMap replayEntry
 
 theorem replayEntry_length (p : Nat) : (replayEntry p).length = 4 := rfl
 
-theorem replayTab_length : replayTab.length = 1340 := by
+theorem replayTab_length : replayTab.length = 1308 := by
   have h : ∀ n : Nat, ((List.range n).flatMap replayEntry).length = 4 * n := fun n => by
     rw [List.length_flatMap]
     simp only [replayEntry_length, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
     exact Nat.mul_comm _ _
-  exact h 335
+  exact h 327
 
-theorem replayTab_spec (c : Digest) (v : Proof) (L : Log) (hv : 18264 ≤ v.size) :
-    TabW (crTape c v L) (target v) 334 replayTab := by
+theorem replayTab_spec (c : Digest) (v : Proof) (L : Log) (hv : 17888 ≤ v.size) :
+    TabW (crTape c v L) (target v) 326 replayTab := by
   refine ⟨replayTab_length,fun p hp hpN => ?_⟩
-  have addr := getD_flatMap4 replayEntry replayEntry_length 335 p 1 (by omega) (by decide)
+  have addr := getD_flatMap4 replayEntry replayEntry_length 327 p 1 (by omega) (by decide)
   change replayTab.getD (4*p+1) 0 = toWord (5 + (span p).1 / 8) at addr
   obtain ⟨a,b,e⟩ := span_valid p
   rw [addr, toNat_toWord (by omega)]
   refine ⟨by omega, fun hlt st => ?_⟩
-  have len := getD_flatMap4 replayEntry replayEntry_length 335 p 0 (by omega) (by decide)
+  have len := getD_flatMap4 replayEntry replayEntry_length 327 p 0 (by omega) (by decide)
   change replayTab.getD (4*p) 0 = toWord (32 + (span p).2) at len
   have sz : (target v p st).size = 32 + (span p).2 := by
     rw [target, ite_eq_right hp.ne', ByteArray.size_append,

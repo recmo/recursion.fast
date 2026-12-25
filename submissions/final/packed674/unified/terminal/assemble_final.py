@@ -10,34 +10,6 @@ HERE = Path(__file__).resolve().parent
 checkpoint = runpy.run_path(str(HERE.parent / "assemble.py"))
 stage, TIERS = checkpoint["stage"], checkpoint["TIERS"]
 
-# build-final.sh builds both terminal engines for x86-64-v2. Only the
-# accelerated one also requires legacy PCLMULQDQ (leaf 1 ECX bit 1).
-# No AVX state is needed. The recursive dispatcher already established v2.
-# Use a separate frame so CPUID's RBX clobber and unwind information stay
-# local. The tail jump forwards the original return address and alignment
-# to the zero-argument extern "C" hook, which may return on ordinary steps.
-V2_DISPATCH = """
-    .pushsection .text.unified_v2_step,"ax",@progbits
-    .type .Lunified_v2_step,@function
-.Lunified_v2_step:
-    .cfi_startproc
-    pushq %rbx
-    .cfi_adjust_cfa_offset 8
-    .cfi_offset %rbx, -16
-    movl $1, %eax
-    xorl %ecx, %ecx
-    cpuid
-    popq %rbx
-    .cfi_adjust_cfa_offset -8
-    .cfi_restore %rbx
-    testl $2, %ecx
-    jnz unified_step_lvm_unifiedaccelerated
-    jmp unified_step_lvm_unifiedportable
-    .cfi_endproc
-    .size .Lunified_v2_step, .-.Lunified_v2_step
-    .popsection
-"""
-
 
 def inject(text, tier):
     # The pinned stream::run accepts exactly the two bytes of "go" after
@@ -58,9 +30,7 @@ def inject(text, tier):
     ).match(text, start + len(label))
     if after is None:
         raise ValueError(f"{tier} unexpected post-go control flow")
-    target = ".Lunified_v2_step" if tier == "v2" else "unified_step_lvm_unifiedaccelerated"
-    text = text[:after.end()] + f"\tcallq\t{target}\n" + text[after.end():]
-    return text + V2_DISPATCH if tier == "v2" else text
+    return text[:after.end()] + "\tcallq\tunified_step_lvm_unifiedaccelerated\n" + text[after.end():]
 
 
 def main():
@@ -70,7 +40,6 @@ def main():
     parser.add_argument("build", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--step", type=int, default=15)
-    parser.add_argument("--single-terminal", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     if any(args.output.iterdir()):
@@ -78,20 +47,14 @@ def main():
     stage(args.base, args.output, args.step)
     for tier in TIERS:
         file = args.output / f"prover-{tier}.s"
-        if args.single_terminal and tier == "v4p":
+        if tier == "v4p":
             file.unlink()  # freshly staged optional weak symbol
             continue
-        text = inject(file.read_text(), tier)
-        if args.single_terminal and tier == "v2":
-            assert text.endswith(V2_DISPATCH) and text.count("callq\t.Lunified_v2_step") == 1
-            text = text.removesuffix(V2_DISPATCH).replace("callq\t.Lunified_v2_step",
-                                                        "callq\tunified_step_lvm_unifiedaccelerated")
-        file.write_text(text)
+        file.write_text(inject(file.read_text(), tier))
     for name in ("dispatch.s", "qblob.s", "qblob_leaf.s"):
         shutil.copyfile(args.base / name, args.output / name)
     shutil.copyfile(args.handoff, args.output / "handoff.s")
-    for engine in (("accelerated",) if args.single_terminal else ("portable", "accelerated")):
-        shutil.copyfile(args.build / f"asm-{engine}/final.s", args.output / f"unified-{engine}.s")
+    shutil.copyfile(args.build / "asm-accelerated/final.s", args.output / "unified-accelerated.s")
     sizes = [f.stat().st_size for f in args.output.iterdir()]
     limits = tomllib.loads(Path("harness/season.toml").read_text())["entry"]
     for key, used in (("prover_files", len(sizes)), ("prover_bytes", sum(sizes)), ("file_bytes", max(sizes))):

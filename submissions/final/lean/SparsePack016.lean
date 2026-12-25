@@ -27,13 +27,12 @@ def fast (ev : List FE2 → FE2) : VF FastResult :=
 
 theorem twin {ly : Lay} {ev : List FE2 → FE2} (ok : PhiOk ev program ly) :
     TwinF FastResult.decode (phase ly) (fast ev) := by
-  unfold phase fast
+  unfold phase phaseOn fast
   refine tw_bind tw_zero fun z => ?_
   refine twP_bind (tw_wireSumQ2B z.2 _ rfl) fun w _ => ?_
   refine tw_pure ?_
   simp only [FastResult.decode, woD, scD, l2D, toE2_phiG4F ok, List.map_append]
   rw [← PhB.wireMES_single_eq_phiG4E]
-  rfl
 
 end Packed674.Unified.Terminal.Wire
 end ScopeUnifiedWireFast

@@ -68,31 +68,32 @@ set_option autoImplicit false
 set_option maxHeartbeats 5000000
 set_option maxRecDepth 100000
 
-def finishUnary : XIR := .seq (normalization 0) (.seq Sparse.install (.seq unpack emit))
+def finishWith (r : Sparse.Routing) : XIR := .seq (normalization 0) (.seq r.install (.seq unpack emit))
+def finishUnary : XIR := finishWith Sparse.routing
 def terminal : XIR := endProgram finishUnary
 
-attribute [local irreducible] normalization Sparse.install unpack emit
+attribute [local irreducible] normalization Sparse.Routing.install unpack emit
 
-theorem finish_static (t : Nat) :
-    SafeStage finishUnary ∧ outs finishUnary t ≤ outCap ∧ sizeIR finishUnary ≤ 124908 ∧
-    Lvm.X.cost finishUnary t ≤ 832000000000 := by
+theorem finish_static (r : Sparse.Routing) (t : Nat) :
+    SafeStage (finishWith r) ∧ outs (finishWith r) t ≤ outCap ∧ sizeIR (finishWith r) ≤ 124908 ∧
+    Lvm.X.cost (finishWith r) t ≤ 832000000000 := by
   obtain ⟨wf,nl,no,sz,ct⟩ := normalization_static 0 t
-  obtain ⟨a,b,c,d,e⟩ := Sparse.install_static t
+  obtain ⟨a,b,c,d,e⟩ := r.install_static t
   obtain ⟨ew,en,ec,eo⟩ := bounded t
   have uw : WF unpack := by unfold unpack; exact ⟨XB.wf_unpackIR _ _,XB.wf_unpackIR _ _⟩
   have un : NoLoopT unpack := by unfold unpack; exact ⟨XB.noLoopT_unpackIR _ _,XB.noLoopT_unpackIR _ _⟩
-  have fixed : NoLoopT finishUnary := ⟨nl,b,un,en⟩
+  have fixed : NoLoopT (finishWith r) := ⟨nl,b,un,en⟩
   refine ⟨⟨⟨wf,a,uw,ew⟩,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' fixed s⟩,?_,?_,?_⟩
-  · simp only [finishUnary,outs,no_outputs _ _ no,no_outputs _ _ c,unpack,XB.outs_unpackIR,zero_add]
+  · simp only [finishWith,outs,no_outputs _ _ no,no_outputs _ _ c,unpack,XB.outs_unpackIR,zero_add]
     exact eo
-  · simp only [finishUnary,sizeIR,sz,unpack,XB.sizeIR_unpackIR,measured.1]
+  · simp only [finishWith,sizeIR,sz,unpack,XB.sizeIR_unpackIR,measured.1]
     omega
   · have bd : 57176+32*(Basis.conversionCost 0+1) ≤ 831000000000 := by decide
-    rw [finishUnary,Lvm.X.cost,Lvm.X.cost,Lvm.X.cost,ct,ec,unpack,Lvm.X.cost,XB.cost_unpackIR,XB.cost_unpackIR]
+    rw [finishWith,Lvm.X.cost,Lvm.X.cost,Lvm.X.cost,ct,ec,unpack,Lvm.X.cost,XB.cost_unpackIR,XB.cost_unpackIR]
     unfold XB.halfStrideB
     exact (Nat.add_le_add (Nat.add_le_add bd (Nat.add_le_add (Nat.add_le_add e (le_refl _)) (le_refl _))) (le_refl _)).trans (by decide)
 
-def terminalWords : Nat := 457363
+def terminalWords : Nat := 456501
 
 theorem terminal_size : sizeIR terminal = terminalWords := by decide +kernel
 
@@ -100,7 +101,7 @@ theorem total_size : (Machine.machine terminal).body.size = terminalWords + 5607
   rw [Machine.program_words,terminal_size]
 
 theorem resources : TerminalOk terminal ∧ sizeIR terminal ≤ 487841 :=
-  ⟨(end_resources finishUnary finish_static).1,by rw [terminal_size]; decide⟩
+  ⟨(end_resources finishUnary (finish_static Sparse.routing)).1,by rw [terminal_size]; decide⟩
 
 end Packed674.Unified.Emit
 end ScopeUnifiedFinish
@@ -126,7 +127,7 @@ structure Checked (vk c : Digest) (q : Stack) (h : Header) : Prop where
   signed : SigOk vk (traceDigest (packet q).tr) (packet q).σ = true
   replayed : (replay decision h).runSeq (packet q).tr = some true
 
-attribute [local irreducible] packet unpack finishUnary emit normalization Sparse.install semXIR decodeWit
+attribute [local irreducible] packet unpack finishUnary emit normalization Sparse.Routing.install semXIR decodeWit
 
 theorem Checked.rel {vk c : Digest} {q : Stack} {h : Header} (ok : Checked vk c q h) :
     Rel (accV dispatch vk) c (output q h) := by
@@ -140,30 +141,30 @@ theorem packet_padded (q : Stack) : packet (padded q) = packet q := by
   unfold packet lane
   rw [padded_unpack]
 
-theorem finish_sem (I : Array Word) (s : St) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
+theorem finish_sem (r : Sparse.Routing) (I : Array Word) (s : St) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
     (empty : s.o = #[]) (q : Stack) (T : Tup E2 4)
     (hd : DegLE (Recovery.degree 0) T) (atMem : DecodedAt 0 T s.M)
-    (children : q = Sparse.logical (stackOf (stackPacked T)))
+    (children : q = r.stack (stackOf (stackPacked T)))
     {vk c : Digest} {h : Header} (ok : Checked vk c q h) :
-    decodeWit (semXIR I finishUnary s).o.toList = some (output q h) := by
+    decodeWit (semXIR I (finishWith r) s).o.toList = some (output q h) := by
   subst q
   let a := semXIR I (normalization 0) s
-  let b := semXIR I Sparse.install a
+  let b := semXIR I r.install a
   let z := semXIR I unpack b
   obtain ⟨ha,data,_⟩ := normalization_sem 0 T I s hs hz hd atMem
   have size : XB.mem6B ≤ a.M.size := by unfold a; rw [size_sem]; exact hz
-  obtain ⟨hb,heap⟩ := Sparse.install_sem T I a ha size data
+  obtain ⟨hb,heap⟩ := r.install_sem T I a ha size data
   have room : XB.mem6B ≤ b.M.size := by unfold b; rw [size_sem]; exact size
   have no : b.o = #[] := by
     unfold b a
-    rw [sem_o _ _ _ (Sparse.install_static 0).2.2.1,sem_o _ _ _ (normalization_static 0 0).2.2.1,empty]
+    rw [sem_o _ _ _ (r.install_static 0).2.2.1,sem_o _ _ _ (normalization_static 0 0).2.2.1,empty]
   obtain ⟨hz',out,got⟩ := unpack_sem I b hb room _ heap
   rw [packet_padded] at got
   have read : parse (child z.M tB6 (tB6+34875)).π = some h := by rw [got]; exact ok.read
   have eq := node_sem I z hz' tB6 (tB6+34875) (by decide)
     (by change tB6 + 34875 < 2^40; decide) (by decide) (by decide)
   rw [binding _ _ _ h read,got,out,no,Array.toList_empty,List.nil_append] at eq
-  rw [finishUnary,semXIR_seq,semXIR_seq,semXIR_seq,emit]
+  rw [finishWith,semXIR_seq,semXIR_seq,semXIR_seq,emit]
   change decodeWit (semXIR I (nodeOut tB6 (tB6+34875)) z).o.toList = _
   rw [eq]
   exact decodeWit_witWords _ (fits_of_rel ok.rel)
@@ -273,7 +274,7 @@ theorem recover (h : Packet.Paid a L (Chain.sparseRestore π) vk c u extra) (wir
   obtain ⟨d,msg,got⟩ := result
   have atT : DecodedAt 0 T s.M := msg ▸ got.2.2.2
   have deg : DegLE (Recovery.degree 0) T := msg ▸ got.2.1
-  exact finish_sem _ s got.1 sz empty _ T deg atT rfl checked
+  exact finish_sem Sparse.routing _ s got.1 sz empty _ T deg atT rfl checked
 
 /-- This must follow from the terminal circuit constraints on the recovered
     stack. No random-oracle property of the private trace is required. -/

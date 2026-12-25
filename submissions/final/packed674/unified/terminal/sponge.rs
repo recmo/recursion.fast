@@ -1,6 +1,6 @@
 //! Transpose the terminal sponge and typed end claims onto the packed stack.
 //! The last 1152 rows of the 29/32 sponge reduction use row 2559.
-use crate::stack::*;
+use super::stack::*;
 use primitives::field::{F64, F128 as E};
 use verifier::subdomain::{contract, expand};
 include!("tau.rs");
@@ -119,12 +119,12 @@ pub fn dot(w: &[E], q: &[u64]) -> E {
         .sum()
 }
 
-fn add(w: &mut [E], i: usize, scale: E, e: [E; 2]) {
-    w[2 * i] += scale * e[0];
-    w[2 * i + 1] += scale * e[1];
+fn add(emit: &mut impl FnMut(usize, E), i: usize, scale: E, e: [E; 2]) {
+    emit(2 * i, scale * e[0]);
+    emit(2 * i + 1, scale * e[1]);
 }
 
-fn sponge(w: &mut [E], sp: &Sponge, bottom: bool, scale: E, inv: usize) {
+fn sponge(emit: &mut impl FnMut(usize, E), sp: &Sponge, bottom: bool, scale: E, inv: usize) {
     assert_eq!((sp.point.len(), sp.weights.len()), (15, 1600));
     let p: Vec<_> = sp.point.iter().map(|&x| frob(x, inv)).collect();
     let weights: Vec<_> = sp.weights.iter().map(|&x| frob(x, inv)).collect();
@@ -136,10 +136,10 @@ fn sponge(w: &mut [E], sp: &Sponge, bottom: bool, scale: E, inv: usize) {
             let col = e.map(|a| a * seg[m]);
             let seg_idx = m - usize::from(bottom);
             for (row, &v) in r[..ROWS].iter().enumerate() {
-                add(w, cell(seg_idx, l, row), v, col);
+                add(emit, cell(seg_idx, l, row), v, col);
             }
             add(
-                w,
+                emit,
                 cell(seg_idx, l, ROWS - 1),
                 r[ROWS..ACTIVE].iter().copied().sum(),
                 col,
@@ -150,7 +150,7 @@ fn sponge(w: &mut [E], sp: &Sponge, bottom: bool, scale: E, inv: usize) {
         }
         let col = e.map(|a| a * seg[0]);
         for row in (1..TRACE).chain(2452..2483) {
-            add(w, cell(5, l, row - 1), r[row], col);
+            add(emit, cell(5, l, row - 1), r[row], col);
         }
         if l >= 17 {
             continue;
@@ -158,46 +158,59 @@ fn sponge(w: &mut [E], sp: &Sponge, bottom: bool, scale: E, inv: usize) {
         for (row, &v) in r[..TRACE].iter().enumerate() {
             let i = 17 * row + l;
             if i < 34875 {
-                add(w, STREAM + i, v, col);
+                add(emit, STREAM + i, v, col);
             }
         }
         for row in TRACE..2501 {
-            add(w, x_cell(row - TRACE, l), r[row], col);
+            add(emit, x_cell(row - TRACE, l), r[row], col);
         }
     }
 }
 
 /// Add one of the 32 conjugate linear forms to the output vector.
-pub fn conjugate(w: &mut [E], sp: &[Sponge; 2], ry: &[E], mu: E, k: usize, scale: E) {
+fn conjugate(
+    emit: &mut impl FnMut(usize, E),
+    sp: &[Sponge; 2],
+    ry: &[E],
+    mu: E,
+    k: usize,
+    scale: E,
+) {
     let inv = (128 - k) % 128;
-    sponge(w, &sp[0], true, scale, inv);
+    sponge(emit, &sp[0], true, scale, inv);
     let mu = frob(mu, inv);
-    sponge(w, &sp[1], false, scale * mu, inv);
+    sponge(emit, &sp[1], false, scale * mu, inv);
     let hi = eq(&ry[14..], E::ONE);
     let mut planes = E::ZERO;
     for i in 0..13 {
         planes += frob(hi[32 + i], inv).mul_base(F64(TAU[i]));
     }
     let p: Vec<_> = ry[..14].iter().map(|&x| frob(x, inv)).collect();
-    for (cell, v) in w[2 * BIT..]
-        .iter_mut()
-        .zip(eq(&p, scale * mu.square() * planes))
-    {
-        *cell += v;
+    for (i, v) in eq(&p, scale * mu.square() * planes).into_iter().enumerate() {
+        emit(2 * BIT + i, v);
     }
 }
 
 pub fn evaluations(q: &[u64], sp: &[Sponge; 2], ry: &[E], mu: E) -> [E; 32] {
-    // Bound temporary storage to eight 32 MiB vectors even on wider hosts.
-    let groups = parallel::map_collect(8, |group| {
-        let mut w = vec![E::ZERO; 1 << 21];
-        std::array::from_fn::<_, 4, _>(|offset| {
-            w.fill(E::ZERO);
-            conjugate(&mut w, sp, ry, mu, 4 * group + offset, E::ONE);
-            dot(&w, q)
-        })
+    // Accumulate directly. Repeated coordinates add by linearity, so the
+    // first pass needs neither dense weights nor a separate dot product.
+    let values = parallel::map_collect(32, |k| {
+        let mut sum = E::ZERO;
+        conjugate(
+            &mut |i, v| {
+                if q[i] != 0 {
+                    sum += v.mul_base(F64(q[i]));
+                }
+            },
+            sp,
+            ry,
+            mu,
+            k,
+            E::ONE,
+        );
+        sum
     });
-    let ts: [E; 32] = std::array::from_fn(|k| groups[k / 4][k % 4]);
+    let ts: [E; 32] = values.try_into().unwrap();
     let total: E = ts.iter().enumerate().map(|(i, &t)| frob(t, i)).sum();
     assert_eq!(
         total,
@@ -214,7 +227,7 @@ pub fn batch(w: &mut [E], sp: &[Sponge; 2], ry: &[E], mu: E, scales: &[E; 32]) {
     let parts = parallel::map_collect(8, |group| {
         let mut part = vec![E::ZERO; n];
         for k in 4 * group..4 * group + 4 {
-            conjugate(&mut part, sp, ry, mu, k, scales[k]);
+            conjugate(&mut |i, v| part[i] += v, sp, ry, mu, k, scales[k]);
         }
         part
     });

@@ -188,7 +188,7 @@ set_option maxHeartbeats 450000
 
 theorem LiveTranscript.opening {book : Log → Ledger} {L : Log} {vk c : Digest} {pi : Proof}
     (h : LiveTranscript book L vk c pi) :
-    6400 ≤ pi.size ∧ ∃ (front : ByteArray) (u : Wire.Cursor) (last : NS), ∃ (initial : Digest × Array Sample), ∃ i target dot sizes eq t,
+    5992 ≤ pi.size ∧ ∃ (front : ByteArray) (u : Wire.Cursor) (last : NS), ∃ (initial : Digest × Array Sample), ∃ i target dot sizes eq t,
       Front.expand pi = some front ∧ Wire.Anchored L last.st ∧ FrozenRoot .first L initial.1 i ∧
       (∀ k : NS → OProg Bool, (k last).runLog L = some true →
         (driveN front [] Front.schedule (Front.startState u) k).runLog L = some true) ∧
@@ -197,14 +197,14 @@ theorem LiveTranscript.opening {book : Log → Ledger} {L : Log} {vk c : Digest}
         some ((target,dot),[]) ∧
       Wire.Success L (Wire.opening target initial) {u with st := last.st,pending := last.buf}
         (sizes,eq) t ∧ (projectWith dot eq == eq.required) = true ∧
-      ∃ d, let q := digestBytes last.st ++ ((last.buf ++ pi.extract 6344 6392) ++ pi.extract 6392 6400)
+      ∃ d, let q := digestBytes last.st ++ ((last.buf ++ pi.extract 5936 5984) ++ pi.extract 5984 5992)
            Chain L q ∧ (q,d) ∈ L ∧ Wire.ticket d < Wire.fee 4 ∧ Wire.fieldOf d = eq.lambda.toE2 := by
   obtain ⟨front,_,st,u,initial,he,_,_,_,_,anchor,seeded,rest⟩ := h.front.start
   obtain ⟨i,frozen⟩ := frozen_seed seeded anchor h.clean (by change 0 + 72 ≤ queryCap; decide)
   obtain ⟨ha,hp,hk,_⟩ := Wire.seed_run seeded anchor
   obtain ⟨last,target,dot,sizes,eq,t,hl,hr,off,buf,claim,op,test⟩ := Front.after_seed rest
   obtain ⟨len,chain,d,hm,paid,field⟩ := Wire.opening_mix op (hl ha)
-  change u.k = 6344 at hk
+  change u.k = 5936 at hk
   change u.pi = pi at hp
   simp only [Wire.mixRequest,hk,hp] at len chain hm
   exact ⟨len,front,u,last,initial,i,target,dot,sizes,eq,t,he,hl ha,frozen,hr,off,buf,claim,op,test,
@@ -718,7 +718,7 @@ set_option maxHeartbeats 450000
 
 -- The two intermediate high tails and the terminal polynomial all start
 -- at word boundaries because the variable paths are serialized last.
-def highOffset : Fin 3 → Nat | 0 => 7216 | 1 => 12600 | 2 => 16448
+def highOffset : Fin 3 → Nat | 0 => 6808 | 1 => 12192 | 2 => 16040
 
 def tapeRange (src dst n : Nat) :=
   (List.range n).map (fun i => (false,5+src+i,dst+i))

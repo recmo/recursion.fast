@@ -31,27 +31,20 @@ def liveLay : Lay :=
 namespace Matrix
 open Lvm6.V
 
-private def checkEntries (ka : Array (FE2 × Nat)) (P : PT) : Bool :=
-  let ks := ka.map (·.2)
-  let ix := mkIx ka
-  let st := P.foldG (stepK ks ix) ⟨true, ka.map (·.1), []⟩
-  let sa := st.side.toArray
-  P.okBG && st.ok && (zpassK ks ix st.D).all (· == 0) && (zpassF sa (mkIx sa) (sa.map (·.1))).all (· == 0)
-
 private def validate (ka : Array (FE2 × Nat)) (m : Cache) : Bool :=
-  checkEntries ka m.table && twinOK false m.even && twinOK true m.odd &&
+  Packed674.Compact.checkEntries ka m.table && twinOK false m.even && twinOK true m.odd &&
   m.plain.okB && m.plain.gk.size == 1 && (m.plain.gk.getD 0 default).l == 11 &&
   gk2lOk (m.plain.gk.getD 0 default) m.plan && gk2lOk m.even m.evenPlan
 
 /-- The row array is local to this function. Only the compact matrix
     representation and its validation result survive initialization. -/
 def buildChecked (q : Program) (ly : Lay) : Cache × Bool :=
-  let entries := rowsKG q ly
+  let entries := Packed674.Compact.rows q ly
   let m := build entries
   (m, validate entries m)
 
 theorem buildChecked_eq (q : Program) (ly : Lay) :
-    (buildChecked q ly).1 = build (rowsKG q ly) ∧
+    (buildChecked q ly).1 = build (Packed674.Compact.rows q ly) ∧
     (buildChecked q ly).2 = (buildChecked q ly).1.checked q ly := ⟨rfl, rfl⟩
 
 end Matrix

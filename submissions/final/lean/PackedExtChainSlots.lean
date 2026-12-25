@@ -20,10 +20,10 @@ def raw (start n : Nat) : List Slot :=
 -- with the other words and add the five high bits afterwards.
 def nonce (bit n : Nat) : Slot :=
   if bit+n ≤ 48 then (8+bit,n)
-  else if 48 ≤ bit then (8*6088+(bit-48),n) else (54,2)
+  else if 48 ≤ bit then (8*5672+(bit-48),n) else (54,2)
 
 def unpack (π : Proof) (s : Slot) : ByteArray :=
-  if s = (54,2) then putLE64 (extractBitsNat π 54 2 + 4 * extractBitsNat π (8*6088) 5)
+  if s = (54,2) then putLE64 (extractBitsNat π 54 2 + 4 * extractBitsNat π (8*5672) 5)
     else inflateWord π s
 
 def bodySlots : List Slot → Nat → Nat → List Slot
@@ -33,10 +33,10 @@ def bodySlots : List Slot → Nat → Nat → List Slot
     else nonce bit n :: bodySlots tail w (bit+n)
 
 def validBody : List Slot → Nat → Nat → Bool
-  | [],w,bit => decide (w = 761 ∧ bit = 989)
+  | [],w,bit => decide (w = 709 ∧ bit = 1024)
   | (tag,n)::tail,w,bit =>
-    if tag = 0 then decide (w+n ≤ 761) && validBody tail (w+n) bit
-    else decide (n < 64 ∧ bit+n ≤ 1008 ∧
+    if tag = 0 then decide (w+n ≤ 709) && validBody tail (w+n) bit
+    else decide (n < 64 ∧ bit+n ≤ 1072 ∧
       (bit+n ≤ 48 ∨ 48 ≤ bit ∨ bit = 46 ∧ n = 7) ∧ (bit = 46 → n = 7)) &&
       validBody tail w (bit+n)
 
@@ -47,8 +47,8 @@ abbrev PieceSpec := Nat × Nat × Nat
 def pieceSlots (s : PieceSpec) : List Slot :=
   if s.2.1 = 64 then raw s.1 s.2.2 else List.replicate s.2.2 (s.1,s.2.1)
 
-def sparseSeed : List PieceSpec := [(776, 64, 4), (60928, 21, 1), (781, 64, 12)]
-def sparseDisk : List PieceSpec := [(793, 64, 6), (60949, 10, 1), (800, 64, 20), (60959, 21, 1), (821, 64, 24), (60980, 21, 1), (846, 64, 26), (61001, 22, 1), (873, 64, 28), (61023, 22, 1), (902, 64, 12), (61045, 15, 1), (915, 64, 12), (61060, 35, 1), (928, 64, 24), (0, 65, 8), (960, 64, 24), (0, 65, 8), (992, 64, 24), (0, 65, 8), (1024, 64, 24), (0, 65, 8), (1056, 64, 24), (0, 65, 8), (1088, 64, 24), (0, 65, 8), (1120, 64, 24), (0, 65, 8), (1152, 64, 24), (0, 65, 8), (1184, 64, 24), (0, 65, 8), (1216, 64, 24), (0, 65, 8), (1248, 64, 24), (0, 65, 8), (1280, 64, 24), (0, 65, 8), (1312, 64, 24), (0, 65, 8), (1344, 64, 24), (0, 65, 8), (1376, 64, 24), (0, 65, 8), (1408, 64, 24), (0, 65, 8), (1440, 64, 24), (0, 65, 8), (61095, 12, 1), (1473, 64, 20), (61107, 15, 1), (1494, 64, 24), (61122, 15, 1), (1519, 64, 26), (61137, 16, 1), (1546, 64, 28), (61153, 16, 1), (1575, 64, 12), (61169, 11, 1), (1588, 64, 12), (61180, 37, 1), (1601, 64, 352), (61217, 12, 1), (1954, 64, 20), (61229, 12, 1), (1975, 64, 24), (61241, 12, 1), (2000, 64, 26), (61253, 12, 1), (2027, 64, 28), (61265, 13, 1), (2056, 64, 100)]
+def sparseSeed : List PieceSpec := [(725, 64, 4), (57536, 21, 1), (730, 64, 12)]
+def sparseDisk : List PieceSpec := [(742, 64, 6), (57557, 10, 1), (749, 64, 20), (57567, 21, 1), (770, 64, 24), (57588, 21, 1), (795, 64, 26), (57609, 22, 1), (822, 64, 28), (57631, 22, 1), (851, 64, 12), (57653, 15, 1), (864, 64, 12), (57668, 35, 1), (877, 64, 22), (0, 65, 10), (909, 64, 22), (0, 65, 10), (941, 64, 22), (0, 65, 10), (973, 64, 22), (0, 65, 10), (1005, 64, 22), (0, 65, 10), (1037, 64, 22), (0, 65, 10), (1069, 64, 22), (0, 65, 10), (1101, 64, 22), (0, 65, 10), (1133, 64, 22), (0, 65, 10), (1165, 64, 22), (0, 65, 10), (1197, 64, 22), (0, 65, 10), (1229, 64, 22), (0, 65, 10), (1261, 64, 22), (0, 65, 10), (1293, 64, 22), (0, 65, 10), (1325, 64, 22), (0, 65, 10), (1357, 64, 22), (0, 65, 10), (1389, 64, 22), (0, 65, 10), (57703, 12, 1), (1422, 64, 20), (57715, 15, 1), (1443, 64, 24), (57730, 15, 1), (1468, 64, 26), (57745, 16, 1), (1495, 64, 28), (57761, 16, 1), (1524, 64, 12), (57777, 11, 1), (1537, 64, 12), (57788, 37, 1), (1550, 64, 352), (57825, 12, 1), (1903, 64, 20), (57837, 12, 1), (1924, 64, 24), (57849, 12, 1), (1949, 64, 26), (57861, 12, 1), (1976, 64, 28), (57873, 13, 1), (2005, 64, 100)]
 
 def slots := headerSlots ++ sparseSeed.flatMap pieceSlots ++ bodySlots bodySpec 103 0 ++
   sparseDisk.flatMap pieceSlots
@@ -62,8 +62,8 @@ theorem slots_good : slots.all (fun s => decide
 theorem slots_split : slots[164]? = some (54,2) ∧
     (slots.take 164 ++ slots.drop 165).contains (54,2) = false := by decide +kernel
 
-theorem nonce_eq (π : Proof) (hp : 6208 ≤ π.size)
-    (bit width : Nat) (hw : width < 64) (fit : bit + width ≤ 1008)
+theorem nonce_eq (π : Proof) (hp : 5800 ≤ π.size)
+    (bit width : Nat) (hw : width < 64) (fit : bit + width ≤ 1072)
     (aligned : bit + width ≤ 48 ∨ 48 ≤ bit ∨ bit = 46 ∧ width = 7)
     (split : bit = 46 → width = 7) :
     unpack π (nonce bit width) = putLE64 (extractBitsU64 (stream π) bit width).toNat := by
@@ -76,7 +76,7 @@ theorem nonce_eq (π : Proof) (hp : 6208 ≤ π.size)
   next h =>
     split
     next h' =>
-      have ne : (8*6088+(bit-48),width) ≠ (54,2) := by simp; omega
+      have ne : (8*5672+(bit-48),width) ≠ (54,2) := by simp; omega
       simp only [unpack,ite_eq_right ne,inflateWord,ite_eq_right (by omega : width ≠ 65)]
     next => simp [unpack]
 
@@ -120,9 +120,9 @@ def pieceBytes (π : Proof) (s : PieceSpec) : ByteArray :=
 def sparseBytes (π : Proof) (xs : List PieceSpec) :=
   concatBytes (xs.map (pieceBytes π))
 
-def sparseFits (s : PieceSpec) := decide (s.2.1 = 64 → 8*(s.1+s.2.2) ≤ 17248)
+def sparseFits (s : PieceSpec) := decide (s.2.1 = 64 → 8*(s.1+s.2.2) ≤ 16840)
 
-theorem sparse_eq (π : Proof) (hp : 17248 ≤ π.size) (xs : List PieceSpec)
+theorem sparse_eq (π : Proof) (hp : 16840 ≤ π.size) (xs : List PieceSpec)
     (ok : xs.all sparseFits) :
     concatBytes ((xs.flatMap pieceSlots).map (unpack π)) = sparseBytes π xs := by
   induction xs with
@@ -138,11 +138,11 @@ theorem sparse_eq (π : Proof) (hp : 17248 ≤ π.size) (xs : List PieceSpec)
       rw [pieceSlots,if_pos h,raw_eq π _ _ ((of_decide_eq_true ok.1 h).trans hp)]
     next => rfl
 
-theorem sparseSeed_eq (π : Proof) (hp : 17248 ≤ π.size) :
+theorem sparseSeed_eq (π : Proof) (hp : 16840 ≤ π.size) :
     concatBytes ((sparseSeed.flatMap pieceSlots).map (unpack π)) = sparseBytes π sparseSeed :=
   sparse_eq π hp sparseSeed (by decide +kernel)
 
-theorem sparseDisk_eq (π : Proof) (hp : 17248 ≤ π.size) :
+theorem sparseDisk_eq (π : Proof) (hp : 16840 ≤ π.size) :
     concatBytes ((sparseDisk.flatMap pieceSlots).map (unpack π)) = sparseBytes π sparseDisk :=
   sparse_eq π hp sparseDisk (by decide +kernel)
 
@@ -159,27 +159,27 @@ theorem sparse_size (π : Proof) (xs : List Slot) :
     rw [ByteArray.size_append,hx,ih,List.length_cons]; omega
 
 def sparseSpill (π : Proof) :=
-  let moved := [6240,6392,6560,6760,6976,7208,7312,7416,11776,11944,12144,12360,
-    12592,12696,12800,15624,15792,15992,16208,16440,18560]
-  concatBytes (moved.map fun p => π.extract p (p+8)) ++ π.extract 7664 7680 ++
-    concatBytes ((List.range 16).map fun i => π.extract (7872+256*i) (7936+256*i))
+  let moved := [5832,5984,6152,6352,6568,6800,6904,7008,11368,11536,11736,11952,
+    12184,12288,12392,15216,15384,15584,15800,16032,18152]
+  concatBytes (moved.map fun p => π.extract p (p+8)) ++ π.extract 7240 7272 ++
+    concatBytes ((List.range 16).map fun i => π.extract (7448+256*i) (7528+256*i))
 
 def sparseTail (π : Proof) :=
-  π.extract 17248 18560 ++ unpack π (8*7616+350,34) ++ π.extract 18568 π.size ++ sparseSpill π
+  π.extract 16840 18152 ++ unpack π (8*7192+350,34) ++ π.extract 18160 π.size ++ sparseSpill π
 
 def sparseRestore (π : Proof) :=
-  π.extract 0 6208 ++ sparseBytes π sparseSeed ++ sparseBytes π sparseDisk ++ sparseTail π
+  π.extract 0 5800 ++ sparseBytes π sparseSeed ++ sparseBytes π sparseDisk ++ sparseTail π
 
-theorem sparse_sizes (π : Proof) (hp : 17248 ≤ π.size) :
-    (π.extract 0 6208).size = 6208 ∧ (sparseBytes π sparseSeed).size = 136 ∧
+theorem sparse_sizes (π : Proof) (hp : 16840 ≤ π.size) :
+    (π.extract 0 5800).size = 5800 ∧ (sparseBytes π sparseSeed).size = 136 ∧
     (sparseBytes π sparseDisk).size = 10904 := by
   rw [ByteArray.size_extract,← sparseSeed_eq π hp,← sparseDisk_eq π hp,sparse_size,sparse_size]
   exact ⟨by omega,by decide +kernel⟩
 
-theorem sparse_seed (π : Proof) (hp : 17248 ≤ π.size) :
-    (sparseRestore π).extract 6208 6344 = sparseBytes π sparseSeed := by
+theorem sparse_seed (π : Proof) (hp : 16840 ≤ π.size) :
+    (sparseRestore π).extract 5800 5936 = sparseBytes π sparseSeed := by
   obtain ⟨ha,hb,_⟩ := sparse_sizes π hp
-  have hc : (π.extract 0 6208 ++ sparseBytes π sparseSeed).size = 6344 := by
+  have hc : (π.extract 0 5800 ++ sparseBytes π sparseSeed).size = 5936 := by
     rw [ByteArray.size_append,ha,hb]
   rw [sparseRestore,ByteArray.extract_append_left_exact _ _ _ _ (by rw [ByteArray.size_append,hc]; omega),
     ByteArray.extract_append_left_exact _ _ _ _ hc.ge,
@@ -187,12 +187,12 @@ theorem sparse_seed (π : Proof) (hp : 17248 ≤ π.size) :
   change (sparseBytes π sparseSeed).extract 0 136 = _
   rw [←hb,ByteArray.extract_zero_size]
 
-theorem sparse_disk (π : Proof) (hp : 17248 ≤ π.size) :
-    (sparseRestore π).extract 6344 17248 = sparseBytes π sparseDisk := by
+theorem sparse_disk (π : Proof) (hp : 16840 ≤ π.size) :
+    (sparseRestore π).extract 5936 16840 = sparseBytes π sparseDisk := by
   obtain ⟨ha,hb,hc⟩ := sparse_sizes π hp
-  have hd : (π.extract 0 6208 ++ sparseBytes π sparseSeed).size = 6344 := by
+  have hd : (π.extract 0 5800 ++ sparseBytes π sparseSeed).size = 5936 := by
     rw [ByteArray.size_append,ha,hb]
-  have he : (π.extract 0 6208 ++ sparseBytes π sparseSeed ++ sparseBytes π sparseDisk).size = 17248 := by
+  have he : (π.extract 0 5800 ++ sparseBytes π sparseSeed ++ sparseBytes π sparseDisk).size = 16840 := by
     rw [ByteArray.size_append,hd,hc]
   rw [sparseRestore,ByteArray.extract_append_left_exact _ _ _ _ he.ge,
     ByteArray.extract_append_right_exact _ _ _ _ hd.le,hd]

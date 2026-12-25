@@ -77,17 +77,17 @@ theorem extract_slice (p : Proof) (a b bit width : Nat) (hw : width ≤ 64) (fit
   have pow (i : Nat) : (256 : Nat)^i = 2^(8*i) := by rw [Nat.pow_mul]
   rw [pow,pow,div_low _ _ _ _ fit,Nat.div_div_eq_div_mul,← Nat.pow_add]
 
-def stream (π : Proof) := π.extract 1 7 ++ π.extract 6088 6208
+def stream (π : Proof) := π.extract 1 7 ++ π.extract 5672 5800
 
-theorem extract_stream (π : Proof) (hp : 6208 ≤ π.size)
-    (bit width : Nat) (hw : width ≤ 64) (fit : bit + width ≤ 1008)
+theorem extract_stream (π : Proof) (hp : 5800 ≤ π.size)
+    (bit width : Nat) (hw : width ≤ 64) (fit : bit + width ≤ 1072)
     (aligned : bit + width ≤ 48 ∨ 48 ≤ bit ∨ bit = 46 ∧ width = 7) :
     extractBitsNat (stream π) bit width =
       if bit + width ≤ 48 then extractBitsNat π (8+bit) width
-      else if 48 ≤ bit then extractBitsNat π (8*6088+(bit-48)) width
-      else extractBitsNat π 54 2 + 4 * extractBitsNat π (8*6088) 5 := by
+      else if 48 ≤ bit then extractBitsNat π (8*5672+(bit-48)) width
+      else extractBitsNat π 54 2 + 4 * extractBitsNat π (8*5672) 5 := by
   let a := π.extract 1 7
-  let b := π.extract 6088 6208
+  let b := π.extract 5672 5800
   have ha : a.data.toList.length = 6 := by simp [a]; omega
   have high : ofLE (stream π).data.toList / 2^48 = ofLE b.data.toList := by
     change ofLE (a ++ b).data.toList / 2^48 = _
@@ -106,14 +106,14 @@ theorem extract_stream (π : Proof) (hp : 6208 ≤ π.size)
   next h =>
     split
     next h' =>
-      rw [← extract_slice π 6088 6208 (bit-48) width hw (by omega),extract_all _ _ _ hw,
+      rw [← extract_slice π 5672 5800 (bit-48) width hw (by omega),extract_all _ _ _ hw,
         extract_all _ _ _ hw,← high,Nat.div_div_eq_div_mul,← Nat.pow_add,Nat.add_sub_of_le h']
     next h' =>
       obtain ⟨rfl,rfl⟩ : bit = 46 ∧ width = 7 := by omega
       change extractBitsNat (stream π) 46 7 =
-        extractBitsNat π (8*1+46) 2 + 4 * extractBitsNat π (8*6088+0) 5
+        extractBitsNat π (8*1+46) 2 + 4 * extractBitsNat π (8*5672+0) 5
       rw [← extract_slice π 1 7 46 2 (by decide) (by decide),
-        ← extract_slice π 6088 6208 0 5 (by decide) (by decide),
+        ← extract_slice π 5672 5800 0 5 (by decide) (by decide),
         extract_all _ _ _ (by decide),extract_all _ _ _ (by decide),extract_all _ _ _ (by decide),
         ← low,← high]
       omega

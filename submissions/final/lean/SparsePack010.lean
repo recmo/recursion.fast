@@ -1,3 +1,4 @@
+import CompactMatrix
 import SparsePack007
 import TerminalStorage
 import Lvm6VBRing
@@ -544,6 +545,7 @@ end ScopeUnifiedClaimBridge
 
 section ScopeUnifiedWire
 namespace Packed674.Unified.Terminal.Wire
+open Packed674.Compact.Matrix
 open Lvm6 Lvm6.Ty
 open Lvm6.PhB (wireSumQ2B)
 open Lvm (FE2 FK)
@@ -557,45 +559,48 @@ set_option maxHeartbeats 800000
 set_option maxRecDepth 8192
 
 variable {β : Type} [Finite β] {C : List Ev → Set β} {L₀ : ℕ} {εmax T : ℝ≥0∞}
-variable (Q : Program) (lay : Lay) (zq : β → ℕ → FK) (R : β → Prop)
+variable (Q : Program) (lay : Lay) (cols : Columns) (zq : β → ℕ → K) (R : β → Prop)
+
+noncomputable def summand (γ : E2) (rx : List E2) (q : β) :=
+  Lvm6.PhB.wireGES (substitute cols (entsE Q lay)) xVars (embed (zq q)) γ rx
 
 def End (γ : E2) (rx ry : List E2) (e : E2) (q : β) : Prop :=
-  e = wireGE Q lay (zq q) γ rx ry
+  e = summand Q lay cols zq γ rx q ry
 
 noncomputable def wireSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀)
-    (h0 : lay.Ok Q)
+    (h0 : lay.Ok Q) (bound : ∀ i < 2^yVars, ∀ j ∈ cols i, j < 2^yVars)
     (hγ : (L₀ : ℝ≥0∞) * errG gGamma 2 + 0 ≤ εmax) (hw : (L₀ : ℝ≥0∞) * errG gWire 2 + 0 ≤ εmax) (hT : T ≤ εmax)
     (rx v : List E2) :
     Spec (wireSumQ2B v)
-      (fun h ↦ rx.length = xVars ∧ v.length = 3 ∧ Doomed C (fun q ↦ v = vals3 Q lay (zq q) rx ∧ R q) h)
+      (fun h ↦ rx.length = xVars ∧ v.length = 3 ∧ Doomed C (fun q ↦ v = vals3 Q lay (restore cols (zq q)) rx ∧ R q) h)
       (fun w h ↦ w.2.1.1.length = yVars ∧
-        Doomed C (fun q ↦ End Q lay zq w.1 rx w.2.1.1 w.2.1.2 q ∧ R q) h) εmax 0 T := by
+        Doomed C (fun q ↦ End Q lay cols zq w.1 rx w.2.1.1 w.2.1.2 q ∧ R q) h) εmax 0 T := by
   exact if hz : rx.length = xVars ∧ v.length = 3 then by
     unfold wireSumQ2B
-    refine ((doomE2SampleSpec (T := 0) hst hcard (fun q ↦ v = vals3 Q lay (zq q) rx ∧ R q)
+    refine ((doomE2SampleSpec (T := 0) hst hcard (fun q ↦ v = vals3 Q lay (restore cols (zq q)) rx ∧ R q)
       (fun γ q ↦ Ty.wBatchE γ v =
-        tCubeSumF yVars (wireGE Q lay (zq q) γ rx) [] ∧ R q)
+        tCubeSumF yVars (summand Q lay cols zq γ rx q) [] ∧ R q)
       (errG gGamma 2) (fun q hq ↦ by
         by_cases hR : R q
-        · have hne : v ≠ vals3 Q lay (zq q) rx := fun h ↦ hq ⟨h, hR⟩
+        · have hne : v ≠ vals3 Q lay (restore cols (zq q)) rx := fun h ↦ hq ⟨h, hR⟩
           refine (avgE_mono fun c ↦ indE_mono fun h ↦ ⟨h.1, ?_⟩).trans
             (Ty.gamma_escapeE (by norm_num) hz.2 (by simp [vals3]) hne)
-          rw [h.2.1, wire_nilE Q lay h0 _ _ hz.1]
+          rw [h.2.1, summand, wire_start cols bound Q lay h0 _ _ _ hz.1]
         · exact (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2.2).trans
             ((avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le)) hγ).mono
       (fun _ hp ↦ hp.2.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun γ ↦ ?_
     refine (sumcheckGSpec (T := 0) hst hcard R
-      (Fm := fun q acc ↦ tCubeSumF yVars (wireGE Q lay (zq q) γ rx) acc)
-      (tCubeSumF_plainFamily yVars 2 _ fun q pre post ↦ polyLEF_wireGE Q lay (zq q) γ rx pre post)
+      (Fm := fun q acc ↦ tCubeSumF yVars (summand Q lay cols zq γ rx q) acc)
+      (tCubeSumF_plainFamily yVars 2 _ fun q pre post ↦ Lvm6.PhB.polyLEF_wireGES _ _ _ γ rx pre post)
       (count := 3) (by norm_num) (by norm_num) (g := gWire) (by norm_num) hw yVars [] _ (by simp)).bind'
       fun rf ↦ ?_
     exact if hry : rf.1.length = yVars then
       ((e2ReadSpec hst (fun q ↦ rf.2 = tCubeSumF yVars
-          (wireGE Q lay (zq q) γ rx) ([] ++ rf.1) ∧ R q)
+          (summand Q lay cols zq γ rx q) ([] ++ rf.1) ∧ R q)
           hT).mono
         (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun wEval ↦
       (Spec.ret (Post := fun w h ↦ w.2.1.1.length = yVars ∧
-          Doomed C (fun q ↦ End Q lay zq w.1 rx w.2.1.1 w.2.1.2 q ∧ R q) h) (γ, rf, wEval)).mono
+          Doomed C (fun q ↦ End Q lay cols zq w.1 rx w.2.1.1 w.2.1.2 q ∧ R q) h) (γ, rf, wEval)).mono
         (fun _ hp ↦ ⟨hry, Doomed.mono hp fun q ⟨hE, hR⟩ ↦
           ⟨by rw [List.nil_append, tCubeSumF_full _ _ hry]; exact hE, hR⟩⟩)
         (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
@@ -607,6 +612,7 @@ end ScopeUnifiedWire
 
 section ScopeUnifiedTypedPhase
 namespace Packed674.Unified.Terminal.Wire
+open Packed674.Compact.Matrix
 open Lvm6 Lvm6.Ty Lvm.Loop Lvm.Typed Lvm.E2V LeanVM.Parameters
 open LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 open LeanVM.Protocol.EndToEnd.Front
@@ -622,10 +628,12 @@ structure Result where
   coeff : E2
   value : E2
 
-def phase (ly : Lay) : VerifierProgram Result :=
+def phaseOn (es : List EntT) : VerifierProgram Result :=
   zeroProgE >>= fun z =>
     wireSumQ2B z.2 >>= fun w =>
-      pure ⟨⟨w.2.1.1, w.2.2⟩, wireME program ly w.1 z.1 w.2.1.1, w.2.1.2⟩
+      pure ⟨⟨w.2.1.1, w.2.2⟩, PhB.wireMES es xVars w.1 z.1 w.2.1.1, w.2.1.2⟩
+
+def phase (ly : Lay) := phaseOn (entsE program ly)
 
 def Result.valid (res : Result) (pub : Nat → K) (q : Stack) :=
   res.value = res.coeff * Placement.atPoint (2^21) res.eval.ry (Placement.view q pub)
@@ -636,6 +644,32 @@ theorem atPoint_eq (r : List E2) (hr : r.length = yVars) (q : Stack) (pub : Nat 
   rw [hr]
   exact Finset.sum_congr rfl fun y _ => congrArg (eqAtF r y * ·) (kG_ofBF64 _)
 
+def phaseSpecOn (cols : Columns) (bound : ∀ i < 2^yVars, ∀ j ∈ cols i, j < 2^yVars)
+    {β : Type} [Finite β] {C : List Ev → Set β}
+    (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (stk : β → Stack) (R : β → Prop)
+    (ly : Lay) (ok : ly.Ok program) (pub : Nat → K) :
+    Spec (phaseOn (substitute cols (entsE program ly)))
+      (Doomed C fun q => WiringRelE program ly (restore cols (Placement.view (stk q) pub)) ∧ R q)
+      (fun res h => res.eval.ry.length = yVars ∧ Doomed C (fun q => res.valid pub (stk q) ∧ R q) h)
+      Lvm6.Ty.εI 0 0 := by
+  let zq := fun q => Placement.view (stk q) pub
+  unfold phaseOn
+  refine ((zeroSpecE program ly (fun q => restore cols (zq q)) R hst hcard errsB_at.tau errsB_at.zero errsB_at.tLe).mono
+    (fun _ hd => Doomed.mono hd fun q h => ⟨wiringRelE_of_zeroOn program ly ok _ h.1, h.2⟩)
+    (fun _ _ h => h) le_rfl le_rfl le_rfl).bind' fun z => ?_
+  refine (wireSpec program ly cols zq R hst hcard ok bound errsB_at.gamma errsB_at.wire errsB_at.tLe
+    z.1 z.2).bind' fun w => ?_
+  refine (Spec.ret (Post := fun res h => res.eval.ry.length = yVars ∧
+      Doomed C (fun q => res.valid pub (stk q) ∧ R q) h)
+    (⟨⟨w.2.1.1, w.2.2⟩, PhB.wireMES (substitute cols (entsE program ly)) xVars w.1 z.1 w.2.1.1, w.2.1.2⟩ : Result)).mono
+    (fun _ hp => ⟨hp.1, Doomed.mono hp.2 fun q h => ⟨?_, h.2⟩⟩)
+    (fun _ _ h => h) le_rfl le_rfl le_rfl
+  change w.2.1.2 = PhB.wireMES (substitute cols (entsE program ly)) xVars w.1 z.1 w.2.1.1 *
+    mleYE w.2.1.1 (embed (Placement.view (stk q) pub))
+  unfold mleYE
+  rw [hp.1]
+  exact h.1
+
 def phaseSpec {β : Type} [Finite β] {C : List Ev → Set β}
     (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (stk : β → Stack) (R : β → Prop)
     (ly : Lay) (ok : ly.Ok program) (pub : Nat → K) :
@@ -643,22 +677,18 @@ def phaseSpec {β : Type} [Finite β] {C : List Ev → Set β}
       (Doomed C fun q => WiringRelE program ly (words (stk q) pub) ∧ R q)
       (fun res h => res.eval.ry.length = yVars ∧ Doomed C (fun q => res.valid pub (stk q) ∧ R q) h)
       Lvm6.Ty.εI 0 0 := by
-  let zq := fun q => words (stk q) pub
-  unfold phase
-  refine ((zeroSpecE program ly zq R hst hcard errsB_at.tau errsB_at.zero errsB_at.tLe).mono
-    (fun _ hd => Doomed.mono hd fun q h => ⟨wiringRelE_of_zeroOn program ly ok _ h.1, h.2⟩)
-    (fun _ _ h => h) le_rfl le_rfl le_rfl).bind' fun z => ?_
-  refine (wireSpec program ly zq R hst hcard ok errsB_at.gamma errsB_at.wire errsB_at.tLe
-    z.1 z.2).bind' fun w => ?_
-  refine (Spec.ret (Post := fun res h => res.eval.ry.length = yVars ∧
-      Doomed C (fun q => res.valid pub (stk q) ∧ R q) h)
-    (⟨⟨w.2.1.1, w.2.2⟩, wireME program ly w.1 z.1 w.2.1.1, w.2.1.2⟩ : Result)).mono
-    (fun _ hp => ⟨hp.1, Doomed.mono hp.2 fun q h => ⟨?_, h.2⟩⟩)
-    (fun _ _ h => h) le_rfl le_rfl le_rfl
-  change w.2.1.2 = wireGE program ly (words (stk q) pub) w.1 z.1 w.2.1.1
-  unfold wireGE
-  rw [atPoint_eq _ hp.1]
-  exact h.1
+  have spec := phaseSpecOn (fun i => [i]) (by simp) hst hcard stk R ly ok pub
+  have ident : ∀ es, substitute (fun i => [i]) es = es := by
+    intro es
+    induction es with
+    | nil => rfl
+    | cons e es ih => simp only [substitute,List.flatMap_cons,List.map_singleton,
+        List.singleton_append] at *; rw [ih]
+  have same (q : Stack) : restore (fun i => [i]) (Placement.view q pub) = words q pub := by
+    funext y
+    simp [restore,words]
+  simp only [ident,same] at spec
+  exact spec
 
 end
 end Packed674.Unified.Terminal.Wire

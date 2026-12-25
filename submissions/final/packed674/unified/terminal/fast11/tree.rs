@@ -1,3 +1,9 @@
+include!("tree_shared.rs");
+pub fn build(o: &dyn Oracle, i: usize, f: &[E]) -> Tree {
+    let t = Instant::now();
+    let n = N[i];
+    let k = 1 << LEVELS[i].log_k;
+    let (prep, pts) = prepare(o, i, f);
     // The full and ragged domains consist of aligned subtrees. In the
     // ragged case the shallow leaves occupy the end of the penultimate
     // level, adjacent to the parents of the deep leaves.
@@ -5,8 +11,14 @@
         let (before, after) = nodes.split_at_mut(2 * first);
         let tag = 0xf0 + (32 - width(i, first)) as u8;
         let id = ((i << 29) + first) as u32;
-        oracle::batch_position_pairs(o, &mut before[first..first + count],
-            &after[..2 * count], tag, id, width(i, 2 * first));
+        oracle::batch_position_pairs(
+            o,
+            &mut before[first..first + count],
+            &after[..2 * count],
+            tag,
+            id,
+            width(i, 2 * first),
+        );
     }
 
     fn row_data(rows: &[F64]) -> &[u8] {
@@ -66,7 +78,8 @@
                             rows.extend_from_slice(block);
                             if end % batch == 0 {
                                 assert_eq!(rows.len(), 32 * batch);
-                                tx.send((first + end - batch, std::mem::take(&mut rows))).unwrap();
+                                tx.send((first + end - batch, std::mem::take(&mut rows)))
+                                    .unwrap();
                                 if end < tile {
                                     rows = get();
                                     rows.clear();
@@ -81,7 +94,9 @@
         });
     } else {
         for range in ranges {
-            if range.is_empty() { continue; }
+            if range.is_empty() {
+                continue;
+            }
             let first = leaf(i, range.start);
             let tag = 0xe0 + (32 - width(i, first)) as u8;
             assert_eq!(range.len() % (8 * k), 0);
@@ -89,8 +104,17 @@
                 let base = range.start + j * 8 * k;
                 prep.blocks8(&pts[base..base + 8 * k], |b, block| {
                     let id = ((i << 29) + first + j * 8 * k + b * k) as u32;
-                    o.position_rows(&mut dst[b * k..(b + 1) * k],
-                        row_data(block), 256, 0, 256, tag, id, None, 0);
+                    o.position_rows(
+                        &mut dst[b * k..(b + 1) * k],
+                        row_data(block),
+                        256,
+                        0,
+                        256,
+                        tag,
+                        id,
+                        None,
+                        0,
+                    );
                 });
             });
         }
@@ -104,5 +128,25 @@
             parents(o, i, &mut nodes, start, (limit - start).min(start));
         }
     }
-    eprintln!("L{i} domain+prepare {:?} CRT+leaves {leaves:?} upper nodes {:?}",
-        now.duration_since(t), upper.elapsed());
+    eprintln!(
+        "L{i} domain+prepare {:?} CRT+leaves {leaves:?} upper nodes {:?}",
+        now.duration_since(t),
+        upper.elapsed()
+    );
+    Tree {
+        nodes,
+        coefficients: f.to_vec(),
+        points: pts,
+    }
+}
+pub fn choose(o: &dyn Oracle, i: usize, state: Digest) -> (u64, Vec<usize>, Digest) {
+    let (nonce, h, asked) = fs6::transcript::least_nonce_t(o, &state, LEVELS[i].query_t);
+    assert!(nonce < 1u64 << compact_wire::NONCES[[7, 14, 20][i]].1);
+    let (pos, last) = positions(o, i, h);
+    let size = path(i, &pos)
+        .into_iter()
+        .map(|u| width(i, u))
+        .sum::<usize>();
+    eprintln!("L{i} first nonce {nonce}, {asked} queries, {size} sibling bytes");
+    (nonce, pos, last)
+}

@@ -28,17 +28,16 @@ private def stepFront (π : Proof) (x : Slot) (s : UnpackState) : Option (ForInS
 private theorem expand_split (π : Proof) :
     expand π = (do
       guard (π.size ≥ packedSize)
-      guard (π[0]! == 83 && π[7]! == 3 && π[packedSize-3]! < 32 &&
-        π[packedSize-2]! == 0 && π[packedSize-1]! == 0)
+      guard (π[0]! == 83 && π[7]! == 3 && π[packedSize-6]! == 0 && π[packedSize-5]! == 0 && π[packedSize-4]! == 0 && π[packedSize-3]! == 0 && π[packedSize-2]! == 0 && π[packedSize-1]! == 0)
       let s ← forIn unaryBody (frontHeader π,824,0) (stepFront π)
-      guard (s.2.1 = dataEnd ∧ s.2.2 = 989 ∧ s.1.size = logicalSize)
+      guard (s.2.1 = dataEnd ∧ s.2.2 = 1024 ∧ s.1.size = logicalSize)
       pure s.1) := by rfl
 
-private theorem eq_loop {π ρ : Proof} (he : ∀ a b, b ≤ 6208 → π.extract a b = ρ.extract a b)
+private theorem eq_loop {π ρ : Proof} (he : ∀ a b, b ≤ 5800 → π.extract a b = ρ.extract a b)
     (xs : List Slot) (w bit : Nat) (out : ByteArray) (ok : validBody xs w bit) :
     forIn xs (out,8*w,bit) (stepFront π) = forIn xs (out,8*w,bit) (stepFront ρ) := by
   have st : stream π = stream ρ := by
-    rw [stream,stream,he 1 7 (by decide),he 6088 6208 (by decide)]
+    rw [stream,stream,he 1 7 (by decide),he 5672 5800 (by decide)]
   induction xs generalizing w bit out with
   | nil => simp
   | cons x xs ih =>
@@ -57,15 +56,15 @@ private theorem eq_loop {π ρ : Proof} (he : ∀ a b, b ≤ 6208 → π.extract
         exact ih w (bit+n) _ ok.2
       · simp [guard,good]
 
-theorem expand_prefix_congr (π ρ : Proof) (hp : 6208 ≤ π.size) (hr : 6208 ≤ ρ.size)
-    (eq : π.extract 0 6208 = ρ.extract 0 6208) : expand π = expand ρ := by
-  have he (a b : Nat) (hb : b ≤ 6208) : π.extract a b = ρ.extract a b := by
+theorem expand_prefix_congr (π ρ : Proof) (hp : 5800 ≤ π.size) (hr : 5800 ≤ ρ.size)
+    (eq : π.extract 0 5800 = ρ.extract 0 5800) : expand π = expand ρ := by
+  have he (a b : Nat) (hb : b ≤ 5800) : π.extract a b = ρ.extract a b := by
     have := congrArg (fun p : ByteArray => p.extract a b) eq
     simpa only [ByteArray.extract_extract,Nat.zero_add,Nat.min_eq_left hb] using this
-  have atEq (i : Nat) (hi : i < 6208) : π[i]! = ρ[i]! := by
+  have atEq (i : Nat) (hi : i < 5800) : π[i]! = ρ[i]! := by
     have := congrArg (fun p : ByteArray => p[i]!) eq
-    simp only [getElem!_pos (π.extract 0 6208) i (by rw [ByteArray.size_extract]; omega),
-      getElem!_pos (ρ.extract 0 6208) i (by rw [ByteArray.size_extract]; omega),
+    simp only [getElem!_pos (π.extract 0 5800) i (by rw [ByteArray.size_extract]; omega),
+      getElem!_pos (ρ.extract 0 5800) i (by rw [ByteArray.size_extract]; omega),
       ByteArray.getElem_eq_getElem_data,ByteArray.data_extract,Array.getElem_extract,Nat.zero_add] at this
     rw [getElem!_pos π i (by omega),getElem!_pos ρ i (by omega)]
     exact this
@@ -77,19 +76,20 @@ theorem expand_prefix_congr (π ρ : Proof) (hp : 6208 ≤ π.size) (hr : 6208 �
     rw [←Array.forIn_toList,←Array.forIn_toList]
     exact eq_loop he bodySpec 103 0 _ body_valid
   simp only [expand_split,packedSize,atEq 0 (by decide),atEq 7 (by decide),
-    atEq (6208-3) (by decide),atEq (6208-2) (by decide),atEq (6208-1) (by decide),
-    hlo,hs,show (π.size ≥ 6208) = True from propext (iff_true_intro hp),
-    show (ρ.size ≥ 6208) = True from propext (iff_true_intro hr)]
+    atEq (5800-6) (by decide),atEq (5800-5) (by decide),atEq (5800-4) (by decide),
+    atEq (5800-3) (by decide),atEq (5800-2) (by decide),atEq (5800-1) (by decide),
+    hlo,hs,show (π.size ≥ 5800) = True from propext (iff_true_intro hp),
+    show (ρ.size ≥ 5800) = True from propext (iff_true_intro hr)]
   rfl
 end Packed674.Machine.Chain
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 
-theorem sparse_front (π : Proof) (hp : 17248 ≤ π.size) :
+theorem sparse_front (π : Proof) (hp : 16840 ≤ π.size) :
     Front.expand π = Front.expand (sparseRestore π) := by
   obtain ⟨len,_,_⟩ := sparse_sizes π hp
-  apply expand_prefix_congr π _ (by omega) ((by decide : 6208 ≤ 17248).trans (sparse_min π hp))
+  apply expand_prefix_congr π _ (by omega) ((by decide : 5800 ≤ 16840).trans (sparse_min π hp))
   rw [sparseRestore,ByteArray.extract_append_left_exact _ _ _ _ (by rw [ByteArray.size_append,ByteArray.size_append,len]; omega),
     ByteArray.extract_append_left_exact _ _ _ _ (by rw [ByteArray.size_append,len]; omega),
     ByteArray.extract_append_left_exact _ _ _ _ len.ge]
@@ -164,28 +164,28 @@ private theorem copy_all (π : Proof) (out : ByteArray) (xs : List Nat) (a b : N
     rfl
 
 private def copySpill (π : Proof) (out : ByteArray) :=
-  let slots := [6240,6392,6560,6760,6976,7208,7312,7416,11776,11944,12144,12360,
-    12592,12696,12800,15624,15792,15992,16208,16440,18560]
+  let slots := [5832,5984,6152,6352,6568,6800,6904,7008,11368,11536,11736,11952,
+    12184,12288,12392,15216,15384,15584,15800,16032,18152]
   let out := copyAll π out slots id (fun p => p+8)
-  let out := copyEnd π out 7664 7680
-  copyAll π out (List.range 16) (fun i => 7872+256*i) (fun i => 7936+256*i)
+  let out := copyEnd π out 7240 7272
+  copyAll π out (List.range 16) (fun i => 7448+256*i) (fun i => 7528+256*i)
 
 private theorem copy_spill (π : Proof) (out : ByteArray) :
     copySpill π out = out ++ sparseSpill π := by
   simp only [copySpill,copy_all,copyEnd_eq,sparseSpill,id_eq,ByteArray.append_assoc]
 
 def sparseRestoreFast (π : Proof) :=
-  let out := copyEnd π (ByteArray.emptyWithCapacity (π.size+1208)) 0 6208
+  let out := copyEnd π (ByteArray.emptyWithCapacity (π.size+1480)) 0 5800
   let out := sparseSeed.foldl (emitPiece π) out
   let out := sparseDisk.foldl (emitPiece π) out
-  let out := copyEnd π out 17248 18560
-  let out := pushU64LE out (extractBitsU64 π (8*7616+350) 34)
-  let out := copyEnd π out 18568 π.size
+  let out := copyEnd π out 16840 18152
+  let out := pushU64LE out (extractBitsU64 π (8*7192+350) 34)
+  let out := copyEnd π out 18160 π.size
   copySpill π out
 
 theorem sparseRestoreFast_eq (π : Proof) : sparseRestoreFast π = sparseRestore π := by
-  have empty : ByteArray.emptyWithCapacity (π.size+1208) = ByteArray.empty := rfl
-  have last : putLE64 (extractBitsNat π (8*7616+350) 34) = unpack π (8*7616+350,34) := rfl
+  have empty : ByteArray.emptyWithCapacity (π.size+1480) = ByteArray.empty := rfl
+  have last : putLE64 (extractBitsNat π (8*7192+350) 34) = unpack π (8*7192+350,34) := rfl
   simp only [sparseRestoreFast,copy_spill,copyEnd_eq,emit_all,pushU64LE_eq,
     extractBitsU64_toNat _ _ _ (by decide : 34 < 64),empty,ByteArray.empty_append,last,
     sparseRestore,sparseTail,ByteArray.append_assoc]
@@ -197,7 +197,7 @@ open RecursionFast
 set_option autoImplicit false
 
 def sparseCheckFast (π logical : Proof) : Bool :=
-  decide (20728 ≤ π.size) &&
+  decide (20320 ≤ π.size) &&
   (List.finRange 3).all fun k =>
     (π.extract (rootOffset k) (rootOffset k+32) ==
       logical.extract (rootOffset k) (rootOffset k+32)) &&
@@ -206,7 +206,7 @@ def sparseCheckFast (π logical : Proof) : Bool :=
 
 theorem sparse_checked_fast (π : Proof) (h : sparseCheckFast π (Chain.sparseRestore π) = true) : SparseInput π := by
   simp only [sparseCheckFast,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,List.all_eq_true] at h
-  exact ⟨h.1,Chain.sparse_front π ((by decide : 17248 ≤ 20728).trans h.1),fun k => (h.2 k (List.mem_finRange k)).1,
+  exact ⟨h.1,Chain.sparse_front π ((by decide : 16840 ≤ 20320).trans h.1),fun k => (h.2 k (List.mem_finRange k)).1,
     fun k => (h.2 k (List.mem_finRange k)).2⟩
 
 end Packed674.Machine

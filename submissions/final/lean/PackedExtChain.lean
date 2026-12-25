@@ -14,7 +14,7 @@ def chainStage : XIR := .seq Chain.recover
 
 private theorem chain_static_of_parts (a : XIR) (tab : List Word) (cs : List (Bool × Nat × Nat))
     (ok : WF a ∧ NoLoopT a ∧ hasOut a = false ∧ sizeIR a ≤ 72500 ∧ ∀ t, cost a t ≤ 99000)
-    (ht : tab.length = 1340) (hs : cs.length = 48) : SafeStage (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) ∧ hasOut (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) = false ∧
+    (ht : tab.length = 1308) (hs : cs.length = 48) : SafeStage (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) ∧ hasOut (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) = false ∧
     sizeIR (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) ≤ 88000 ∧ ∀ t, cost (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) t ≤ 113000 + 240*t := by
   obtain ⟨wr,nr,or',sr,cr⟩ := ok
   obtain ⟨_,og,sg,cg⟩ := Chain.guarded_static _ ht
@@ -48,7 +48,7 @@ theorem chainStage_sem (c : Digest) (π front : Proof) (L : Log) (s : St) {e : B
     let t := semXIR (crTape c π L) chainStage s
     X.Inv t.M ∧ Challenges 0 e.first.block.challenges t.M ∧
     Challenges 1 e.middle.block.challenges t.M ∧ Challenges 2 e.last.challenges t.M ∧
-    ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) → (z < denseBase ∨ denseBase + 2283 ≤ z) →
+    ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) → (z < denseBase ∨ denseBase + 2236 ≤ z) →
       Chain.Outside z → rd t.M z = rd s.M z := by
   let I := crTape c π L
   let u := semXIR I Chain.recover s

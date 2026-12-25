@@ -578,7 +578,7 @@ theorem finish {f : Dispatch} (clean : ¬FullBad L)
     (pending : b.pending.size = 96) (prior : Prior L b.st t)
     (fixed : Fixed f (sampleTest (gridSpec x s low st)) L t groups [] (Front.startState b))
     {out : StackClaim6} (rep : replayP (frontProgram x) (z.acc.reverse.map (NV.val raw)) = some (out,[]))
-    (holds : out.Holds 21 s) : Packed674.Unified.Terminal.Grid.good Packed674.Unified.Terminal.liveLay x s := by
+    (holds : out.Holds 21 s) : Packed674.Unified.Terminal.Grid.Compact.good Packed674.Compact.columns Packed674.Unified.Terminal.liveLay x s := by
   by_contra bad
   let S := gridSpec x s low st
   have simple : ∀ a ∈ z.acc.reverse, simpleNV a :=
@@ -677,7 +677,7 @@ attribute [local irreducible] BEEP.select BEEP.Grid.dispatch stackOf stackPacked
 theorem Paid.eligible (h : Paid a L π vk c u extra) (roots : Roots a L)
     (holds : Ring.Claim.Holds 21 a.cl.dec
       (fun v => stackOf (stackPacked ((roots.inputs u).message 0 a.exec.first.block)) (bitsToNat v))) :
-    Packed674.Unified.Terminal.Grid.good Packed674.Unified.Terminal.liveLay (hdrView P17B (hdrBytesB a.front))
+    Packed674.Unified.Terminal.Grid.Compact.good Packed674.Compact.columns Packed674.Unified.Terminal.liveLay (hdrView P17B (hdrBytesB a.front))
       (Packed674.Machine.Sparse.logical (stackOf (stackPacked ((roots.inputs u).message 0 a.exec.first.block)))) := by
   let i := primary u
   let r := packedPolicies extra u i
@@ -906,7 +906,7 @@ attribute [local irreducible] keys Table.complete coordinates policies packedPol
 def Eligibility (vk : Digest) (extra : Chain.Extras) : Prop :=
   ∀ {L : Log} {π : Proof} {c : Digest} {a : Packet} {u : Assignment keys},
     Packet.Paid a L π vk c u extra → ∀ e : Packet.Roots a L, Packet.Openings e extra →
-    Packed674.Unified.Terminal.Grid.good Packed674.Unified.Terminal.liveLay (hdrView P17B (hdrBytesB a.front))
+    Packed674.Unified.Terminal.Grid.Compact.good Packed674.Compact.columns Packed674.Unified.Terminal.liveLay (hdrView P17B (hdrBytesB a.front))
       (Packed674.Machine.Sparse.logical (stackOf (stackPacked ((e.inputs u).message 0 a.exec.first.block))))
 
 end

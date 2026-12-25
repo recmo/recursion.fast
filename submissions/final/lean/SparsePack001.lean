@@ -1,3 +1,4 @@
+import CompactRows
 import SparsePack000
 import Lvm6Inner4Out
 import PackedBundle0208
@@ -497,7 +498,7 @@ def build (entries : Array (FE2 × Nat)) : Cache :=
 def Cache.table (m : Cache) := pairedTable m.plain m.even m.odd
 
 def Cache.checked (m : Cache) (q : Program) (lay : Lay) :=
-  phiChkG q lay m.table && twinOK false m.even && twinOK true m.odd &&
+  Packed674.Compact.checkEntries (Packed674.Compact.rows q lay) m.table && twinOK false m.even && twinOK true m.odd &&
   m.plain.okB && m.plain.gk.size == 1 && (m.plain.gk.getD 0 default).l == 11 &&
   gk2lOk (m.plain.gk.getD 0 default) m.plan && gk2lOk m.even m.evenPlan
 
@@ -510,10 +511,10 @@ def Cache.eval (m : Cache) (pt : List FE2) : FE2 :=
   else m.table.eval8 pt
 
 theorem Cache.correct {m : Cache} {q : Program} {lay : Lay} (valid : lay.Ok q)
-    (ok : m.checked q lay = true) : PhiOk m.eval q lay := by
+    (ok : m.checked q lay = true) :
+    ∀ pt, m.eval pt = sumL ((Packed674.Compact.Matrix.substitute Packed674.Compact.columns (Ty.entsE q lay)).map keyE) (E2V.eqAtF pt) := by
   simp only [checked, Bool.and_eq_true, beq_iff_eq] at ok
   obtain ⟨⟨⟨⟨⟨⟨⟨check,he⟩,ho⟩,hp⟩,hs⟩,hl⟩,hg⟩,ht⟩ := ok
-  rw [phiChkG_eq] at check
   have eq : m.eval = m.table.eval := by
     funext pt
     unfold eval
@@ -524,7 +525,8 @@ theorem Cache.correct {m : Cache} {q : Program} {lay : Lay} (valid : lay.Ok q)
       simp [table]
     · exact PT.eval8_eq _ _
   rw [eq]
-  exact phiChk_ok valid check
+  intro pt
+  exact (Packed674.Compact.checkEntries_sound check pt).trans (Packed674.Compact.rows_value q lay valid pt)
 
 end Packed674.Unified.Terminal.Matrix
 end ScopeTerminalMatrix

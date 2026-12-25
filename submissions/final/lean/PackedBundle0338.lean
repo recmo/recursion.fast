@@ -801,15 +801,15 @@ theorem chain_state (v : Proof) (p : Nat) (st : Digest) (hp : 0 < p) :
     List.getElem_append_left (by simp; omega),Vector.getElem_toList]
 
 def Answers (L : Log) (v : Proof) (M : Array Word) : Prop :=
-  ∀ p < 334, ∀ a, fmAns (target v) zeroDL L p = some a → ∀ m < 4,
+  ∀ p < 326, ∀ a, fmAns (target v) zeroDL L p = some a → ∀ m < 4,
     rd M (ansB + 4*p + m) = (packBytes a.toList).getD m 0
 
 theorem scanned (c : Digest) (π : Proof) (L : Log) (s : St)
-    (len : 18264 ≤ π.size) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
+    (len : 17888 ≤ π.size) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L)
     (hInv : Inv s.M) (hScratch : DenseScratchZero s)
     (hsz : chEnd ≤ s.M.size) (hPL : rd s.M pLSlot = toWord (posL π.size)) :
-    let t := semXIR (crTape c π L) (Dense.denseChainDyn 334 replayTab sd6) s
+    let t := semXIR (crTape c π L) (Dense.denseChainDyn 326 replayTab sd6) s
     Answers L (Dense.virtualOf π s) t.M ∧
     ∀ y, regs ≤ y → (y < chB ∨ chEnd ≤ y) → rd t.M y = rd s.M y := by
   let v := Dense.virtualOf π s
@@ -817,25 +817,25 @@ theorem scanned (c : Digest) (π : Proof) (L : Log) (s : St)
   have hVt : (extractorInput c v L).length ≤ 2 ^ 64 :=
     (tape_length_eq c π v L hv).trans_le ht
   have model := Dense.virtualOf_model c π L s len hInv hScratch
-  have heq := Dense.denseChainDyn_exact _ _ s _ 334 replayTab (by decide)
+  have heq := Dense.denseChainDyn_exact _ _ s _ 326 replayTab (by decide)
     (by rw [replayTab_length]; decide) model hsz hPL
   dsimp only [crTape]
   rw [heq]
   have hpLv : 5 + (v.size + 7) / 8 = posL π.size := by rw [hv]; rfl
   have tab := replayTab_spec c v L (by omega)
   have seed : SeedOK sd6 (crTape c v L) (target v 0 zeroDL) := seedOK_sd6 _
-  obtain ⟨_,hans,hheap⟩ := chainIR_sem c v L hpLv hq hVt (by decide : 334 < 2^11)
+  obtain ⟨_,hans,hheap⟩ := chainIR_sem c v L hpLv hq hVt (by decide : 326 < 2^11)
     tab seed rfl s hInv hsz
   refine ⟨fun p hpN a ha m hm => ?_,hheap⟩
-  have hsc := scanC_answers (N := 334) (st₀ := zeroDL) (chain_state v) hS hpN
+  have hsc := scanC_answers (N := 326) (st₀ := zeroDL) (chain_state v) hS hpN
   rw [ha] at hsc
-  have hlen := (scanC_fm (N := 334) (st₀ := zeroDL) (L := L) (chain_state v) hS).1
-  have hpl : p < (scanC (target v) 334 zeroDL L).1 := by
+  have hlen := (scanC_fm (N := 326) (st₀ := zeroDL) (L := L) (chain_state v) hS).1
+  have hpl : p < (scanC (target v) 326 zeroDL L).1 := by
     rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hsc).1
-  rw [hans p hpl m hm,List.getD_eq_getElem?_getD (l := (scanC (target v) 334 zeroDL L).2.2),hsc,Option.getD_some]
+  rw [hans p hpl m hm,List.getD_eq_getElem?_getD (l := (scanC (target v) 326 zeroDL L).2.2),hsc,Option.getD_some]
 
 theorem virtual_eq (π : Proof) {s t : St}
-    (keep : ∀ i < 2283, rd t.M (denseBase+i) = rd s.M (denseBase+i)) :
+    (keep : ∀ i < 2236, rd t.M (denseBase+i) = rd s.M (denseBase+i)) :
     Dense.virtualOf π t = Dense.virtualOf π s := by
   have eq : Dense.prefixWords t = Dense.prefixWords s := by
     unfold Dense.prefixWords
@@ -843,7 +843,7 @@ theorem virtual_eq (π : Proof) {s t : St}
   rw [Dense.virtualOf,Dense.virtualOf,eq]
 
 theorem guarded_sem (c : Digest) (π : Proof) (L : Log) (s : St)
-    (hp : π.size ≤ 8*outCap) (len : 18264 ≤ π.size) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
+    (hp : π.size ≤ 8*outCap) (len : 17888 ≤ π.size) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L)
     (hs : Inv s.M) (hz : XB.mem6B ≤ s.M.size) (hPL : rd s.M pLSlot = toWord (posL π.size)) :
     let t := semXIR (crTape c π L) (guardedScan replayTab) s
@@ -969,7 +969,7 @@ set_option autoImplicit false
 set_option maxHeartbeats 550000
 set_option maxRecDepth 10000
 
-theorem loop_eq (π : Proof) (hp : 6208 ≤ π.size)
+theorem loop_eq (π : Proof) (hp : 5800 ≤ π.size)
     (xs : List Slot) (w bit : Nat) (out : ByteArray) (last : UnpackState)
     (f : Slot → UnpackState → Option (ForInStep UnpackState))
     (ok : validBody xs w bit) (loop : forIn xs (out,8*w,bit) f = some last)
@@ -1022,7 +1022,7 @@ theorem expanded (π front : Proof) (h : expand π = some front) :
     · cases hz; rfl
     · cases hz
 
-theorem header_eq (π : Proof) (hp : 6208 ≤ π.size) :
+theorem header_eq (π : Proof) (hp : 5800 ≤ π.size) :
     concatBytes (headerSlots.map (unpack π)) = frontHeader π := by
   rw [headerSlots,List.map_append,concatBytes_append,raw_eq _ _ _ (by omega)]
   unfold frontHeader
@@ -1030,10 +1030,10 @@ theorem header_eq (π : Proof) (hp : 6208 ≤ π.size) :
   congr 1
 
 def virtualPrefix (π front : Proof) :=
-  front.extract 0 840 ++ π.extract 6208 6344 ++ front.extract 840 7224 ++ π.extract 6344 17248
+  front.extract 0 840 ++ π.extract 5800 5936 ++ front.extract 840 6848 ++ π.extract 5936 16840
 
-theorem full_prefix (π front : Proof) (hp : 17248 ≤ π.size)
-    (h : expand π = some front) (sz : front.size = 7224) :
+theorem full_prefix (π front : Proof) (hp : 16840 ≤ π.size)
+    (h : expand π = some front) (sz : front.size = 6848) :
     concatBytes (slots.map (unpack π)) = virtualPrefix (sparseRestore π) front := by
   let body := concatBytes ((bodySlots bodySpec 103 0).map (unpack π))
   have hs : (frontHeader π).size = 840 := by
@@ -1043,7 +1043,7 @@ theorem full_prefix (π front : Proof) (hp : 17248 ≤ π.size)
     simp; omega
   have he : front = frontHeader π ++ body := expanded π front h
   have left : front.extract 0 840 = frontHeader π := by rw [he,← hs,ByteArray.extract_append]; simp
-  have right : front.extract 840 7224 = body := by
+  have right : front.extract 840 6848 = body := by
     rw [← sz,he,← hs,ByteArray.size_append,show (frontHeader π).size = (frontHeader π).size+0 from rfl,Nat.add_assoc,ByteArray.extract_append_size_add]
     simp
   rw [slots,List.map_append,List.map_append,List.map_append,concatBytes_append,concatBytes_append,
@@ -1187,8 +1187,6 @@ theorem Accepted.live_ok {vk c : Digest} {pi : Proof} (h : Accepted L vk c pi) :
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,rest⟩ := h.start
   obtain ⟨_,_,_,_,_,_,_,_,_,_,claim,_,_⟩ := after_seed rest
   unfold frontClaim at claim
-  rw [Packed674.Unified.Terminal.Grid.sparseDirect_eq] at claim
-  unfold Packed674.Unified.Terminal.Grid.sparseObserved at claim
   exact live_guard claim
 
 end Packed674.Front
@@ -1500,42 +1498,42 @@ set_option maxHeartbeats 550000
 set_option maxRecDepth 10000
 
 abbrev crossAddr := denseBase + 164
-def crossRead : XIR := .seq (recoverWord (8*6088) 5 rE) (.blk [.const 211 (toWord crossAddr)])
+def crossRead (word : Nat) : XIR := .seq (recoverWord (64*word) 5 rE) (.blk [.const 211 (toWord crossAddr)])
 def crossMix : XIR := .blk [.const 214 4,.op .mul rE 214 rE,.op .add rE 212 rE]
-def patch : XIR :=
-  .seq crossRead (.seq (.load 212 211) (.seq crossMix (.store 211 rE)))
+def patchAt (word : Nat) : XIR :=
+  .seq (crossRead word) (.seq (.load 212 211) (.seq crossMix (.store 211 rE)))
 
-theorem patch_static : WF patch ∧ NoLoopT patch ∧ hasOut patch = false ∧
-    sizeIR patch ≤ 80 ∧ ∀ t, cost patch t ≤ 80 := by
-  simp +decide [patch,crossRead,crossMix,WF,NoLoopT,cost,blkSteps,
-    recoverWord,joinedWord,readAt,maskWord,rDenseTmp,rE,rA]
+theorem patchAt_static (word : Nat) : WF (patchAt word) ∧ NoLoopT (patchAt word) ∧ hasOut (patchAt word) = false ∧
+    sizeIR (patchAt word) ≤ 80 ∧ ∀ t, cost (patchAt word) t ≤ 80 := by
+  simp +decide [patchAt,crossRead,crossMix,WF,NoLoopT,cost,blkSteps,Prim.dst,hasOut,sizeIR,
+    recoverWord,joinedWord,Nat.mul_mod_right,readAt,maskWord,rDenseTmp,rE,rA]
 
-theorem patch_sem (I : Array Word) (s : St) (hs : Inv s.M) (hz : crossAddr < s.M.size) :
-    let t := semXIR I patch s
-    rd t.M crossAddr = rd s.M crossAddr + 4 * restoredValue I (8*6088) 5 ∧
+theorem patchAt_sem (word : Nat) (hw : word + 6 < 2^64) (I : Array Word) (s : St) (hs : Inv s.M) (hz : crossAddr < s.M.size) :
+    let t := semXIR I (patchAt word) s
+    rd t.M crossAddr = rd s.M crossAddr + 4 * restoredValue I (64*word) 5 ∧
     ∀ z, regs ≤ z → z ≠ crossAddr → rd t.M z = rd s.M z := by
-  let a := semXIR I (recoverWord (8*6088) 5 rE) s
-  let b := semXIR I crossRead s
+  let a := semXIR I (recoverWord (64*word) 5 rE) s
+  let b := semXIR I (crossRead word) s
   let d := semXIR I (.load 212 211) b
   let e := semXIR I crossMix d
   have ha : Inv a.M := inv_sem I (recoverWord_wf _ _ _ (by decide)) hs
-  have hb : Inv b.M := inv_sem I patch_static.1.1 hs
-  have ba : rd b.M 211 = toWord crossAddr ∧ rd b.M rE = restoredValue I (8*6088) 5 := by
+  have hb : Inv b.M := inv_sem I (patchAt_static word).1.1 hs
+  have ba : rd b.M 211 = toWord crossAddr ∧ rd b.M rE = restoredValue I (64*word) 5 := by
     change rd (semXIR I (.blk [.const 211 (toWord crossAddr)]) a).M 211 = _ ∧
       rd (semXIR I (.blk [.const 211 (toWord crossAddr)]) a).M rE = _
     rw [kc_blk_rd (by simp [Prim.dst]) I a ha.1]
     simp only [kcEval]
-    exact ⟨rfl,recoverWord_reads _ _ _ _ hs (by decide)⟩
-  have frameB := hframeK I crossRead s
-    (show LoK crossRead from ⟨recoverWord_lo ..,by simp [LoK,Prim.dst,regs]⟩)
+    exact ⟨rfl,recoverWord_reads _ _ _ _ hs (by rw [Nat.mul_div_cancel_left _ (by decide : 0 < 64)]; omega)⟩
+  have frameB := hframeK I (crossRead word) s
+    (show LoK (crossRead word) from ⟨recoverWord_lo ..,by simp [LoK,Prim.dst,regs]⟩)
   obtain ⟨value,fd,hd⟩ := load_sem I b hb (d := 212) (by decide) (by decide) ba.1 (by decide)
-  have he : Inv e.M := inv_sem I patch_static.1.2.2.1 hd
+  have he : Inv e.M := inv_sem I (patchAt_static word).1.2.2.1 hd
   have addr : rd e.M 211 = toWord crossAddr :=
-    (frame I crossMix d patch_static.1.2.2.1 hd 211 (by decide)
+    (frame I crossMix d (patchAt_static word).1.2.2.1 hd 211 (by decide)
       (by simp [crossMix,Writes,Prim.dst,rE])).trans ((fd 211 (by decide)).trans ba.1)
-  have result : rd e.M rE = rd s.M crossAddr + 4 * restoredValue I (8*6088) 5 := by
+  have result : rd e.M rE = rd s.M crossAddr + 4 * restoredValue I (64*word) 5 := by
     have old : rd d.M 212 = rd s.M crossAddr := value.trans (frameB _ (by decide))
-    have high : rd d.M rE = restoredValue I (8*6088) 5 := (fd _ (by decide)).trans ba.2
+    have high : rd d.M rE = restoredValue I (64*word) 5 := (fd _ (by decide)).trans ba.2
     unfold e crossMix
     rw [kc_blk_rd (by simp [Prim.dst,rE]) I d hd.1]
     simp [kcEval,kcStep,upd,XOp.eval,rE] at old high ⊢
@@ -1548,6 +1546,17 @@ theorem patch_sem (I : Array Word) (s : St) (hs : Inv s.M) (hz : crossAddr < s.M
   exact (fr z hn (by unfold regs at hr; unfold cTmp; omega)).trans
     ((hframeK I crossMix d (by simp [crossMix,LoK,Prim.dst,rE,regs]) z hr).trans
       ((fd z (by unfold regs at hr; omega)).trans (frameB z hr)))
+
+
+def patch := patchAt 709
+theorem patch_static : WF patch ∧ NoLoopT patch ∧ hasOut patch = false ∧
+    sizeIR patch ≤ 80 ∧ ∀ t, cost patch t ≤ 80 := patchAt_static 709
+
+theorem patch_sem (I : Array Word) (s : St) (hs : Inv s.M) (hz : crossAddr < s.M.size) :
+    let t := semXIR I patch s
+    rd t.M crossAddr = rd s.M crossAddr + 4 * restoredValue I (8*5672) 5 ∧
+    ∀ z, regs ≤ z → z ≠ crossAddr → rd t.M z = rd s.M z :=
+  patchAt_sem 709 (by decide) I s hs hz
 
 end Packed674.Machine.Chain
 

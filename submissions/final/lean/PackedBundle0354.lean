@@ -501,10 +501,10 @@ set_option maxRecDepth 10000
 def gridSpec (x : Hdr) (s : Stack) (low : IsLowB s)
     (hs : Packed674.Unified.Terminal.liveOk = true) :
     Spec (frontProgram x)
-      (fun _ => ¬ Packed674.Unified.Terminal.Grid.good Packed674.Unified.Terminal.liveLay x s)
+      (fun _ => ¬ Packed674.Unified.Terminal.Grid.Compact.good Packed674.Compact.columns Packed674.Unified.Terminal.liveLay x s)
       (fun out _ => ¬ out.Holds 21 s) Params17BS.εIB_enn 0 0 :=
-  Packed674.Unified.Terminal.Grid.frontSpec x s low
-    Packed674.Unified.Terminal.liveLay (Packed674.Unified.Terminal.live_sound hs).1
+  Packed674.Unified.Terminal.Grid.Compact.frontSpec Packed674.Compact.columns Packed674.Compact.columns_fit
+    Packed674.Unified.Terminal.liveLay (Packed674.Unified.Terminal.live_sound hs).1 x s low
 
 end
 end Packed674.BEEP.Grid
@@ -619,27 +619,27 @@ theorem Trail.seen (a : Trail L v t p s) {i : Nat} (hi : i < p) {x : Digest}
 structure FrontData (t : Log) (p : Nat) (cl : FClaim) : Prop where
   source : ∃ (L : Log) (v π front : Proof) (s : Digest) (u : Wire.Cursor) (last : NS) (dot : Dot7),
     Trail L v t p s ∧ View π front v ∧ (∃ q, History L q t) ∧ ¬ FullBad L ∧
-    At L v 32 u.st ∧ u.pending = π.extract 6248 6344 ∧ At L v 211 last.st ∧
+    At L v 32 u.st ∧ u.pending = π.extract 5840 5936 ∧ At L v 203 last.st ∧
     (∀ k : NS → OProg Bool, (k last).runLog L = some true →
       (driveN front [] Front.schedule (Front.startState u) k).runLog L = some true) ∧
     BEEP.frontWitness (hdrView P17B (hdrBytesB front)) front last.acc.reverse = some ((cl,dot),[])
 
 theorem FrontData.unique {x y : FClaim} (a : FrontData t p x) (b : FrontData t p y)
-    (hi : 211 ≤ p) : x = y := by
+    (hi : 203 ≤ p) : x = y := by
   obtain ⟨L,v,π,front,s,u,last,dot,tr,view,⟨q,h⟩,clean,initialFact,buf,stop,drive,read⟩ := a.source
   obtain ⟨R,w,ρ,other,d,j,z,dt,ts,vs,⟨r,g⟩,ok,start,bj,fin,drv,res⟩ := b.source
   have same := tr.front_eq ts view vs hi
   subst other
   have seed := tr.state ts (by omega) initialFact start
-  have pre := tr.prefix ts 211 hi (by decide)
+  have pre := tr.prefix ts 203 hi (by decide)
   rw [schedule_fit.mix] at pre
-  change v.extract 0 7360 = w.extract 0 7360 at pre
+  change v.extract 0 6984 = w.extract 0 6984 at pre
   have msg : u.pending = j.pending := by
-    rw [buf,bj,← view.seed 6248 6344 (by decide) (by decide) (by decide),
-      ← vs.seed 6248 6344 (by decide) (by decide) (by decide)]
+    rw [buf,bj,← view.seed 5840 5936 (by decide) (by decide) (by decide),
+      ← vs.seed 5840 5936 (by decide) (by decide) (by decide)]
     have eq := congrArg (fun z : Proof => z.extract 880 976) pre
-    simpa only [ByteArray.extract_extract,Nat.zero_add,Nat.min_eq_right (by decide : 976 ≤ 7360),
-      Nat.min_eq_left (by decide : 976 ≤ 7360)] using eq
+    simpa only [ByteArray.extract_extract,Nat.zero_add,Nat.min_eq_right (by decide : 976 ≤ 6984),
+      Nat.min_eq_left (by decide : 976 ≤ 6984)] using eq
   have beginEq : Front.startState u = Front.startState j := by rw [Front.startState,Front.startState,seed,msg]
   have left := (Front.drive_replay front h clean (tr.seen hi stop) drive).2
   have right := (Front.drive_replay front g ok (ts.seen hi fin) drv).2
@@ -719,10 +719,10 @@ set_option autoImplicit false
 set_option maxHeartbeats 650000
 set_option maxRecDepth 7000
 
-def seedIndex : Fin 3 → Nat := ![2,229,282]
-def blockIndex : Fin 3 → Nat := ![212,265,317]
-def drawIndex : Fin 3 → Nat := ![260,313,335]
-def mixIndex : Fin 3 → Nat := ![211,264,316]
+def seedIndex : Fin 3 → Nat := ![2,221,274]
+def blockIndex : Fin 3 → Nat := ![204,257,309]
+def drawIndex : Fin 3 → Nat := ![252,305,327]
+def mixIndex : Fin 3 → Nat := ![203,256,308]
 
 inductive Charge where
   | seed (k : Fin 3)
@@ -850,14 +850,14 @@ structure Valid (L : Log) (π : Proof) : Prop where
   pin : a.exec.first.block.seed.query = Wire.seedQuery {pi := π,st := a.st,k := Front.packedSize}
   samples : a.initial.2 = BEEP.seedSamples a.exec.first.block.seed.draw a.u.pending
   before : Chain.At L (a.tape π) 32 a.u.st
-  pending : a.u.pending = π.extract 6248 6344
+  pending : a.u.pending = π.extract 5840 5936
   drive : ∀ k : NS → OProg Bool, (k a.last).runLog L = some true →
     (driveN a.front [] Front.schedule (Front.startState a.u) k).runLog L = some true
   stop : a.last.off = a.front.size
   empty : a.last.buf.isEmpty = true
   frontClaim : BEEP.frontWitness (hdrView P17B (hdrBytesB a.front)) a.front a.last.acc.reverse =
     some ((a.cl,a.dot),[])
-  atMix : Chain.At L (a.tape π) 211 a.last.st
+  atMix : Chain.At L (a.tape π) 203 a.last.st
   run : a.exec.Run L {a.u with st := a.last.st,pending := a.last.buf} a.cl.v a.initial a.eq
   hist : Chain.HistoryAt L (a.tape π) π a.exec
   projected : BEEP.projected a.exec.first.block a.weight
@@ -888,8 +888,8 @@ theorem LiveTranscript.packet {book : Log → Ledger} {L : Log} {vk c : Digest} 
   have q : Wire.seedQuery {pi := π,st,k := Front.packedSize} =
       digestBytes st ++ Chain.piece (Chain.virtual π front) (840,40) := by
     simp only [Wire.seedQuery,Front.packedSize,ByteArray.empty_append,ByteArray.extract_append_extract,
-      Nat.min_eq_left (by decide : 6208 ≤ 6208+32),Nat.max_eq_right (by decide : 6208+32 ≤ 6208+40)]
-    exact congrArg (digestBytes st ++ ·) (view.seed 6208 6248 (by decide) (by decide) (by decide)).symm
+      Nat.min_eq_left (by decide : 5800 ≤ 5800+32),Nat.max_eq_right (by decide : 5800+32 ≤ 5800+40)]
+    exact congrArg (digestBytes st ++ ·) (view.seed 5800 5840 (by decide) (by decide) (by decide)).symm
   obtain ⟨seed,_,_,pending⟩ := Chain.seed_route seeded _ _ q
   refine ⟨⟨front,st,u,last,initial,cl,dot,eq,exec⟩,h.clean,he,layout,view,view.version hdr,head,anchor,seeded,
     pin,vals,seed _ Chain.schedule_fit.seed head,pending,hr,off,buf,read,mix,run,Chain.history view run hv start,
@@ -913,8 +913,8 @@ set_option maxHeartbeats 850000
 set_option maxRecDepth 10000
 noncomputable section
 
-def sampleOffset : Fin 3 → Nat := ![6248,7320,12704]
-def virtualSamples : Fin 3 → Nat := ![880,8336,13720]
+def sampleOffset : Fin 3 → Nat := ![5840,6912,12296]
+def virtualSamples : Fin 3 → Nat := ![880,7960,13344]
 
 theorem sample_span (k : Fin 3) :
     (span (seedIndex k+30)).1 = virtualSamples k ∧ 96 ≤ (span (seedIndex k+30)).2 := by
@@ -934,9 +934,9 @@ theorem View.sample_piece (h : View π front v) (k : Fin 3) :
   obtain ⟨eq,size⟩ := sample_span k
   rw [piece,eq,ByteArray.extract_extract,Nat.add_zero,Nat.min_eq_left (by omega)]
   fin_cases k
-  · exact h.seed 6248 6344 (by decide) (by decide) (by decide)
-  · exact h.disk 7320 7416 (by decide) (by decide) (by decide)
-  · exact h.disk 12704 12800 (by decide) (by decide) (by decide)
+  · exact h.seed 5840 5936 (by decide) (by decide) (by decide)
+  · exact h.disk 6912 7008 (by decide) (by decide) (by decide)
+  · exact h.disk 12296 12392 (by decide) (by decide) (by decide)
 
 theorem Trail.seed_samples (h : Trail L v t m s) (clean : ¬FullBad L) (view : View π front v)
     (hi : seedIndex k+30 < m) (seed : Seeded L k initial c u) (a : At L v (seedIndex k+30) u.st)

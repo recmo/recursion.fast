@@ -1,6 +1,6 @@
 //! Six segments of four rounds each. Meet the inverse of the last chi
 //! at the third round, then reduce the first two forward layers.
-use crate::stack::{ACTIVE, state};
+use super::stack::{ACTIVE, state};
 use keccak256::{PI, RC, RHO};
 use primitives::{field::F128 as E, multilinear::eq_table, transcript::ProverState};
 use std::array::from_fn;
@@ -127,12 +127,12 @@ impl<'a> Table<'a> {
     fn bind(&mut self, point: &[E]) {
         if point.len() == 4 {
             let eq = eq_table(point);
-            let mut v = Vec::with_capacity(N / 16 * U);
-            for i in 0..N / 16 {
-                for u in 0..U {
-                    v.push(self.row(i, u, &eq));
+            let mut v = vec![ZERO; N / 16 * U];
+            parallel::chunks_mut(&mut v, U, |i, rows| {
+                for (u, row) in rows.iter_mut().enumerate() {
+                    *row = self.row(i, u, &eq);
                 }
-            }
+            });
             self.dense = v;
         } else if point.len() > 4 {
             fold(&mut self.dense, U, *point.last().unwrap());
@@ -208,31 +208,38 @@ fn layer<const TOP: bool>(
     for i in 0..15 {
         let tail = eq_table(&c.point[i + 1..]);
         let eq = if i < 4 { eq_table(&point) } else { vec![] };
-        let mut h = ZERO;
-        for (j, &s) in tail.iter().enumerate() {
-            let mut inner = ZERO;
-            for u in 0..U {
-                add::<false, false>(
-                    &mut inner,
-                    a.row(2 * j, u, &eq),
-                    a.row(2 * j + 1, u, &eq),
-                    wf[u],
-                    ZERO,
-                );
-                if TOP {
-                    add::<true, false>(
+        // Each instance pair contributes independently. Addition in E
+        // is XOR, so worker scheduling cannot change the transcript.
+        let h = parallel::fold_reduce(
+            tail.len(),
+            || ZERO,
+            |h, j| {
+                let s = tail[j];
+                let mut inner = ZERO;
+                for u in 0..U {
+                    add::<false, false>(
                         &mut inner,
-                        b.row(2 * j, u, &eq),
-                        b.row(2 * j + 1, u, &eq),
-                        wb[u],
+                        a.row(2 * j, u, &eq),
+                        a.row(2 * j + 1, u, &eq),
+                        wf[u],
                         ZERO,
                     );
+                    if TOP {
+                        add::<true, false>(
+                            &mut inner,
+                            b.row(2 * j, u, &eq),
+                            b.row(2 * j + 1, u, &eq),
+                            wb[u],
+                            ZERO,
+                        );
+                    }
                 }
-            }
-            for k in 0..4 {
-                h[k] += s * inner[k];
-            }
-        }
+                for k in 0..4 {
+                    h[k] += s * inner[k];
+                }
+            },
+            |x, y| from_fn(|k| x[k] + y[k]),
+        );
         point.push(round(
             ps,
             &mut claim,

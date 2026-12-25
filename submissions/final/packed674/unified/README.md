@@ -1,13 +1,9 @@
 # Unified WHIR and unary BEEP
 
-[Yukon accepted #1053](Release1053.md) with a 40,337-byte final proof,
-28.492 seconds of timed proving and a 61.965 ms verifier median.
-
-The [joint package](../joint/) is the two-argument baseline.
-The unified implementation carries a signed checkpoint into a single
-WHIR argument and replays it once in the terminal circuit.
-See [release staging](#release-staging-and-badge-checks) for the
-pipelined 17/11/9 build submitted as [#1053](https://github.com/Layr-Labs/recursion.fast/pull/1053).
+The [native terminal prover](terminal/open.md) uses five Frobenius
+halvings and a reduced typed matrix. Start there to build or test it.
+[Release staging](#release-staging-and-badge-checks) pairs the submitted
+Lean checker with its matching native codec.
 
 ## Handoff
 
@@ -164,39 +160,26 @@ with the stream directory as its argument and the same Lean search path as
 ## Release staging and badge checks
 
 Follow [native packaging](terminal/package.md) for the Nix shell,
-staged release sources, matrix and static library paths. Set `run` to
-the certified joint run and use fresh build and entry directories.
+staged release sources, matrix and static library paths. Use fresh build
+and entry directories.
 The 17/11/9 build uses the [130,000-agreement proof](sparse/rs130/README.md),
 [new middle and last covers](sparse/revive_l1/README.md) and first-eligible
 nonces. See the [submission note](YUKON-fast11.md) and
 [local replay measurements](Release1048.md#pipelined-17119).
-To reproduce #1048 use `fast18` and audit with `--fast 18`. The release terminal requires the v4 features
+The release terminal requires the v4 features
 checked by [cpu_floor.py](terminal/cpu_floor.py). For a shortened local
 AVX2 test, use `UNIFIED_CPU=v3` and checkpoint step 3. The release
 packager requires the v4 marker. Both variants use eight workers.
 [fast_cost.py](sparse/fast_cost.py) estimates secure search time separately
 from fixed work using the [official #1053 calibration](Calibration1053.md).
-Keep the same environment settings for the native and Lean stages.
-For the earlier candidate 30 use `UNIFIED_WIRE=nine UNIFIED_SEARCH=first`
-and audit its paths with `--nine --first`.
 Omit the last two native arguments to rebuild the step-15 witness sender
 when the previous assembly is unavailable.
 
-The [Yukon entry](https://github.com/Layr-Labs/recursion.fast/pull/1043)
-used `UNIFIED_WIRE=eleven130 UNIFIED_SEARCH=adaptive UNIFIED_CHUNKS=223
-UNIFIED_UPLOAD=1` to fit the 25 MiB compressed upload limit.
-This keeps the v2 and v4 recursive engines, omits the optional v4p engine
-and uses the accelerated terminal on both paths. The v2 path now requires
-PCLMULQDQ. Unset the flag for the full nine-file assembly bundle.
-See the [submission note](YUKON.md) and [dependencies](yukon-dependencies.json).
-
 ```bash
-export UNIFIED_WIRE=fast11 UNIFIED_SEARCH=first UNIFIED_BUNDLE=compact UNIFIED_PIPELINE=1
-export UNIFIED_CPU=v4 UNIFIED_UPLOAD=0
 ps -eo pid,etime,rss,comm --sort=-rss | head
 bash "$u/terminal/package-native.sh" "$out/width-native" "$out/term-matrix.packed" \
   "$out/width-entry" "$out/entry-native/prover/handoff.s" 15
-bash "$u/package.sh" "$run" "$out/width-entry" "$out/candidate"
+bash "$u/package.sh" "$out/width-entry" "$out/candidate"
 (cd "$out/candidate" && sha256sum --quiet -c SHA256SUMS)
 ```
 

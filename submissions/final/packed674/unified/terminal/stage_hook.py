@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 path = Path(sys.argv[1])
-workers = 8 if sys.argv[2:] in (["fast11"], ["fast12"], ["fast17"], ["fast18"]) else 4
+workers = 8
 src = path.read_text()
 start = src.index("fn main() {")
 end = src.index("    let a = hex(")
@@ -11,7 +11,7 @@ assert src.count('println!("ready")') == 1
 assert src.count('println!("done")') == 1
 path.write_text(src[:start] + '''fn main() { unified_step() }
 
-// The legacy driver has already read go and has not read the leaf,
+// The checkpoint driver has already read go and has not read the leaf,
 // started its previous-proof job, connected to the service or signed.
 #[unsafe(no_mangle)]
 pub extern "C" fn unified_step() {

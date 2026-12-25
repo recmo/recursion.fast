@@ -683,7 +683,7 @@ def highBlock (π : Proof) (off : Nat) : Bool :=
   (List.range 4).any fun j => decide (readE π (off + 16*j) ≠ 0)
 
 def highGuard (π : Proof) : Bool :=
-  highBlock π 7216 && highBlock π 12600 && highBlock π 18496
+  highBlock π 6808 && highBlock π 12192 && highBlock π 18088
 
 end Packed674
 
@@ -700,7 +700,7 @@ local instance : Monad OProg where
   bind := OProg.bind
 
 -- Fixed front and algebraic messages, including all opened rows.
-def pathStart : Nat := 20728
+def pathStart : Nat := 20320
 
 structure Cursor where
   pi : ByteArray
@@ -870,13 +870,14 @@ def opening (target : FE2) (initial : Digest × Array Sample) : Read (Array Nat 
   for term in terms do t := t + term.final alphas poly
   return (sizes, ⟨lambda,alphas,poly.extract 0 128,t⟩)
 
+
 def parse (target : FE2) : Read (Array Nat × Equation) := do
   opening target (← seed .first)
 
 def replay (pi hdr : ByteArray) (target : FE2) : OProg (Option (Array Nat × Equation)) :=
   .query ("lvm6/1".toUTF8.push 0) fun a =>
   .query (ByteArray.mk a.toArray ++ hdr) fun st =>
-  ((parse target).run.run { pi := ByteArray.mk (Array.replicate 6208 0) ++ pi, st, k := 6208 }).bind fun r => .ret r.1
+  ((parse target).run.run { pi := ByteArray.mk (Array.replicate 5800 0) ++ pi, st, k := 5800 }).bind fun r => .ret r.1
 end Packed674.Wire
 
 end ScopePackedTranscript

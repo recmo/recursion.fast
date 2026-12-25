@@ -13,8 +13,8 @@ set_option autoImplicit false
 set_option maxHeartbeats 450000
 set_option maxRecDepth 10000
 
-abbrev denseWordsB : Nat := 2283
-abbrev logicalFrontB : Nat := 18264
+abbrev denseWordsB : Nat := 2236
+abbrev logicalFrontB : Nat := 17888
 
 /-- Redirect tape reads in `[5, 5 + denseWordsB)` to RAM `[denseBase, denseBase + denseWordsB)`. -/
 def denseInput (dst addr : Nat) : XIR :=

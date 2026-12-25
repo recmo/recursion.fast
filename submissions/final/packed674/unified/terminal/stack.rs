@@ -200,5 +200,11 @@ pub fn pack(q: &[u64]) -> Vec<u32> {
         .collect()
 }
 pub fn embed(q: &[u64]) -> Vec<u64> {
-    pack(q).into_iter().map(|w| expand(w as u64)).collect()
+    assert_eq!(q.len(), WORDS);
+    q.iter()
+        .flat_map(|&x| {
+            let w = contract(x);
+            [expand(w & 0xffff_ffff), expand(w >> 32)]
+        })
+        .collect()
 }

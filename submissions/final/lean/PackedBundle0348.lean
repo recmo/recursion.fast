@@ -124,7 +124,7 @@ def connected (xs : List Span) :=
 
 theorem connected_schedule : connected schedule := by decide +kernel
 
-theorem contiguous {i : Nat} (hi : i+1 < 334) :
+theorem contiguous {i : Nat} (hi : i+1 < 326) :
     (span i).1 + (span i).2 = (span (i+1)).1 := by
   have bound : i+1 < schedule.length := by rw [lengths.2]; exact hi
   have left : i < schedule.length := by omega
@@ -150,7 +150,7 @@ theorem View.version {π front v : Proof} (view : View π front v) {vk c : Diges
 attribute [local irreducible] span
 variable {L R : Log} {v w : Proof} {p q : Nat} {t : Log} {s d : Digest}
 theorem Trail.prefix (a : Trail L v t p s) (b : Trail R w t q d)
-    (i : Nat) (hi : i ≤ p) (bound : i < 334) :
+    (i : Nat) (hi : i ≤ p) (bound : i < 326) :
     v.extract 0 (span i).1 = w.extract 0 (span i).1 := by
   induction i with
   | zero => rw [show span 0 = (0,0) by unfold span; rfl]; simp

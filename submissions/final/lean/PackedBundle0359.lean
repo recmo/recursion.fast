@@ -180,7 +180,7 @@ theorem layerBase_eq (hr : ¬Repeats 16 (coordinates u k)) (R : ↥(Charts.choic
 theorem post_layer {seedCur endSeed cur last : Wire.Cursor} {b : Block}
     {init : Digest × Array Packed674.Sample} (clean : ¬FullBad L)
     (ver : (piece v (span 1)).data.getD 7 0 = 3)
-    (hv : 18264 ≤ v.size) (seed : Seeded L k init seedCur endSeed) (pin : b.seed.query = Wire.seedQuery seedCur)
+    (hv : 17888 ≤ v.size) (seed : Seeded L k init seedCur endSeed) (pin : b.seed.query = Wire.seedQuery seedCur)
     (seedAt : At L v (seedIndex k+30) endSeed.st)
     (foldAt : At L v (blockIndex k) cur.st) (empty : cur.pending = .empty)
     (layout : b.Layout L cur last init.2)
@@ -338,15 +338,15 @@ def code (g : Group) : List Nat := g.1 ++ List.replicate (g.2+1) 0
 def width (g : Group) : Nat := g.2+1
 
 theorem grouped : Front.schedule.flatMap atoms = groups.flatMap code := by decide +kernel
-theorem draws : (groups.map width).sum = 179 := by decide +kernel
+theorem draws : (groups.map width).sum = 171 := by decide +kernel
 theorem ok : groups.all (fun g => !g.1.isEmpty && g.1.all (· != 0)) := by decide +kernel
 
 theorem aligned : groups.all (fun g => decide (g.1.sum % 8 = 0)) := by decide +kernel
 
-theorem no_charge (j : Nat) (lo : 32 ≤ j) (hi : j < 211) :
+theorem no_charge (j : Nat) (lo : 32 ≤ j) (hi : j < 203) :
     ¬ ∃ a : Charge, a.index = j := by
   rintro ⟨a,rfl⟩
-  have bound : ∀ a : Charge, a.index < 32 ∨ 211 ≤ a.index := by
+  have bound : ∀ a : Charge, a.index < 32 ∨ 203 ≤ a.index := by
     intro b
     cases b <;> decide +revert
   exact (bound a).elim (Nat.not_lt_of_ge lo) (Nat.not_le_of_lt hi)
@@ -377,8 +377,8 @@ theorem Trail.fourAt (tr : Trail L v t m s) (h : History L q t)
     (clean : ¬FullBad L) (ver : (piece v (span 1)).data.getD 7 0 = 3)
     (late : blockIndex k+17 ≤ m)
     (fold : Folded L k st c u b ss y) (a : CursorAt L v π (blockIndex k) o 0 c)
-    (view : View π front v) (lo : 6344 ≤ o) (hi : o+816 ≤ 17248)
-    (fit : Fits (blockIndex k) (four (o+1016)))
+    (view : View π front v) (lo : 5936 ≤ o) (hi : o+816 ≤ 16840)
+    (fit : Fits (blockIndex k) (four (o+1048)))
     (samples : Chain.samplesAt t (seedIndex k) = st.1.2) : Chain.fourAt t k = summary b := by
   obtain ⟨_,endFold⟩ := folds_trace view fold.run lo hi fit a
   obtain ⟨prior,hist,_⟩ := a.state.fold_history ver (by simp [a.pending]) fold.layout
@@ -1045,8 +1045,8 @@ def PointsOK (u : Assignment keys) (L : Log) (k : Fin 3) : Prop :=
 attribute [local irreducible] fourAt rowsAt highAt
 theorem Trail.mix_input (tr : Trail L v t n s) (hist : History L q t) (clean : ¬FullBad L)
     (ver : (piece v (span 1)).data.getD 7 0 = 3)
-    (view : View π front v) (lo : 6344 ≤ o) (hi : o+816 ≤ 17248)
-    (fit : Fits (blockIndex k) (four (o+1016)))
+    (view : View π front v) (lo : 5936 ≤ o) (hi : o+816 ≤ 16840)
+    (fit : Fits (blockIndex k) (four (o+1048)))
     (a : CursorAt L v π (blockIndex k) o 0 c)
     (cap : Captured L v (blockIndex k) e.block.challenges)
     (run : EarlyRun L k st z c w e) {r : ByteArray} (seed : e.Seeds L k l st z c r)

@@ -22,10 +22,11 @@ def stage(src, dest, aligned=False):
             ),
         ],
     )
-    edit(
-        dest / "typed.rs",
-        [("assert_eq!(n, 2104722);", "assert!(matches!(n,2104722 | 1988475));")],
-    )
+    if "assert_eq!(n, 2104722);" in (dest / "typed.rs").read_text():
+        edit(dest / "typed.rs", [("assert_eq!(n, 2104722);", "assert!(matches!(n,2104722 | 1988475));")])
+    else:
+        edit(dest / "eliminate.rs", [('Matrix::decode(&get("matrix.raw"))',
+                                     'Matrix::decode_terms(&get("matrix.raw"), 1988475)')])
     edit(
         dest / "layout.rs",
         [

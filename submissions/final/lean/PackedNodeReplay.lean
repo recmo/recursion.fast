@@ -16,9 +16,9 @@ theorem frontWitness_replay {x : Hdr} {raw : ByteArray} {tr : List NV}
     ∃ c : FClaim, cl = Packed674.Unified.Terminal.Grid.physical c ∧
       replayP (frontProgram x) (tr.map (NV.val raw)) = some (c.dec,[]) := by
   have checked : Packed674.Unified.Terminal.liveOk = true := by
-    unfold frontWitness Packed674.Unified.Terminal.Grid.sparseRetained at ok
+    unfold frontWitness Packed674.Compact.retained at ok
     exact Packed674.Front.live_guard ok
-  obtain ⟨c,eq,fast⟩ := Packed674.Unified.Terminal.Grid.retained_original checked ok
+  obtain ⟨c,eq,fast⟩ := Packed674.Compact.retained_original checked ok
   refine ⟨c,eq,?_⟩
   change frontFast x raw tr = some (c,[]) at fast
   have rel := tw_front x flag checked raw tr

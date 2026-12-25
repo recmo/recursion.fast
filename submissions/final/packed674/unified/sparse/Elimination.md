@@ -1,11 +1,10 @@
-# Typed linear elimination on #1053
+# Typed linear elimination
 
-This is an offline experiment on the development branch. It changes the
-terminal matrix, logical-to-physical mapping and wire format together.
-The accepted release on master is unchanged. The new proof does not run
-under the #1053 badge.
+The [native terminal build](../terminal/open.md) checks the substitution
+at build time and embeds the dense matrix and retained-cell map.
+The measurements below isolate the effect of placement.
 
-## What changed
+## Matrix construction
 
 [eliminate.py](eliminate.py) uses the [stack census](StackBudget.md) to
 choose 54,991 non-bit cells with at most two matrix references. Each is

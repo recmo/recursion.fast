@@ -186,23 +186,8 @@ theorem sparseContext_eq (lo hi : List FE2) (vs : Array FE2) :
 
 theorem sparsePage_eq (hi : List FE2) (vs : Array FE2) (j : Nat) :
     sparsePage hi vs j =
-      ∑ q ∈ range 64, pageDot (bitsF q 6) (sparseRow hi vs q) j := by
-  let k := j/128%64
-  have hk : k < 64 := Nat.mod_lt _ (by decide)
-  have he (q : Nat) (hq : q < 64) :
-      eqAtFB (bitsF q 6) (j/128) = if k=q then 1 else 0 := by
-    rw [eqAtFB_eq,eqAtF_mod (bitsF q 6) (j/128),bitsF_length]
-    exact eqAtF_bitsF_lt hq hk (m:=6)
-  simp only [pageDot]
-  rw [sum_eq_single k]
-  · rw [he _ hk,ite_eq_left rfl,one_mul]
-    have h := sparseRow_get hi vs k (j%128) (Nat.mod_lt _ (by decide))
-    simp only [List.getD_eq_getElem?_getD,Array.getElem?_toList] at h
-    rw [Array.getD_eq_getD_getElem?,h,show j%128+128*k=j%8192 by unfold k; omega]
-    simp only [sparsePage,Nat.mod_mod]
-  · intro q hq hn
-    rw [he _ (mem_range.mp hq),ite_eq_right (Ne.symm hn),zero_mul]
-  · exact fun hn => absurd (mem_range.mpr hk) hn
+      ∑ q ∈ range 64, pageDot (bitsF q 6) (sparseRow hi vs q) j :=
+  Remap.sparsePage_eq SparsePages.dst hi vs j
 
 def byPages (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
     (ds : List Digest) (cols : Columns) : DotContext → List FE2 → FE2 :=
@@ -292,8 +277,9 @@ set_option maxRecDepth 8000
 theorem move (j : Nat) (hj : j < 3000) :
     SparsePages.move SparsePages.dst 32 (j%8192) =
       128 * (SparsePages.dst (4*(j/128))/4) + j%128 := by
-  unfold SparsePages.move SparsePages.dst SparsePages.packed SparsePages.transpose
-  simp only [ite_eq_left (show j%8192/32 < 94 by omega),ite_eq_left (show 4*(j/128) < 94 by omega)]
+  unfold SparsePages.move SparsePages.dst SparsePages.rank SparsePages.packed
+  simp only [ite_eq_left (show j%8192/32 < 94 by omega),ite_eq_left (show 4*(j/128) < 94 by omega),
+    ite_eq_left (show j%8192/32 < 157 by omega),ite_eq_left (show 4*(j/128) < 157 by omega)]
   omega
 
 structure Basis where

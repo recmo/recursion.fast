@@ -2,6 +2,9 @@
 # Usage: check-open.sh DIR [MATRIX SIGNED_J]
 set -euo pipefail
 u=submissions/final/packed674/unified
+if [[ $# -gt 1 ]]; then
+    exec bash "$u/terminal/check-fast11.sh" "$@"
+fi
 out=$(realpath -m "${1:?build and output directory}")
 crates=$(realpath "${PACKED674_STAGE:-.lake/674work/native-agent/release}/src/crates")
 mkdir -p "$out/src"
@@ -24,10 +27,6 @@ parallel = { package = "experimental_parallel", path = "$crates/parallel" }
 panic = "abort"
 EOF2
 ps -eo pid,etime,rss,comm --sort=-rss | head
-args=(--front "$out/front.bin")
-if [[ $# -gt 1 ]]; then args=("$2" "${3:?signed intermediate}" "$out"); fi
 RUSTFLAGS="${OPEN_FLAGS:--C target-cpu=x86-64-v2 -C target-feature=+pclmulqdq -C opt-level=2}" cargo run --offline \
-    --manifest-path "$out/Cargo.toml" --release -j1 -- "${args[@]}"
-check=()
-if [[ $# -gt 1 ]]; then check=(--trace); fi
-python3 -B "$u/terminal/check_front.py" "$crates/r3core/examples/packed674/slots.rs" "$out" "${check[@]}"
+    --manifest-path "$out/Cargo.toml" --release -j1 -- --front "$out/front.bin"
+python3 -B "$u/terminal/check_front.py" "$crates/r3core/examples/packed674/slots.rs" "$out"
