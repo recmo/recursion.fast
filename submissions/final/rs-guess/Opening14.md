@@ -204,8 +204,23 @@ risk under independent fresh answers. Neither predicts a wall-clock limit.
 
 The larger variant uses (15728640,115000,76) and (3145728,820,76)
 at the first and last layers. Both forecasts exclude optional sibling
-search and coefficient recovery. All candidate bounds and the combined
-probability accounting need Lean checks before deployment.
+search and coefficient recovery.
+
+Generate the three Lean modules in a scratch directory with
+`python3 -B joint_cert.py /tmp/short0.json /tmp/ShortLayer0.lean`
+and repeat for layers 1 and 2. Compile the generated modules first,
+then compile `JointPrice.lean` with that directory and the checked
+14-column modules on `LEAN_PATH`. The generator keeps the domain types
+and word enumeration identical across the three proofs. This prevents
+Lean from reducing large finite sets during type comparison.
+
+The joint bound charges 37, 43 and 31 bands. The repeated-point events
+cost another 11, 1 and 1 units respectively. On the uniform product
+space the combined exception probability is at most 124 × 2⁻²⁶⁴.
+The first domain exceeds 2²³, so its repeat charge uses the full
+counting inequality. The file also checks the probe reserves, 40-bit draw
+bounds, short-label inequalities and ticket reserves. These results still
+need to be applied to the three-layer verifier and its log accounting.
 
 ## Bounded sibling search experiment
 
@@ -247,6 +262,15 @@ remains blocked. Sampling the accepted verification placed 2,021 of 2,187
 samples inside `stateGather`. The follow-up caches the page and equality
 tables in a record before entering the lane loop.
 
+A second full certificate with this cache and the kernel optimizations
+passed locally. The build took 899.4 s, the comparator 483.5 s, the gate
+77.5 s and the badge 100.8 s. The same signed proof passed all three
+checks and all three mutations were rejected. The local verifier times
+were 154.326, 147.839 and 150.374 ms. Subsequent changes cache the
+2,048 tile routes and factor the four limb weights out of each 20-term
+state dot product. The shortened layout preserves these groups even
+where the older 128-page periodicity fails.
+
 `Recover9.lean` checks the nine final samples against the reconstructed
 polynomial. It rejects a zero pivot. The verifier still needs to run the
 entire original argument on the recovered proof. The tag is the answer to
@@ -258,6 +282,20 @@ bytes after transmission of 38,965 bytes. This test uses the certified
 16/11/9 layout. Run it against a complete native fixture with
 `lean --run CheckRecover9.lean DIR` after compiling `Recover9.lean` with
 the 14-column entry on LEAN_PATH.
+
+For compressed 15/12/9 fixtures, run
+`lean --run CheckRecover9.lean --joint DIR ...`. This checks the
+revised 384-bit nonce layout, follows the 325 chain answers, reconstructs
+the 101-element polynomial and compares the solver with the full tagged
+query. All six fixtures below passed. This is a reconstruction test.
+It does not check the full opening or authenticate the signed file.
+
+`TagLog.lean` proves that, given the matching unique answer and the
+specified unchanged input slices, the extractor can scan the log and
+copy the 202 polynomial words into the correct memory region. The
+staged input code costs at most 13,650 + 19t steps. The complete extractor
+still needs to discharge the source conditions from verifier acceptance
+and account for this scan in the cascade budget.
 
 The 15/12/9 native experiment accepts `--recover` with both selector modes.
 The staged prover checks reconstruction and all existing sample equations
