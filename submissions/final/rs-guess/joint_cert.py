@@ -8,10 +8,6 @@ from pathlib import Path
 import re
 import subprocess
 
-import generate as gen
-from joint import K
-from layer_search import REF, configure, regions, pool, lp
-
 # Old numerical parameters of the three #1128 witness proofs. Retain the
 # proof structure, instantiate the shorter degrees and invoke ColumnSelection.
 OLD = [
@@ -27,6 +23,7 @@ def replace_numbers(s, numbers):
 
 
 def template(name,i):
+    from layer_search import REF
     src = subprocess.check_output(['git','show',f'{REF}:submissions/final/lean/{name}.lean'],text=True)
     return src.split('\nnamespace ')[i+1].split('\n',1)[1].split('end '+NS)[0]
 
@@ -43,6 +40,11 @@ def trial(line,k):
 
 
 def emit(data):
+    import generate as gen
+    from joint import K
+    from layer_search import configure, regions, pool, lp
+
+
     i,n,m,bits,rows = (data[key] for key in ('layer','n','m','bits','rows'))
     configure(i,n)
     k = K[i]
@@ -107,10 +109,113 @@ def emit(data):
     print(src.rstrip())
 
 
+def adaptive(out):
+    """Reuse the checked binding and late-hit proofs with the trial schedule."""
+    d=Path(__file__).resolve().parents[1]/'lean'
+    out.mkdir(parents=True,exist_ok=True)
+    # Keep total per-query units at 1895, reserving 54 for retroactive hits.
+    s=(d/'PackedBundle0304.lean').read_text()
+    s=s.replace('Packed674.Binding','Packed674.JointBinding').replace('Packed674.Machine','Packed674.JointLedger').replace('Params17BS Binding Finset','Params17BS JointBinding Finset')
+    s=replace_numbers(s,{12020:8120,100088:112020,1020:770,1885:1841})
+    s=s.replace('if t < 2 then 23 else 22','if t = 0 then 24 else 22').replace('then 17 else if t = 1 then 11','then 15 else if t = 1 then 12').replace('w < 31 then 10 else 0','w < 31 then 54 else 0')
+    (out/'JointBinding.lean').write_text(s)
+
+    def part(k,a,b):
+        s=(d/f'PackedBundle{k:04d}.lean').read_text()
+        i=s.index(a)
+        return s[i:s.index(b,i)]
+    late=part(323,'section ScopePackedLateBad','end ScopePackedLatePrice')+'end ScopePackedLatePrice\n'
+    late=late[:late.index('/-- Account for both')]+'def paidLimit (l : Layer) := Columns14.Trial.ticket l\n\n'+late[late.index('def paid ('):]
+    late+=part(359,'section ScopePackedLatePool','section ScopePackedHistoryPost')
+    late=late.replace('l.count','(Columns14.Trial.sites l)').replace('l.height','(Columns14.Trial.depth l)').replace('l.width i','Columns14.Trial.width l i').replace('(tree k).width i','Columns14.Trial.width (tree k) i').replace('[width]','[Columns14.Trial.width]').replace('10 *','54 *').replace('mul_left 10','mul_left 54')
+    retro=part(359,'section ScopePackedRetro\n','section ScopePackedHistoryLayers')+part(359,'section ScopePackedRetroLaw','section ScopePackedHistoryStack')
+    retro=retro.replace('namespace Packed674.Binding\n','namespace Packed674.JointBinding\nopen JointLedger\n').replace('end Packed674.Binding','end Packed674.JointBinding')
+    linked=part(301,'inductive Linked','def Valid (l : Layer)').replace('l.pair','Columns14.Trial.pair l')
+    retro=retro.replace('def charge (L',linked+'''def canonical (l : Layer) (pre : Log) (root : Digest) (i : Nat) : Option Digest :=
+  if h : ∃ d, Linked l root pre i d then some (trimMchg (Columns14.Trial.width l i) h.choose) else none
+
+def charge (L''').replace('(tree k).width i','Columns14.Trial.width (tree k) i')
+    src='import JointBinding\nimport JointDraw\nimport PackedBundle0359\n\n'+(late+retro).replace('Packed674.Late','Packed674.JointLate')
+    src+='''
+#print axioms Packed674.JointLate.prob_bad_le
+#print axioms Packed674.JointBinding.retro_law
+#print axioms Packed674.JointLedger.binding_step
+#print axioms Packed674.JointLedger.binding_step_release
+'''
+    src=src.replace(': RetroLaw retro', ': JointLedger.RetroLaw retro').replace(
+        'unfold charge retroUnits','unfold charge JointLedger.retroUnits').replace(
+        '(canonical (tree ⟨t,h.1⟩))','(JointBinding.canonical (tree ⟨t,h.1⟩))')
+    src+='''
+namespace Packed674.Columns14.Trial
+open RecursionFast JointBinding JointLedger Machine
+open scoped NNReal Classical
+noncomputable section
+
+theorem depth_eq (l : Layer) : depth l = height l.idx := by cases l <;> decide
+
+theorem label_eq (l : Layer) (i : Nat) :
+    width l i = bytes l.idx i.log2 := by
+  cases l <;> simp [width,bytes,Layer.idx,depth,height] <;> repeat' first | rfl | split | omega
+
+theorem allowance_eq (l : Layer) : allowance l = baseAllow l.idx := by cases l <;> decide
+
+theorem count_eq (l : Layer) : queries l = drawsOf l.idx := by cases l <;> decide
+
+theorem charge_eq (l : Layer) (L : Log) :
+    charge l (truncHitWeight l.idx L) = treeExcess l.idx L := by
+  unfold charge multiplier treeExcess bankMult
+  rw [allowance_eq,count_eq]
+  rfl
+
+def drawSet (l : Layer) (L : Log) (S : Finset Nat) :=
+  if S.card ≤ allowance l + truncHitWeight l.idx L then S else ∅
+
+theorem drawSet_bound (l : Layer) (L : Log) (S : Finset Nat) :
+    (drawSet l L S).card ≤ allowance l + truncHitWeight l.idx L := by
+  unfold drawSet
+  split <;> [assumption; simp]
+
+def pricedDraw (l : Layer) (L : Log) (S : Finset Nat) : Test :=
+  drawTest l _ _ (drawSet_bound l L S)
+
+theorem pricedDraw_excess (l : Layer) (L : Log) (S : Finset Nat) :
+    (pricedDraw l L S).excess ≤ logExcess L := by
+  unfold pricedDraw drawTest
+  dsimp only
+  rw [charge_eq]
+  exact treeExcess_le_logExcess (by cases l <;> decide) L
+
+theorem pricedDraw_live {l : Layer} {L pre tail : Log} {S : Finset Nat}
+    {out : List Nat} {last state a : Digest} {q nonce : ByteArray}
+    (size : S.card ≤ allowance l + truncHitWeight l.idx L)
+    (clean : ¬ Lvm.FS.FullBad ((pre ++ [(q,a)]) ++ tail))
+    (hq : q = Lvm.digestBytes state ++ nonce)
+    (h : (trialDraw l state nonce).runLog ((pre ++ [(q,a)]) ++ tail) = some (some (out,last))) :
+    Future.run ((pricedDraw l L S).run a) tail = .done (decide (Future.inside S out)) := by
+  change Future.run (drawFuture l (drawSet l L S) a) tail = _
+  rw [drawSet,ite_eq_left size]
+  exact draw_run S clean hq h
+
+end
+end Packed674.Columns14.Trial
+#print axioms Packed674.Columns14.Trial.pricedDraw_excess
+#print axioms Packed674.Columns14.Trial.pricedDraw_live
+'''
+    (out/'JointLate.lean').write_text(src)
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('cover',type=Path)
+    p.add_argument('--adaptive',action='store_true')
+    p.add_argument('cover',type=Path,nargs='?')
     p.add_argument('out',type=Path)
     args=p.parse_args()
-    with args.out.open('w') as f,redirect_stdout(f):
-        emit(json.loads(args.cover.read_text()))
+    if args.adaptive:
+        if args.cover is not None:
+            p.error('--adaptive takes only an output directory')
+        adaptive(args.out)
+    elif args.cover is None:
+        p.error('supply a cover or use --adaptive')
+    else:
+        with args.out.open('w') as f,redirect_stdout(f):
+            emit(json.loads(args.cover.read_text()))

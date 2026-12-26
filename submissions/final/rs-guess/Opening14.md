@@ -468,3 +468,14 @@ extractor within fuel for all inputs in the contract domain.
 These proofs use the shortened table rebuild and tagged loads. The
 shared indexed row scanner and decoder still require specialization to
 the new domains before claiming semantic recovery for accepted proofs.
+
+### Adaptive draw accounting for 15/12/9
+
+Run `python3 -B joint_cert.py --adaptive OUT` in this directory to generate
+`JointBinding.lean` and `JointLate.lean`. Check them in that order after
+`JointDraw` against the certified 14-column modules. The ledger reserves
+54 of 1,895 units for retroactive hits and 1,841 for the truncation bank.
+`JointBinding.retro_law` supplies the retroactive term in both ledger steps.
+`Trial.pricedDraw_excess` and `pricedDraw_live` connect the actual draw to
+the released excess when the candidate set fits its allowance. This does
+not yet prove that every accepted transcript supplies such sets.
