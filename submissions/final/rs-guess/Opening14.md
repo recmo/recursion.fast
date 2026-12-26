@@ -209,7 +209,7 @@ search and coefficient recovery.
 Generate the three Lean modules in a scratch directory with
 `python3 -B joint_cert.py /tmp/short0.json /tmp/ShortLayer0.lean`
 and repeat for layers 1 and 2. Compile the generated modules first,
-then compile `JointPrice.lean` with that directory and the checked
+then compile `TrialReader.lean` and `JointPrice.lean` with that directory and the checked
 14-column modules on `LEAN_PATH`. The generator keeps the domain types
 and word enumeration identical across the three proofs. This prevents
 Lean from reducing large finite sets during type comparison.
@@ -219,8 +219,10 @@ cost another 11, 1 and 1 units respectively. On the uniform product
 space the combined exception probability is at most 124 × 2⁻²⁶⁴.
 The first domain exceeds 2²³, so its repeat charge uses the full
 counting inequality. The file also checks the probe reserves, 40-bit draw
-bounds, short-label inequalities and ticket reserves. These results still
-need to be applied to the three-layer verifier and its log accounting.
+bounds, short-label inequalities and ticket reserves. The `reader_prices`, `reader_width` and
+`reader_draw_bound` theorems check the executable parameters against
+these bounds. The adaptive log accounting and its application to
+the knowledge-soundness theorem remain open.
 
 ## Bounded sibling search experiment
 
@@ -245,7 +247,7 @@ build, pass `--stage /absolute/path/to/fresh/driver/src/terminal` to
 `stopping.py` after staging the 14-column Rust driver. This modifies the
 staged driver and its private fs6 transcript source. Use a second fresh
 copy with `--first` for the control. Rebuild each driver with matching CPU
-flags. The new profile needs its own reader and certificate before use.
+flags. The trial reader still needs a complete certificate before deployment.
 The selector consumes the selected nonce plus one for mandatory searches,
 independent of how many answers the local or service batch fetched.
 It reuses the service adapter and compares the exact serialized paths in
@@ -271,6 +273,16 @@ were 154.326, 147.839 and 150.374 ms. Subsequent changes cache the
 state dot product. The shortened layout preserves these groups even
 where the older 128-page periodicity fails.
 
+The first factored version passed the certificate but regressed to
+330.449 ms because the generated code recreated the weights for each
+lane. Returning the two endpoint closures as a pair restored sharing.
+The full staged certificate with this fix passed with no provisional
+reasons. Build, comparator, gate and badge took 883.9, 481.4, 73.2 and
+106.2 seconds respectively. All three checks accepted the same signed
+proof and all three mutations were rejected. The pinned development
+times were 82.589, 82.612 and 80.257 ms. The median remains above 64 ms.
+All of these certificate and badge measurements use the 16/11/9 profile.
+
 `Recover9.lean` checks the nine final samples against the reconstructed
 polynomial. It rejects a zero pivot. The verifier still needs to run the
 entire original argument on the recovered proof. The tag is the answer to
@@ -280,7 +292,7 @@ the original proof from both the nine equations and the tagged log entry.
 On the AVX2 fixture the two recovered proofs matched the original 39,077
 bytes after transmission of 38,965 bytes. This test uses the certified
 16/11/9 layout. Run it against a complete native fixture with
-`lean --run CheckRecover9.lean DIR` after compiling `Recover9.lean` with
+`lean --run CheckRecover9.lean DIR` after compiling `Recover9.lean` and `TrialReader.lean` with
 the 14-column entry on LEAN_PATH.
 
 For compressed 15/12/9 fixtures, run
@@ -320,4 +332,21 @@ queries. Both modes chose nonces 21,870,735, 12,758,428 and 4,718,908.
 All five files were byte-identical across modes. The service replayed all
 nine signatures with zero refusals and zero mismatches. The prefix used
 the development checkpoint driver. This run measures replay determinism
-and terminal cost only. Badge acceptance for 15/12/9 remains unverified.
+and terminal cost only.
+
+For the signed argument check, compile `TrialReader.lean` and
+`Recover9.lean`, then run the following command with the replay directory
+as `DIR` and the checked modules on `LEAN_PATH`.
+
+```sh
+lean --run CheckRecover9.lean --signed-joint "$DIR/vk.hex" "$DIR/proof-5.bin" "$DIR/statements"
+```
+
+The check uses the organiser’s signed-file parser and checks the trace
+signature. It reconstructs the omitted coefficients, checks the tag,
+then runs the trial reader on the entire trace with the final statement.
+The 38,454-byte proof passed the front, all three opening layers, Merkle
+paths and public projection. Changing one bit of the signature, tag,
+last opening byte or final statement caused rejection in each case.
+This is an interpreter test of the executable reader. The scored badge
+and the end-to-end certificate for 15/12/9 are still outstanding.
