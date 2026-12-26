@@ -47,5 +47,5 @@ fn compact_layout() {
         }
     }
     assert_eq!(super::wire::FRONT, 5800);
-    assert_eq!(super::wire::FIXED - (17 * SUFFIX + 21 * 8 - 48), 18840);
+    assert_eq!(super::wire::FIXED - super::compact_wire::SAVE, 18840);
 }

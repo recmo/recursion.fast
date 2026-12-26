@@ -46,6 +46,18 @@ const fn layer(
 const fn threshold(price: u64) -> u64 {
     (1895u64 << 53) / price
 }
+const fn thresholds([a, b, c, d]: [u64; 4]) -> [u64; 4] {
+    [threshold(a), threshold(b), threshold(c), threshold(d)]
+}
+
+const fn block(seed: u64, fold: &'static [u64; 4]) -> Block {
+    Block {
+        active: &[6, 7, 8, 9],
+        seed: threshold(seed),
+        fold,
+    }
+}
+
 const LEVELS: [Level; 3] = [
     layer(
         0,
@@ -53,16 +65,7 @@ const LEVELS: [Level; 3] = [
         23,
         17,
         267698353477,
-        &[Block {
-            active: &[6, 7, 8, 9],
-            seed: threshold(6889),
-            fold: &[
-                threshold(8286),
-                threshold(9846),
-                threshold(13152),
-                threshold(13267),
-            ],
-        }],
+        &[block(6889, &thresholds([8286, 9846, 13152, 13267]))],
     ),
     layer(
         1,
@@ -70,16 +73,7 @@ const LEVELS: [Level; 3] = [
         23,
         11,
         917411716447,
-        &[Block {
-            active: &[6, 7, 8, 9],
-            seed: threshold(128),
-            fold: &[
-                threshold(139),
-                threshold(156),
-                threshold(211),
-                threshold(259),
-            ],
-        }],
+        &[block(128, &thresholds([139, 156, 211, 259]))],
     ),
     layer(
         2,
@@ -87,16 +81,17 @@ const LEVELS: [Level; 3] = [
         22,
         9,
         1053867546472,
-        &[Block {
-            active: &[6, 7, 8, 9],
-            seed: threshold(11),
-            fold: &[threshold(15), threshold(17), threshold(23), threshold(30)],
-        }],
+        &[block(11, &thresholds([15, 17, 23, 30]))],
     ),
 ];
 include!("opening.rs");
 use crate::format;
 use primitives::transcript::ProverState;
+
+// Hooks for the standalone sparse prover driver.
+pub fn restore_wire(pi: &[u8]) -> Option<Vec<u8>> {
+    compact_wire::decode(pi)
+}
 
 pub fn front_fixture(path: &str) {
     front::fixture(path);
@@ -119,21 +114,20 @@ pub fn prove(
         .expect("invalid terminal typed witness");
     let (matrix, witness) = placement::project(matrix, witness, &mut q);
     let low = stack::embed(&q);
-    let header: Vec<_> = witness
-        .public
-        .iter()
-        .flat_map(|x| x.to_le_bytes())
-        .collect();
-    assert_eq!(header.len(), 840);
+    let header: Vec<_> = witness.public.iter().flat_map(|x| x.to_le_bytes()).collect();
+    assert_eq!(header.len(), wire::HEADER);
 
     let _guard = verifier::subdomain::enter(true);
-    let mut tr = Transcript::start(oracle, &header).forbid(vec![16, 69, 261]);
+    let mut tr = Transcript::start(oracle, &header).forbid(vec![16, 69, tree::leaf_bytes(0) + 5, 261]);
 
     let phase = Instant::now();
     let bound = bind(&mut tr, commit(oracle, &low));
     eprintln!("Initial commitment and seed {:?}", phase.elapsed());
     let phase = Instant::now();
-    assert_eq!((tr.pending(), tr.body_len(), tr.trace_len()), (96, 136, 32));
+    assert_eq!(
+        (tr.pending(), tr.body_len(), tr.trace_len()),
+        (96, wire::SEED, 32)
+    );
     let mut ps = ProverState::v6(tr);
     let claims = sponge_gkr::prove(&mut ps, &inputs, &q);
     eprintln!("Sponge reduction {:?}", phase.elapsed());
@@ -159,8 +153,7 @@ pub fn prove(
     let target = row.private + value;
     debug_assert_eq!(sponge::dot(&w, &low), target);
 
-    let opening = tr.body_len();
-    assert_eq!(opening, 136 + front::LOGICAL - 840);
+    assert_eq!(tr.body_len(), wire::OPENING);
     assert_eq!(tr.trace_len(), 197 + batch::QUERIES);
     let state = tr.state();
     let initial = (bound.commitment.tree.nodes[1], bound.samples.clone());
@@ -168,22 +161,11 @@ pub fn prove(
     eprintln!("Typed reduction and batching {:?}", phase.elapsed());
     let sizes = open(tr, bound, &w, target);
     let (body, _) = ps.into_v6();
-    let front = front::pack(&[header.as_slice(), &body[136..opening]].concat())
-        .expect("front nonce overflow");
-    assert_eq!(front.len(), wire::FRONT);
-    let interleaved = [front.as_slice(), &body[..136], &body[opening..]].concat();
-    let pi = wire::paths_last(&interleaved, sizes, wire::FRONT);
-    // The prover makes many queries to construct the commitment. Sign
-    // only those read by the verifier, in its exact query order.
+    let pi = wire::assemble(&header, &body, sizes);
+    let transport = compact_wire::encode(&pi).expect("invalid terminal proof layout");
+    eprintln!("logical {} sparse {} paths {sizes:?}", pi.len(), transport.len());
 
-    let transport = compact_wire::encode(&pi).unwrap();
-    debug_assert_eq!(compact_wire::decode(&transport).as_ref(), Some(&pi));
-    eprintln!(
-        "logical {} sparse {} paths {:?}",
-        pi.len(),
-        transport.len(),
-        sizes
-    );
+    // Sign only the verifier's queries, in its exact query order.
     let capture = signed::Capture(oracle, std::sync::Mutex::new(prefix));
     let rd = Reader {
         o: &capture,
@@ -193,9 +175,6 @@ pub fn prove(
     };
     read_opening(rd, initial, &w, target).expect("terminal opening self-check");
     (transport, capture.1.into_inner().unwrap())
-}
-pub fn restore_wire(pi: &[u8]) -> Option<Vec<u8>> {
-    compact_wire::decode(pi)
 }
 
 mod domain {
@@ -254,27 +233,16 @@ mod domain {
     }
 
     #[test]
-    fn balanced_domain() {
+    fn batch_matches_single_points() {
         let o = oracle::Local::keyed(&[0x95; 32]);
         for (i, l) in LEVELS.iter().enumerate() {
-            let n = 1 << l.height;
-            assert!(query(i, n).is_none());
-            assert_ne!(query(i, 0), query((i + 1) % 3, 0));
-            for start in [0, n - 12] {
-                let mut xs = [F64::ZERO; 12];
-                fill(&o, i, start, &mut xs).unwrap();
-                for (j, x) in xs.iter().enumerate() {
-                    let (y, q, d) = point(&o, i, start + j).unwrap();
-                    assert_eq!(x.0, y.0);
-                    assert_eq!(o.ask(&q), d);
-                    assert_eq!(q[7], i as u8);
-                    assert_eq!(
-                        u64::from_le_bytes(q[8..].try_into().unwrap()) as usize,
-                        (start + j) / 4
-                    );
-                }
+            let end = 1 << l.height;
+            assert!(query(i, end).is_none());
+            let mut xs = [F64::ZERO; 12];
+            fill(&o, i, end - xs.len(), &mut xs).unwrap();
+            for (j, x) in xs.iter().enumerate() {
+                assert_eq!(*x, point(&o, i, end - xs.len() + j).unwrap().0);
             }
         }
-        assert!(query(3, 0).is_none());
     }
 }

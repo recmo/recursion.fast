@@ -1,4 +1,5 @@
 include!("tree_shared.rs");
+fn leaf_bytes(_: usize) -> usize { 256 }
 pub fn build(o: &dyn Oracle, i: usize, f: &[E]) -> Tree {
     let t = Instant::now();
     let n = N[i];

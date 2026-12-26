@@ -1,9 +1,22 @@
 # Unified WHIR and unary BEEP
 
-The [native terminal prover](terminal/open.md) uses five Frobenius
-halvings and a reduced typed matrix. Start there to build or test it.
-[Release staging](#release-staging-and-badge-checks) pairs the submitted
-Lean checker with its matching native codec.
+## Current final submission
+
+- [Build and package the AVX-512 terminal](terminal/package.md). The release stages
+  [fast11](terminal/fast11/mod.rs) and the shared [opening code](../opening.rs).
+- [Logical proof layout](terminal/fast11/wire.rs) collects the three sibling paths
+  after the fixed fields. [Transport encoding](terminal/fast11/compact_wire.rs)
+  packs the nonces and moves the path tail into vacant slots. The verifier reads
+  the logical layout in transcript order.
+- [Lean entry point](../../lean/Solution.lean) certifies the recursive verifier.
+  [PackedBundle0301](../../lean/PackedBundle0301.lean) defines the row codec,
+  Merkle query sizes and opening checks.
+- [Compact L0 measurements](terminal/compact_l0/README.md) include separate
+  [tree benchmarks](terminal/compact_l0/bench/), a [standalone proof experiment](terminal/compact_l0/experiment/)
+  and [local AVX2 tools](terminal/compact_l0/local_avx2/). The release build uses none of these.
+
+The sections below record earlier layouts and runs alongside the
+[release staging instructions](#release-staging-and-badge-checks).
 
 ## Handoff
 

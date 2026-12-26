@@ -5,11 +5,7 @@ use super::batch;
 fn slots() -> impl Iterator<Item = (usize, usize)> {
     // Header and three sponge phases, followed by typed rows and wiring.
     let rounds = |count, words, bits| std::iter::repeat_n([(0, words), (3, bits)], count).flatten();
-    let segment = || {
-        rounds(15, 4, 7)
-            .chain(rounds(9, 6, 7))
-            .chain(rounds(1, 8, 8))
-    };
+    let segment = || rounds(15, 4, 7).chain(rounds(9, 6, 7)).chain(rounds(1, 8, 8));
     rounds(1, 102, 11)
         .chain(rounds(15, 6, 7))
         .chain(rounds(9, 8, 8))
@@ -21,40 +17,20 @@ fn slots() -> impl Iterator<Item = (usize, usize)> {
         .chain([(0, 6), (3, 7)])
         .chain(rounds(21, 4, 7))
         .chain([(0, 2), (3, 7)])
-        .chain(batch::TAIL.iter().copied())
+        .chain(rounds(batch::ROUNDS, 2, 7))
+        .chain([(3, 20)])
 }
 
-const fn lengths() -> (usize, usize, usize) {
-    let mut data = 5592;
-    let mut bits = 969;
-    let mut logical = 6720;
-    let mut i = 0;
-    while i < batch::TAIL.len() {
-        let (tag, n) = batch::TAIL[i];
-        if tag == 0 {
-            data += 8 * n;
-            logical += 8 * n;
-        } else {
-            bits += n;
-            logical += 8;
-        }
-        i += 1;
-    }
-    (data, bits, logical)
-}
-const DATA: usize = lengths().0;
-const BITS: usize = lengths().1;
-pub const LOGICAL: usize = lengths().2;
+// Each batch round sends one field element and a seven-bit nonce.
+// A final twenty-bit nonce chooses the scale.
+const DATA: usize = 5592 + 16 * batch::ROUNDS;
+const BITS: usize = 969 + 7 * batch::ROUNDS + 20;
+pub const LOGICAL: usize = 6720 + 24 * batch::ROUNDS + 8;
 pub const PACKED: usize = DATA + (BITS - 48).div_ceil(64) * 8;
 
 const MAGIC: &[u8; 8] = b"Slvm6\0\0\x03";
 fn header() -> Vec<u8> {
-    [
-        MAGIC.as_slice(),
-        &1u64.to_le_bytes(),
-        &131072u64.to_le_bytes(),
-    ]
-    .concat()
+    [MAGIC.as_slice(), &1u64.to_le_bytes(), &131072u64.to_le_bytes()].concat()
 }
 
 pub fn pack(logical: &[u8]) -> Option<Vec<u8>> {

@@ -1086,6 +1086,8 @@ pub fn hash_position_rows(
         let dst = &mut out[..8 * groups];
         match (len, pair_width, pad) {
             (64, Some(width), 0) => x86::position_batch::<8, 1, true, 0>(key, data, stride, off, tag, first_id, width, dst),
+            (176, None, 0) => x86::position_batch::<22, 2, false, 0>(key, data, stride, off, tag, first_id, 32, dst),
+            (192, None, 0) => x86::position_batch::<24, 2, false, 0>(key, data, stride, off, tag, first_id, 32, dst),
             (256, None, 0) => x86::position_batch::<32, 3, false, 0>(key, data, stride, off, tag, first_id, 32, dst),
             (344, None, 0) => x86::position_batch::<43, 3, false, 0>(key, data, stride, off, tag, first_id, 32, dst),
             (256, None, POSITION_PAD) => {
@@ -1095,7 +1097,7 @@ pub fn hash_position_rows(
             }
             _ => {}
         }
-        if matches!((len, pair_width, pad), (64, Some(_), 0) | (256 | 344, None, 0) | (256, None, POSITION_PAD)) {
+        if matches!((len, pair_width, pad), (64, Some(_), 0) | (176 | 192 | 256 | 344, None, 0) | (256, None, POSITION_PAD)) {
             done = 8 * groups;
         }
     }

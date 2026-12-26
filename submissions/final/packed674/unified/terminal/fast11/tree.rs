@@ -1,5 +1,25 @@
 include!("tree_shared.rs");
+// Keep the full row stride for the fold. Only the L0 query omits zero columns.
+pub(super) fn leaf_bytes(i: usize) -> usize {
+    if i == 0 {
+        256 - placement::SUFFIX
+    } else {
+        256
+    }
+}
+
 pub fn build(o: &dyn Oracle, i: usize, f: &[E]) -> Tree {
+    build_width(o, i, f, leaf_bytes(i))
+}
+
+fn build_width(o: &dyn Oracle, i: usize, f: &[E], bytes_per_leaf: usize) -> Tree {
+    assert!(bytes_per_leaf == 256 || (i == 0 && matches!(bytes_per_leaf, 176 | 192)));
+    // CRT evaluation acts independently on each column. Check the coefficient
+    // columns once, before producing any queries, instead of scanning 2 GiB.
+    if bytes_per_leaf < 256 {
+        assert!(f.chunks_exact(16).all(|row|
+            row[bytes_per_leaf / 16..].iter().all(|x| *x == E::ZERO)));
+    }
     let t = Instant::now();
     let n = N[i];
     let k = 1 << LEVELS[i].log_k;
@@ -48,7 +68,7 @@ pub fn build(o: &dyn Oracle, i: usize, f: &[E]) -> Tree {
                     let bytes = row_data(&rows);
                     let count = rows.len() / 32;
                     oracle::batch(o, &mut target[first..first + count], &|j, buf| {
-                        buf.extend_from_slice(&bytes[256 * j..256 * (j + 1)]);
+                        buf.extend_from_slice(&bytes[256 * j..256 * j + bytes_per_leaf]);
                         header(buf, i, first + j);
                     });
                     recycle.lock().unwrap().push(rows);
@@ -109,7 +129,7 @@ pub fn build(o: &dyn Oracle, i: usize, f: &[E]) -> Tree {
                         row_data(block),
                         256,
                         0,
-                        256,
+                        bytes_per_leaf,
                         tag,
                         id,
                         None,

@@ -166,6 +166,13 @@ pub fn check(
         }
         rows.push((x, b::fold_row(x, &row, &fold.challenges)?));
         let id = leaf(i, p);
+        // The fold still consumes the full logical row. Only its canonical
+        // zero suffix may be omitted from the signed oracle query.
+        let keep = leaf_bytes(i);
+        if data[keep..].iter().any(|&b| b != 0) {
+            return None;
+        }
+        data.truncate(keep);
         header(&mut data, i, id);
         let digest = o.ask(&data);
         if live.insert(id, digest).is_some_and(|old| old != digest) {

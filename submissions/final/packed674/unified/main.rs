@@ -85,3 +85,30 @@ unsafe extern "C" fn handoff_finish(l: &Bytes, r: &Bytes) -> ! {
 }
 
 fn main() {}
+
+#[test]
+fn signed_children_round_trip() {
+    use checkpoint::node;
+    let dir = std::path::PathBuf::from(std::env::var_os("RF_CHECKPOINT_FIXTURE").unwrap());
+    let load = |i| format::from_file(&std::fs::read(dir.join(format!("proof-{i}.bin"))).unwrap()).unwrap();
+    let pc = load(2);
+    let pd = load(1);
+    let (vk, mut pi) = handoff(&pc, &pd);
+    let statements = std::fs::read(dir.join("statements")).unwrap();
+    let c = statements[32..64].try_into().unwrap();
+    let d = statements[..32].try_into().unwrap();
+    let a = node_stmt(&c, &d);
+    let w = node(&pi, &vk, &a).unwrap();
+    assert_eq!((w.c,w.d,w.pc,w.pd), (c,d,pc,pd));
+    assert_eq!(pi.len(), 609160);
+    assert!(node(&pi, &vk, &c).is_none());
+    assert!(node(&pi, &[0;32], &a).is_none());
+    for i in [0,8,40,72,80,80+95800,80+95800+8,pi.len()-1] {
+        pi[i] ^= 1;
+        assert!(node(&pi, &vk, &a).is_none());
+        pi[i] ^= 1;
+    }
+    assert!(node(&pi[..pi.len()-1], &vk, &a).is_none());
+    pi.push(0);
+    assert!(node(&pi, &vk, &a).is_none());
+}

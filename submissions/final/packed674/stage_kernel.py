@@ -1,10 +1,14 @@
 """Stage the packed CRT kernel and expose the replay reader in a fresh source tree."""
 import argparse
+import shutil
 from pathlib import Path
 
 
 def stage(src, monomial):
     here = Path(__file__).resolve().parent
+    # The pinned encoder has only a scalar fallback for short leaves.
+    lanes = Path('crates/keccak256/src/lanes.rs')
+    shutil.copyfile(here.parent / 'prover-src' / lanes, src / lanes)
     core = src / 'crates/r3core'
     path = core / 'src/open6.rs'
     manifest = core / 'Cargo.toml'
