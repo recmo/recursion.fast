@@ -178,8 +178,35 @@ def Entry.check (E : Entry) (L : Layer) : Bool :=
 
 def Entry.weight (E : Entry) : ℝ := (E.w : ℝ)/((scale : ℝ)^2*unitLog)
 def Entry.charge (E : Entry) : ℤ := E.w*(E.cost+264*scale)
+/-- Evaluate each occupied-cell numerator with a single large power.
+All operations have natural operands, including the two truncated subtractions. -/
+def exactFactored (l t a b v w : Nat) (pre : Bool) : Nat :=
+  let den := grid^t
+  let q := grid-l
+  let p := q^(t-3)
+  let z := p*q^3
+  let o := t*l*(p*q^2)
+  let d := t*(t-1)/2*l^2*(p*q)
+  let r := triples t*l^3*p
+  let pair := (v + 5*2^47)*den - ((v + 5*2^47)*(z+o) + 5*2^47*d + scale*r)
+  let star := a*t*l*grid^(t-1) + b*(z+o+d) + v*d - (b*den + a*(o+2*d))
+  (w * (if pre then max pair star else pair)) >>> (30*t)
+
+theorem exactFactored_eq (l t a b v w : Nat) (pre : Bool) (ht : 3 ≤ t) :
+    exactFactored l t a b v w pre = exactValue grid l t a b v w pre := by
+  have e0 : ∀ q : Nat, q^(t-3)*q^3 = q^t := fun q => by
+    rw [← pow_add, Nat.sub_add_cancel ht]
+  have e1 : ∀ q : Nat, q^(t-3)*q^2 = q^(t-1) := fun q => by
+    rw [← pow_add, show t-3+2=t-1 by omega]
+  have e2 : ∀ q : Nat, q^(t-3)*q = q^(t-2) := fun q => by
+    rw [← pow_succ, show t-3+1=t-2 by omega]
+  simp only [exactFactored, exactValue, Nat.shiftRight_eq_div_pow,
+    pow_mul 2 30 t, e0, e1, e2]
+  rfl
+
+
 def Entry.value (E : Entry) (pre : Bool) (l : Nat) : Nat :=
-  exactValue grid l E.t E.A.toNat (-E.b).toNat E.V.toNat E.w.toNat pre
+  exactFactored l E.t E.A.toNat (-E.b).toNat E.V.toNat E.w.toNat pre
 
 structure RawBand where
   D : ℤ
@@ -285,7 +312,7 @@ theorem Entry.score (ok : E.check L = true) {l : Nat} {u : ℝ}
   rw [cast _ ha,cast _ (neg_nonneg.mpr hb),cast _ hv,cast _ w.le,
     Int.cast_neg,neg_mul,neg_neg] at h
   unfold value weight
-  rw [t,a,b,v,div_mul_eq_mul_div,div_le_div_iff₀ (by positivity) (by positivity)]
+  rw [t,a,b,v,exactFactored_eq _ _ _ _ _ _ _ ht3,div_mul_eq_mul_div,div_le_div_iff₀ (by positivity) (by positivity)]
   rw [mul_comm (_^2) unitLog,← mul_assoc]
   exact mul_le_mul_of_nonneg_right h (sq_nonneg _)
 
