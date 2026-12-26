@@ -562,3 +562,11 @@ together, provided their degrees exceed four and fit the decoder.
 The 24-bit domain bound uses the tighter 16-bit degree bound.
 `JointDomain.choose_visible` combines this with the plan and list bounds
 to choose one common completion.
+
+`JointPulls` proves that the trial agreement thresholds imply the row
+quota and at most four mismatches under the folding hypotheses.
+`JointSeed` uses the full marked-family exclusion for all lane counts
+through six. It bounds candidates by 2^92, keeps the 2^-256 collision
+reserve, and checks all three joint seed windows. The guarded dispatch
+(`VTw.VwithS TrialEntry.dispatch`) accepted the 38,454-byte signed fixture
+with its original 1,071 queries. This is a functional check only.

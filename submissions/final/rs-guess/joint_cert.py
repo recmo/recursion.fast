@@ -1024,6 +1024,78 @@ end Packed674.Columns14.JointDomain
 '''
     (out/'JointHidden.lean').write_text(src)
 
+    # Derive the four-error decoder hypothesis from the trial agreement threshold.
+    src='''import JointHidden
+'''
+    chart=part(333,'section ScopePackedChartList','-- The marked event is uniform')
+    chart+=part(335,'def representative (R : Finset (Position k))','theorem folded_agreement')
+    chart+='end TrialCharts\nend\nend Packed674.Machine\nend ScopePackedChartList\n'
+    chart=chart.replace('namespace Charts\n','namespace TrialCharts\nopen Charts\n').replace('Position k','Fin (Columns14.JointPrice.points k)')
+    src+=chart
+    src+=clip('ColumnCandidates','/-! ## Pull -/','/-! ## Visible -/')
+    src=src.replace('Position k','JointDomain.Position k').replace('sites k pre','trial_sites k pre').replace('.prefixRow ','.trial_prefixRow ').replace('Matches k','TrialMatches k').replace('folded_at','trial_folded_at').replace('rowData','trialRowData')
+    src=src.replace('    (enough : Rows.quota k + 15 + Future.slack (tree k) ≤ (trial_sites k pre root x cs P).card)\n','').replace('{d threshold : Nat}','{d : Nat}')
+    src=src.replace('matches_of_pulls','trial_matches_of_pulls').replace('Charts.representative','TrialCharts.representative').replace('Charts.retained','TrialCharts.retained').replace('Charts.at_index','TrialCharts.at_index').replace('Charts.index_rep','TrialCharts.index_rep')
+    i=src.index('theorem trial_matches_of_pulls')
+    src=src[:i]+src[i:].replace('threshold +','JointPrice.agree k +').replace('R _ threshold large','R _ (JointPrice.agree k) large').replace('  refine ⟨deg,pts,hr,enough,hidden,?_⟩','''  have enough := le_trans (show Rows.quota k + 15 + Future.slack (tree k) ≤
+      JointPrice.agree k + 21 by fin_cases k <;> decide) large
+  refine ⟨deg,pts,hr,enough,hidden,?_⟩''')
+    src+='#print axioms Packed674.Columns14.Input.trial_matches_of_pulls\n'
+    (out/'JointPulls.lean').write_text(src)
+
+    # Bound the shortened candidate sets, probe collisions, and joint challenge windows.
+    src='''import JointPulls
+import ColumnCandidates
+import Batteries.Tactic.OpenPrivate
+open private Packed674.Columns14.JointDomain.event from JointDomain
+namespace Packed674.Columns14.JointDomain.Seed
+open RecursionFast Lvm Lvm6 Lvm6.Balanced Adaptive Adaptive.DensePruning
+open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir LeanVM.Parameters Finset
+open Machine BEEP ProbePath Layer Charts PackedTable Table
+open scoped NNReal Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxRecDepth 15000
+set_option maxHeartbeats 1500000
+set_option exponentiation.threshold 2048
+attribute [local irreducible] JointDomain.keys JointDomain.projected
+abbrev degree := JointPrice.degree
+abbrev threshold := JointPrice.agree
+abbrev capBits := JointPrice.bits
+'''
+    src+=clip('ColumnCandidates','theorem le_decoder (k : Fin 3)','  fin_cases k\n  · exact first_list')
+    src=src.replace('Charts.index ','TrialCharts.index ').replace('section_exists x','TrialCharts.section_exists x').replace('← at_index','← TrialCharts.at_index').replace('    lists (Charts.domain','    ProbePath.lists (Charts.domain')
+    src+='''
+  have hm' : ¬ ∃ m ≤ 6, ∃ P : Fin (2^capBits k+1) ↪ Tup E2 m,
+      ∃ W : Wd E2 (JointDomain.domainSize k) m, ∃ D : Finset (Position k),
+      ∃ S : Fin (2^capBits k+1) → Finset (Position k),
+        Set.InjOn (coordinates u k) ↑D ∧ ∀ t, DegLE (degree k) (P t) ∧ S t ⊆ D ∧
+          (S t).card = threshold k ∧ ∀ i ∈ S t, ∀ b,
+            (P t b).eval (embed (coordinates u k i)) = W b i := by
+    have h := mt (Packed674.Columns14.JointDomain.event.choose_spec.2 (JointDomain.projected [] u)) good
+    simp only [JointPrice.badProduct, JointPrice.exceptional, mem_union, mem_product,
+      mem_univ, mem_filter, true_and, and_true, not_or] at h
+    fin_cases k
+    · exact h.1.1.1
+    · exact h.1.2.1
+    · exact h.2.1
+  let x := coordinates u k
+'''
+    src+=clip('ColumnCandidates','  by_contra! h\n  obtain ⟨pick⟩','def threshold (k : Fin 3)').replace('Columns14Bound.Candidate 65','Fin (2^capBits k+1)').replace('apply hm\n','apply hm\'\n').replace('m,hm₆','m,hm')
+    src+=clip('ColumnCandidates','variable (x : Position k → Word) (data : Position k → ByteArray)\ndef candidates','\nend\nend Packed674.Columns14.Seed')
+    src+='\nvariable (x : Position k → Word) (data : Position k → ByteArray)\n'
+    src+=part(339,'theorem dimensions (hr : ¬ Repeats 16 x)','theorem path_lists')
+    src+=clip('ColumnCandidates','def Regular : Prop','theorem spare (k : Fin 3)')
+    src+=clip('ColumnCandidates','theorem conflict_rate (hm : Regular x)','end\nend Packed674.Columns14.Seed')
+    src=src.replace('Position k','JointDomain.Position k').replace('domainSize k','JointDomain.domainSize k').replace('JointDomain.JointDomain.','JointDomain.').replace('Assignment keys','Assignment JointDomain.keys').replace('coordinates ','JointDomain.coordinates ').replace('Domain.Good','JointDomain.Good').replace('listBits','capBits').replace('2^85','2^92').replace('(path k)','(JointPrice.probes k)').replace('(path_valid k)','(JointPrice.valid_probes k)').replace('(spare k)','(JointPrice.spare k)').replace('Wire.seedPrice (tree k)','JointPrice.seed k')
+    src=src.replace('Charts.index ','TrialCharts.index ').replace('section_exists x','TrialCharts.section_exists x').replace('← at_index','← TrialCharts.at_index').replace('    lists (Charts.domain','    ProbePath.lists (Charts.domain')
+    src+='''
+end
+end Packed674.Columns14.JointDomain.Seed
+#print axioms Packed674.Columns14.JointDomain.Seed.joint_card
+'''
+    (out/'JointSeed.lean').write_text(src)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
