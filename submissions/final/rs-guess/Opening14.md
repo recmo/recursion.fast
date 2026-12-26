@@ -414,3 +414,22 @@ preimages in each ragged domain. `draw_price` charges at most
 q is the opening count and the selected set has size at most A+H.
 This leaves the new multipliers to be funded by the adaptive log
 potential for truncated labels.
+
+### AVX2 measurements after retraining
+
+Three rotating-order triples used eight workers and keys 3–5 on the
+same signed intermediate. Each cell gives bytes and isolated terminal
+seconds. All nine fixtures passed the Lean reconstruction check.
+
+| Key | First eligible | Size (6 / 400) | Product (36 / 0) |
+| --- | ---: | ---: | ---: |
+| 3 | 38923 / 12.491 | 38170 / 18.614 | 38923 / 27.815 |
+| 4 | 39011 / 25.804 | 38762 / 27.473 | 39011 / 23.368 |
+| 5 | 39043 / 23.936 | 38234 / 21.206 | 38481 / 26.485 |
+
+The size policy saved 604 bytes on average with 3, 44 and 20 optional
+windows. The product policy used 0, 0 and 6 windows. Its first two
+proofs were byte-identical to the controls. For key 3 the same L0
+CRT and leaf computation took 8.25 and 17.61 seconds on the two runs.
+This variability prevents attributing the wall time differences to the
+selector. These are local terminal runs without signed service replay.
