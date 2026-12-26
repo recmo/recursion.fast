@@ -575,3 +575,10 @@ with its original 1,071 queries. This is a functional check only.
 four assigned round tests, public equations and row coverage.
 `JointRoutes` and `JointPolicy` assign the tests to replay histories
 and prove that their follow-up queries avoid the sampled domain keys.
+
+`JointExceptions` bounds exceptional positions by the charged ragged
+tree hit weight. `JointEvents` instantiates the 15/12/9 route, including
+the compact grid, replay-based weights, shortened probes and terminal
+polynomial. `JointQuota` proves `concrete_law` and the draw quota for
+that schedule. The quota uses the actual draw transcript and requires
+coverage of each sampled index by a matching row or an exceptional path.
