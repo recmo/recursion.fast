@@ -84,9 +84,66 @@ theorem joint : (excluded).card * 2^264 ≤ (37+11+(43+1)+(31+1)) * Fintype.card
     (add (n := 2752512) (a := 31) (b := 1) (ShortLayer2Bound.Bad 76 750)
       ShortLayer2Bound.list_bound_exact (by decide))
 
+open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir LeanVM.Parameters Polynomial
+open PackedTable LatePoint
+
+/-- After observing the sampled points the entire table may be chosen
+adaptively. The candidate list need not be maximal. -/
+def ListLimit {n : Nat} (x : Fin n → Word) (degree marks bits : Nat) : Prop :=
+  ∀ (rows : Fin 16 → Fin n → E2) (candidates : Finset (Fin 16 → E2[X])),
+    (∀ P ∈ candidates, DegLE degree P ∧ marks + 15 ≤
+      (univ.filter fun i => ∀ b, (P b).eval (embed (x i)) = rows b i).card) →
+    candidates.card ≤ 2^bits
+
+private theorem listLimit {n degree marks bits : Nat} {x : Fin n → Word}
+    (hr : ¬ Repeats 16 x)
+    (hm : ¬ ∃ m ≤ 6, ∃ P : Fin (2^bits+1) ↪ Tup E2 m, ∃ W : Wd E2 n m,
+      ∃ D : Finset (Fin n), ∃ S : Fin (2^bits+1) → Finset (Fin n),
+        Set.InjOn x ↑D ∧ ∀ t, DegLE degree (P t) ∧ S t ⊆ D ∧ (S t).card = marks ∧
+          ∀ i ∈ S t, ∀ b, (P t b).eval (embed (x i)) = W b i) :
+    ListLimit x degree marks bits := by
+  intro rows candidates good
+  by_contra! h
+  obtain ⟨pick⟩ := Function.Embedding.nonempty_of_card_le
+    (show Fintype.card (Fin (2^bits+1)) ≤ Fintype.card ↥candidates by
+      rw [Fintype.card_coe,Fintype.card_fin]; exact h)
+  let P : Fin (2^bits+1) ↪ Tup E2 4 :=
+    ⟨fun t b => (pick t).val (laneIndex b),by
+      intro i j e
+      apply pick.injective
+      apply Subtype.ext
+      funext a
+      obtain ⟨b,rfl⟩ := laneIndex.surjective a
+      exact congrFun e b⟩
+  let hits (t : Fin (2^bits+1)) := univ.filter fun i => ∀ b, ((pick t).val b).eval (embed (x i)) = rows b i
+  have large (t : Fin (2^bits+1)) : marks ≤ (hits t \ redundant x).card := by
+    have hu := agreement_allowance x hr (hits t)
+    have hl : marks + 15 ≤ (hits t).card := (good _ (pick t).property).2
+    exact Nat.le_of_add_le_add_right (hl.trans hu)
+  choose S sub count using fun t => exists_subset_card_eq (large t)
+  apply hm
+  refine ⟨4,by decide,P,fun b i => rows (laneIndex b) i,
+    univ \ redundant x,S,?_,?_⟩
+  · intro i hi j hj
+    exact representative_inj x (mem_sdiff.mp hi).2 (mem_sdiff.mp hj).2
+  · intro t
+    refine ⟨fun b => (good _ (pick t).property).1 (laneIndex b),?_,count t,?_⟩
+    · exact (sub t).trans (sdiff_subset_sdiff (subset_univ _) (Subset.refl _))
+    · intro i hi b
+      exact (mem_filter.mp (mem_sdiff.mp (sub t hi)).1).2 (laneIndex b)
+
+/-- A single good draw works simultaneously for every choice of rows
+and sublist in all three layers. -/
+theorem joint_lists {x : A} {y : B} {z : C} (h : (x,y,z) ∉ excluded) :
+    ListLimit x 24837 112000 77 ∧ ListLimit y 1555 8100 77 ∧ ListLimit z 100 750 76 := by
+  simp only [badProduct, exceptional, mem_union, mem_product, mem_univ, mem_filter,
+    true_and, and_true, not_or] at h
+  exact ⟨listLimit h.1.1.2 h.1.1.1, listLimit h.1.2.2 h.1.2.1, listLimit h.2.2 h.2.1⟩
+
 end
 end Packed674.Columns14.JointPrice
 #print axioms Packed674.Columns14.JointPrice.joint
+#print axioms Packed674.Columns14.JointPrice.joint_lists
 
 namespace Packed674.Columns14.JointPrice
 open RecursionFast Lvm Lvm6 Lvm6.Balanced Adaptive Adaptive.DensePruning

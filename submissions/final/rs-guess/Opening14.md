@@ -396,3 +396,9 @@ high block and last root. The final high block remains at 15784.
 from a successful commitment query with the physical tag, tag bounds and
 distinct log answers. It composes with the checked scan and copy routine.
 The source and staging theorems use only the standard Lean axioms.
+
+`JointPrice.joint_lists` shows that outside the same joint excluded
+set, every adaptively selected 16-lane table satisfies all three list
+limits. It accounts for 15 redundant positions per layer before applying
+the 112000 / 8100 / 750 agreement thresholds. The degree limits are
+24837 / 1555 / 100 and list exponents are 77 / 77 / 76.
