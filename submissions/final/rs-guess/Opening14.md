@@ -709,3 +709,33 @@ On Nix systems add `--loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"`
 when needed. The script checks the verifier digest, pins one core, runs
 three warmed processes, then checks two wrong statements and one altered
 opening.
+
+### Local gate and compiled verifier, 15/12/9
+
+The packaged entry passed `rf-cert final` with no rejection or provisional
+reasons. The clean build took 1,020.5 s, the Lean comparator 460.1 s,
+the gate 73.6 s and the badge build 103.3 s. The gate reported only
+`propext`, `Classical.choice` and `Quot.sound`. The prover linked to
+41,895,736 bytes. The last layer uses separate proofs for 29 bands
+and splits the source into four modules to stay within the build's
+address-space limit. The 544 files in the archive matched the gate inputs.
+
+- Archive SHA-256 `000202f8a154e7d517b428c9e17712aa02a180eae10cf215fc8d55cdd5843cd4`
+- Verifier SHA-256 `f89dce611fc163f0f95867c7ab09f849d329bbe6cfd2ef3ade6b43e451e495c8`
+- Signed fixture SHA-256 `856bede228bac51a9ded2c72b019d6acd8077d61bcac06f26e3ae5a5d9d1ce2e`
+
+The compiled verifier accepted the five-step AVX2 replay fixture in all
+six fresh processes on CPU 19 of an Intel Core i5-14500. The proof was
+38,454 bytes, the signed file 170,804 bytes and the trace 1,071 queries.
+Each batch used a separate fourth process to reject a flipped statement
+bit, the first child statement and a changed opening.
+
+| Batch | Verification times (ms) | Median (ms) | Startup through warm-up (s, all four processes) |
+| --- | --- | ---: | --- |
+| First | 81.577, 106.530, 107.376 | 106.530 | 17.489–18.429 |
+| Repeat | 75.837, 136.090, 76.413 | 76.413 | 11.990–12.363 |
+
+Both medians exceeded the 64 ms cap. The first batch also exceeded the
+16 s startup cap. These local runs use the digest-checked verifier and
+a development fixture. The AVX-512 package still needs a 16-step run on
+the target hardware. The candidate remains opt-in.
