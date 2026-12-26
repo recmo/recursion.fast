@@ -1,0 +1,610 @@
+import ColumnInputs
+import ColumnChain
+
+/- Adapted from the TagInspect, TagScan, TagLocate, TagCopy, TagLoad and
+TagTransport proofs in Layr-Labs/recursion.fast a43c1c28. For 101 elements,
+the payload occupies 202 words. The four answer words start at offset 207,
+including a length word and the four-word chain digest. -/
+
+section
+/- Recover the tape address of the last polynomial. The token on the proof tape
+   is the existing full answer to the 32+1616 byte commitment query. -/
+namespace Packed674.Machine.PolyLog
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Lvm6.CombinedCert
+set_option autoImplicit false
+set_option maxHeartbeats 450000
+set_option maxRecDepth 7000
+
+def ticketWord : Nat := (Packed674.Columns14.Input.highOffset 2 + 1024) / 8 + 5
+
+def checkLength : XIR :=
+  .seq (.input 210 209) (.blk [.const 212 (toWord 1648), .op .xor 212 210 212])
+
+def lane (i : Nat) : XIR :=
+  .seq (.blk [.const 210 (toWord (207+i)), .op .add 210 209 210])
+    (.seq (.input 210 210) (.seq (readAt 211 (ticketWord+i))
+      (.blk [.op .xor 210 210 211, .op .or 212 212 210])))
+
+def check : Nat → XIR
+  | 0 => checkLength
+  | n+1 => .seq (check n) (lane n)
+
+def saveAddr : XIR :=
+  .ite 212 (.blk []) (.blk [.const 221 (toWord 5), .op .add 221 209 221])
+
+def visit : XIR := .seq (check 4) saveAddr
+
+theorem visit_static : WF visit ∧ Lo visit ∧ NoLoopT visit ∧
+    ¬ Writes visit 207 ∧ ¬ Writes visit 209 ∧ hasOut visit = false ∧
+    sizeIR visit = 67 ∧ ∀ t, cost visit t = 66 := by
+  simp [visit,check,checkLength,lane,saveAddr,readAt,WF,Lo,NoLoopT,Writes,hasOut,
+    sizeIR,cost,blkSteps,Prim.dst,regs,rA]
+
+def pass (I : Array Word) (p n : Nat) : Prop :=
+  I.getD (toWord p).toNat 0 = toWord 1648 ∧
+  ∀ i < n, I.getD (toWord (p+(207+i))).toNat 0 = I.getD (ticketWord+i) 0
+
+theorem check_static (n : Nat) : WF (check n) ∧
+    ¬ Writes (check n) 209 ∧ ¬ Writes (check n) 221 := by
+  induction n with
+  | zero => simp [check,checkLength,WF,Writes,Prim.dst]
+  | succ n ih =>
+    simp [check,lane,readAt,WF,Writes,Prim.dst,rA,ih.1,ih.2.1,ih.2.2]
+
+theorem lane_sem (I : Array Word) (s : St) (hs : regs ≤ s.M.size)
+    {p : Nat} (hp : rd s.M 209 = toWord p) {i : Nat} (hi : i < 4) :
+    rd (semXIR I (lane i) s).M 212 = 0 ↔ rd s.M 212 = 0 ∧
+      I.getD (toWord (p+(207+i))).toNat 0 = I.getD (ticketWord+i) 0 := by
+  let a : List Prim := [.const 210 (toWord (207+i)), .op .add 210 209 210]
+  let u := semXIR I (.blk a) s
+  let v := semXIR I (.input 210 210) u
+  have hu : regs ≤ u.M.size := by unfold u; rw [size_sem]; exact hs
+  have hv : regs ≤ v.M.size := by unfold v; rw [size_sem]; exact hu
+  have hv' : rd v.M = upd (rd u.M) 210 (I.getD (rd u.M 210).toNat 0) := by
+    change rd (Prim.run u.M (.const 210 (I.getD (rd u.M 210).toNat 0))) = _
+    exact rd_run_kcStep u.M (.const 210 (I.getD (rd u.M 210).toNat 0)) (by simp [Prim.dst]; unfold regs at hu; omega)
+  have ha : ticketWord+i < 2^64 := by
+    have : ticketWord = 2106 := by decide
+    omega
+  obtain ⟨e,_,z⟩ := kc_readAt I v hv (d := 211) (by decide) ha
+  rw [lane,semXIR_seq,semXIR_seq,semXIR_seq,kc_blk_rd (by simp [Prim.dst]) I _ z,e,hv']
+  unfold u
+  rw [kc_blk_rd (by simp [a,Prim.dst]) I s hs]
+  simp [a,kcEval,kcStep,upd,rA,XOp.eval,BitVec.or_eq_zero_iff,BitVec.xor_eq_zero_iff,hp,toWord_add]
+
+theorem check_sem (I : Array Word) (s : St) (hs : Inv s.M) {p : Nat}
+    (hp : rd s.M 209 = toWord p) {n : Nat} (hn : n ≤ 4) :
+    rd (semXIR I (check n) s).M 212 = 0 ↔ pass I p n := by
+  induction n with
+  | zero =>
+    let u := semXIR I (.input 210 209) s
+    have hu : regs ≤ u.M.size := by unfold u; rw [size_sem]; exact hs.1
+    have he : rd u.M = upd (rd s.M) 210 (I.getD (toWord p).toNat 0) := by
+      rw [← hp]
+      change rd (Prim.run s.M (.const 210 (I.getD (rd s.M 209).toNat 0))) = _
+      exact rd_run_kcStep s.M (.const 210 (I.getD (rd s.M 209).toNat 0)) (by simp [Prim.dst]; exact lt_of_lt_of_le (by decide : 210 < regs) hs.1)
+    rw [check,checkLength,semXIR_seq,kc_blk_rd (by simp [Prim.dst]) I _ hu,he]
+    simp [pass,kcEval,kcStep,upd,XOp.eval,BitVec.xor_eq_zero_iff]
+  | succ i ih =>
+    obtain ⟨wf,nw,_⟩ := check_static i
+    have e := (frame I _ s wf hs 209 (by decide) nw).trans hp
+    rw [check,semXIR_seq,lane_sem I _ (inv_sem I wf hs).1 e hn,ih (by omega)]
+    simp only [pass,Nat.forall_lt_succ_right,and_assoc]
+
+theorem visit_sem (I : Array Word) (s : St) (hs : Inv s.M)
+    {p : Nat} (hp : rd s.M 209 = toWord p) :
+    let t := semXIR I visit s
+    (pass I p 4 → rd t.M 221 = toWord (p+5)) ∧ (¬ pass I p 4 → rd t.M 221 = rd s.M 221) := by
+  let u := semXIR I (check 4) s
+  obtain ⟨wf,nw,nx⟩ := check_static 4
+  have e := (frame I _ s wf hs 209 (by decide) nw).trans hp
+  have z := (inv_sem I wf hs).1
+  have h := check_sem I s hs hp (n := 4) le_rfl
+  dsimp only [visit,saveAddr,semXIR_seq]
+  rw [semXIR]
+  constructor
+  · intro ok
+    rw [ite_eq_left (h.mpr ok),kc_blk_rd (by simp [Prim.dst]) I _ z]
+    simp [kcEval,kcStep,upd,XOp.eval,e,toWord_add]
+  · intro no
+    rw [ite_eq_right (mt h.mp no)]
+    have fr := frame I (check 4) s wf hs 221 (by decide) nx
+    have nop (w : St) : semXIR I (.blk []) w = w := rfl
+    rw [nop]
+    exact fr
+
+end Packed674.Machine.PolyLog
+end
+
+section
+namespace Packed674.Machine.PolyLog
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Lvm6.CombinedCert
+set_option autoImplicit false
+set_option maxHeartbeats 450000
+set_option maxRecDepth 7000
+
+def carries (I : Array Word) (d : Digest) : Prop :=
+  ∀ i < 4, I.getD (ticketWord+i) 0 = (packBytes d.toList).getD i 0
+
+theorem carries_unique (I : Array Word) {a b : Digest} (ha : carries I a)
+    (hb : carries I b) : a = b := by
+  apply packBytes_digest_inj
+  have hlen (d : Digest) : (packBytes d.toList).length = 4 := by
+    rw [packBytes_length,Vector.length_toList]
+  apply List.ext_getElem ((hlen a).trans (hlen b).symm)
+  intro i h g
+  have hi : i < 4 := h.trans_eq (hlen _)
+  rw [← List.getD_eq_getElem _ 0,← List.getD_eq_getElem _ 0,← ha _ hi,← hb _ hi]
+
+def pos (π : Proof) (L : Log) (k : Nat) := posL π.size + 1 + entryOff L k
+
+theorem room (c : Digest) (π : Proof) (L : Log) {k : Nat} (hk : k < L.length)
+    (ht : (extractorInput c π L).length ≤ 2^64) :
+    pos π L k + 5 + (L[k].1.size+7)/8 ≤ 2^64 := by
+  have he := tape_entries_end4 c π L (pL := posL π.size) rfl
+  have hd : entryOff L (k+1) ≤ entryOff L L.length := by
+    rw [entryOff_length]; exact entryOff_le_sum L (k+1)
+  rw [entryOff_succ L hk,qWords] at hd
+  unfold pos
+  omega
+
+theorem check_log (c : Digest) (π : Proof) (L : Log) {k : Nat} (hk : k < L.length)
+    (hq : L[k].1.size < 2^64) (ht : (extractorInput c π L).length ≤ 2^64) :
+    pass (crTape c π L) (pos π L k) 4 ↔ L[k].1.size = 1648 ∧ carries (crTape c π L) L[k].2 := by
+  have bd := room c π L hk ht
+  let a := pos π L k
+  have eq : (crTape c π L).getD a 0 = toWord L[k].1.size :=
+    (getD_toArray _ _).trans (tape_entry4 c π L (pL := posL π.size) rfl hk)
+  have word (h : L[k].1.size = 1648) (i : Nat) (hi : i < 4) :
+      (crTape c π L).getD (toWord (a+(207+i))).toNat 0 = (packBytes L[k].2.toList).getD i 0 := by
+    rw [toNat_toWord (by unfold a; omega),
+      show a+(207+i) = posL π.size + 1 + entryOff L k + 1 + (L[k].1.size+7)/8+i by
+        unfold a pos; omega,crTape,getD_toArray,tape_answer4 c π L (pL := posL π.size) rfl hk hi]
+  rw [pass,toNat_toWord (by omega),eq]
+  constructor
+  · rintro ⟨hs,h⟩
+    have e := congrArg BitVec.toNat hs
+    rw [toNat_toWord hq,toNat_toWord (by decide)] at e
+    exact ⟨e,fun i hi => (h i hi).symm.trans (word e i hi)⟩
+  · rintro ⟨e,h⟩
+    exact ⟨congrArg toWord e,fun i hi => (word e i hi).trans (h i hi).symm⟩
+
+def step : XIR := .seq visit (DomainLog.skip 5)
+def scan : XIR := .seq DomainLog.start (.loopT 207 206 ⟨0,1,5⟩ step)
+
+theorem step_static : WF step ∧ Lo step ∧ NoLoopT step ∧ ¬ Writes step 207 ∧
+    hasOut step = false ∧ sizeIR step = 89 ∧ ∀ t, cost step t = 88 := by
+  obtain ⟨hw,hl,hn,hx,ho,hz,hc⟩ := DomainLog.skip_static 5
+  obtain ⟨vw,vl,vn,vx,_,vo,vz,vc⟩ := visit_static
+  simp [step,WF,Lo,NoLoopT,Writes,hasOut,sizeIR,cost,hw,hl,hn,hx,ho,hz,hc,vw,vl,vn,vx,vo,vz,vc]
+
+theorem scan_static : WF scan ∧ hasOut scan = false ∧
+    sizeIR scan = 122 ∧ ∀ t, cost scan t = 31 + (t/5)*91 := by
+  obtain ⟨hw,_,_,ho,hz,hc⟩ := DomainLog.start_static
+  obtain ⟨vw,_,_,vx,vo,vz,vc⟩ := step_static
+  simp [scan,WF,hasOut,sizeIR,cost,Aff.eval,regs,cTmp,hw,ho,hz,hc,vw,vx,vo,vz,vc]
+  omega
+
+theorem safe : SafeStage scan := by
+  refine ⟨scan_static.1,?_⟩
+  intro c π L s hp _ ht hs _
+  obtain ⟨hc,hl⟩ := DomainLog.count_sem c π L s hs (lt_of_le_of_lt hp (by unfold outCap; decide)) ht
+  rw [scan,BoundsOk,BoundsOk]
+  exact ⟨boundsOk_of_noLoopT' DomainLog.start_static.2.2.1 s,
+    by simpa [Aff.eval] using le_trans (le_of_eq hc) hl,
+    fun _ _ => boundsOk_of_noLoopT' step_static.2.2.1 _⟩
+
+theorem step_sem (c : Digest) (π : Proof) (L : Log) {k : Nat} (hk : k < L.length)
+    (hq : L[k].1.size < 2^64) (ht : (extractorInput c π L).length ≤ 2^64)
+    (s : St) (hs : Inv s.M) (hp : rd s.M 209 = toWord (pos π L k)) :
+    let t := semXIR (crTape c π L) step s
+    rd t.M 209 = toWord (pos π L (k+1)) ∧
+    (pass (crTape c π L) (pos π L k) 4 → rd t.M 221 = toWord (pos π L k + 5)) ∧
+    (¬ pass (crTape c π L) (pos π L k) 4 → rd t.M 221 = rd s.M 221) := by
+  let I := crTape c π L
+  let v := semXIR I visit s
+  have hv : Inv v.M := inv_sem I visit_static.1 hs
+  have hp' := (frame I _ s visit_static.1 hs 209 (by decide) visit_static.2.2.2.2.1).trans hp
+  have hx : ¬ Writes (DomainLog.skip 5) 221 := by
+    simp [DomainLog.skip,DomainLog.bump,ceil8Ps,rKc,rT2,Writes,Prim.dst]
+  have bd := room c π L hk ht
+  have hq' : I.getD (pos π L k) 0 = toWord L[k].1.size :=
+    (getD_toArray _ _).trans (tape_entry4 c π L (pL := posL π.size) rfl hk)
+  dsimp only [step,semXIR_seq]
+  constructor
+  · rw [DomainLog.skip_sem I v hv 5 hp' (by omega) hq' hq,pos,pos,entryOff_succ L hk,qWords]
+    exact congrArg toWord (by omega)
+  · rw [frame I _ v (DomainLog.skip_static 5).1 hv 221 (by decide) hx]
+    exact visit_sem I s hs hp
+
+end Packed674.Machine.PolyLog
+end
+
+section
+namespace Packed674.Machine.PolyLog
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Lvm6.CombinedCert
+set_option autoImplicit false
+set_option maxHeartbeats 450000
+set_option maxRecDepth 7000
+
+def occurs (c : Digest) (π : Proof) (L : Log) (j : Fin L.length) : Prop :=
+  ∀ (k : Nat), k < L.length → (pass (crTape c π L) (pos π L k) 4 ↔ k = j.val)
+
+theorem occurs_of_unique (c : Digest) (π : Proof) (L : Log) (j : Fin L.length)
+    (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput c π L).length ≤ 2^64)
+    (len : L[j.val].1.size = 1648) (tag : carries (crTape c π L) L[j.val].2)
+    (nd : (L.map Prod.snd).Nodup) : occurs c π L j := by
+  intro k hk
+  rw [check_log c π L hk (hq _ (List.getElem_mem hk)) ht]
+  constructor
+  · rintro ⟨_,hit⟩
+    have eq := carries_unique _ hit tag
+    have h := List.nodup_iff_injective_get.mp nd
+    let i : Fin (L.map Prod.snd).length := ⟨k,by simpa using hk⟩
+    let a : Fin (L.map Prod.snd).length := ⟨j.val,by simp⟩
+    exact congrArg Fin.val (h (a₁ := i) (a₂ := a) (by simpa [i,a] using eq))
+  · rintro rfl
+    exact ⟨len,tag⟩
+
+theorem prefix_sem (c : Digest) (π : Proof) (L : Log)
+    (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput c π L).length ≤ 2^64)
+    (s : St) (hs : Inv s.M) (hp : rd s.M 209 = toWord (posL π.size + 1))
+    (j : Fin L.length) (ho : occurs c π L j) (k : Nat) (hk : k ≤ L.length) :
+    let t := iterL (semXIR (crTape c π L) step) 207 k s
+    rd t.M 209 = toWord (pos π L k) ∧
+    (j.val < k → rd t.M 221 = toWord (pos π L j.val + 5)) := by
+  let I := crTape c π L
+  induction k with
+  | zero => simpa [iterL,pos,entryOff] using hp
+  | succ k ih =>
+    let t := iterL (semXIR I step) 207 k s
+    have hi : Inv t.M := iterL_inv (by decide)
+      (fun _ h => inv_sem I step_static.1 h) k s hs
+    obtain ⟨hc,hr⟩ := ih (by omega)
+    have hlt : k < L.length := hk
+    obtain ⟨hc',yes,no⟩ := step_sem c π L hlt (hq _ (List.getElem_mem hlt)) ht t hi hc
+    dsimp only
+    rw [iterL_succ',rd_decS (by decide),rd_decS (by decide)]
+    refine ⟨hc',fun hj => ?_⟩
+    by_cases eq : k = j.val
+    · exact (yes ((ho k hlt).mpr eq)).trans (by rw [eq])
+    · exact (no (mt (ho k hlt).mp eq)).trans (hr (by omega))
+
+def enter (u : St) : St := ⟨entryT 207 206 u.M,u.o⟩
+
+private theorem run_loop (I : Array Word) (s : St) (a b : XIR) (n : Nat)
+    (h : (rd (entryT 207 206 (semXIR I a s).M) 207).toNat = n) :
+    semXIR I (.seq a (.loopT 207 206 ⟨0,1,5⟩ b)) s =
+    iterL (semXIR I b) 207 n (enter (semXIR I a s)) := by
+  subst n
+  rfl
+
+attribute [local irreducible] step DomainLog.start
+set_option maxHeartbeats 400000 in
+theorem scan_sem (c : Digest) (π : Proof) (L : Log)
+    (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput c π L).length ≤ 2^64)
+    (hp : π.size < 2^64) (s : St) (hs : Inv s.M) (j : Fin L.length) (ho : occurs c π L j) :
+    let t := semXIR (crTape c π L) scan s
+    Inv t.M ∧ rd t.M 221 = toWord (pos π L j.val + 5) ∧
+    ∀ z, regs ≤ z → rd t.M z = rd s.M z := by
+  let I := crTape c π L
+  let v := semXIR I DomainLog.start s
+  let w := enter v
+  have hv : Inv v.M := inv_sem I DomainLog.start_static.1 hs
+  have hw : Inv w.M := inv_of_frame hv (size_entryT 207 206 v.M) (fun i hi => entryT_frame (c := 207) (n := 206) v.M (by omega))
+  have hc : rd w.M 209 = toWord (posL π.size + 1) :=
+    (entryT_frame (n := 206) v.M (by decide : 207 ≠ 209)).trans (DomainLog.start_sem c π L s hs hp ht).1
+  have n := (DomainLog.count_sem c π L s hs hp ht).1
+  dsimp only
+  refine ⟨inv_sem I scan_static.1 hs,?_⟩
+  rw [scan,run_loop I s DomainLog.start step L.length n]
+  refine ⟨(prefix_sem c π L hq ht w hw hc j ho L.length le_rfl).2 j.isLt,?_⟩
+  intro z hz
+  have low : z ≠ 207 := by unfold regs at hz; omega
+  have e := iterL_frame (f := semXIR I step) (by decide : 4 ≤ 207) low (fun _ h => inv_sem I step_static.1 h)
+    (fun x _ => hframe I step x step_static.2.1 z hz) L.length w hw
+  exact e.trans ((entryT_frame (n := 206) v.M low.symm).trans
+    (hframe I DomainLog.start s DomainLog.start_static.2.1 z hz))
+
+end Packed674.Machine.PolyLog
+end
+
+section
+/- From word 221, copy the polynomial after the preceding transcript digest.
+   The source and destination are disjoint address spaces. -/
+namespace Packed674.Machine.PolyLog
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Lvm6.CombinedCert
+set_option autoImplicit false
+set_option maxHeartbeats 450000
+set_option maxRecDepth 7000
+
+def addr (i : Nat) : List Prim :=
+  [.const 222 (toWord i), .op .add 222 221 222, .const 223 (toWord (highBase 2+i))]
+
+def copyOne (i : Nat) : XIR :=
+  .seq (.blk (addr i)) (.seq (.input 222 222) (.store 223 222))
+
+def copy : Nat → XIR
+  | 0 => .blk []
+  | n+1 => .seq (copy n) (copyOne n)
+
+theorem copy_static (n : Nat) : WF (copy n) ∧ NoLoopT (copy n) ∧ ¬ Writes (copy n) 221 ∧
+    hasOut (copy n) = false ∧ sizeIR (copy n) = 1+14*n ∧ ∀ t, cost (copy n) t = 1+13*n := by
+  induction n with
+  | zero => simp [copy,WF,NoLoopT,Writes,hasOut,sizeIR,cost,blkSteps]
+  | succ n ih =>
+    obtain ⟨w,nl,nw,o,z,c⟩ := ih
+    simp [copy,copyOne,addr,WF,NoLoopT,Writes,hasOut,sizeIR,cost,blkSteps,cTmp,Prim.dst,w,nl,nw,o,z,c]
+    omega
+
+theorem copyOne_sem (I : Array Word) (s : St) (hs : Inv s.M) (i src : Nat)
+    (hp : rd s.M 221 = toWord src)
+    (top : highBase 2+i < s.M.size) (big : highBase 2+i < 2^64) (small : src+i < 2^64) :
+    let t := semXIR I (copyOne i) s
+    rd t.M (highBase 2+i) = I.getD (src+i) 0 ∧
+    ∀ z, regs ≤ z → z ≠ highBase 2+i → rd t.M z = rd s.M z := by
+  let u := semXIR I (.blk (addr i)) s
+  let v := semXIR I (.input 222 222) u
+  have hu : Inv u.M := inv_sem I (by simp [WF,addr,Prim.dst]) hs
+  have hv : Inv v.M := inv_sem I (by simp [WF]) hu
+  have e : rd u.M 222 = toWord (src+i) ∧ rd u.M 223 = toWord (highBase 2+i) := by
+    unfold u
+    rw [kc_blk_rd (by simp [addr,Prim.dst]) I s hs.1]
+    simp [addr,kcEval,kcStep,upd,XOp.eval,hp,toWord_add]
+  have he : rd v.M = upd (rd u.M) 222 (I.getD (src+i) 0) := by
+    change rd (Prim.run u.M (.const 222 (I.getD (rd u.M 222).toNat 0))) = _
+    rw [e.1,toNat_toWord small]
+    exact rd_run_kcStep u.M (.const 222 _) (lt_of_lt_of_le (by decide : 222 < regs) hu.1)
+  have haddr : rd v.M 223 = toWord (highBase 2+i) := by rw [he]; simp [upd,e.2]
+  have low : regs ≤ highBase 2+i := (by decide : regs ≤ highBase 2).trans (Nat.le_add_right ..)
+  obtain ⟨write,keep,_⟩ := store_sem I v hv (by decide : 223 ≠ cTmp)
+    (by decide : 222 ≠ cTmp) haddr low big (by simpa only [v,u,size_sem] using top)
+  dsimp only [copyOne,semXIR_seq]
+  refine ⟨write.trans (by rw [he]; simp [upd]),?_⟩
+  intro z hz ne
+  rw [keep _ ne (by unfold regs at hz; unfold cTmp;omega)]
+  exact hframe I (.seq (.blk (addr i)) (.input 222 222)) s
+    (by simp [Lo,addr,Prim.dst,regs]) z hz
+
+theorem copy_sem (I : Array Word) (s : St) (hs : Inv s.M) (src : Nat)
+    (hp : rd s.M 221 = toWord src) (n : Nat)
+    (top : highBase 2+n ≤ s.M.size) (big : highBase 2+n ≤ 2^64) (small : src+n ≤ 2^64) :
+    let t := semXIR I (copy n) s
+    Inv t.M ∧ (∀ i < n, rd t.M (highBase 2+i) = I.getD (src+i) 0) ∧
+    ∀ z, regs ≤ z → (z < highBase 2 ∨ highBase 2+n ≤ z) → rd t.M z = rd s.M z := by
+  have low : regs ≤ highBase 2 := by decide
+  induction n with
+  | zero => exact ⟨hs,by simp,fun _ _ _ => rfl⟩
+  | succ n ih =>
+    obtain ⟨hu,old,rest⟩ := ih (by omega) (by omega) (by omega)
+    let u := semXIR I (copy n) s
+    have ptr := (frame I _ s (copy_static n).1 hs 221 (by decide) (copy_static n).2.2.1).trans hp
+    obtain ⟨write,keep⟩ := copyOne_sem I u hu n src ptr (by unfold u;rw [size_sem];omega)
+      (by omega) (by omega)
+    refine ⟨inv_sem I (copy_static (n+1)).1 hs,?_,?_⟩
+    · intro i hi
+      rw [copy,semXIR_seq]
+      by_cases h : i = n
+      · subst i;exact write
+      · exact (keep _ (by omega) (by omega)).trans (old i (by omega))
+    · intro z hz range
+      rw [copy,semXIR_seq]
+      exact (keep z hz (by omega)).trans (rest z hz (by omega))
+
+end Packed674.Machine.PolyLog
+end
+
+section
+namespace Packed674.Machine.PolyLog
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Lvm6.CombinedCert
+set_option autoImplicit false
+set_option maxHeartbeats 450000
+set_option maxRecDepth 7000
+
+open Lvm.Bip LeanVM.Parameters
+
+def tokenAt := Packed674.Columns14.Input.highOffset 2 + 1024
+
+theorem token_word (π : Proof) (c : Digest) (L : Log) (d : Digest)
+    (ok : tokenAt + 32 ≤ π.size) (eq : π.extract tokenAt (tokenAt+32) = ⟨d.toArray⟩) :
+    carries (crTape c π L) d := by
+  intro i hi
+  have al : tokenAt % 8 = 0 := by decide
+  have loc : ticketWord+i = 5+(tokenAt/8+i) := by unfold ticketWord tokenAt;omega
+  rw [loc,input_limb _ _ _ _ (by omega),
+    show 8*(tokenAt/8+i) = tokenAt+8*i by omega,← little_slice π _ _ (8*i) ok (by omega),eq]
+  have len : 8*i+8 ≤ (ByteArray.mk d.toArray).size := by
+    change 8*i+8 ≤ d.toArray.size
+    rw [d.size_toArray]; omega
+  rw [Layer.row_le _ _ len,DomainLog.le8 _ _ len,cr_pk_getD']
+  rfl
+
+theorem query_limb (c : Digest) (π : Proof) (L : Log) (j : Fin L.length)
+    (len : L[j.val].1.size = 1648) (i : Nat) (hi : i < 202) :
+    (crTape c π L).getD (pos π L j.val+5+i) 0 = toWord (Layer.little L[j.val].1 (32+8*i) 8) := by
+  have room : 32+8*i+8 ≤ L[j.val].1.size := by omega
+  rw [show pos π L j.val+5+i = posL π.size+1+entryOff L j.val+1+(4+i) by unfold pos;omega,
+    crTape,getD_toArray,tape_query4 c π L (pL := posL π.size) rfl j.isLt (by omega),
+    cr_pk_getD',Layer.row_le _ _ room,DomainLog.le8 _ _ room,
+    show 8*(4+i) = 32+8*i by omega]
+
+def logged (π : Proof) (L : Log) (p : Array FE2) : Prop :=
+  tokenAt+32 ≤ π.size ∧ (L.map Prod.snd).Nodup ∧
+  ∃ j : Fin L.length, L[j.val].1.size = 1648 ∧
+    π.extract tokenAt (tokenAt+32) = ⟨L[j.val].2.toArray⟩ ∧
+    ∀ i < 101, (readE L[j.val].1 (32+16*i)).toE2 = highE p i
+
+def Source (k : Fin 3) (π : Proof) (L : Log) (p : Array FE2) : Prop :=
+  if k = 2 then logged π L p else Packed674.Columns14.Input.HighBytes k π p
+
+def load (k : Fin 3) : XIR :=
+  if k = 2 then .seq scan (copy 202) else Packed674.Columns14.Input.readHigh k
+
+theorem load_static (k : Fin 3) (t : Nat) :
+    SafeStage (load k) ∧ hasOut (load k) = false ∧
+    sizeIR (load k) ≤ 5548 ∧ cost (load k) t ≤ 5548 + 19*t := by
+  unfold load
+  split
+  · obtain ⟨wf,nl,_,ho,hz,hc⟩ := copy_static 202
+    obtain ⟨_,o,z,c⟩ := scan_static
+    have cp : SafeStage (copy 202) := ⟨wf,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' nl s⟩
+    refine ⟨safe.seq cp,by simp [hasOut,ho,o],?_,?_⟩
+    · rw [sizeIR,z,hz];decide
+    · rw [cost,c,hc];omega
+  · obtain ⟨a,b,x,y⟩ := Packed674.Columns14.Input.readHigh_static k t
+    exact ⟨a,b,x,by omega⟩
+
+attribute [local irreducible] scan copy
+
+theorem Source.read {k : Fin 3} {π : Proof} {L : Log} {p : Array FE2} (h : Source k π L p)
+    {c : Digest} (r : Layer.Reader c π L) (s : St) (hs : Inv s.M) (hz : XB.mem6B ≤ s.M.size) :
+    let t := semXIR (crTape c π L) (load k) s
+    Inv t.M ∧ (∀ i < Packed674.Columns14.Input.highCount k, rdE2 t.M (highBase k+2*i) = highE p i) ∧
+      ∀ z, regs ≤ z → (z < highBase k ∨ highBase k+2*Packed674.Columns14.Input.highCount k ≤ z) → rd t.M z = rd s.M z := by
+  by_cases last : k = 2
+  · subst k
+    rw [Source,ite_eq_left rfl] at h
+    obtain ⟨fits,nd,j,len,token,values⟩ := h
+    have size : π.size < 2^64 := by have a := r.hp;have b := r.dom.hs;omega
+    have hit := occurs_of_unique c π L j r.dom.hq r.dom.ht len (token_word π c L _ fits token) nd
+    let I := crTape c π L
+    let u := semXIR I scan s
+    obtain ⟨hu,ptr,frame⟩ := scan_sem c π L r.dom.hq r.dom.ht size s hs j hit
+    have bound := room c π L j.isLt r.dom.ht
+    have top : highBase 2+202 ≤ u.M.size := by
+      unfold u; rw [size_sem]; exact le_trans (by decide) hz
+    obtain ⟨inv,out,rest⟩ := copy_sem I u hu _ ptr 202 top (by decide) (by omega)
+    rw [load,ite_eq_left rfl,semXIR_seq]
+    have cnt : Packed674.Columns14.Input.highCount 2 = 101 := by decide
+    refine ⟨inv,?_,fun z low range => (rest z low (by omega)).trans (frame z low)⟩
+    intro i hi
+    unfold Lvm6.X.rdE2 rdK
+    rw [Nat.add_assoc (highBase 2),out _ (by omega),out _ (by omega),
+      query_limb c π L j len _ (by omega),query_limb c π L j len _ (by omega),
+      show 32+8*(2*i) = 32+16*i by omega,show 32+8*(2*i+1) = 32+16*i+8 by omega]
+    exact values _ (by omega)
+  · rw [Source,ite_eq_right last] at h
+    rw [load,ite_eq_right last]
+    exact h.read c L s hs hz
+
+end Packed674.Machine.PolyLog
+end
+
+section
+namespace Packed674.Machine
+open RecursionFast Lvm Lvm.T Lvm6 Lvm6.Balanced
+set_option autoImplicit false
+set_option maxHeartbeats 550000
+set_option maxRecDepth 8000
+
+/-- The physical tape must agree with the input to the original verifier
+    everywhere directly read by the extractor. The last polynomial is
+    available as the payload of the query identified by its answer. -/
+structure PolyInput (π ρ : Proof) (L : Log) : Prop where
+  fits : 19568 ≤ π.size
+  front : Front.expand π = Front.expand ρ
+  starts : Packed674.Columns14.Extractor.replayPrefix π = Packed674.Columns14.Extractor.replayPrefix ρ
+  roots : ∀ k : Fin 3, π.extract (Packed674.Columns14.Input.rootOffset k) (Packed674.Columns14.Input.rootOffset k+32) =
+    ρ.extract (Packed674.Columns14.Input.rootOffset k) (Packed674.Columns14.Input.rootOffset k+32)
+  tails : ∀ k : Fin 3, k ≠ 2 → π.extract (Packed674.Columns14.Input.highOffset k) (Packed674.Columns14.Input.highOffset k+16*Packed674.Columns14.Input.highCount k) =
+    ρ.extract (Packed674.Columns14.Input.highOffset k) (Packed674.Columns14.Input.highOffset k+16*Packed674.Columns14.Input.highCount k)
+  unique : (L.map Prod.snd).Nodup
+  tag : ∃ q d, (q,d) ∈ L ∧ q.size = 1648 ∧
+    π.extract PolyLog.tokenAt (PolyLog.tokenAt+32) = ⟨d.toArray⟩ ∧
+    q.extract 32 1648 = ρ.extract (Packed674.Columns14.Input.highOffset 2) (Packed674.Columns14.Input.highOffset 2 + 1616)
+
+theorem PolyInput.root {π ρ : Proof} {L : Log} (s : PolyInput π ρ L) {k : Fin 3} {r : Digest}
+    (h : Packed674.Columns14.Input.RootBytes k ρ r) : Packed674.Columns14.Input.RootBytes k π r := by
+  obtain ⟨u,ep,ek,_,er⟩ := h.bytes
+  refine ⟨{u with pi := π},rfl,ek,?_,?_⟩
+  · change u.k+32 ≤ π.size
+    rw [ek]
+    exact (by fin_cases k <;> decide : Packed674.Columns14.Input.rootOffset k+32 ≤ 19568).trans s.fits
+  · rw [←er]
+    simp only [Wire.seedRoot,ek,ep,s.roots]
+
+theorem PolyInput.high {π ρ : Proof} {L : Log} (s : PolyInput π ρ L) {k : Fin 3} {p : Array FE2}
+    (h : Packed674.Columns14.Input.HighBytes k ρ p) : PolyLog.Source k π L p := by
+  by_cases last : k = 2
+  · subst k
+    rw [PolyLog.Source,ite_eq_left rfl]
+    obtain ⟨q,d,mem,len,tag,slice⟩ := s.tag
+    obtain ⟨j,hj,he⟩ := List.mem_iff_getElem.mp mem
+    refine ⟨(by decide : PolyLog.tokenAt+32 ≤ 19568).trans s.fits,s.unique,⟨j,hj⟩,?_⟩
+    dsimp only
+    rw [he]
+    refine ⟨len,tag,fun i hi => ?_⟩
+    have fit : Packed674.Columns14.Input.highOffset 2 + 1616 ≤ ρ.size := h.len
+    rw [←readE_slice q 32 1648 (16*i) len.ge (by omega),slice,
+      readE_slice _ _ _ (16*i) fit (by omega)]
+    exact h.data i hi
+  · rw [PolyLog.Source,ite_eq_right last]
+    have len : Packed674.Columns14.Input.highOffset k + 16 * Packed674.Columns14.Input.highCount k ≤ π.size :=
+      (by fin_cases k <;> decide : Packed674.Columns14.Input.highOffset k + 16 * Packed674.Columns14.Input.highCount k ≤ 19568).trans s.fits
+    refine ⟨len,?_⟩
+    intro i hi
+    rw [←readE_slice π _ _ (16*i) len (by omega),s.tails k last,
+      readE_slice _ _ _ (16*i) h.len (by omega)]
+    exact h.data i hi
+
+end Packed674.Machine
+end
+
+/- Tagged stage -/
+section
+namespace Packed674.Columns14.Tagged
+open Packed674.Columns14.Input
+open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
+open Lvm6.Balanced Layer Multiproof.TruncatedMerkle LeanVM.Parameters Lvm.Nb
+open Machine
+set_option autoImplicit false
+set_option maxRecDepth 7000
+set_option maxHeartbeats 550000
+
+def stageInputs (k : Fin 3) : XIR :=
+  .seq (Input.readRoot k) (.seq (beginRoot k) (.seq (findCut k) (PolyLog.load k)))
+
+theorem stageInputs_static (k : Fin 3) (t : Nat) :
+    SafeStage (stageInputs k) ∧ hasOut (stageInputs k) = false ∧
+    sizeIR (stageInputs k) ≤ 6400 ∧ cost (stageInputs k) t ≤ 13650 + 19*t := by
+  obtain ⟨a,b,c,d⟩ := Input.readRoot_static k t
+  obtain ⟨e,_,f,g,h,i⟩ := beginRoot_static k t
+  obtain ⟨j,l,m,n⟩ := findCut_static k t
+  obtain ⟨o,p,q,r⟩ := PolyLog.load_static k t
+  have init : SafeStage (beginRoot k) := ⟨e,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' f s⟩
+  refine ⟨a.seq (init.seq (j.seq o)),by simp only [stageInputs,hasOut,b,g,l,p,Bool.or_self],?_,?_⟩
+  · rw [show lookMchgDynSize 0 = 370 by decide] at m
+    simp only [stageInputs,sizeIR]; omega
+  · rw [show lookMchgDynCost 0 = 7612 by decide] at n
+    simp only [stageInputs,cost]; omega
+
+variable {c : Digest} {pi : Proof} {L : Log} {root : Digest} {k : Fin 3} {r : Reader c pi L}
+
+theorem stageInputs_sem {j : Fin L.length} {p : Array FE2} (h : Input.RootBytes k pi root)
+    (high : PolyLog.Source k pi L p) (e : RootEntry (tree k) L root j) (bound : j.val < r.cutoff)
+    (s : St) (hs : X.Inv s.M) (pre : BeforeRoot k r s.M) :
+    let t := semXIR (crTape c pi L) (stageInputs k) s
+    X.Inv t.M ∧ Staged k {r with cutoff := j.val+1, hc := e.successor} root t.M ∧
+    (∀ i < Input.highCount k, rdE2 t.M (highBase k+2*i) = highE p i) ∧
+    ∀ a, regs ≤ a → (a < headerAddr k ∨ headerAddr k+5 ≤ a) →
+      (a < highBase k ∨ highBase k+2*Input.highCount k ≤ a) → rd t.M a = rd s.M a := by
+  let I := crTape c pi L
+  let u := semXIR I (Input.readRoot k) s
+  let v := semXIR I (beginRoot k) u
+  let w := semXIR I (findCut k) v
+  obtain ⟨inv,st,f⟩ := h.read s hs pre
+  obtain ⟨ready,target,sv⟩ := beginRoot_sem u inv st
+  obtain ⟨iw,sw,g⟩ := findCut_sem r e bound v ready target pre.base pre.slot sv.mem sv.rootWords
+  obtain ⟨it,hp,fr⟩ := high.read r w iw sw.mem
+  dsimp only [stageInputs,semXIR_seq]
+  refine ⟨it,sw.keep (size_sem ..) ?_,hp,?_⟩
+  · have low : RowFold.coeffBase ≤ highBase k := by fin_cases k <;> decide
+    have top : highBase k+2*Input.highCount k ≤ XB.mem6B := by fin_cases k <;> decide
+    exact fun a ha h => fr a ha (by omega)
+  · intro a ha hdr range
+    exact (fr a ha range).trans ((g a ha (by omega)).trans
+      ((hframeK I _ u (beginRoot_static k 0).2.1 a ha).trans (f a ha (by omega))))
+
+end Packed674.Columns14.Tagged
+end
+#print axioms Packed674.Columns14.Tagged.stageInputs_sem
