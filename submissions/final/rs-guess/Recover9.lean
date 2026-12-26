@@ -58,9 +58,8 @@ def fill9 (ss : Array Sample) (poly : Array FE2) : Option (Array FE2) := do
 def valAt (v : Array Digest) (j : Nat) : FE2 :=
   readE (digestBytes v[j]!) 0
 
-def recoverSamples (π : Proof) (v : Array Digest) : Array Sample := Id.run do
+def samplesAt (h : Nat) (π : Proof) (v : Array Digest) : Array Sample := Id.run do
   let mut ss : Array Sample := #[]
-  let h := Input.highOffset 1
   for j in [:6] do
     let idx := 273+5*j
     let ws := (List.range 4).map fun i => valAt v (idx+1+i)
@@ -137,16 +136,18 @@ def omitted := Input.highOffset 2 + 64*16
 def splice (pi bytes : ByteArray) (n : Nat) :=
   pi.extract 0 omitted ++ bytes ++ pi.extract (omitted+n) pi.size
 
-def unpack (pi : Proof) (v : Array Digest) : Option (Proof × ByteArray) := do
+def unpackWith (decode : Proof → Option Proof) (h₁ : Nat) (pi : Proof) (v : Array Digest) : Option (Proof × ByteArray) := do
   guard (v.size = 325 ∧ omitted+32 ≤ pi.size)
   let expanded := splice pi (ByteArray.mk (Array.replicate 144 0)) 32
-  let some logical := Input.restore expanded | none
+  let some logical := decode expanded | none
   let h := Input.highOffset 2
   let p := Array.ofFn fun i : Fin 101 => readE logical (h+16*i.val)
-  let r ← checked (recoverSamples logical v) p
+  let r ← checked (samplesAt h₁ logical v) p
   let block := (List.range 9).foldl (fun b i => b ++ bytesE r[64+i]!) ByteArray.empty
   let original := splice pi block 32
   return (original,digestBytes v[324]! ++ original.extract h (h+1616))
+
+def unpack := unpackWith Input.restore (Input.highOffset 1)
 
 def fromLog (pi : Proof) (tag : Digest) (L : Log) : Option Proof := do
   let q ← locate tag L
