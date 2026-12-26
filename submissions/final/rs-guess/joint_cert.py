@@ -571,6 +571,57 @@ end Packed674.Columns14.JointDomain
 '''
     (out/'JointUnified.lean').write_text(src)
 
+    # The first table needs five words per group, beyond the old 2^24 stride.
+    s=(d/'PackedDomainLog.lean').read_text()
+    s='import JointDomain\nimport PackedBundle0316\n'+s[s.index('namespace Lvm6.Balanced.DomainLog'):]
+    s=s.replace('Balanced.DomainLog','Balanced.JointScan').replace('2^24','2^25').replace('2^21','2^22')
+    s=s.replace('The final level has half as many groups as the other two.', 'Each group covers four trial coordinates.').replace('if l < 2 then 2^22 else 2^20','if l = 0 then 3801088 else if l = 1 then 950272 else 688128').replace('by unfold groups; split <;> decide','by unfold groups; split_ifs <;> decide')
+    b=(d/'PackedBundle0316.lean').read_text()
+    s+='''
+
+namespace Packed674.Layer
+open RecursionFast Lvm6.Balanced Lvm6.Balanced.JointScan
+open Packed674.Columns14.Trial (sites)
+
+theorem trial_groups (l : Layer) : 4 * groups l.idx = sites l := by cases l <;> decide
+
+'''
+    s+=b[b.index('theorem extract_point'):b.index('end Packed674.Layer')].replace('extract_point','extract_trial_point').replace('l.count','sites l').replace('[count,groups','[sites,groups').replace('DomainLog.point','JointScan.point').replace('  cases log.find?', '  change _ = (log.find? (fun e => decide (e.1 = request l.idx (j/4)))).bind _\n  cases log.find?')
+    s+='''end Packed674.Layer
+namespace Packed674.Columns14.Trial
+open Lvm.X Lvm6.Balanced.JointScan
+'''
+    s+=b[b.index('theorem scans (t'):b.index('-- Conditional on the original')]
+    s+='''end Packed674.Columns14.Trial
+#print axioms Packed674.Layer.extract_trial_point
+#print axioms Packed674.Columns14.Trial.scans
+'''
+    s+='''
+
+namespace Lvm6.Balanced.TrialRows
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6.CompactB Rows
+set_option autoImplicit false
+set_option maxHeartbeats 650000
+set_option maxRecDepth 10000
+'''
+    s+=clip('PackedBundle0320','variable {l : Fin 3} (x : Fin (domainSize l)','end Lvm6.Balanced.Rows')
+    s+=clip('PackedBundle0320','def cursor : Nat := 195','end ScopePackedCollect').replace('Lvm6.Balanced.Rows','Lvm6.Balanced.TrialRows').replace('namespace Lvm6.Balanced.TrialRows\n','namespace Lvm6.Balanced.TrialRows\nopen Rows\n')
+    s+='''namespace Lvm6.Balanced.TrialRows
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6.CompactB Rows
+set_option autoImplicit false
+set_option maxHeartbeats 650000
+set_option maxRecDepth 10000
+'''
+    s+=clip('PackedBundle0331','theorem collect_static','-- The scanner uses')
+    s+=clip('PackedBundle0320','def addresses (l : Fin 3)','end Lvm6.Balanced.Rows').replace('DomainLog.','JointScan.').replace('2^23','2^24').replace('2^21','2^22')
+    s=s.replace('domainSize l','Packed674.Columns14.JointPrice.points l')
+    s+='''end Lvm6.Balanced.TrialRows
+#print axioms Lvm6.Balanced.TrialRows.coord_sem
+#print axioms Lvm6.Balanced.TrialRows.collect_run
+#print axioms Lvm6.Balanced.TrialRows.collect_static
+'''
+    (out/'JointScan.lean').write_text(s)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)

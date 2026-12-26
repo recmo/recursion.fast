@@ -515,3 +515,13 @@ A clean build against the verified baseline passed, as did all nine paired
 recovery fixtures. The existing 38,454-byte proof passed signed verification
 again with 1,071 queries. This is a replay of a saved fixture. No new timing
 or score is claimed.
+
+### Trial domain scanner
+
+Check the generated `JointScan` after `JointDomain`. The old first-level
+allocation of 2^24 words cannot hold 3,801,088 five-word groups. The trial
+uses a 2^25-word stride and exact group counts 3,801,088 / 950,272 /
+688,128. `Layer.extract_trial_point` relates the scan to the verifier's
+query at every trial coordinate. `TrialRows.coord_sem` and
+`TrialRows.collect_run` prove the address calculation and distinct-row
+selection given a correct row probe.
