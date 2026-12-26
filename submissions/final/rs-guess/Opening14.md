@@ -402,3 +402,15 @@ set, every adaptively selected 16-lane table satisfies all three list
 limits. It accounts for 15 redundant positions per layer before applying
 the 112000 / 8100 / 750 agreement thresholds. The degree limits are
 24837 / 1555 / 100 and list exponents are 77 / 77 / 76.
+
+### Conditional draw bounds
+
+Compile `JointDraw.lean` after `JointPrice.lean`. The theorem `draw_run`
+relates the actual ticket and continuation queries to the event that
+every opened position lies in a selected set. It uses the existing
+good-log hypothesis. `draw_mass` bounds this event by counting 40-bit
+preimages in each ragged domain. `draw_price` charges at most
+`εDraw × ((A+H)/A)^q` per first query, where A is agreement plus 20,
+q is the opening count and the selected set has size at most A+H.
+This leaves the new multipliers to be funded by the adaptive log
+potential for truncated labels.
