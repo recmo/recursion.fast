@@ -492,16 +492,68 @@ theorem gather14_eq (r lo : List FE2) (ctx : DotContext) (rows : Array GatherFac
     (gather14 r lo ctx rows).read = stateGather r lo ctx rows := by
   simp only [gather14,eqTable_eq,stateGather]
 
+/-- Four consecutive pages share the tile weight, even across a gap in
+the shortened layout. Factor their limb weights out of the 20-term dot. -/
+def factoredGather (top : Pages) (tiles : Array GatherFactor)
+    (r lo : List FE2) (ctx : DotContext) : Tables.Built Pages :=
+  let p := r.drop 7
+  if 2 ≤ p.length then
+    let u := (eqTable (p.take 2)).read
+    let v := (eqTable (p.drop 2)).read
+    let common := m2B (lowPair id 7 r lo) (sumRangeFE2 4 fun j => m2B (u j) (top j))
+    let weights := prepareGather 5 (fun j => m2B common (v j))
+    let tail := m2B (repeated r) (ctx.low 127)
+    ⟨fun l => if l < 150 then
+      dotGFArr weights tiles 0 (5*l) 5 + m2B tail (ctx.page (20*l+19))
+      else stateRuns r lo ctx l⟩
+  else gather14 r lo ctx (prepareGather 3000 ctx.page)
+
+theorem factored_eq (top tile : Pages) (r lo : List FE2) (ctx : DotContext)
+    (support : ∀ j < 3000, ctx.page j = top (j%4) * tile (j/4)) :
+    factoredGather top (prepareGather 750 tile) r lo ctx =
+      gather14 r lo ctx (prepareGather 3000 ctx.page) := by
+  unfold factoredGather
+  dsimp only
+  split
+  · rename_i hp
+    simp only [eqTable_eq,cacheEq_eq,gather14]
+    congr 1
+    funext l
+    split
+    · rename_i hl
+      congr 1
+      rw [gather_sum _ _ _ _ _ _ _ (by decide) (by omega),m2B_mul,
+        gather_sum _ _ _ _ _ _ _ (by decide) (by omega),
+        show 20 = 4*5 by decide, sum_range_mulW,m2B_mul (lowPair id 7 r lo),mul_sum]
+      refine sum_congr rfl fun i hi => ?_
+      have := mem_range.mp hi
+      simp only [m2B_mul,sumRangeFE2_eq,Nat.zero_add,mul_sum,sum_mul]
+      refine sum_congr rfl fun j hj => ?_
+      have := mem_range.mp hj
+      let p := r.drop 7
+      have ht : (p.take 2).length = 2 := by simp [Nat.min_eq_left (show 2 ≤ p.length from hp)]
+      have hs (k : Nat) : eqAtFB p k = eqAtFB (p.take 2) (k%4) * eqAtFB (p.drop 2) (k/4) := by
+        simp only [eqAtFB_eq]
+        conv_lhs => rw [← List.take_append_drop 2 p,eqAtF_append,eqAtF_mod (p.take 2),ht]
+        rfl
+      rw [support _ (by omega),hs,show (j+4*i)%4 = j by omega,
+        show (j+4*i)/4 = i by omega,show (4*5*l+(j+4*i))%4 = j by omega,
+        show (4*5*l+(j+4*i))/4 = 5*l+i by omega]
+      ac_rfl
+    · rfl
+  · rfl
+
 /-- A shortened tile permutation need not have the 128-page periodicity of
 the original layout. Use the general state gather with the cached carry rows. -/
 def endpointPrepared (g : Prepared) (col : LaneRow) (top : Bool) (r lo : List FE2) (ctx : DotContext)
-    (rows : Array GatherFactor) (pads : Nat → Nat → FE2) (d : Carry.Shared) :=
-  let state := (gather14 r lo.tail ctx rows).read
+    (make : List FE2 → Tables.Built Pages) (pads : Nat → Nat → FE2) (d : Carry.Shared) :=
+  let state := (make r).read
   Tables.lanes col lo state (if top then none else
     some ((Carry.build d r lo.tail ctx g.digits).get g pads))
 
-def endpoint14 (col : LaneRow) (top : Bool) (r lo : List FE2) (ctx : DotContext) :=
-  endpointPrepared (Tables.compact ctx) col top r lo ctx
+def endpoint14 (col : LaneRow) (top : Bool) (r lo : List FE2) (ctx : DotContext)
+    (rows : Array GatherFactor) :=
+  endpointPrepared (Tables.compact ctx) col top r lo ctx (fun u => gather14 u lo.tail ctx rows)
 
 theorem endpoint14_eq (col : LaneRow) (top : Bool) (c : KClaimF) (k : Fin 32)
     (ctx : DotContext) (lo : List FE2) (hl : ctx.low = eqAtFB lo.tail) :
@@ -544,10 +596,8 @@ open private Packed674.Unified.Terminal.Grid.Tables.Carry.planeDot_eq
 
 /-- Cache the 32 conjugates once across all four tower components.
 Only the general page contraction depends on the shortened placement. -/
-def tablePages (r : Packed674.Compact.Result) (t : Tables.Ready)
-    (lo : List FE2) (p : Array FE2) : FE2 :=
-  let ctx : DotContext := ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩
-  let rows := prepareGather 3000 ctx.page
+def runTables (r : Packed674.Compact.Result) (t : Tables.Ready)
+    (lo : List FE2) (ctx : DotContext) (make : List FE2 → Tables.Built Pages) : FE2 :=
   let pads := (padRows ctx).read
   let d := Carry.shared ctx
   let g := Tables.compact ctx
@@ -556,50 +606,115 @@ def tablePages (r : Packed674.Compact.Result) (t : Tables.Ready)
     let x := term.2
     let plane := m2B (m2B (digitPair 8 x.planePoint lo) x.fixed)
       (dotGFArr x.weights d.plane 0 0 64)
-    term.1 * (endpointPrepared g x.cols.1 false x.bottom.point lo ctx rows pads d +
-      x.a * endpointPrepared g x.cols.2 true x.top.point lo ctx rows pads d + x.c * plane)) +
+    term.1 * (endpointPrepared g x.cols.1 false x.bottom.point lo ctx make pads d +
+      x.a * endpointPrepared g x.cols.2 true x.top.point lo ctx make pads d + x.c * plane)) +
     Tables.scalar r.wire ctx lo
+
+def tablePages (r : Packed674.Compact.Result) (t : Tables.Ready)
+    (lo : List FE2) (p : Array FE2) : FE2 :=
+  let ctx : DotContext := ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩
+  let rows := prepareGather 3000 ctx.page
+  runTables r t lo ctx (fun u => gather14 u lo.tail ctx rows)
 
 theorem tablePages_eq (r : Packed674.Compact.Result) (cols : LaneColumns)
     (lo : List FE2) (p : Array FE2) :
     tablePages r (Tables.cachedBuild r.sp r.wire r.μ r.state.weights cols) lo p =
       cachedPages r cols lo p := by
-  simp only [tablePages,endpoint14,Tables.cachedBuild_eq,Tables.build,Array.getElem_ofFn,
+  simp only [tablePages,runTables,endpoint14,Tables.cachedBuild_eq,Tables.build,Array.getElem_ofFn,
     Tables.makePart,Tables.endpoint,Packed674.Unified.Terminal.Grid.Tables.Carry.planeDot_eq,digitPair_eq,Packed674.Unified.Terminal.Grid.Tables.orbitPair,
     cachedPages,planePages]
 
 /-- The tile permutation depends only on the witness layout. -/
 def routes : Array (Option Nat) := Array.ofFn fun i : Fin 2048 => forward i.val
 
-def routeArray (ls top : Pages) (vals : Array FE2) : Array FE2 :=
+set_option maxRecDepth 512
+def tileWeightAt (routing : Array (Option Nat)) (ls : Pages) (vals : Array FE2) (j : Nat) :=
+  match routing.getD j none with
+  | none => 0
+  | some t => ls (lane t) * vals.getD (band t) 0
+
+def routeArrayAt (routing : Array (Option Nat)) (ls top : Pages) (vals : Array FE2) : Array FE2 :=
   Array.ofFn fun j : Fin 8192 =>
-    match routes.getD (j.val / 4) none with
+    match routing.getD (j.val / 4) none with
     | none => 0
     | some t => top (j.val % 4) * ls (lane t) * vals.getD (band t) 0
+
+def routeArray := routeArrayAt routes
+def tileWeight := tileWeightAt routes
 
 def fastRoutes (ws : List FE2) (poly : Array FE2) (k : Nat) :=
   routeArray (eqTable ((ws.take 4).map (twist k))).read
     (eqTable ((ws.drop 10).map (twist k))).read (poly.map (twist k))
 
+theorem fastRoutes_def (ws : List FE2) (poly : Array FE2) (k : Nat) : fastRoutes ws poly k =
+  routeArray (eqTable ((ws.take 4).map (twist k))).read
+    (eqTable ((ws.drop 10).map (twist k))).read (poly.map (twist k)) := rfl
+
 theorem fastRoutes_eq (ws : List FE2) (poly : Array FE2) (k : Nat) :
     fastRoutes ws poly k = routedPages ws poly k := by
-  unfold fastRoutes routeArray routedPages
+  unfold fastRoutes routeArray routeArrayAt routedPages
   refine congrArg (fun f : Fin 8192 → FE2 => Array.ofFn f) ?_
   funext j
   have h : j.val / 4 < 2048 := by omega
   rw [routes,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,dite_eq_left h,Option.getD_some]
+
+private theorem readPage {n : Nat} (f : Fin n → FE2) (j : Nat) (h : j < n) :
+    (Array.ofFn f).getD (j%n) 0 = f ⟨j,h⟩ := by
+  rw [Nat.mod_eq_of_lt h,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,dite_eq_left h,
+    Option.getD_some]
+
+def factorWith (r : Packed674.Compact.Result) (t : Tables.Ready)
+    (lo : List FE2) (ls top : Pages) (vals p : Array FE2) : FE2 :=
+  let ctx : DotContext := ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩
+  let tiles := prepareGather 750 (tileWeight ls vals)
+  runTables r t lo ctx (fun u => factoredGather top tiles u lo.tail ctx)
+
+def factorTables (r : Packed674.Compact.Result) (t : Tables.Ready)
+    (lo : List FE2) (ls top : Pages) (vals : Array FE2) : FE2 :=
+  factorWith r t lo ls top vals (routeArray ls top vals)
+
+set_option maxHeartbeats 85000
+private theorem factorWith_eq (r : Packed674.Compact.Result) (t : Tables.Ready)
+    (lo : List FE2) (ls top : Pages) (vals p : Array FE2)
+    (sup : ∀ j < 3000, p.getD (j%8192) 0 = top (j%4) * tileWeight ls vals (j/4)) :
+    factorWith r t lo ls top vals p = tablePages r t lo p := by
+  have helper (ctx : DotContext)
+      (hs : ∀ j < 3000, ctx.page j = top (j%4) * tileWeight ls vals (j/4)) :
+      runTables r t lo ctx (fun u => factoredGather top (prepareGather 750 (tileWeight ls vals)) u lo.tail ctx) =
+      runTables r t lo ctx (fun u => gather14 u lo.tail ctx (prepareGather 3000 ctx.page)) :=
+    congrArg (runTables r t lo ctx) (funext fun u => factored_eq top (tileWeight ls vals) u lo.tail ctx hs)
+  unfold factorWith tablePages
+  exact helper ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩ sup
+
+private theorem supportAt (routing : Array (Option Nat)) (ls top : Pages) (vals : Array FE2)
+    (j : Nat) (hj : j < 3000) :
+    (routeArrayAt routing ls top vals).getD (j%8192) 0 =
+      top (j%4) * tileWeightAt routing ls vals (j/4) := by
+  unfold routeArrayAt tileWeightAt
+  rw [readPage _ _ (by omega)]
+  dsimp only
+  split <;> simp only [mul_zero,mul_assoc]
+
+theorem factorTables_eq (r : Packed674.Compact.Result) (t : Tables.Ready)
+    (lo : List FE2) (ls top : Pages) (vals : Array FE2) :
+    factorTables r t lo ls top vals = tablePages r t lo (routeArray ls top vals) := by
+  unfold factorTables
+  refine factorWith_eq r t lo ls top vals (routeArray ls top vals) ?_
+  exact supportAt routes ls top vals
 
 def cachedProject (r : Packed674.Compact.Result) (eq : Equation) : FE2 :=
   let ws := eq.alphas.toList
   let cols := lookupBank (materializeBank r.sp)
   let ready := Tables.cachedBuild r.sp r.wire r.μ r.state.weights cols
   BEEP.sumFour (fun k => twist ((4-k)%4)
-    (tablePages r ready ((lowPoint ws).map (twist k)) (fastRoutes ws eq.poly k)))
+    (factorTables r ready ((lowPoint ws).map (twist k))
+      (eqTable ((ws.take 4).map (twist k))).read
+      (eqTable ((ws.drop 10).map (twist k))).read (eq.poly.map (twist k))))
     eq.lambda dualCoordinates.2.2
 
 theorem cachedProject_eq (r : Packed674.Compact.Result) (eq : Equation) :
     cachedProject r eq = fastProject r eq := by
-  simp only [cachedProject,fastRoutes_eq,tablePages_eq,cachedPages_eq _ _ (lookupBank_eq r.sp),fastProject,lowPoint]
+  simp only [cachedProject,factorTables_eq,← fastRoutes_def,fastRoutes_eq,tablePages_eq,cachedPages_eq _ _ (lookupBank_eq r.sp),fastProject,lowPoint]
 
 end Packed674.Columns14
 
