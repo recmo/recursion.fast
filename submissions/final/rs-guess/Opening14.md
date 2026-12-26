@@ -433,3 +433,22 @@ proofs were byte-identical to the controls. For key 3 the same L0
 CRT and leaf computation took 8.25 and 17.61 seconds on the two runs.
 This variability prevents attributing the wall time differences to the
 selector. These are local terminal runs without signed service replay.
+
+### Incremental verifier cost
+
+Across three local processes, each with two warm-up pairs and 20 measured
+pairs in alternating order on CPU 19, the median paired cost of compression
+was **+0.279 ms**. The uncompressed and compressed reader medians were
+80.021 and 80.312 ms. Both exceed 64 ms on this core. All 60 measured
+pairs accepted the same signed trial trace. In the two repeat processes,
+flipping a bit at either end of the tag, in the next retained coefficient
+or in the final opening byte caused rejection.
+
+This diagnostic compared the reader at `0136e0a` with `64ca768` using a
+local Lean C build at `-O3`. Both sides timed nonce decoding and
+`runSeq`. The control received the 38,566-byte proof restored before
+timing. The new reader received the 38,454-byte proof. File parsing,
+signature verification and startup were outside timing. The standalone
+build omitted three unused initializers for two finite word enumerations
+and the domain key set. The evaluator, scored sources and certificate
+were unchanged. Official verifier timing still requires the scored badge.
