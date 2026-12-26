@@ -1295,6 +1295,160 @@ end Packed674.Columns14.JointDomain
 '''
     (out/'JointQuota.lean').write_text(src)
 
+    # Capture the paid trial seed and fold queries from successful reads.
+    src='''import JointQuota
+namespace Packed674.BEEP.TrialProof
+open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6 Lvm6.Balanced Adaptive
+open Machine Wire Machine.Future Columns14
+open scoped Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 1300000
+set_option maxRecDepth 15000
+local instance : Monad OProg where
+  pure := .ret
+  bind := OProg.bind
+
+variable {L : Log} {c t : Cursor}
+'''
+    src+=part(338,'theorem seed_run {l : Layer}','end Packed674.Wire')
+    src+=part(339,'def priceAt (l : Layer)','end Packed674.Wire')
+    src+=part(348,'theorem seed_capture {l : Layer}','end\nend Packed674.BEEP')
+    src+=part(348,'theorem seed_size {l : Layer}','theorem evidence_count')
+    src+=part(348,'theorem folds_count {l : Layer}','end\nend Packed674.BEEP')
+    src+=part(346,'theorem capture {L : Log} {c t : Cursor} {k : Fin 3}','end\nend Packed674.BEEP')
+    src+=part(349,'structure Seeded (L : Log)','structure Request where')
+    src+=part(349,'variable {L : Log} {k : Fin 3} {s z : Wire.State}','theorem auth_of_run')
+    src=src.replace('Wire.seed ','Trial.trialSeed ').replace('Wire.prices ','Trial.trialPrices ').replace('(prices l)','(Trial.trialPrices l)').replace('(seed l)','(Trial.trialSeed l)').replace('unfold seed at','unfold Trial.trialSeed at').replace('seedPrice ','Trial.seedPrice ').replace('folds ','Trial.trialFolds ').replace('b.Observed L k','JointDomain.Seed.Observed b L k').replace('(Trial.trialPrices l)[j]!','(Trial.trialPrices l)[j]?.getD 0')
+    src=src.replace('  let l := Machine.tree k','  rw [show Trial.seedPrice (Machine.tree k) = JointPrice.seed k by fin_cases k <;> decide] at seen\n  let l := Machine.tree k')
+    src+='''
+end
+end Packed674.BEEP.TrialProof
+#print axioms Packed674.BEEP.TrialProof.folded_run
+'''
+    (out/'JointCapture.lean').write_text(src)
+
+    # Recover authenticated ragged Merkle rows from the physical trial reader.
+    src='''import JointCapture
+namespace Packed674.Columns14.Trial
+open RecursionFast Lvm Packed674.Wire
+open Layer (Live sibling query_inv)
+open JointBinding (Linked)
+set_option autoImplicit false
+set_option maxHeartbeats 1300000
+set_option maxRecDepth 15000
+'''
+    src+=part(301,'def Valid (l : Layer) (root : Digest)','theorem query_inv')
+    src+=part(301,'theorem ascend_valid {buf : ByteArray}','def Opened (l : Layer)').replace('l.ascend','ascend l')
+    src+=part(301,'inductive Evidence (l : Layer)','theorem bind_inv').replace('l.Opened','l.trial_Opened')
+    src+='''
+theorem read_trial_row {l : Layer} {cs : Array (FE2 × FE2)} {poly : Array FE2} {x : Nat}
+    {c t : Cursor} {row : ByteArray}
+    (h : (if l == .first then Reader.row14 c else readRow l cs poly x c) = some (row,t)) :
+    readRow l cs poly x c = some (row,t) := by
+  split at h
+  · next he =>
+    have : l = .first := beq_iff_eq.mp he
+    subst l
+    have hv : Layer.first.ValidRow row := Reader.row14_valid h
+    simp [Reader.row14,guard] at h
+    split at h <;> simp_all
+    split at h <;> simp_all
+    obtain ⟨rfl,rfl⟩ := h
+    simp_all [Packed674.Wire.readRow,guard]
+  · exact h
+
+theorem payload_eq (l : Layer) (row : ByteArray) :
+    row.extract 0 (if l == .first then 224 else 256) = l.payload row := by cases l <;> rfl
+'''
+    src+=part(301,'theorem openRows_valid {l : Layer}','end Packed674.Wire')
+    src+=part(339,'variable {L : Log} {c t : Cursor} {l : Layer} {cs : Array (FE2 × FE2)} {poly : Array FE2}\n    {root : Digest} {size : Nat} {out : Array Sample}\n\ntheorem readRow_state','theorem auth_run (h : Success L (authenticate').replace('theorem readRow_state','theorem trial_readRow_state')
+    src=src.replace('Layer.ascend_valid','ascend_valid').replace('Layer.insert_valid','insert_valid').replace('l.Valid root','Valid l root').replace('openRows','trialOpenRows').replace('          exact ⟨vl,.step hx','          rw [payload_eq] at hd\n          have hrow := read_trial_row hrow\n          exact ⟨vl,.step hx').replace(':= readRow_state hrow',':= readRow_state (read_trial_row hrow)')
+    src+='''
+end Packed674.Columns14.Trial
+#print axioms Packed674.Columns14.Trial.trialOpenRows_valid
+'''
+    src=re.sub(r"(?<![.\w])insert\b","Layer.insert",src)
+    (out/'JointEvidence.lean').write_text(src)
+
+    # Invert a successful opening including the tagged final draw.
+    src='''import JointEvidence
+namespace Packed674.Columns14.Trial
+open RecursionFast Lvm Packed674.Wire Machine
+open Reader (PartialOpening state start advanceClaim equation rawTail tailPoly)
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 15000
+set_option linter.constructorNameAsVariable false
+variable {L : Log} {c t i j : Cursor} {s z : PartialOpening} {l : Layer}
+  {root : Digest} {cs : Array (FE2 × FE2)} {p : Array FE2} {n : Nat} {rows : Array Sample}
+
+'''
+    src+=part(318,'theorem expand_chain {L : Log}','end Packed674.Wire').replace('l.expand ','morePositions l ').replace('Layer.expand','morePositions').replace('l.draw a','trialDraw l a').replace('Layer.draw','trialDraw')
+    src+=part(335,'theorem take_ok {b : ByteArray}','theorem advance_ok').replace('take_ok','take_raw').replace('(takeBytes n)','(takeBytes n false)').replace('pending := c.pending ++ c.pi.extract c.k (c.k+n)','pending := c.pending').replace('pending := c.pending ++ b','pending := c.pending')
+    src+='''
+structure AuthAt (L : Log) (l : Layer) (root : Digest) (cs : Array (FE2 × FE2))
+    (p : Array FE2) (r : BEEP.Request) (rows : Array Sample) (t : Cursor) : Prop where
+  anchor : Anchored L r.cursor.st
+  mem : (digestBytes r.cursor.st ++ r.cursor.pending,r.state) ∈ L
+  finish : Anchored L t.st
+  draw : ∃ ps u, (trialDraw l r.state r.nonce).runLog L = some (some (ps,t.st)) ∧
+    ps.length = queries l ∧ Evidence l root L cs p ps u #[] rows
+  run : ∃ n, Success L (trialRows l root cs p) {r.cursor with st := r.state,pending := .empty} (n,rows) t
+
+theorem auth_at {d : Digest} (a : Anchored L c.st)
+    (mem : (digestBytes c.st ++ c.pending,d) ∈ L)
+    (h : Success L (trialRows l root cs p) {c with st := d,pending := .empty} (n,rows) t) :
+    AuthAt L l root cs p ⟨c,d⟩ rows t := by
+  obtain ⟨nonce,u,ps,last,read,draw,len,opened⟩ := rows_trace h
+  obtain ⟨_,rfl,_,rfl⟩ := take_raw read
+  obtain ⟨st,_,_⟩ := rows_state opened
+  refine ⟨a,mem,?_,⟨ps,_,?_,len,(trialOpenRows_valid opened).2⟩,n,h⟩
+  · rw [st]
+    exact draw_chain ⟨_,a.extend _,mem⟩ draw
+  · rw [st]; exact draw
+
+'''
+    src+=clip('ColumnInputs','structure EarlyAt (L : Log)','def rawTail')
+    src=src.replace('9+draws','9+queries').replace('initialState,w,bytes','initialState,w,d,e,bytes').replace('read,_,seed,auth','read,_,seed,adv,auth').replace('  obtain ⟨d,seen⟩ := auth_at auth (seed_run seed au).1','  obtain ⟨mem,rfl⟩ := advance_ok adv\n  have seen := auth_at (BEEP.TrialProof.seed_run seed au).1 mem auth')
+    src+='''
+structure LastAt (token : ByteArray) (L : Log) (s : PartialOpening) (i j c t : Cursor) (lambda : FE2)
+    (eq : Equation) (b : BEEP.Block) (r : BEEP.Request) (z : Packed674.Wire.State) : Prop where
+  fold : ∃ u ss high raw v, BEEP.Folded L 2 (state s) c u b ss z.2.1 ∧
+    Success L (takeBytes 1616 false) u raw v ∧ r.cursor = {v with pending := high} ∧
+    (taggedQuery (digestBytes u.st ++ high) token).runLog L = some (some r.state) ∧
+    highBlock high 1552 = true ∧ z.2.2.2.2.2 = rawTail high ∧
+    ∀ a ∈ ss, terminalCheck a (tailPoly high) = true
+  seedQuery : b.seed.query = Packed674.Wire.seedQuery i
+  samples : s.next.2 = BEEP.seedSamples b.seed.draw j.pending
+  auth : ∃ out, AuthAt L .last s.next.1 b.challenges (terminalPad z.2.2.2.2.2 101) r out t
+  publicEq : eq = equation s lambda b.challenges z.2.1 (terminalPad z.2.2.2.2.2 101)
+
+theorem last_at {token : ByteArray} {base : Nat} {lambda : FE2} {eq : Equation}
+    (seeded : BEEP.Seeded L 2 s.next i j) (anchor : Anchored L c.st)
+    (h : LastTrace token L base lambda s c eq t) :
+    ∃ b r z, LastAt token L s i j c t lambda eq b r z := by
+  obtain ⟨a,ss,y,u,raw,v,r,tag,⟨n,out⟩,fold,_,read,_,_,guarded,checks,logged,auth,_,_,rfl⟩ := h
+  obtain ⟨b,hb,rfl,query,samples⟩ := BEEP.folded_run (s := state s) seeded anchor fold
+  obtain ⟨au,_⟩ := folds_run hb.run anchor
+  have eq := (take_raw read).2.2.2
+  subst v
+  let high := restoredHigh raw r
+  let cur : Cursor := {u with k := u.k+1616,pending := high}
+  have seen := auth_at (c := cur) au (taggedQuery_log logged).1 auth
+  exact ⟨b,⟨cur,tag⟩,(s.next,y,#[],s.alphas ++ b.challenges.map Prod.fst,s.terms,rawTail high),
+    ⟨u,ss,high,raw,_,hb,read,rfl,logged,guarded,rfl,checks⟩,query,samples,⟨out,seen⟩,rfl⟩
+'''
+    src+=clip('ColumnInputs','structure Run (L : Log)','end Packed674.Columns14.Reader').replace('structure Run (L','structure Run (token : ByteArray) (L').replace('LastAt L','LastAt token L').replace('theorem execution {base','theorem execution {token : ByteArray} {base').replace('OpeningTrace L','OpeningTrace token L').replace('Run L','Run token L')
+    for name in ['Seeded','Folded','folded_run']:
+        src=src.replace('BEEP.'+name,'BEEP.TrialProof.'+name)
+    src=src.replace(':= folds_run',':= BEEP.TrialProof.folds_run')
+    src+='''
+end Packed674.Columns14.Trial
+#print axioms Packed674.Columns14.Trial.execution
+'''
+    (out/'JointExecution.lean').write_text(src)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)

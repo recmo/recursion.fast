@@ -582,3 +582,10 @@ the compact grid, replay-based weights, shortened probes and terminal
 polynomial. `JointQuota` proves `concrete_law` and the draw quota for
 that schedule. The quota uses the actual draw transcript and requires
 coverage of each sampled index by a matching row or an exceptional path.
+
+`JointCapture` recovers the trial seed and fold queries from the log.
+`JointEvidence` proves that successful reads yield authenticated rows
+for the ragged trees. `JointExecution` assembles these into a three-layer
+execution from a seeded opening, preserving the terminal token and
+the restored polynomial. Connecting the execution to the extractor's
+replay and proving `RowsRecovered` remain open.
