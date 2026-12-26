@@ -1,3 +1,5 @@
+import TrialReader
+import RecursionFast.Badge
 import Recover9
 import ColumnSubmission
 import ColumnChain
@@ -71,9 +73,9 @@ theorem aligned : spans.all (fun m => decide (validSpan m)) := by decide +kernel
 def target (v : Proof) (p : Nat) (st : Digest) :=
   if p = 0 then V.q0Q else digestBytes st ++ piece v (spans.getD p (0,0))
 
-def checkTrial (dir : String) : IO Unit := do
-  let packed ← IO.FS.readBinFile (dir ++ "/inplace.bin")
-  let tr ← parseTrace (← IO.FS.readBinFile (dir ++ "/terminal.trace"))
+private def checkRecovery (label : String) (packed : Proof)
+    (tr : Array (ByteArray × Digest)) : IO Proof := do
+  unless tr.size ≥ 326 do throw (IO.userError "short trial trace")
   let some front := Front.expand packed | throw (IO.userError "bad front")
   let some expanded := decode Front.packedSize (splice packed (ByteArray.mk (Array.replicate 144 0)) 32)
     | throw (IO.userError "bad nonce table")
@@ -91,11 +93,37 @@ def checkTrial (dir : String) : IO Unit := do
   unless packed.size+112 == out.size && tr.contains (query,tag) &&
       fromLog packed tag tr.toList == some out do
     throw (IO.userError "solver and log disagree")
-  IO.println s!"{dir} verified {packed.size} bytes"
+  IO.println s!"{label} reconstructed {packed.size} bytes"
+  let some logical := decode Front.packedSize out | throw (IO.userError "bad wire layout")
+  return logical
+
+def checkTrial (dir : String) : IO Unit := do
+  let packed ← IO.FS.readBinFile (dir ++ "/inplace.bin")
+  let tr ← parseTrace (← IO.FS.readBinFile (dir ++ "/terminal.trace"))
+  discard <| checkRecovery dir packed tr
+
+/-- Check the signature on the trace and the recovery path. Full argument
+acceptance still requires the 15/12/9 verifier. -/
+def checkSigned (key file statements : String) : IO Unit := do
+  let some vk := RFBadge.parseHex32 (← IO.FS.readFile key) | throw (IO.userError "invalid key")
+  let some proof := RFBadge.parseSigned (← IO.FS.readBinFile file)
+    | throw (IO.userError "invalid signed file")
+  unless SigOkF vk (traceDigestF proof.tr) proof.σ do
+    throw (IO.userError "trace signature rejected")
+  IO.println s!"signed trace of {proof.tr.length} queries"
+  let logical ← checkRecovery file proof.π proof.tr.toArray
+  let data ← IO.FS.readBinFile statements
+  unless data.size ≥ 32 && data.size % 32 == 0 do throw (IO.userError "bad statements")
+  let stmt := Lvm.digestAt data (data.size - 32)
+  unless (verify vk stmt logical).runSeq proof.tr == some true do
+    throw (IO.userError "trial verifier rejected the argument")
+  IO.println "Compact front, shortened opening, all Merkle paths and public projection accepted."
 
 end Packed674.Columns14.Trial
 
 def main (args : List String) : IO Unit := do
+  if let ["--signed-joint", key, file, statements] := args then
+    return ← Trial.checkSigned key file statements
   if args.head! == "--joint" then
     for dir in args.tail do Trial.checkTrial dir
     return
