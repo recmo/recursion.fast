@@ -525,3 +525,12 @@ uses a 2^25-word stride and exact group counts 3,801,088 / 950,272 /
 query at every trial coordinate. `TrialRows.coord_sem` and
 `TrialRows.collect_run` prove the address calculation and distinct-row
 selection given a correct row probe.
+
+Check `JointPipeline` after `JointScan` and `JointMachine`, then build
+`JointUnified` against that pipeline. Its extractor now runs the trial
+scanner, reads the 2^25-stride table, and follows the 24/22/22-level
+ragged trees. The checked terminal size is 471,234 statements, and
+`Tagged.trial_program_words` gives 1,031,969 statements for the complete
+program, 16,607 below the cap. `Tagged.trial_computes` proves execution
+within `XB.fuel6B`. The decoder's correctness on accepted logs remains
+a distinct obligation.

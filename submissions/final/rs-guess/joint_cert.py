@@ -504,7 +504,7 @@ end Packed674.Columns14.JointDomain
 
     # Unified
     src='''import JointPlans
-import JointMachine
+import JointPipeline
 import UnifiedSecurity
 namespace Packed674.Columns14.JointDomain
 open RecursionFast Lvm Lvm.T Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.CombinedCert Lvm.Nb
@@ -549,7 +549,7 @@ theorem queries (vk : Digest) (H : ByteArray → Digest) (c : Digest) (π : Proo
   · exact limit_queries H _ _
 
 def extractor (outside : Digest → Proof → Log → Option Wit) :=
-  Unified.Machine.E Tagged.terminal outside
+  Unified.Machine.E Tagged.trial_terminal outside
 
 theorem secure (vk : Digest) (R : Digest → Wit → Prop)
     (outside : Digest → Proof → Log → Option Wit)
@@ -621,6 +621,83 @@ set_option maxRecDepth 10000
 #print axioms Lvm6.Balanced.TrialRows.collect_static
 '''
     (out/'JointScan.lean').write_text(s)
+
+    # Reuse the checked instruction bounds with trial heap depths and slot bases.
+    def part(k,a,b):
+        return clip(f'PackedBundle{k:04d}',a,b)
+    src='''import JointScan
+import JointMachine
+namespace Packed674.Layer
+open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle Lvm6 Lvm6.Balanced
+open Lvm6.Balanced.Rows (cursor)
+set_option maxHeartbeats 850000
+set_option maxRecDepth 10000
+def trialTag (l : Layer) (i : Nat) : UInt8 :=
+  ((if i ≥ Columns14.Trial.sites l then 224 else 240) + (32 - Columns14.Trial.width l i)).toUInt8
+'''
+    src+=part(318,'def walk (l : Layer)','variable {c : Digest}')
+    src+=part(318,'def path (l : Layer)','theorem fetch_wa')
+    src+=part(318,'theorem walk_static (l : Layer)','theorem leaf_tag')
+    src+=part(331,'def prepare (l : Layer)','theorem prepare_sem')
+    src+=part(331,'def routedRead (l : Layer)','\n\n')+'\n\n'
+    src+=part(331,'theorem path_frame (l : Layer)','end Packed674.Layer')
+    src+=part(331,'def batch (l : Layer)','theorem recall_static')
+    src+=part(331,'theorem batch_static (l : Layer)','theorem recall_sem')
+    src+='''
+end Packed674.Layer
+namespace Packed674.Machine
+open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
+open Lvm6.Balanced RowFold Layer Adaptive.DensePruning
+open Lvm6.Balanced.Rows (cursor)
+open scoped NNReal Classical
+set_option maxRecDepth 15000
+set_option maxHeartbeats 1200000
+'''
+    src+=part(333,'def locate (k : Fin 3)','def logical : XIR')
+    src+=part(333,'def probePrefix (k : Fin 3)','theorem prime_static')
+    src+=part(333,'theorem locate_static (k : Fin 3)','variable {c : Digest}')
+    src+=part(331,'def load (probe restore','end Packed674.Machine')
+    src+=part(333,'def probe (k : Fin 3)','theorem pull_frame')
+    src+=part(333,'theorem probe_static (k : Fin 3)','end Packed674.Machine')
+    src+=part(318,'theorem scan_and_decode_budget','end Packed674.Recovery').replace(':= scans t',':= Columns14.Trial.scans t')
+    src+=part(318,'def level (i : Fin 3)','structure SafeStage')
+    src+=part(318,'theorem level_safe (i','theorem no_outputs')
+    src+=part(318,'theorem level_outputs (i','end Packed674.Machine').replace('Recovery.scan_and_decode_budget','scan_and_decode_budget')
+    src+=part(318,'def indexed (loadRows','end Packed674.Machine')
+    src+=part(345,'theorem indexed_resources','end Packed674.Machine')
+    src+='''
+end Packed674.Machine
+namespace Packed674.Columns14.Tagged
+open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
+open Packed674.Machine Lvm6.Balanced Layer Adaptive.DensePruning BEEP LeanVM.Parameters
+open Lvm6.Whir LeanVM.Protocol.Whir LeanVM.Protocol.Whir.AffineCombiner
+open Lvm6.Subfield32.Fast PackedTable Table Cascade
+open scoped NNReal Classical
+set_option autoImplicit false
+set_option maxHeartbeats 2500000
+set_option maxRecDepth 24000
+'''
+    src+=clip('../rs-guess/JointMachine','def terminal : XIR :=','end Packed674.Columns14.Tagged')
+    src=src.replace('l.nodeTag','l.trialTag').replace('l.height','(Columns14.Trial.depth l)').replace('l.deep','(Columns14.Trial.deep l)').replace('l.count','(Columns14.Trial.sites l)').replace('≤ 23 :=','≤ 24 :=')
+    src=src.replace('Rows.coordinate','TrialRows.coordinate').replace('Rows.coord_static','TrialRows.coord_static').replace('Rows.addresses','TrialRows.addresses').replace('Rows.collect','TrialRows.collect').replace('DomainLog.scan','JointScan.scan').replace('domainSize','Columns14.JointPrice.points')
+    names='walk path readRow walk_static path_static row_static prepare route prepare_static routedRead path_frame routed_static batch batch_static locate locate_static probePrefix prefix_static load work load_static probe probe_static ingest ingest_static scan_and_decode_budget level pipeline level_safe level_outputs pipeline_resources indexed indexed_resources probe_resources terminal resources computes terminal_size program_size'.split()
+    src=re.sub(r'\b('+'|'.join(names)+r')\b',lambda m:'trial_'+m[0],src)
+    src=src.replace('Machine.trial_computes','Machine.computes').replace('Machine.trial_program_size','Machine.program_size')
+    for a,b in [(20515,21515),(20544,21544),(20500,21500),(20530,21530),(22951,23951),(20636,21636),(43628,45628),(185000,193000),(185030,193030),(185200,193200),(185215,193215),(187451,195451),(187503,195503),(622408,616408),(250000000000000,238000000000000)]:
+        src=src.replace(str(a),str(b))
+    src=src.replace('sizeIR trial_terminal ≤ 487841 := by decide +kernel',
+                    'sizeIR trial_terminal = 471234 := by decide +kernel')
+    src=src.replace('Machine.program_size trial_terminal trial_terminal_size',
+                    'Machine.program_size trial_terminal (by rw [trial_terminal_size]; decide)')
+    src+='''
+theorem trial_program_words :
+    (Unified.Machine.machine trial_terminal).body.size = 1031969 := by
+  rw [Unified.Machine.program_words, trial_terminal_size]
+end Packed674.Columns14.Tagged
+#print axioms Packed674.Columns14.Tagged.trial_computes
+#print axioms Packed674.Columns14.Tagged.trial_program_size
+'''
+    (out/'JointPipeline.lean').write_text(src)
 
 
 if __name__=='__main__':
