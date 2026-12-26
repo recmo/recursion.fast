@@ -609,3 +609,11 @@ and proves row recovery given its equations, coverage and visibility.
 public endpoint equation. `JointGrid`, `JointRoots` and `JointPosted`
 connect the selected grid, all three log roots and per-layer test
 assignments to the trial execution.
+
+The trial layout compares three root slices and the two early high
+blocks against the decoded proof. `JointBytes` proves that these inputs
+and the tagged query supply the machine's polynomial sources.
+`JointVisible` derives the three degree and independence conditions
+from the actual high-block guards. `JointFreeze` proves row equality on
+an unambiguous prefix. The new slice guard accepted the same signed
+38,454-byte proof and consumed all 1,071 queries.
