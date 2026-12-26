@@ -1,3 +1,4 @@
+import TrialReader
 import PackedBundle0341
 import ShortLayer0
 import ShortLayer1
@@ -110,8 +111,8 @@ def probes (k : Fin 3) : ProbePath 3 6 :=
     (.step 1 (cuts k 1) (seed k)
       (.step 1 (cuts k 2) (seed k) (.last (cuts k 3))))
 
-theorem valid_probes (k : Fin 3) : valid (probes k) := by
-  fin_cases k <;> simp [probes,valid,cuts,seed]
+theorem valid_probes (k : Fin 3) : ProbePath.valid (probes k) := by
+  fin_cases k <;> simp [probes,ProbePath.valid,cuts,seed]
 
 /-- Seed reserve, with the same conflict allowance as the full-length verifier. -/
 theorem spare (k : Fin 3) :
@@ -152,6 +153,35 @@ theorem short_labels (k : Fin 3) (r : Nat) (short : width k r < 31) :
 
 theorem ticket_reserve (k : Fin 3) :
     33 * 2^51 * ticket k + 4440 ≤ 54 * 2^93 := by fin_cases k <;> decide
+
+/-- Relate the executable layer selector to the indexing used in the bounds. -/
+def index : Layer → Fin 3 | .first => 0 | .middle => 1 | .last => 2
+
+theorem reader_prices (l : Layer) :
+    Trial.sites l = points (index l) ∧ Trial.queries l = draws (index l) ∧
+    Trial.ticket l = ticket (index l) ∧ Trial.seedPrice l = seed (index l) ∧
+    Trial.trialPrices l = Array.ofFn (fun j : Fin 4 =>
+      cuts (index l) j + 2 + if j.val < 3 then seed (index l) else 0) := by
+  cases l <;> decide
+
+theorem reader_width (l : Layer) (id : Nat) :
+    Trial.width l id = if id.log2 = 0 then 32 else
+      width (index l) (Trial.depth l - id.log2) := by
+  by_cases root : id.log2 = 0
+  · simp [Trial.width,root]
+  generalize h : Trial.depth l - id.log2 = r
+  unfold Trial.width
+  simp only [h,root,↓reduceIte]
+  by_cases a : r < 3 <;> by_cases b : r < 6 <;> by_cases c : r < 2 <;>
+    cases l <;> simp [index,width,a,b,c]
+
+theorem reader_draw_bound (l : Layer) :
+    Trial.ticket l * ((agree (index l) + 20) *
+      ((2^40 + Trial.sites l - 1) / Trial.sites l))^Trial.queries l * 2^139 ≤
+      1895 * 2^(64 + 40*Trial.queries l) := by
+  obtain ⟨n,q,t,_⟩ := reader_prices l
+  rw [n,q,t]
+  exact draw_bound (index l)
 
 end
 end Packed674.Columns14.JointPrice
