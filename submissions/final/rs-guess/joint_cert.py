@@ -256,6 +256,19 @@ private theorem event :
 def excluded := event.choose
 theorem joint : excluded.card * 2^264 ≤ 124 * Fintype.card (Completion []) :=
   event.choose_spec.1
+
+theorem lists {z : Completion []} (hz : z ∉ excluded) :
+    ListLimit (words z).1 24837 112000 77 ∧
+    ListLimit (words z).2.1 1555 8100 77 ∧
+    ListLimit (words z).2.2 100 750 76 :=
+  JointPrice.joint_lists (fun h => hz (event.choose_spec.2 z h))
+
+theorem few {z : Completion []} (hz : z ∉ excluded) :
+    ¬ Repeats 16 (words z).1 ∧ ¬ Repeats 16 (words z).2.1 ∧ ¬ Repeats 16 (words z).2.2 := by
+  have h : words z ∉ bad := fun h => hz (event.choose_spec.2 z h)
+  simp only [badProduct, exceptional, mem_union, mem_product, mem_univ, mem_filter,
+    true_and, and_true, not_or] at h
+  exact ⟨h.1.1.2,h.1.2.2,h.2.2⟩
 '''
     src+=(clip('PackedRisk','private theorem initial_aux','theorem risk_initial')+clip('ColumnLaw','def risk14','attribute [local irreducible] projected')).replace('3 * 2^32 + 3','124').replace('288','264').replace('Lvm6.Balanced.PackedTable.initial_aux','initial_aux')
     src+='''end
@@ -351,6 +364,212 @@ end Packed674.Columns14.JointDomain
 '''
     (out/'JointMask.lean').write_text(src)
 
+    # Law
+    src='''import JointMask
+import PackedBundle0362
+namespace Packed674.Columns14.JointDomain
+open RecursionFast RecursionFast.PaperTheorem Lvm Lvm.FS Lvm.Bip Lvm.T Lvm.X Lvm6 Lvm6.UnifiedPot
+open Lvm6.Inner4Ary Lvm6.Inner4Ary.Whir4Ext
+open CombinedCert Lvm.Nb Finset
+open Machine (clean Quiet withDomain quiet_first joint_small variable_bound LoadBudget joint_arithmetic joint_release_arithmetic)
+open JointBinding JointLedger
+open scoped NNReal Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 850000
+set_option maxRecDepth 10000
+set_option exponentiation.threshold 1024
+set_option linter.constructorNameAsVariable false
+local notation "N" => ((2 : ℝ≥0)^256)
+'''
+    src+=clip('PackedBundle0343','def jointRate (','end\nend Packed674.Machine').replace('joint f','Machine.joint f').replace('joint,','Machine.joint,')
+    src+=clip('PackedBundle0343','theorem packed_rate','end\nend Packed674.Machine').replace('joint f','Machine.joint f').replace('[joint,','[Machine.joint,')
+    src=src.replace('unfold joint clean','unfold Machine.joint clean')
+    src+=clip('PackedBundle0354','theorem merkle_size (h','theorem merkle_skip').replace('theorem merkle_size','theorem merkle_size {q : ByteArray}').replace('theorem merkle_quiet','theorem merkle_quiet {q : ByteArray}')
+    src+=clip('PackedBundle0354','def planDebit (','theorem plans_step_mc')
+    src=src.replace('jointUnits_none L eq','jointUnits_none L (q := q) eq').replace('merkle_quiet L eq','merkle_quiet (q := q) L eq')
+    src+='''
+structure Budget (p : Log → ℝ≥0) : Prop where
+  empty : p [] = 0
+  step : ∀ {L : Log} {q : ByteArray}, ¬FullBad L → q ∉ L.map Prod.fst →
+    ∑ d : Digest, p (L ++ [(q,d)]) ≤ (p L + planDebitMc L q) * 2^256
+
+'''
+    src+='attribute [local irreducible] risk14 maskRate\n'
+    src+=clip('ColumnLaw','def potential (e : Events)','theorem terminal_separate').replace('Plans.value (plans e)','p').replace('(e : Events)','(p : Log → ℝ≥0)').replace('potential e','potential p').replace('Domain.initial','initial').replace('Domain.step','step').replace('Plans.zero _ _ (by simp)','budget.empty').replace('Policy.plans_step_mc e','budget.step').replace('(retro : Log → Prop) (hr : RetroLaw retro)','(budget : Budget p) (retro : Log → Prop) (hr : RetroLaw retro)')
+    src=src.replace('jointUnits_none L eq','jointUnits_none L (q := q) eq').replace('merkle_quiet L eq','merkle_quiet (q := q) L eq')
+    src+=clip('PackedBundle0363','theorem small (G','end\nend Packed674.Binding').replace('Packed674.Late.', 'Packed674.JointLate.')
+    src+='''
+theorem law {p : Log → ℝ≥0} (b : Budget p) :
+    MaskLaw (potential p (bindingCost retro)) := jointLaw p b retro retro_law
+end
+end Packed674.Columns14.JointDomain
+#print axioms Packed674.Columns14.JointDomain.law
+#print axioms Packed674.Columns14.JointDomain.variable_ks
+'''
+    (out/'JointLaw.lean').write_text(src)
+
+
+    # Plans
+    src='''import JointLaw
+import Batteries.Tactic.OpenPrivate
+open private Packed674.Machine.schedule_demands_excess_le from PackedBundle0361
+namespace Packed674.Columns14.JointDomain
+open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary.Whir4Ext
+open Lvm6.Balanced Lvm6.Balanced.Table Finset JointBinding JointLedger
+open Machine (Future Quiet Test Dispatch demands schedule selectTest chooseTest tree merkle_plan)
+open Machine.Future (Plan capital advance track track_add risk totalRisk)
+open scoped NNReal Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 850000
+set_option maxRecDepth 10000
+set_option exponentiation.threshold 1024
+set_option linter.constructorNameAsVariable false
+attribute [local irreducible] keys maskLimit
+'''
+    src+=clip('PackedBundle0343','def Separate (p : Plan)','end\nend Packed674.Machine.Future')
+    src+=clip('PackedBundle0343','def Away : Future','theorem more_away')
+    src+=clip('PackedBundle0343','theorem advance_away','end\nend Packed674.Machine.Future')
+    src+=clip('PackedBundle0344','abbrev Plans :=','end Plans').replace('Future.Separate','Separate')+'end Plans\n'
+    src+=clip('PackedBundle0344','theorem Plans.zero','end\nend Packed674.Machine')
+    src+=clip('PackedBundle0361','def primary (u','def packedPolicies').replace('by unfold maskLimit; split_ifs <;> decide','mask_pos u')
+    src+=clip('ColumnLaw','def drawAt :','def drawTest (k').replace('t.excess = 0}', 't.excess = 0 ∧ ∀ a, Away (t.run a)}')
+    src+='''
+def drawTest (k : Fin 3) (pre : Log) (S : Finset Nat) : Test :=
+  Trial.pricedDraw (tree k) pre S
+
+theorem draw_excess (k : Fin 3) (pre : Log) (S : Finset Nat) :
+    (drawTest k pre S).excess ≤ logExcess pre := Trial.pricedDraw_excess ..
+
+open Trial (more)
+'''
+    s=(d.parent/'rs-guess/JointDraw.lean').read_text()
+    src+=s[s.index('theorem more_away'):s.index('def charge (l')]
+    src+=clip('ColumnLaw','variable (e : Events)\ndef issue','def plans : Plans')
+    src+='''
+def plans : Plans := fun u i => schedule (demands (issue e u i))
+
+theorem issue_away (u : Assignment keys) (i : Fin (maskLimit u)) (L : Log)
+    (q : ByteArray) (t : Log) (a : Digest) : Away ((issue e u i L q t).run a) := by
+  unfold issue
+  split
+  · split
+    · change Away (Trial.drawFuture _ _ a)
+      rw [Trial.drawFuture]
+      split
+      · exact more_away ..
+      · rw [Away]; trivial
+    · exact True.intro
+  · exact (e.ordinary u i L q t).property.2 a
+
+theorem plans_separate (u : Assignment keys) (i : Fin (maskLimit u)) : Separate (plans e u i) := by
+  apply separate_of_away
+  · intro L q a
+    change Away ((selectTest (demands (issue e u i)) L q).run a)
+    unfold selectTest chooseTest
+    split_ifs with h ex
+    · have eq := ex.choose_spec
+      unfold demands at eq
+      erw [eq]
+      split
+      · exact True.intro
+      split
+      · exact issue_away ..
+      · exact True.intro
+    · exact True.intro
+    · exact True.intro
+  intro L q a hq
+  have short : ¬ (Quiet L q ∧ 32 ≤ q.size) := by rw [key_length hq]; omega
+  simp only [plans,schedule,selectTest,ite_eq_right short,Test.skip]
+
+'''
+    src+=clip('ColumnLaw','theorem excess_le (u','theorem merkle_plans').replace('.property.le','.property.1.le').replace('.property]', '.property.1]').replace('rw [ite_eq_left rfl,draw_excess]', 'rw [ite_eq_left rfl]; exact draw_excess ..')
+    src+=clip('PackedBundle0354','theorem merkle_skip','theorem merkle_plan')
+    src+=clip('ColumnLaw','theorem merkle_plans','theorem unchained_plans').replace('Future.key_length','key_length').replace('Future.Separate','Separate').replace('plans_separate (fun u i => demands (issue e u i))','plans_separate e')
+    src+='''
+theorem budget : Budget (Plans.value (plans e)) where
+  empty := Plans.zero _ _ (by simp)
+  step hb hf := plans_step_mc e hb hf
+
+theorem priced : MaskLaw (potential (Plans.value (plans e)) (bindingCost retro)) :=
+  law (budget e)
+end
+end Packed674.Columns14.JointDomain
+#print axioms Packed674.Columns14.JointDomain.priced
+'''
+    src=src.replace('schedule (demands','Machine.schedule (demands').replace('[plans,schedule,','[plans,Machine.schedule,').replace('  obtain ⟨l,_,hl⟩', '  unfold keys at hq\n  obtain ⟨l,_,hl⟩')
+    (out/'JointPlans.lean').write_text(src)
+
+
+    # Unified
+    src='''import JointPlans
+import JointMachine
+import UnifiedSecurity
+namespace Packed674.Columns14.JointDomain
+open RecursionFast Lvm Lvm.T Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.CombinedCert Lvm.Nb
+open Lvm6.Inner4Ary.Asm Lvm6.Inner4Ary.Whir4Ext
+open Lvm6.Balanced Lvm6.Balanced.Table Finset JointBinding JointLedger
+open Machine (Future Chain merkle_plan unchained_skip clean withDomain load_budget)
+open scoped NNReal Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 10000
+set_option exponentiation.threshold 1024
+set_option linter.constructorNameAsVariable false
+attribute [local irreducible] keys maskLimit risk14 Plans.value bindingCost
+
+open FiatShamir in
+'''
+    src+=clip('UnifiedCharge','theorem combine {','end\nend Packed674.FiatShamir')
+    src+='variable (e : Events) {L : Log} {q : ByteArray}\n'
+    src+=clip('ColumnLaw','theorem unchained_plans','end\nend Packed674.Columns14.Policy').replace('Future.key_length','key_length')
+    src+=clip('ColumnLaw','theorem terminal_separate','theorem unifiedLaw').replace('potential e','potential (Plans.value (plans e))').replace('Domain.step','step').replace('Policy.unchained_plans','unchained_plans')
+    src+='''
+def price (e : Events) := potential (Plans.value (plans e)) (bindingCost retro)
+
+theorem unifiedLaw : MaskLaw (FiatShamir.combined (price e)) :=
+  combine (priced e) (terminal_separate e retro_law)
+
+def Good (u : Assignment keys) := projected [] u ∉ excluded
+'''
+    src+=clip('PackedBundle0345','def lossOf (bad','theorem plans_outside')
+    src+=clip('ColumnLaw','theorem plans_outside','end\nend Packed674.Columns14.Domain').replace('unmarked_table _ hu','hu')
+    src+=clip('ColumnLaw','theorem choose {e : Events}','end\nend Packed674.Columns14.Policy').replace('Binding.retro','retro').replace('potential e','potential (Plans.value (plans e))').replace('Domain.plans_outside','plans_outside')
+    src+='''
+theorem queries (vk : Digest) (H : ByteArray → Digest) (c : Digest) (π : Proof) :
+    ((Trial.verify vk c π).queries H).length ≤ qVlvm := by
+  unfold Trial.verify
+  split
+  · simp [OProg.queries]
+  dsimp only
+  split
+  · simp [OProg.queries]
+  · exact limit_queries H _ _
+
+def extractor (outside : Digest → Proof → Log → Option Wit) :=
+  Unified.Machine.E Tagged.terminal outside
+
+theorem secure (vk : Digest) (R : Digest → Wit → Prop)
+    (outside : Digest → Proof → Log → Option Wit)
+    (recover : ∀ L c π, L.length ≤ logCap → ¬ (BadOff L ∨ JointLate.Bad L) →
+      ¬ FullBad L → price e L < 1 → FiatShamir.jointPotential L < 1 →
+      μI_inner4 L < 1 → (Trial.verify vk c π).runLog L = some true →
+      ∃ w, extractor outside c π L = some w ∧ R c w) :
+    KS R (Trial.verify vk) (extractor outside) ((2 : ℝ≥0)⁻¹ ^ 128) qVlvm := by
+  refine variable_ks (load_budget small) (unifiedLaw e) (queries vk) ?_
+  intro L c π hl ho hs ok
+  obtain ⟨clean,both,inner⟩ := Machine.joint_small hs
+  unfold FiatShamir.combined at both
+  exact recover L c π hl ho clean (lt_of_le_of_lt le_self_add both)
+    (lt_of_le_of_lt le_add_self both) inner ok
+end
+end Packed674.Columns14.JointDomain
+#print axioms Packed674.Columns14.JointDomain.secure
+#print axioms Packed674.Columns14.JointDomain.choose
+'''
+    (out/'JointUnified.lean').write_text(src)
 
 
 if __name__=='__main__':

@@ -487,3 +487,16 @@ queries. Ordering each repeated position and its earlier mate encodes a
 free bit per pair, giving a 2^(-17r) bound for r repeats through 2^24
 sites. This keeps the initial expected mask charge within
 (1895 + 1/16) / 2^139.
+
+Finally check `JointLaw`, `JointPlans`, and `JointUnified` (which also imports
+`JointMachine`). `JointDomain.unifiedLaw` charges the three draws at query
+histories 252, 304, and 326. It accounts for adaptive table reveals,
+ordinary tests, truncated labels, and the separate Fiat–Shamir potential.
+`JointDomain.choose` selects a common completion outside a supplied hidden
+event of mass at most 3 / 2^528. The generated `lists` and `few` theorems
+give all three list and repeat bounds on that completion.
+
+`JointDomain.secure` applies this accounting to `Trial.verify` and the
+tagged machine at 2^-128 per query. It is conditional on successful-log
+recovery for the selected events and relation. It does not certify the
+scored entry or establish recovery.
