@@ -132,6 +132,8 @@ def stage(directory,policy):
     tr = tr.replace('candidates: 0,','candidates: 0,\n            logical_probes: 0,')
     tr = tr.replace(marker, marker+'\n        self.logical_probes += nonce + 1;')
     transcript.write_text(tr)
+    placement = dest/"placement.rs"
+    placement.write_text(placement.read_text().replace("SAVE, 18936",f"SAVE, {FIXED}"))
     profile = (dest/'profile.rs').read_text()
     assert '267764471396' in profile and '2 * 16' in profile
     bits = Model(LAYERS).metrics()[-1]
@@ -182,6 +184,32 @@ def stage(directory,policy):
     (dest/'tree.rs').write_text(tree+'}\n')
 
 
+def compress(directory):
+    """Test the nine-equation recovery before emitting a shortened proof."""
+    from pathlib import Path
+    dest = Path(directory)
+    (dest/'recover9.rs').write_bytes(Path(__file__).with_name('recover9.rs').read_bytes())
+    p = dest/'opening.rs'
+    src = p.read_text()
+    marker = 'let high = (0..len).map(|_| rd.word()).collect::<Option<Vec<_>>>()?;'
+    assert src.count(marker)==1
+    src = src.replace(marker, marker+"""
+        if i == 2 {
+            let mut reconstructed = high.clone();
+            recover9::restore(&fold.checks, &mut reconstructed)?;
+            if reconstructed != high { return None; }
+        }""")
+    p.write_text(src)
+    p = dest/'mod.rs'
+    src = p.read_text()
+    marker = '(transport, capture.1.into_inner().unwrap())'
+    assert src.count(marker)==1
+    src = src.replace('mod signed;', 'mod signed;\nmod recover9;')
+    src = src.replace(marker, """let trace = capture.1.into_inner().unwrap();
+    (recover9::encode(transport, &trace).expect("polynomial tag"), trace)""")
+    p.write_text(src)
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--train',type=int,default=100000)
@@ -192,8 +220,13 @@ if __name__ == '__main__':
     p.add_argument('--target',type=int,default=38500)
     p.add_argument('--save')
     p.add_argument('--stage',help='fresh staged src/terminal directory')
+    p.add_argument('--recover',action='store_true',help='also stage 112-byte compression')
     p.add_argument('--first',action='store_true')
     opt = p.parse_args()
+    if opt.recover:
+        if not opt.stage:
+            p.error('--recover needs --stage')
+        compress(opt.stage)
     if opt.first:
         if not opt.stage:
             p.error('--first needs --stage')

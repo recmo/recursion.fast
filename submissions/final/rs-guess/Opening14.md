@@ -235,3 +235,42 @@ The selector consumes the selected nonce plus one for mandatory searches,
 independent of how many answers the local or service batch fetched.
 It reuses the service adapter and compares the exact serialized paths in
 nonce order, retaining the earlier ticket on ties.
+
+## Recovery and timing checks
+
+The baseline five-step development replay produced a 38,613-byte proof
+with 1,074 queries. The secure run replayed all nine signatures with
+zero refusals and mismatches. The badge accepted three times and rejected
+the changed statement, first-child statement and changed opening. Its
+local median of 1,896.809 ms exceeds the 64 ms limit. The scored switch
+remains blocked. Sampling the accepted verification placed 2,021 of 2,187
+samples inside `stateGather`. The follow-up caches the page and equality
+tables in a record before entering the lane loop.
+
+`Recover9.lean` checks the nine final samples against the reconstructed
+polynomial. It rejects a zero pivot. The verifier still needs to run the
+entire original argument on the recovered proof. The tag is the answer to
+the 1,648-byte message consisting of the previous digest and all 101
+coefficients. The 325-answer fixture in `CheckRecover9.lean` reconstructs
+the original proof from both the nine equations and the tagged log entry.
+On the AVX2 fixture the two recovered proofs matched the original 39,077
+bytes after transmission of 38,965 bytes. This test uses the certified
+16/11/9 layout. Run it against a complete native fixture with
+`lean --run CheckRecover9.lean DIR` after compiling `Recover9.lean` with
+the 14-column entry on LEAN_PATH.
+
+The 15/12/9 native experiment accepts `--recover` with both selector modes.
+The staged prover checks reconstruction and all existing sample equations
+before replacing 144 bytes with the 32-byte tag. Three alternating pairs
+used the same signed intermediate, matrix, eight AVX2 workers and key
+indices 0 through 2. Times include process startup and local trace checks.
+These are isolated terminal measurements, not stream scores.
+
+| Key | First bytes | Selected bytes | First seconds | Selected seconds |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 39041 | 38769 | 12.616 | 13.704 |
+| 1 | 39133 | 38490 | 12.975 | 13.047 |
+| 2 | 38826 | 38084 | 15.864 | 14.990 |
+
+The selector saved 552.3 bytes on average. Three pairs are insufficient
+to establish a speed advantage. No optimized signed replay is claimed.
