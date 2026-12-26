@@ -494,19 +494,21 @@ theorem gather14_eq (r lo : List FE2) (ctx : DotContext) (rows : Array GatherFac
 
 /-- A shortened tile permutation need not have the 128-page periodicity of
 the original layout. Use the general state gather with the cached carry rows. -/
-def endpoint14 (col : LaneRow) (top : Bool) (r lo : List FE2) (ctx : DotContext)
+def endpointPrepared (g : Prepared) (col : LaneRow) (top : Bool) (r lo : List FE2) (ctx : DotContext)
     (rows : Array GatherFactor) (pads : Nat → Nat → FE2) (d : Carry.Shared) :=
-  let g := Tables.compact ctx
   let state := (gather14 r lo.tail ctx rows).read
   Tables.lanes col lo state (if top then none else
     some ((Carry.build d r lo.tail ctx g.digits).get g pads))
+
+def endpoint14 (col : LaneRow) (top : Bool) (r lo : List FE2) (ctx : DotContext) :=
+  endpointPrepared (Tables.compact ctx) col top r lo ctx
 
 theorem endpoint14_eq (col : LaneRow) (top : Bool) (c : KClaimF) (k : Fin 32)
     (ctx : DotContext) (lo : List FE2) (hl : ctx.low = eqAtFB lo.tail) :
     endpoint14 col top (coeffRow c k) lo ctx (prepPages ctx).rows
       (padRows ctx).read (Carry.shared ctx) = physicalPages col.read top c k (prepPages ctx) lo := by
   have he (r : List FE2) : inputPages r (Tables.compact ctx) = inputPages r (prepPages ctx) := rfl
-  cases top <;> simp only [endpoint14,gather14_eq,Tables.input_eq _ _ _ hl,he,Packed674.Unified.Terminal.Grid.Tables.lanes_eq,physicalPages,scaleRuns] <;> rfl
+  cases top <;> simp only [endpoint14,endpointPrepared,gather14_eq,Tables.input_eq _ _ _ hl,he,Packed674.Unified.Terminal.Grid.Tables.lanes_eq,physicalPages,scaleRuns] <;> rfl
 
 def cachedPages (r : Packed674.Compact.Result) (cols : LaneColumns)
     (lo : List FE2) (p : Array FE2) : FE2 :=
@@ -548,34 +550,56 @@ def tablePages (r : Packed674.Compact.Result) (t : Tables.Ready)
   let rows := prepareGather 3000 ctx.page
   let pads := (padRows ctx).read
   let d := Carry.shared ctx
+  let g := Tables.compact ctx
   (∑ k : Fin 32,
     let term := t.rows[k.val]'(by rw [t.size]; exact k.isLt)
     let x := term.2
     let plane := m2B (m2B (digitPair 8 x.planePoint lo) x.fixed)
       (dotGFArr x.weights d.plane 0 0 64)
-    term.1 * (endpoint14 x.cols.1 false x.bottom.point lo ctx rows pads d +
-      x.a * endpoint14 x.cols.2 true x.top.point lo ctx rows pads d + x.c * plane)) +
+    term.1 * (endpointPrepared g x.cols.1 false x.bottom.point lo ctx rows pads d +
+      x.a * endpointPrepared g x.cols.2 true x.top.point lo ctx rows pads d + x.c * plane)) +
     Tables.scalar r.wire ctx lo
 
 theorem tablePages_eq (r : Packed674.Compact.Result) (cols : LaneColumns)
     (lo : List FE2) (p : Array FE2) :
     tablePages r (Tables.cachedBuild r.sp r.wire r.μ r.state.weights cols) lo p =
       cachedPages r cols lo p := by
-  simp only [tablePages,Tables.cachedBuild_eq,Tables.build,Array.getElem_ofFn,
+  simp only [tablePages,endpoint14,Tables.cachedBuild_eq,Tables.build,Array.getElem_ofFn,
     Tables.makePart,Tables.endpoint,Packed674.Unified.Terminal.Grid.Tables.Carry.planeDot_eq,digitPair_eq,Packed674.Unified.Terminal.Grid.Tables.orbitPair,
     cachedPages,planePages]
+
+/-- The tile permutation depends only on the witness layout. -/
+def routes : Array (Option Nat) := Array.ofFn fun i : Fin 2048 => forward i.val
+
+def routeArray (ls top : Pages) (vals : Array FE2) : Array FE2 :=
+  Array.ofFn fun j : Fin 8192 =>
+    match routes.getD (j.val / 4) none with
+    | none => 0
+    | some t => top (j.val % 4) * ls (lane t) * vals.getD (band t) 0
+
+def fastRoutes (ws : List FE2) (poly : Array FE2) (k : Nat) :=
+  routeArray (eqTable ((ws.take 4).map (twist k))).read
+    (eqTable ((ws.drop 10).map (twist k))).read (poly.map (twist k))
+
+theorem fastRoutes_eq (ws : List FE2) (poly : Array FE2) (k : Nat) :
+    fastRoutes ws poly k = routedPages ws poly k := by
+  unfold fastRoutes routeArray routedPages
+  refine congrArg (fun f : Fin 8192 → FE2 => Array.ofFn f) ?_
+  funext j
+  have h : j.val / 4 < 2048 := by omega
+  rw [routes,Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,dite_eq_left h,Option.getD_some]
 
 def cachedProject (r : Packed674.Compact.Result) (eq : Equation) : FE2 :=
   let ws := eq.alphas.toList
   let cols := lookupBank (materializeBank r.sp)
   let ready := Tables.cachedBuild r.sp r.wire r.μ r.state.weights cols
   BEEP.sumFour (fun k => twist ((4-k)%4)
-    (tablePages r ready ((lowPoint ws).map (twist k)) (routedPages ws eq.poly k)))
+    (tablePages r ready ((lowPoint ws).map (twist k)) (fastRoutes ws eq.poly k)))
     eq.lambda dualCoordinates.2.2
 
 theorem cachedProject_eq (r : Packed674.Compact.Result) (eq : Equation) :
     cachedProject r eq = fastProject r eq := by
-  simp only [cachedProject,tablePages_eq,cachedPages_eq _ _ (lookupBank_eq r.sp),fastProject,lowPoint]
+  simp only [cachedProject,fastRoutes_eq,tablePages_eq,cachedPages_eq _ _ (lookupBank_eq r.sp),fastProject,lowPoint]
 
 end Packed674.Columns14
 
