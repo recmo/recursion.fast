@@ -165,3 +165,44 @@ Build the candidate terminal with `TERMINAL_COLUMNS=14 FINAL_ASM=accelerated
 UNIFIED_CPU=v4` and the existing `terminal/build-final.sh` recipe. For a
 local signed replay use the same column setting with the standalone
 driver and the flags selected by `terminal/cpu.sh`.
+
+## Shortened three-layer search
+
+The exact certified 14-column baseline is commit `204e639`. Its local
+certificate passed with 520.1 seconds of comparator time. The changes
+below are experiments and do not change the scored parameters.
+
+The candidate search uses the trial coefficients in [#1128](https://github.com/Layr-Labs/recursion.fast/pull/1128)
+and the pricing constraints in [#1131](https://github.com/Layr-Labs/recursion.fast/pull/1131).
+From this directory, with SciPy available and the pinned Git object
+`4b7ec16e9be0b6dc705023800aac6b3ccdc8a71c` available locally, run
+
+```sh
+git fetch --no-tags https://github.com/Layr-Labs/recursion.fast.git refs/pull/1128/head
+python3 -B -m unittest test_joint
+python3 -B layer_search.py 0 15204352 112000 77 /tmp/short0.json
+python3 -B layer_search.py 1 3801088 8100 77 /tmp/short1.json
+python3 -B layer_search.py 2 2752512 750 76 /tmp/short2.json
+python3 -B joint.py /tmp/short{0,1,2}.json
+```
+
+The fitter recomputes the trial charges at dimensions 24838, 1556 and
+101. A floating-point linear program suggests weights. Each accepted
+interval must pass an integer check. The optimizer uses the exact
+40-bit position masses, counts shared siblings once and keeps the
+29/30/31-byte label schedules. It searches nearby integer probe prices,
+then allocates 256 and 128 bits separately in the two row suffixes.
+The frontier minimizes expected bytes, leaves, mean trials and variance.
+Leaves approximate commitment work. Trial variance estimates replay
+risk under independent fresh answers. Neither predicts a wall-clock limit.
+
+| Model | Draws | Mean bytes | Leaves | Mean trials | Trial standard deviation |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Certified layout | 16/11/9 | 39043.91 | 19922944 | 106.560 M | 73.870 M |
+| Shortened candidate | 15/12/9 | 39027.33 | 21757952 | 11.427 M | 6.335 M |
+| Larger domains | 15/12/9 | 39098.23 | 22675456 | 9.581 M | 5.380 M |
+
+The larger variant uses (15728640,115000,76) and (3145728,820,76)
+at the first and last layers. Both forecasts exclude optional sibling
+search and coefficient recovery. All candidate bounds and the combined
+probability accounting need Lean checks before deployment.

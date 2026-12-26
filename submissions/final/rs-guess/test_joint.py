@@ -1,0 +1,81 @@
+"""Small exact checks for joint.py. Run with python3 -B -m unittest test_joint."""
+import unittest
+from itertools import product
+from fractions import Fraction as F
+import joint as j
+from opening_cost import siblings
+
+
+def exhaustive(i,n,q,scale):
+    h=(n-1).bit_length()
+    deep=2*n-2**h
+    total=0
+    for draws in product(range(scale),repeat=q):
+        positions=[x*n//scale for x in draws]
+        live={2**h+p if p<deep else n+p-deep for p in positions}
+        for depth in reversed(range(1,h+1)):
+            now={x for x in live if x>=2**depth}
+            total+=sum((x^1) not in now for x in now)*j.width(i,h-depth)
+            live=(live-now)|{x//2 for x in now}
+    return F(total,scale**q)
+
+
+class ModelTests(unittest.TestCase):
+    def test_ragged(self):
+        for i,n,q in product(range(3),range(2,12),range(1,4)):
+            self.assertEqual(j.paths(i,n,q,13),exhaustive(i,n,q,13))
+
+    def test_power_two(self):
+        for q in (1,2,16,17):
+            self.assertEqual(j.paths(0,2**23,q),siblings(q))
+
+    def test_baseline(self):
+        self.assertEqual([j.ticket(*l[:3],l.slack) for l in j.BASE],
+                         [267764471396,917411716447,1053867546472])
+        size,n,trials,var,miss,bits=j.Model(j.BASE).metrics()
+        self.assertEqual(n,19922944)
+        self.assertEqual(sum(bits),384)
+        self.assertEqual(sum(bits[:13])-bits[4]+bits[14],256)
+        self.assertLess(miss,2**-40)
+        self.assertEqual(round(trials),106559627)
+
+    def test_wire(self):
+        ts = j.wire_thresholds(j.BASE)
+        self.assertEqual([ts[k] for k in (0,1,6,8,13,15)],
+                         [j.UNIT//x for x in (6889,4,128,25,11,20)])
+        self.assertEqual([ts[k] for k in (7,14,20)],
+                         [j.ticket(*l[:3],l.slack) for l in j.BASE])
+
+    def test_candidate(self):
+        covers = [dict(layer=i,n=n,m=m,bits=b) for i,(n,m,b) in enumerate(
+            [(15204352,112000,77),(3801088,8100,77),(2752512,750,76)])]
+        models = j.search(covers)
+        _, best = min((x for x in models if x[0][2] < 11500000),key=lambda row: row[0][0])
+        size,n,trials,var,miss,bits = best.metrics()
+        self.assertEqual(tuple(l.draws for l in best.layers),(15,12,9))
+        self.assertEqual(round(size,0),39027)
+        self.assertEqual(n,21757952)
+        self.assertLess(trials,11500000)
+        self.assertLess(miss,2**-40)
+        for i,l in enumerate(best.layers):
+            self.assertLessEqual(j.charge(i,l.agreement,l.draws),1841)
+            t = l.thresholds(i)[-1]
+            self.assertLessEqual(33*2**51*t+4440,54*2**93)
+            a = (l.agreement+20)*(-(-j.R//l.n))
+            self.assertLessEqual(t*a**l.draws*2**139,1895*2**(64+40*l.draws))
+
+    def test_probes(self):
+        for k,b,g,c,expected in [(32774,75,33597,(40837,40583,40331,40079),.9999644),
+                                 (2052,77,1666,(1799,1894,1994,2099),.9994850),
+                                 (132,76,33,(16,23,32,46),.9513968)]:
+            self.assertAlmostEqual(float(j.reserve(k,b,g,c)),expected,places=7)
+        for k,l in zip(j.K,j.BASE):
+            g,c=j.probes(k,l.bits)
+            self.assertLessEqual(j.reserve(k,l.bits,g,c),1)
+            for i,a in enumerate(c):
+                if a>1:
+                    self.assertGreater(j.reserve(k,l.bits,g,c[:i]+(a-1,)+c[i+1:]),1)
+
+
+if __name__=='__main__':
+    unittest.main()

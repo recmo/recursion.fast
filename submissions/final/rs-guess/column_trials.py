@@ -12,9 +12,9 @@ def log(v):
     return c.lower(int(v * F(2) ** (100 - a)), max(a, 0), max(0, -a))
 
 
-def make(k):
+def make(k, lines=None):
     out = []
-    for line in open("grid.txt"):
+    for line in (open("grid.txt") if lines is None else lines):
         if not line.startswith("def test"):
             continue
         t = int(line.split("⟨")[1].split(",")[0])
