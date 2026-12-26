@@ -1,4 +1,4 @@
-import TrialReader
+import JointMachine
 import RecursionFast.Badge
 import Recover9
 import ColumnSubmission
@@ -22,26 +22,21 @@ open Packed674.Columns14 Packed674.Columns14.Recover9
 namespace Packed674.Columns14.Trial
 open Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Machine.Chain
 set_option maxRecDepth 8192
-def spans : List Span := initialSpans ++ frontSpans ++ [(6984,56)] ++
-  four 7040 ++ bridge 7856 2 3840 ++ four 11912 ++ bridge 12728 2 3072 ++ four 16016
-
-theorem lengths : spans.length = 325 := by decide +kernel
-theorem aligned : spans.all (fun m => decide (validSpan m)) := by decide +kernel
-
-def target (v : Proof) (p : Nat) (st : Digest) :=
-  if p = 0 then V.q0Q else digestBytes st ++ piece v (spans.getD p (0,0))
-
 private def checkRecovery (label : String) (packed : Proof)
     (tr : Array (ByteArray × Digest)) : IO Proof := do
   unless tr.size ≥ 326 do throw (IO.userError "short trial trace")
   let some front := Front.expand packed | throw (IO.userError "bad front")
-  let some expanded := decode Front.packedSize (splice packed (ByteArray.mk (Array.replicate 144 0)) 32)
+  let token := packed.extract Recover9.omitted (Recover9.omitted+32)
+  let placeholder := token ++ ByteArray.mk (Array.replicate 112 0)
+  let some expanded := decode Front.packedSize (splice packed placeholder 32)
     | throw (IO.userError "bad nonce table")
-  let tape := virtualPrefix expanded front
+  let tape := JointPrefix.replayPrefix packed
+  unless tape == virtualPrefix expanded front do
+    throw (IO.userError "the physical extractor prefix differs from the verifier")
   let mut prev := tr[0]!.2
   let mut v := #[]
   for (q,a) in tr do
-    if v.size < 325 && q == target tape v.size prev then
+    if v.size < 325 && q == JointChain.target tape v.size prev then
       prev := a
       v := v.push a
   unless v.size == 325 do throw (IO.userError s!"incomplete chain {v.size}")

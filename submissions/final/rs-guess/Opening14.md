@@ -452,3 +452,19 @@ signature verification and startup were outside timing. The standalone
 build omitted three unused initializers for two finite word enumerations
 and the domain key set. The evaluator, scored sources and certificate
 were unchanged. Official verifier timing still requires the scored badge.
+
+### Tagged machine and replay
+
+Compile `JointMachine.lean` after `TagLog.lean`, before `CheckRecover9.lean`.
+The physical prefix uses 15 compact rows, the 22-bit first seed, and
+the trial nonce slot table. The schedule accounts for 3840 and 3072 row
+bytes at the two bridges. Its 17,888 bytes matched the verifier's prefix
+on the signed proof and all nine AVX2 fixtures. The fixture checker now
+replays queries from the machine prefix.
+
+`Tagged.computes` proves the contract machine computes its defined
+extractor within fuel for all inputs in the contract domain.
+`Tagged.program_size` checks the combined program against `progCap`.
+These proofs use the shortened table rebuild and tagged loads. The
+shared indexed row scanner and decoder still require specialization to
+the new domains before claiming semantic recovery for accepted proofs.
