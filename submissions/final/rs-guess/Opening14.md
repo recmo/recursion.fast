@@ -603,3 +603,9 @@ schedule, including histories that extend past the first layer.
 The concrete event schedule now uses this claim for its weights.
 `JointPost` assigns the seed and four fold tests to a replayed layer
 and proves row recovery given its equations, coverage and visibility.
+
+`JointLater` reconstructs sampled rows and both subsequent weights.
+`JointSwitch` proves switch pricing against trial evidence and the
+public endpoint equation. `JointGrid`, `JointRoots` and `JointPosted`
+connect the selected grid, all three log roots and per-layer test
+assignments to the trial execution.

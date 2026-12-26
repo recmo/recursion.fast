@@ -1605,6 +1605,145 @@ end
 '''
     (out/'JointPost.lean').write_text(src)
 
+    # Check trial later against the concrete event schedule.
+    src='''import JointPost
+'''
+    s=clip('ColumnLater','/-! ## RowRead','open Machine.Chain (morePos')
+    s+='''open Machine.Chain (row_slices early_row absorbed absorbed_group challengesAt)
+open JointDomain.Replay (morePos drawPos rowInputs)
+variable {L t : Log} {p n m : Nat} {s : Digest} {v : Proof} {l : Layer} {a d : Digest}
+    {nonce : ByteArray} {ps out : List Nat}
+'''
+    s+=part(356,'theorem expand_pos (h : (l.expand','def positionsAt').replace('l.expand ','Trial.morePositions l ').replace('Layer.expand','Trial.morePositions').replace('l.draw a','Trial.trialDraw l a').replace('Layer.draw','Trial.trialDraw').replace('l.extra','Trial.extra l')
+    s+=clip('ColumnLater','theorem Trail.positionsAt','theorem firstRows_eq').replace('Reader.draw ','Trial.trialDraw ').replace('readDraw','draw_pos').replace('Transcript.positionsAt','JointDomain.Replay.positionsAt').replace('extra l','Trial.extra l')
+    s+='''section
+variable {k : Fin 3} {root : Digest} {cs : Array (FE2 × FE2)}
+    {poly : Array FE2} {c : Cursor} {rows out : Array Packed674.Sample}
+'''
+    s+=part(356,'theorem rowInputs_eq (x : Position','end\nend Packed674.Machine.Chain').replace('ev : Evidence','ev : Trial.Evidence')
+    s+='''end
+'''
+    s+=clip('ColumnLater','theorem Trail.rowsAt','  fin_cases k').replace('Reader.AuthAt','Trial.AuthAt').replace('Reader.draws','Trial.queries').replace('Transcript.rowsAt','JointDomain.Replay.rowsAt').replace('counters early authAt.anchor auth','counters early authAt.anchor ⟨_,authAt.mem,auth⟩').replace('extra (tree k)','Trial.extra (tree k)')
+    s+='''
+  obtain ⟨nonce,u,ps,last,read,draw,len,opened⟩ := Trial.rows_trace auth
+  obtain ⟨_,rfl,_,rfl⟩ := Trial.take_raw read
+  obtain ⟨st,_,_⟩ := Trial.rows_state opened
+  have ev := (Trial.trialOpenRows_valid opened).2
+  have read := rowInputs_eq x early consistent ev
+  rw [len] at read
+  rw [st] at endAt
+  rw [h.positionsAt clean afterDraw endAt draw]
+  exact read
+end
+end Packed674.Columns14.Transcript
+end
+'''
+    s+=clip('ColumnLater','/-! ## Later','def fourAt')
+    s+='''open JointDomain.Replay (mixInput step nextWeightAt rowsAt)
+open Transcript (fourAt highAt)
+'''
+    s+=clip('ColumnLater','variable {L t : Log} {k : Fin 3} {b : BEEP.Block}','def mixInput').replace('fold : Folded','fold : BEEP.TrialProof.Folded')
+    s+=clip('ColumnLater','def exactInput','def step')
+    s+=(d/'ColumnLater.lean').read_text().split('def lastWeightAt')[1].split('\n',1)[1]
+    s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Policy.','JointDomain.').replace('Reader.EarlyAt','Trial.EarlyAt')
+    s=re.sub(r'\b(Position|domainSize|keys|coordinates)\b',r'JointDomain.\1',s)
+    s=s.replace(' Finish L',' BEEP.Finish L').replace('[Finish,','[BEEP.Finish,').replace('rw [Transcript.fourAt,eq','rw [Transcript.fourAt,show Policy.blockAt k = JointDomain.blockAt k from rfl,show Policy.seedAt k = JointDomain.seedAt k from rfl,eq').replace('  rw [mixInput,f,high','  have high : Transcript.highAt t l = e.high := by unfold JointChain.highAt at high; unfold Transcript.highAt; rw [show Policy.seedAt l = JointDomain.seedAt l from rfl]; exact high\n  rw [mixInput,f,high')
+    s=re.sub(r'(?<![.\w])(mixInput|nextWeightAt|step)\b',r'JointDomain.Replay.\1',s).replace('open JointDomain.Replay (JointDomain.Replay.mixInput JointDomain.Replay.step JointDomain.Replay.nextWeightAt rowsAt)','open JointDomain.Replay (rowsAt)').replace('@JointDomain.Replay.step','@step')
+    src+=s+'''\n#print axioms Packed674.Columns14.JointChain.Trail.next_weight
+'''
+    (out/'JointLater.lean').write_text(src)
+
+    # Check trial switch against the concrete event schedule.
+    src='''import JointLater
+'''
+    s=clip('ColumnStart','/-! ## SwitchPost','/-! ## Grid')
+    s=s.replace('theorem switch_price',part(348,'theorem evidence_count','theorem round_count').replace('ev : Evidence','ev : Trial.Evidence')+'theorem switch_price')
+    s=s[:s.index('  have evidence :')]+'  have evidence := ev\n'+s[s.index('  refine switch_count'):]
+    s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Policy.','JointDomain.').replace('Transcript.earlyPolyAt','JointDomain.Replay.earlyPolyAt').replace('Reader.AuthAt','Trial.AuthAt').replace('Reader.EarlyAt','Trial.EarlyAt').replace('Reader.draws','Trial.queries').replace('Packed674.Wire.seed_run','BEEP.TrialProof.seed_run').replace(' (width : LeafReader)','').replace('switch_price run width','switch_price run').replace('counters early run.auth.anchor auth','counters early run.auth.anchor ⟨_,run.auth.mem,auth⟩')
+    s=s.replace('  rw [JointDomain.Replay.earlyPolyAt,msg,high]', '''  change JointDomain.Replay.messageAt k x pre t = _ at msg
+  have high : Transcript.highAt t l = e.high := by
+    unfold JointChain.highAt at high
+    unfold Transcript.highAt
+    rw [show Policy.seedAt l = JointDomain.seedAt l from rfl]
+    exact high
+  rw [JointDomain.Replay.earlyPolyAt,msg,high]''').replace('messageAt k x','messageAt l x')
+    s=re.sub(r'(?<![.\w])(keys|coordinates|primary|Selected|Position)\b',r'JointDomain.\1',s)
+    s=re.sub(r'(?<![.\w])(route|laterMix|mixInput|earlyPolyAt)\b',r'JointDomain.Replay.\1',s)
+    s=s.replace('Seed.select','JointDomain.Seed.select').replace('rowsBefore','JointDomain.Seed.rowsBefore')
+    s=s.replace('Reader.Run L','Trial.Run token L').replace('theorem endpoint_data (','theorem endpoint_data {token : ByteArray} (').replace('theorem endpoint {cl','theorem endpoint {token : ByteArray} {cl')
+    src+=s+'''#print axioms Packed674.Columns14.JointChain.switch_clear14
+#print axioms Packed674.Columns14.JointChain.endpoint
+'''
+    (out/'JointSwitch.lean').write_text(src)
+
+    # Check trial grid against the concrete event schedule.
+    src='''import JointSwitch
+'''
+    s='/-! ## Grid'+(d/'ColumnStart.lean').read_text().split('/-! ## Grid')[1]
+    s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Policy.','JointDomain.').replace('Reader.Run L','Trial.Run token L').replace('structure Start (L','variable {token : ByteArray}\nstructure Start (token : ByteArray) (L').replace('Start L v','Start token L v')
+    s=re.sub(r'(?<![.\w])(keys|coordinates|primary|Selected|Position|maskLimit)\b',r'JointDomain.\1',s)
+    s=re.sub(r'(?<![.\w])(route|grid|messageAt|dataAt)\b',r'JointDomain.Replay.\1',s)
+    s=re.sub(r'(?<![.\w])(seed_run|seed_capture|Seeded)\b',r'BEEP.TrialProof.\1',s)
+    s=s.replace('Seed.select','JointDomain.Seed.select').replace('rowsBefore','JointDomain.Seed.rowsBefore')
+    s=s.replace('  have same := data_read (pre := pre) (more := (q,default)::more.reverse) tr.len','''  have same : JointDomain.Replay.dataAt pre (((q,default)::more.reverse) ++ t) 0 =
+      JointDomain.Replay.dataAt pre t 0 := by
+    unfold JointDomain.Replay.dataAt Transcript.rootAt queryAt
+    rw [lookup tr.len _ (by decide)]''').replace('  rw [same,data]','''  rw [same]
+  exact congrArg (fun y => JointDomain.Seed.select (JointDomain.coordinates u 0) y initial.2.toList) data''')
+    src+=s+'''\n#print axioms Packed674.Columns14.JointChain.Start.good
+'''
+    (out/'JointGrid.lean').write_text(src)
+
+    # Check trial roots against the concrete event schedule.
+    src='''import JointGrid
+namespace Packed674.JointBinding
+open RecursionFast
+variable {l : Layer} {root : Digest} {L : Log}
+'''
+    src+=part(341,'theorem Linked.preimage','theorem Checked.preimage').replace('l.Linked','Linked l').replace('· exact ⟨a,b,he⟩','· refine ⟨a,b,?_⟩; cases l <;> exact he')
+    src+='''end Packed674.JointBinding
+namespace Packed674.Columns14.JointChain
+open RecursionFast Lvm Lvm.FS Packed674.Wire Machine
+set_option maxHeartbeats 1300000
+set_option maxRecDepth 10000
+
+variable {L : Log} {c t : Cursor}
+'''
+    s=part(335,'theorem seed_cutoff','end Packed674.Wire')+part(338,'structure FrozenRoot','end Packed674.Machine')
+    src+=s.replace("seed_logged h","BEEP.TrialProof.seed_logged h").replace("seed_root h","BEEP.TrialProof.seed_root h").replace('seedPrice l','Trial.seedPrice l').replace('(seed l)','(Trial.trialSeed l)').replace('FrozenRoot','TrialFrozenRoot').replace('seed_cutoff','trial_cutoff')
+    src+='''end Packed674.Columns14.JointChain
+'''
+    s=clip('ColumnPosted','/-! ## Roots','/-! ## Hidden')
+    s=s[:s.index('  have evidence :')]+'  have evidence := ev\n'+s[s.index('  cases evidence with'):]
+    s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Reader.AuthAt','Trial.AuthAt').replace('Reader.EarlyAt','Trial.EarlyAt').replace('FrozenRoot','TrialFrozenRoot').replace(' (width : LeafReader)','').replace(" width","").replace('l.leaf_range','l.trial_leaf_range').replace('1 < l.count','1 < Trial.sites l')
+    s=s.replace('variable {L','variable {token : ByteArray} {L').replace('Start L v','Start token L v')
+    s=re.sub(r'(?<![.\w])(keys|coordinates|primary|Selected|Position|maskLimit)\b',r'JointDomain.\1',s)
+    s=re.sub(r'(?<![.\w])(route|firstMix|messageAt)\b',r'JointDomain.Replay.\1',s)
+    s=re.sub(r'(?<![.\w])(firstLoss|firstPrice)\b',r'Transcript.\1',s)
+    s=s.replace('Seed.select','JointDomain.Seed.select').replace('rowsBefore','JointDomain.Seed.rowsBefore')
+    src+=s+'''#print axioms Packed674.Columns14.JointChain.Start.roots
+#print axioms Packed674.Columns14.JointChain.Start.finish
+'''
+    (out/'JointRoots.lean').write_text(src)
+
+    # Check trial posts against the concrete event schedule.
+    src='''import JointRoots
+namespace Packed674.Columns14.JointChain
+open RecursionFast Lvm Lvm6 Lvm6.Balanced Table Machine LeanVM.Parameters
+theorem completed_points (L : Log) (u : Assignment JointDomain.keys) (k : Fin 3) :
+    PointsOK (Table.complete L u) L k := by
+  intro j z log
+  exact (JointDomain.logged_coordinate (tree k) k (by fin_cases k <;> decide) L u j z log).symm
+end Packed674.Columns14.JointChain
+'''
+    s='/-! ## WeightRead'+(d/'ColumnPosted.lean').read_text().split('/-! ## WeightRead')[1]
+    s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Policy.','JointDomain.').replace('variable {L','variable {token : ByteArray} {L').replace('Start L v','Start token L v').replace('11120','10864').replace('⟨_,_,_,f₂,_⟩','⟨_,_,_,_,_,f₂,_⟩')
+    s=re.sub(r'(?<![.\w])(keys|coordinates)\b',r'JointDomain.\1',s)
+    s=re.sub(r'(?<![.\w])(route|middleWeightAt|lastWeightAt|mixInput)\b',r'JointDomain.Replay.\1',s)
+    src+=s+'''\n#print axioms Packed674.Columns14.JointChain.Start.posts
+'''
+    (out/'JointPosted.lean').write_text(src)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
