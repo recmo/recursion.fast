@@ -202,6 +202,155 @@ end Packed674.Columns14.Trial
 #print axioms Packed674.Columns14.Trial.pricedDraw_live
 '''
     (out/'JointLate.lean').write_text(src)
+    domain(d,out)
+
+
+def domain(d,out):
+    def clip(m,a,b):
+        s=(d/(m+'.lean')).read_text()
+        i=s.index(a)
+        return s[i:s.index(b,i)]
+    src='''import JointPrice
+import JointLate
+import PackedJoint
+import PackedBundle0343
+namespace Packed674.Columns14.JointDomain
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.V Lvm6.X Lvm6.Balanced LeanVM.Parameters Polynomial Finset
+open Adaptive.DensePruning Table
+open LatePoint (Coordinate lanes lanes_injective)
+open scoped Classical NNReal
+set_option autoImplicit false
+set_option maxHeartbeats 850000
+set_option maxRecDepth 10000
+set_option exponentiation.threshold 2048
+noncomputable section
+abbrev domainSize := JointPrice.points
+abbrev Position (l : Fin 3) := Fin (domainSize l)
+'''
+    src+=clip('PackedDigest','abbrev Hidden ','local instance').replace(' lanes', ' LatePoint.lanes')
+    src+=clip('PackedJoint','abbrev Block','theorem triple_count')
+    src+=clip('PackedBundle0323','def keys : Finset ByteArray','end\nend Lvm6.Balanced.PackedTable')
+    src+='''
+attribute [local instance] Columns14Bound.wordFintype
+attribute [local irreducible] Finset.univ Fintype.card Finset.card
+open JointPrice
+def words : Completion [] ≃
+    ((Fin 15204352 → Word) × (Fin 3801088 → Word) × (Fin 2752512 → Word)) := Equiv.prodCongr (iid 0) (Equiv.prodCongr (iid 1) (iid 2))
+local notation "bad" => (badProduct
+  (exceptional (ShortLayer0Bound.Bad 77 112000))
+  (exceptional (ShortLayer1Bound.Bad 77 8100))
+  (exceptional (ShortLayer2Bound.Bad 76 750)))
+private theorem liftEvent {X Y : Type} [Fintype X] [Fintype Y]
+    (e : X ≃ Y) (s : Finset Y) (h : s.card * 2^264 ≤ (37+11+(43+1)+(31+1)) * Fintype.card Y) :
+    ∃ S : Finset X, S.card * 2^264 ≤ 124 * Fintype.card X ∧ ∀ x, e x ∈ s → x ∈ S := by
+  refine ⟨s.map e.symm.toEmbedding, ?_, fun x hx => mem_map.mpr ⟨e x,hx,e.symm_apply_apply _⟩⟩
+  rw [card_map,Fintype.card_congr e]
+  exact h
+
+private theorem event :
+    ∃ S : Finset (Completion []), S.card * 2^264 ≤ 124 * Fintype.card (Completion []) ∧
+      ∀ x, words x ∈ bad → x ∈ S :=
+  liftEvent (X := Completion []) (Y := (Fin 15204352 → Word) × (Fin 3801088 → Word) × (Fin 2752512 → Word))
+    words bad JointPrice.joint
+
+def excluded := event.choose
+theorem joint : excluded.card * 2^264 ≤ 124 * Fintype.card (Completion []) :=
+  event.choose_spec.1
+'''
+    src+=(clip('PackedRisk','private theorem initial_aux','theorem risk_initial')+clip('ColumnLaw','def risk14','attribute [local irreducible] projected')).replace('3 * 2^32 + 3','124').replace('288','264').replace('Lvm6.Balanced.PackedTable.initial_aux','initial_aux')
+    src+='''end
+end Packed674.Columns14.JointDomain
+#print axioms Packed674.Columns14.JointDomain.initial
+#print axioms Packed674.Columns14.JointDomain.step
+'''
+    (out/'JointDomain.lean').write_text(src)
+
+    src='''import JointDomain
+namespace Packed674.Columns14.JointDomain
+open RecursionFast Lvm Lvm6 Lvm6.Balanced Table Adaptive.DensePruning Finset
+open LatePoint (Coordinate)
+open Lvm6.Inner4Ary Lvm6.Inner4Ary.Whir4Ext
+open scoped NNReal Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 850000
+set_option maxRecDepth 10000
+set_option exponentiation.threshold 2048
+set_option linter.constructorNameAsVariable false
+'''
+    src+=clip('PackedCompletion','def block (','attribute [local irreducible] three projected')
+    src+=clip('PackedBundle0343','def coordinates (','end Packed674.Machine').replace('PackedTable.projected','projected').removesuffix('end\n')
+    src+='''
+attribute [local irreducible] three projected keys
+variable {n r : ℕ}
+'''
+    # Ordered-pair encoding from #1131, PackedBundle0312 at a43c1c28.
+    src+='''-- A repeat always names a strictly earlier mate. Store the pair in either
+-- order and also recover one free bit per repeat from the order. This works
+-- without any restriction on whether different pairs share an index.
+def mateOrder (x y : Fin n) (d : Bool) :=
+  if d then (x,y) else (y,x)
+
+theorem mateOrder_inj {x y u v : Fin n} {a b : Bool}
+    (hxy : y < x) (huv : v < u)
+    (e : mateOrder x y a = mateOrder u v b) : x = u ∧ y = v ∧ a = b := by
+  cases a <;> cases b <;> simp [mateOrder] at e ⊢ <;> omega
+
+theorem ordered_count (n r : ℕ) (S : Type) [Fintype S] :
+    Fintype.card {w : Fin n → S // Repeats r w} * Fintype.card S ^ r * 2^r ≤
+      (n*n) ^ r * Fintype.card S ^ n := by
+  let Bad := {w : Fin n → S // Repeats r w}
+  have hw (w : Bad) := w.property
+  unfold Repeats at hw
+  choose a b hi he using hw
+  let enc : (Bad × (Fin r → S)) × (Fin r → Bool) →
+      (Fin r → Fin n × Fin n) × (Fin n → S) :=
+    fun p ↦ (fun i => mateOrder (a p.1.1 i) (b p.1.1 i) (p.2 i),
+      overwrite (a p.1.1) p.1.1.val p.1.2)
+  have hinj : Function.Injective enc := by
+    rintro ⟨⟨w,v⟩,d⟩ ⟨⟨w',v'⟩,d'⟩ h
+    simp only [enc, Prod.mk.injEq] at h
+    have e (i : Fin r) := mateOrder_inj (he w i).1 (he w' i).1 (congrFun h.1 i)
+    have ha := funext fun i => (e i).1
+    have hb := funext fun i => (e i).2.1
+    have hd := funext fun i => (e i).2.2
+    have h' := he w'
+    have eq := h.2
+    rw [← ha,← hb] at h'
+    rw [← ha] at eq
+    obtain ⟨e₁,e₂⟩ := recover (hi w) (he w) h' eq
+    exact Prod.ext (Prod.ext (Subtype.ext e₁) e₂) hd
+  simpa only [Bad,Fintype.card_prod,Fintype.card_fun,Fintype.card_fin,Fintype.card_bool] using
+    Fintype.card_le_of_injective enc hinj
+
+theorem ordered_scale (n r : Nat) (hn : n ≤ 2^24) (S : Type) [Fintype S]
+    (hs : Fintype.card S = 2^64) :
+    Fintype.card {w : Fin n → S // Repeats r w} * 2^(17*r) ≤ Fintype.card S ^ n := by
+  have hn' : n*n ≤ 2^48 :=
+    (Nat.mul_le_mul hn hn).trans (by decide)
+  have ex : (2:Nat)^(17*r) * 2^(48*r) = Fintype.card S ^ r * 2^r := by
+    rw [hs,← pow_add,← pow_mul,← pow_add,show 17*r+48*r = 64*r+r by omega]
+  apply Nat.le_of_mul_le_mul_right _ (show 0 < (2:Nat)^(48*r) by positivity)
+  rw [Nat.mul_assoc,ex,← Nat.mul_assoc]
+  apply (ordered_count n r S).trans
+  rw [Nat.mul_comm (Fintype.card S ^ n),pow_mul 2 48]
+  exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hn' r)
+
+
+
+'''
+    src+=clip('PackedBundle0343','theorem repeat_scale','  apply Nat.le_of_mul_le_mul_right').replace('2^23','2^24').replace('18*r','17*r')+'  exact ordered_scale n r hn S hs\n\n'
+    src+=clip('PackedBundle0343','def multiSetAt','end\nend Packed674.Machine').replace('18*r','17*r').replace('PackedTable.projected','projected').replace('Lvm6.Balanced.PackedTable.outside','outside').replace('Charts.','Machine.Charts.')
+    src+=clip('PackedBundle0343','attribute [local irreducible] keys multi','end\nend Packed674.Machine').replace('2^18','2^17').replace('2^36','2^34')
+    src=src.replace(':= recover (hi',':= Lvm6.Balanced.recover (hi').replace('irreducible] keys multi','irreducible] multi')
+    src+='''end
+end Packed674.Columns14.JointDomain
+#print axioms Packed674.Columns14.JointDomain.mask_initial
+#print axioms Packed674.Columns14.JointDomain.mask_martingale
+#print axioms Packed674.Columns14.JointDomain.choices_le
+'''
+    (out/'JointMask.lean').write_text(src)
+
 
 
 if __name__=='__main__':

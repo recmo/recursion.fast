@@ -479,3 +479,11 @@ Run `python3 -B joint_cert.py --adaptive OUT` in this directory to generate
 `Trial.pricedDraw_excess` and `pricedDraw_live` connect the actual draw to
 the released excess when the candidate set fits its allowance. This does
 not yet prove that every accepted transcript supplies such sets.
+
+The same command emits `JointDomain` and `JointMask`. Check these next,
+after `JointPrice`. The joint event costs at most 124 / 2^264 on the three
+actual domains. Its conditional probability is a martingale under fresh
+queries. Ordering each repeated position and its earlier mate encodes a
+free bit per pair, giving a 2^(-17r) bound for r repeats through 2^24
+sites. This keeps the initial expected mask charge within
+(1895 + 1/16) / 2^139.
