@@ -15,6 +15,22 @@ HERE = Path(__file__).resolve().parent
 FINAL = HERE.parent
 
 
+def split_last_layer(modules):
+    """Bound peak memory by compiling the largest region in batches."""
+    path = modules / 'ShortLayer2.lean'
+    text = path.read_text()
+    namespace = f'{joint_cert.NS}.Guess.ShortLayer2'
+    start = text.index('namespace ' + namespace)
+    header = text[start:text.index('def test', start)] + 'namespace R2\n'
+    footer = f'end R2\nend\nend {namespace}\n'
+    for i, stop in enumerate((0, 19, 25)):
+        cut = text.index(f'def band{stop} :', text.index('namespace R2'))
+        name = f'ShortLayer2Part{i}'
+        (modules / f'{name}.lean').write_text(text[:cut] + footer)
+        text = f'import {name}\n\n' + header + text[cut:]
+    path.write_text(text)
+
+
 def package(lean):
     lean.mkdir()
     for src in (FINAL / 'lean').glob('*.lean'):
@@ -26,6 +42,7 @@ def package(lean):
         for i, cover in enumerate(covers):
             with chdir(HERE), (modules / f'ShortLayer{i}.lean').open('w') as f, redirect_stdout(f):
                 joint_cert.emit(cover)
+        split_last_layer(modules)
         joint_cert.adaptive(modules)
         for name in ('Recover9', 'TrialReader', 'JointPrice', 'JointDraw', 'TagLog', 'JointMachine'):
             shutil.copyfile(HERE / f'{name}.lean', modules / f'{name}.lean')

@@ -79,12 +79,21 @@ def emit(data):
     charges=[]
     for z,((N,e,W),group) in enumerate(zip(parts,rows)):
         print(f'namespace R{z}\ndef layer : Layer := ⟨{n},{k-1},{m},{N},{e}⟩\ndef widthCap : Nat := {W}')
+        # A single reduction of the entire last region exceeds the harness
+        # address-space limit. Give each band its own kernel reduction.
+        individual = (i, z) == (2, 2)
         for idx,(H,B,J,lo,hi,terms) in enumerate(group):
             tests=[(lp.trials[j][0],w,*lp.trials[j][2:]) for j,w in terms]
-            gen.emit_band(idx,(H,B,J,lo,hi,tests),names,m,e,N,W,individual=False)
+            gen.emit_band(idx,(H,B,J,lo,hi,tests),names,m,e,N,W,individual=individual)
         print('def rows := ['+','.join(f'band{j}' for j in range(len(group)))+']')
         print('theorem covered : bandsOK rows = true := by decide +kernel')
-        print('theorem checked : rows.all (fun b => b.check layer widthCap) = true := by decide +kernel')
+        checked = 'theorem checked : rows.all (fun b => b.check layer widthCap) = true := by'
+        if individual:
+            print(checked)
+            print('  simp only [rows,List.all_cons,List.all_nil,Bool.and_self,' +
+                  ','.join(f'ok{j}' for j in range(len(group))) + ']')
+        else:
+            print(checked + ' decide +kernel')
         print('def certifiedCover := layerCover layer widthCap rows covered checked')
         print(f'end R{z}')
         charges.append(f'  have h{z} := charge {W} {N} {e} {len(group)} Guess.{label}.R{z}.certifiedCover (by rfl) s')
