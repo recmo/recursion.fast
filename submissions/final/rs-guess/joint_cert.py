@@ -1200,103 +1200,9 @@ end Packed674.JointBinding
 '''
     (out/'JointExceptions.lean').write_text(src)
 
-    # Compute all pre-response seed, mix, grid, fold and draw events from histories.
+    # Capture the paid trial seed and fold queries from successful reads.
     src='''import JointExceptions
 import ColumnCoverage
-namespace Packed674.Columns14.JointDomain.Replay
-'''
-    src+=clip('ColumnCoverage','open RecursionFast','private theorem test_skip_excess').replace('samplesAt seedFeed','samplesAt')
-    src+='''
-open Machine.Chain (absorbed)
-open Transcript (firstWeightAt FrontData firstLoss firstPrice highAt fourAt rootAt)
-attribute [local irreducible] JointDomain.keys JointDomain.coordinates JointDomain.maskLimit
-def dataAt (pre t : Log) (k : Fin 3) := JointDomain.Seed.seedData k pre (rootAt t k)
-variable {k : Fin 3}
-'''
-    src+=part(356,'def morePos (l : Layer)','def drawPos (l : Layer)').replace('l.draws','Trial.queries l').replace('l.positions','Trial.positions l')
-    src+=clip('ColumnLater','def drawPos (l : Layer)','theorem readDraw').replace('l.positions','Trial.positions l').replace('extra l','Trial.extra l')
-    src+=clip('ColumnLater','def positionsAt (t : Log)','\n').replace('extra l','Trial.extra l')+'\n'
-    src+=part(356,'def rowInputs (x : Position k','theorem early_row')
-    src+=clip('ColumnLater','def rowsAt (k : Fin 3)','theorem Trail.rowsAt')
-    src+=clip('ColumnLater','def mixInput (u : Assignment keys)','def exactInput')
-    src+=clip('ColumnLater','def step (a : MixInput)','variable {L t : Log}')
-    src+=clip('ColumnTrail','def messageAt (k : Fin 3)','attribute [local irreducible] Seed.select')
-    src+='''
-abbrev Base (x : Position k → Word) := Log → ByteArray → Log → Seed.LayerState x 4
-def seedFeed (x : Position k → Word) (p : Nat) (f : Base x) : Seed.Feed x 4 :=
-  fun pre q t => (f pre q t,(samplesAt t p).toList)
-'''
-    src+=clip('ColumnTrail','def layerBase {u : Assignment keys}','theorem post_layer').replace('chartAt u','Seed.chartAt u')
-    grid=clip('ColumnCoverage','private theorem test_skip_excess','def firstLoss')
-    grid=grid.replace('Test.skip.excess = 0 := rfl','OrdinaryTest Test.skip := skip_ok').replace('(BEEP.Grid.sampleTest (α := α) (P := P) (pre := pre) (post := post) S h n).excess = 0 := rfl','OrdinaryTest (BEEP.Grid.sampleTest (α := α) (P := P) (pre := pre) (post := post) S h n) := ⟨rfl,fun a => JointDomain.follow_away _ a⟩').replace("(BEEP.Grid.choose x s h' n).excess = 0","OrdinaryTest (BEEP.Grid.choose x s h' n)").replace("(test h' n).excess = 0","OrdinaryTest (test h' n)").replace('(BEEP.Grid.parse test gs h k xs q).excess = 0','OrdinaryTest (BEEP.Grid.parse test gs h k xs q)').replace('excess_zero','ordinary').replace('_excess','_ok')
-    src+=grid
-    src+=clip('ColumnCoverage','def firstMix (u : Assignment keys)','end\nend Packed674.Columns14.Transcript').replace('grid_parse_excess_zero','grid_parse_ordinary').replace('grid_choose_excess_zero','grid_choose_ordinary').replace('Reader.draws (tree k)','Trial.queries (tree k)').replace('Binding.extra k pre root','JointBinding.exceptions (tree k) pre').replace('(sites k','(trial_sites k').replace(',rfl⟩',',⟨rfl,fun a => JointDomain.follow_away _ a⟩⟩').replace('⟨Test.skip,⟨rfl,fun a => JointDomain.follow_away _ a⟩⟩','⟨Test.skip,skip_ok⟩').replace('by unfold priceSwitch; split <;> rfl','by unfold priceSwitch; split; exact ⟨rfl,fun a => JointDomain.follow_away _ a⟩; exact skip_ok')
-    src=src.replace('Position k','JointDomain.Position k').replace('Position l','JointDomain.Position l').replace('domainSize k','JointDomain.domainSize k').replace('Assignment keys','Assignment JointDomain.keys').replace('maskLimit u','JointDomain.maskLimit u').replace('coordinates u','JointDomain.coordinates u').replace('Policy.','JointDomain.').replace('Seed.','JointDomain.Seed.').replace('JointDomain.JointDomain.','JointDomain.')
-    src=src.replace('ps.take Trial.queries l','ps.take (Trial.queries l)').replace('open Transcript (firstWeightAt ','open Transcript (').replace('firstWeightAt','Transcript.firstWeightAt')
-    src=src.replace('def laterMix (u', '''theorem switch_ok (price : Nat) (bad : Finset (Fin 1 → E2)) :
-    OrdinaryTest (priceSwitch price bad) := by
-  unfold priceSwitch
-  split
-  · exact ⟨rfl,fun a => JointDomain.follow_away _ a⟩
-  · exact skip_ok
-
-def laterMix (u''').replace('by unfold priceSwitch; split; exact ⟨rfl,fun a => JointDomain.follow_away _ a⟩; exact skip_ok','switch_ok _ _')
-    src=src.replace('def laterMix (u','''def ordinarySwitch (price : Nat) (bad : Finset (Fin 1 → E2)) :
-    {t : Test // t.excess = 0 ∧ ∀ a, JointDomain.Away (t.run a)} :=
-  ⟨priceSwitch price bad,switch_ok price bad⟩
-
-def laterMix (u''').replace('⟨priceSwitch (9+Trial.queries (tree k)) bad,switch_ok _ _⟩','ordinarySwitch (9+Trial.queries (tree k)) bad')
-    src+='''
-end
-end Packed674.Columns14.JointDomain.Replay
-#print axioms Packed674.Columns14.JointDomain.Replay.route
-'''
-    (out/'JointEvents.lean').write_text(src)
-
-    # Combine the concrete schedule with the adaptive law and draw quota.
-    src='''import JointEvents
-namespace Packed674.Columns14.JointDomain
-open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.Balanced Table Finset
-open Machine Layer Machine.Future
-open scoped Classical
-noncomputable section
-set_option autoImplicit false
-set_option maxHeartbeats 1500000
-set_option maxRecDepth 10000
-attribute [local irreducible] keys Table.complete coordinates issue
-
-def Selected (e : Events) (L : Log) (u : Assignment keys) : Prop :=
-  (∀ i, (Future.book (plans e (Table.complete L u) i) L).failed = false) ∧
-  Good (Table.complete L u)
-
-'''
-    src+=clip('ColumnQuota','theorem quota {e : Events}','  have miss : (S')
-    src=src.replace('Reader.draw (tree k)','Trial.trialDraw (tree k)').replace('Binding.truncHitWeight','JointBinding.truncHitWeight').replace('Seed.threshold k','JointPrice.agree k')
-    src+='''
-  by_contra! h
-  have limit : Trial.allowance (tree k) = JointPrice.agree k + 20 := by fin_cases k <;> decide
-  have low : (S.image Fin.val ∪ extra).card ≤
-      Trial.allowance (tree k) + JointBinding.truncHitWeight (tree k).idx pre := by
-    have := card_union_le (S.image Fin.val) extra
-    have : (S.image Fin.val).card ≤ S.card := card_image_le
-    omega
-  rw [eq] at clean draw live
-  have safeDraw := Future.safe ne live
-  change p.issue pre _ = (Trial.pricedDraw (tree k) pre (S.image Fin.val ∪ extra)).run at issued
-  rw [issued,Trial.pricedDraw_live low clean rfl draw,Future.hit] at safeDraw
-  exact of_decide_eq_false safeDraw covered
-
-theorem concrete_law : MaskLaw (FiatShamir.combined (price Replay.route.events)) :=
-  unifiedLaw Replay.route.events
-end
-end Packed674.Columns14.JointDomain
-#print axioms Packed674.Columns14.JointDomain.quota
-#print axioms Packed674.Columns14.JointDomain.concrete_law
-'''
-    (out/'JointQuota.lean').write_text(src)
-
-    # Capture the paid trial seed and fold queries from successful reads.
-    src='''import JointQuota
 namespace Packed674.BEEP.TrialProof
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6 Lvm6.Balanced Adaptive
 open Machine Wire Machine.Future Columns14
@@ -1533,6 +1439,171 @@ theorem executed {L : Log} {vk c : Digest} {pi : Proof}
 #print axioms Packed674.Columns14.TrialEntry.executed
 '''
     (out/'JointAccepted.lean').write_text(src)
+
+    # Identify the frozen prefixes and seed inputs of each trial layer.
+    src='''import JointAccepted
+namespace Packed674.BEEP.TrialProof
+open RecursionFast Lvm Packed674.Wire Packed674.Columns14
+variable {L : Log} {c t : Cursor}
+'''
+    src+=(part(335,'theorem seed_logged','def seedRoot')+part(335,'theorem seed_root','theorem seed_cutoff')).replace('(seed l)','(Trial.trialSeed l)').replace('unfold seed at','unfold Trial.trialSeed at').replace('(seedPrice l)','(Trial.seedPrice l)')
+    src+='''end Packed674.BEEP.TrialProof
+'''
+    s=clip('ColumnTrail','/-! ## Trail','def layerBase')+'end\nend Packed674.Columns14.Transcript\nend\n'
+    s+= (d/'ColumnTrail.lean').read_text().split('theorem post_layer')[1].split('namespace Packed674.Columns14.Transcript')[1].join(['section\nnamespace Packed674.Columns14.Transcript',''])
+    s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Transcript.','JointChain.').replace('Policy.','JointDomain.').replace('12040','11784').replace('12136','11880').replace('13088','12832')
+    s=re.sub(r'\b(Seeded|Folded|seed_capture)\b',r'BEEP.TrialProof.\1',s).replace('Packed674.Wire.seed_logged','BEEP.TrialProof.seed_logged').replace('Packed674.Wire.seed_root','BEEP.TrialProof.seed_root')
+    s=re.sub(r'\b(seedData|rowsBefore)\b',r'JointDomain.Seed.\1',s).replace('Position k','JointDomain.Position k').replace('Seed.select','JointDomain.Seed.select')
+    src+=s+'''\n#print axioms Packed674.Columns14.JointChain.Trail.messageAt
+'''
+    (out/'JointTrail.lean').write_text(src)
+
+    # Determine the first weight from the trial history.
+    src='''import JointTrail
+'''
+    src+=clip('ColumnLater','/-! ## FrontData','/-! ## RowRead').replace('Columns14.Transcript','Columns14.JointChain').replace('Packed674.Wire.seed ','Trial.trialSeed ').replace('theorem first_weight (','theorem first_weight {token : ByteArray} (').replace('Reader.Run L','Trial.Run token L')
+    src+='''#print axioms Packed674.Columns14.JointChain.first_weight
+'''
+    (out/'JointFrontData.lean').write_text(src)
+
+    # Compute all pre-response seed, mix, grid, fold and draw events from histories.
+    src='''import JointFrontData
+import ColumnCoverage
+namespace Packed674.Columns14.JointDomain.Replay
+'''
+    src+=clip('ColumnCoverage','open RecursionFast','private theorem test_skip_excess').replace('samplesAt seedFeed','samplesAt')
+    src+='''
+open Machine.Chain (absorbed)
+open Transcript (firstWeightAt FrontData firstLoss firstPrice highAt fourAt rootAt)
+attribute [local irreducible] JointDomain.keys JointDomain.coordinates JointDomain.maskLimit
+def dataAt (pre t : Log) (k : Fin 3) := JointDomain.Seed.seedData k pre (rootAt t k)
+variable {k : Fin 3}
+'''
+    src+=part(356,'def morePos (l : Layer)','def drawPos (l : Layer)').replace('l.draws','Trial.queries l').replace('l.positions','Trial.positions l')
+    src+=clip('ColumnLater','def drawPos (l : Layer)','theorem readDraw').replace('l.positions','Trial.positions l').replace('extra l','Trial.extra l')
+    src+=clip('ColumnLater','def positionsAt (t : Log)','\n').replace('extra l','Trial.extra l')+'\n'
+    src+=part(356,'def rowInputs (x : Position k','theorem early_row')
+    src+=clip('ColumnLater','def rowsAt (k : Fin 3)','theorem Trail.rowsAt')
+    src+=clip('ColumnLater','def mixInput (u : Assignment keys)','def exactInput')
+    src+=clip('ColumnLater','def step (a : MixInput)','variable {L t : Log}')
+    src+=clip('ColumnTrail','def messageAt (k : Fin 3)','attribute [local irreducible] Seed.select')
+    src+='''
+abbrev Base (x : Position k → Word) := Log → ByteArray → Log → Seed.LayerState x 4
+def seedFeed (x : Position k → Word) (p : Nat) (f : Base x) : Seed.Feed x 4 :=
+  fun pre q t => (f pre q t,(samplesAt t p).toList)
+'''
+    src+=clip('ColumnTrail','def layerBase {u : Assignment keys}','theorem post_layer').replace('chartAt u','Seed.chartAt u')
+    grid=clip('ColumnCoverage','private theorem test_skip_excess','def firstLoss')
+    grid=grid.replace('Test.skip.excess = 0 := rfl','OrdinaryTest Test.skip := skip_ok').replace('(BEEP.Grid.sampleTest (α := α) (P := P) (pre := pre) (post := post) S h n).excess = 0 := rfl','OrdinaryTest (BEEP.Grid.sampleTest (α := α) (P := P) (pre := pre) (post := post) S h n) := ⟨rfl,fun a => JointDomain.follow_away _ a⟩').replace("(BEEP.Grid.choose x s h' n).excess = 0","OrdinaryTest (BEEP.Grid.choose x s h' n)").replace("(test h' n).excess = 0","OrdinaryTest (test h' n)").replace('(BEEP.Grid.parse test gs h k xs q).excess = 0','OrdinaryTest (BEEP.Grid.parse test gs h k xs q)').replace('excess_zero','ordinary').replace('_excess','_ok')
+    src+=grid
+    src+=clip('ColumnCoverage','def firstMix (u : Assignment keys)','end\nend Packed674.Columns14.Transcript').replace('grid_parse_excess_zero','grid_parse_ordinary').replace('grid_choose_excess_zero','grid_choose_ordinary').replace('Reader.draws (tree k)','Trial.queries (tree k)').replace('Binding.extra k pre root','JointBinding.exceptions (tree k) pre').replace('(sites k','(trial_sites k').replace(',rfl⟩',',⟨rfl,fun a => JointDomain.follow_away _ a⟩⟩').replace('⟨Test.skip,⟨rfl,fun a => JointDomain.follow_away _ a⟩⟩','⟨Test.skip,skip_ok⟩').replace('by unfold priceSwitch; split <;> rfl','by unfold priceSwitch; split; exact ⟨rfl,fun a => JointDomain.follow_away _ a⟩; exact skip_ok')
+    src=src.replace('Position k','JointDomain.Position k').replace('Position l','JointDomain.Position l').replace('domainSize k','JointDomain.domainSize k').replace('Assignment keys','Assignment JointDomain.keys').replace('maskLimit u','JointDomain.maskLimit u').replace('coordinates u','JointDomain.coordinates u').replace('Policy.','JointDomain.').replace('Seed.','JointDomain.Seed.').replace('JointDomain.JointDomain.','JointDomain.')
+    src=src.replace('ps.take Trial.queries l','ps.take (Trial.queries l)').replace('open Transcript (firstWeightAt ','open Transcript (').replace('firstWeightAt','JointChain.firstWeightAt')
+    src=src.replace('def laterMix (u', '''theorem switch_ok (price : Nat) (bad : Finset (Fin 1 → E2)) :
+    OrdinaryTest (priceSwitch price bad) := by
+  unfold priceSwitch
+  split
+  · exact ⟨rfl,fun a => JointDomain.follow_away _ a⟩
+  · exact skip_ok
+
+def laterMix (u''').replace('by unfold priceSwitch; split; exact ⟨rfl,fun a => JointDomain.follow_away _ a⟩; exact skip_ok','switch_ok _ _')
+    src=src.replace('def laterMix (u','''def ordinarySwitch (price : Nat) (bad : Finset (Fin 1 → E2)) :
+    {t : Test // t.excess = 0 ∧ ∀ a, JointDomain.Away (t.run a)} :=
+  ⟨priceSwitch price bad,switch_ok price bad⟩
+
+def laterMix (u''').replace('⟨priceSwitch (9+Trial.queries (tree k)) bad,switch_ok _ _⟩','ordinarySwitch (9+Trial.queries (tree k)) bad')
+    src+='''
+end
+end Packed674.Columns14.JointDomain.Replay
+#print axioms Packed674.Columns14.JointDomain.Replay.route
+'''
+    src=src.replace('open Transcript (FrontData ', 'open JointChain (FrontData)\nopen Transcript (')
+    (out/'JointEvents.lean').write_text(src)
+
+    # Combine the concrete schedule with the adaptive law and draw quota.
+    src='''import JointEvents
+namespace Packed674.Columns14.JointDomain
+open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.Balanced Table Finset
+open Machine Layer Machine.Future
+open scoped Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 10000
+attribute [local irreducible] keys Table.complete coordinates issue
+
+def Selected (e : Events) (L : Log) (u : Assignment keys) : Prop :=
+  (∀ i, (Future.book (plans e (Table.complete L u) i) L).failed = false) ∧
+  Good (Table.complete L u)
+
+'''
+    src+=clip('ColumnQuota','theorem quota {e : Events}','  have miss : (S')
+    src=src.replace('Reader.draw (tree k)','Trial.trialDraw (tree k)').replace('Binding.truncHitWeight','JointBinding.truncHitWeight').replace('Seed.threshold k','JointPrice.agree k')
+    src+='''
+  by_contra! h
+  have limit : Trial.allowance (tree k) = JointPrice.agree k + 20 := by fin_cases k <;> decide
+  have low : (S.image Fin.val ∪ extra).card ≤
+      Trial.allowance (tree k) + JointBinding.truncHitWeight (tree k).idx pre := by
+    have := card_union_le (S.image Fin.val) extra
+    have : (S.image Fin.val).card ≤ S.card := card_image_le
+    omega
+  rw [eq] at clean draw live
+  have safeDraw := Future.safe ne live
+  change p.issue pre _ = (Trial.pricedDraw (tree k) pre (S.image Fin.val ∪ extra)).run at issued
+  rw [issued,Trial.pricedDraw_live low clean rfl draw,Future.hit] at safeDraw
+  exact of_decide_eq_false safeDraw covered
+
+theorem concrete_law : MaskLaw (FiatShamir.combined (price Replay.route.events)) :=
+  unifiedLaw Replay.route.events
+end
+end Packed674.Columns14.JointDomain
+#print axioms Packed674.Columns14.JointDomain.quota
+#print axioms Packed674.Columns14.JointDomain.concrete_law
+'''
+    (out/'JointQuota.lean').write_text(src)
+
+    # Assign the seed and four fold tests to the recovered history.
+    src='''import JointQuota
+'''
+    s=clip('ColumnQuota','/-! ## Scheduled','/-! ## Quota').replace('Columns14.Policy','Columns14.JointDomain').replace('Domain.Good','Good').replace('Packet.HiddenOK','HiddenOK').replace('Input.Matches','Input.TrialMatches').replace('(sites k','(trial_sites k').replace('(completed_points L u k)','(fun j z h => (logged_coordinate (tree k) k (by fin_cases k <;> decide) L u j z h).symm)')
+    s=re.sub(r'\b(rowsBefore|mask_slot|chartAt|chartAt_slot)\b',r'Seed.\1',s)
+    s=s.replace('structure Posted', '''theorem Good.repeats {u : Assignment keys} (good : Good u) (k : Fin 3) :
+    ¬ Repeats 16 (coordinates u k) := by
+  obtain ⟨a,b,c⟩ := few good
+  fin_cases k
+  · exact a
+  · exact b
+  · exact c
+
+structure Posted''').replace('good.2.2.2 k','good.repeats k').replace('sel.2.2.2.2 k','sel.2.repeats k')
+    s=s.replace("keys Table.complete coordinates issue","keys Table.complete issue")
+    src+=s
+    src+='''
+section
+namespace Packed674.Columns14.JointChain
+open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
+open PackedTable Table
+open Machine BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Layer
+open Machine.Chain (piece View queryAt queryAt_mem samplesAt drawsAt seedBuffer)
+open scoped Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 10000
+variable {L : Log} {v : Proof} {k : Fin 3} {j : Fin L.length}
+'''
+    s=clip('ColumnTrail','theorem post_layer','end\nend Packed674.Columns14.Transcript').replace('Policy.','JointDomain.').replace('Packed674.Wire.seed_logged','BEEP.TrialProof.seed_logged').replace('Packed674.Wire.seed_root','BEEP.TrialProof.seed_root')
+    s=re.sub(r'\b(Seeded|Folded|seed_capture)\b',r'BEEP.TrialProof.\1',s)
+    s=re.sub(r'\b(keys|coordinates)\b',r'JointDomain.\1',s)
+    s=re.sub(r'\b(seedFeed|layerBase)\b',r'JointDomain.Replay.\1',s)
+    s=s.replace('dite_eq_left hr,trail.dataAt','dite_eq_left hr,show JointDomain.Replay.dataAt pre w k = dataAt pre w k from rfl,trail.dataAt')
+    src+=s+'''end
+end Packed674.Columns14.JointChain
+end
+#print axioms Packed674.Columns14.JointDomain.Posted.recover
+#print axioms Packed674.Columns14.JointChain.post_layer
+'''
+    (out/'JointPost.lean').write_text(src)
 
 
 if __name__=='__main__':

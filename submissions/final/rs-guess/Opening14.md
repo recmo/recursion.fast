@@ -596,3 +596,10 @@ under the layout guard and absence of full-digest ambiguity imply
 This includes the middle fold at byte 11,912 and the final fold at
 16,016 in the virtual prefix. The proof yields `Input.TrialCaptured`
 for the physical extractor input and the checked public equation.
+
+`JointTrail` identifies seed inputs and frozen log prefixes.
+`JointFrontData` proves uniqueness of the front claim using the trial
+schedule, including histories that extend past the first layer.
+The concrete event schedule now uses this claim for its weights.
+`JointPost` assigns the seed and four fold tests to a replayed layer
+and proves row recovery given its equations, coverage and visibility.
