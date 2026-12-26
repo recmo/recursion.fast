@@ -570,3 +570,8 @@ through six. It bounds candidates by 2^92, keeps the 2^-256 collision
 reserve, and checks all three joint seed windows. The guarded dispatch
 (`VTw.VwithS TrialEntry.dispatch`) accepted the 38,454-byte signed fixture
 with its original 1,071 queries. This is a functional check only.
+
+`JointFold` derives the selected message and `TrialMatches` from the
+four assigned round tests, public equations and row coverage.
+`JointRoutes` and `JointPolicy` assign the tests to replay histories
+and prove that their follow-up queries avoid the sampled domain keys.

@@ -1096,6 +1096,84 @@ end Packed674.Columns14.JointDomain.Seed
 '''
     (out/'JointSeed.lean').write_text(src)
 
+    # Generate JointFold for the shortened seed and fold schedule.
+    src='''import JointSeed
+'''
+    src+=clip('ColumnRouting','/-! ## Forward -/','/-! ## SeedPlan -/')
+    a=part(345,'def Block.Observed (b : Block)','def floor (k : Fin 3)').replace('Block.Observed','Observed')
+    a+=part(345,'variable {k : Fin 3} (x : Position k → Word)\nabbrev LayerState','def next {m n : Nat}')
+    a+=part(345,'def tail₂ (k : Fin 3)','def event₀ (s : LayerState')
+    a+='''
+def priceAt (k : Fin 3) (i : Nat) := (Trial.trialPrices (tree k))[i]?.getD 0
+
+theorem prices (k : Fin 3) (i : Fin 4) :
+    priceAt k i.val = JointPrice.cuts k i + 2 + (if i.val < 3 then JointPrice.seed k else 0) := by
+  fin_cases k <;> fin_cases i <;> decide
+'''
+    a=a[a.index('def priceAt'):]+a[:a.index('def priceAt')]
+    src=src.replace('def floor (k',a+'def floor (k')
+    src=src.replace('structure Equations',part(352,'def pureData (k : Fin 3)','theorem pure_quota')+'structure Equations')
+    src=src.replace('Packed674.Columns14.Seed','Packed674.Columns14.JointDomain.Seed').replace('Adaptive.DensePruning.Position l','JointDomain.Position l').replace('Position k','JointDomain.Position k').replace('BEEP.LayerState','LayerState').replace('Wire.priceAt (tree k)','priceAt k').replace('Wire.seedPrice (tree k)','JointPrice.seed k').replace('(cuts k','(JointPrice.cuts k').replace('= cuts k','= JointPrice.cuts k').replace('(path l)','(JointPrice.probes l)').replace('b.Observed L k','Observed b L k').replace('Input.folded_at','Input.trial_folded_at').replace('Input.Matches','Input.TrialMatches').replace('Input.matches_of_pulls','Input.trial_matches_of_pulls').replace('(size.trans large) hidden','hidden').replace('sites k pre','trial_sites k pre').replace('.prefixRow ','.trial_prefixRow ')
+    src=src.replace('  exact (show (BEEP.endpoint x a b).weight (fun _ => P) = (BEEP.endpoint x a b).claim by rw [projected_eq,endpoint_claim,hw,hc,h.target])','  change BEEP.projected b a.weight P = b.claim a.claim\n  rw [hw,hc,h.target]')
+    src=src.replace('def Observed (b : Block)','def Observed (b : BEEP.Block)').replace('target : projected b','target : BEEP.projected b')
+    src+='#print axioms Packed674.Columns14.JointDomain.Seed.recover_rows\n'
+    (out/'JointFold.lean').write_text(src)
+
+    # Generate JointRoutes for the shortened seed and fold schedule.
+    src='''import JointFold
+'''
+    src+=clip('ColumnRouting','/-! ## SeedPlan -/','/-! ## Routing -/')
+    src=src.replace('open Machine\n','open Machine Lvm6.Balanced.Table\n').replace('set_option maxRecDepth 7000','set_option maxRecDepth 10000\nattribute [local irreducible] JointDomain.keys JointDomain.coordinates JointDomain.maskLimit')
+    s=part(352,'def rowsBefore (L : Log)','def jointSeedTest')
+    s+=part(345,'theorem mask_slot {u : Assignment keys}','end\nend Packed674.Machine')
+    s+=part(348,'def chartAt (u : Assignment keys)','exact congrArg Subtype.val (f.injective ex.choose_spec)')+'exact congrArg Subtype.val (f.injective ex.choose_spec)\n\n'
+    src=src.replace('variable {k : Fin 3} (x : Position k → Word) (hm',s+'variable {k : Fin 3} (x : Position k → Word) (hm')
+    src=src.replace('Packed674.Columns14.Seed','Packed674.Columns14.JointDomain.Seed').replace('Position k','JointDomain.Position k').replace('Wire.seedPrice (tree k)','JointPrice.seed k').replace('priceAt (tree k)','priceAt k').replace('.prefixRow ','.trial_prefixRow ').replace('Assignment keys','Assignment JointDomain.keys').replace('coordinates u','JointDomain.coordinates u').replace('maskLimit u','JointDomain.maskLimit u').replace('exact choices_le','exact JointDomain.choices_le')
+    src=src.replace('Charts.rows coordinates Wire.seedRoot','Charts.rows Wire.seedRoot')
+    src=src.replace('def advanceFeed {m','abbrev Feed (m : Nat) := Log → ByteArray → Log → LayerState x m × List Packed674.Sample\ndef advanceFeed {m')
+    src+='''
+#print axioms Packed674.Columns14.JointDomain.Seed.planned_joint_seed
+#print axioms Packed674.Columns14.JointDomain.Seed.rounds_assigned
+'''
+    (out/'JointRoutes.lean').write_text(src)
+
+    # Generate JointPolicy for the shortened seed and fold schedule.
+    src='''import JointRoutes
+namespace Packed674.Columns14.JointDomain
+open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.Balanced Table Finset LeanVM.Parameters
+open Machine (Test Future Charge Dispatch)
+open Machine.Future (Draw follow)
+open scoped Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 850000
+set_option maxRecDepth 10000
+attribute [local irreducible] keys maskLimit coordinates
+'''
+    src+=part(343,'theorem follow_away {n : Nat}','theorem follow_mass')
+    src=src.replace('exact fields_ok _ _ _','exact ⟨rfl,fun a => follow_away _ a⟩')
+    src+='''
+def OrdinaryTest (t : Test) := t.excess = 0 ∧ ∀ a, Away (t.run a)
+theorem fields_ok {n : Nat} (price : Nat) (bad : Finset (Fin (n+1) → E2))
+    (h : bad.card * 2^128 ≤ price * (2^128)^(n+1)) :
+    OrdinaryTest (Test.fields price bad h) :=
+  ⟨rfl,fun a => follow_away _ a⟩
+
+theorem skip_ok : OrdinaryTest Test.skip := by
+  refine ⟨rfl,fun a => ?_⟩
+  rw [Test.skip]
+  exact trivial
+'''
+    src+=clip('ColumnRouting','def seedAt : Fin 3','end Packed674.Columns14.Policy')
+    src=src.replace('BEEP.Feed','Seed.Feed').replace('{t : Test // t.excess = 0}','{t : Test // t.excess = 0 ∧ ∀ a, Away (t.run a)}').replace('(Seed.jointSeedPlan u i pre q t).excess = 0','OrdinaryTest (Seed.jointSeedPlan u i pre q t)').replace('  · split <;> rfl\n  · rfl','  · split\n    · exact fields_ok _ _ _\n    · exact skip_ok\n  · exact skip_ok').replace('by fin_cases j <;> rfl','by fin_cases j <;> exact fields_ok _ _ _').replace('⟨Test.skip,rfl⟩','⟨Test.skip,skip_ok⟩')
+    src=src.replace('exact fields_ok _ _ _','exact ⟨rfl,fun a => follow_away _ a⟩')
+    src+='''
+end Packed674.Columns14.JointDomain
+#print axioms Packed674.Columns14.JointDomain.Route.seed
+#print axioms Packed674.Columns14.JointDomain.Route.posts
+'''
+    (out/'JointPolicy.lean').write_text(src)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
