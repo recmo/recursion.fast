@@ -542,3 +542,9 @@ and batch decoding given selected rows with at most four mismatches.
 `JointLayer` builds on `JointPath`. Its `TrialMatches.decode` proves
 selection of distinct visible coordinates and reconstruction on each
 shortened domain given the degree, visibility, repetition and error bounds.
+
+`JointCarry` proves that the 2^25-stride scan preserves unconsumed
+domains and stored challenges. `JointRun` proves `Input.TrialFacts.run`
+from a fresh extractor tape through all three decoders. Its hypotheses
+include the actual tagged polynomial source, replay history, root entries
+and `TrialMatches` at each cutoff. The accepted-log proof must supply them.

@@ -819,6 +819,45 @@ end Packed674.Machine
     src+='#print axioms Packed674.Columns14.Input.TrialMatches.decode\n'
     (out/'JointLayer.lean').write_text(src)
 
+    # Preserve remaining scan regions and challenge data across layers.
+    src='''import JointLayer
+import Batteries.Tactic.OpenPrivate
+open private Lvm6.Balanced.JointScan.init_loop from JointScan
+open private Lvm6.Balanced.JointScan.run_loop from JointScan
+'''
+    src+=part(338,'namespace Lvm6.Balanced.DomainLog\nopen RecursionFast Lvm Lvm.T Lvm.X Lvm6.CompactB Lvm6.X Lvm6.CombinedCert\nset_option autoImplicit false\nset_option maxHeartbeats 450000\nset_option maxRecDepth 7000\n\ndef AwayFrom','end ScopePackedExtScanFrame')
+    src+=part(335,'section ScopePackedScanLive','section ScopePackedExtPasses')
+    src+=part(353,'namespace Packed674.Machine.Cascade\nopen RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert\nopen Lvm6.Balanced RowFold Adaptive.DensePruning Layer DomainLog\nopen LeanVM.Parameters LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir\nset_option autoImplicit false\nset_option maxHeartbeats 550000\nset_option maxRecDepth 7000\n\nvariable {c : Digest} {π : Proof} {L : Log} {r : Reader c π L} {e : BEEP.Execution}\n  {M N : Mem} {n m : Nat} {k : Fin 3}\n\n-- n unread','def Points (k : Fin 3)')
+    src+=part(353,'structure Carry (n m : Nat)','end Packed674.Machine.Cascade')
+    src+=part(353,'theorem InitFrame.points','theorem across_chain')
+    src+=part(354,'structure Start (k : Fin 3)','structure Loaded (k : Fin 3)')
+    src+=part(354,'theorem scan_layer (k : Fin 3)','theorem read_layer')
+    src+='end Packed674.Machine.Cascade\n'
+    src=src.replace('DomainLog','JointScan').replace('2^24','2^25').replace('2^23','2^24').replace('Position k','Packed674.Columns14.JointDomain.Position k').replace('(tree k).count','Columns14.Trial.sites (tree k)').replace('Layer.extract_point','Layer.extract_trial_point').replace('fin_cases k <;> simp [domainSize,groups] at * <;> omega','rw [← hi]; have := Layer.trial_groups (tree k); omega')
+    names='scan_exact Held Fixed Clear Carry Points Start scan_layer'.split()
+    src=re.sub(r'\b('+'|'.join(names)+r')\b',lambda m:'trial_'+m[0],src).replace('InitFrame.points','InitFrame.trial_points')
+    src+='#print axioms Packed674.Machine.Cascade.trial_scan_layer\n'
+    (out/'JointCarry.lean').write_text(src)
+
+    # Execute the three tagged layers from a fresh machine tape.
+    src='''import JointCarry
+section
+'''
+    src+=clip('ColumnLayers','namespace Packed674.Columns14.Input\nopen RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm.FS','def blocks (e : BEEP.Execution)')
+    src+=clip('ColumnLayers','def Captured (π : Proof)','end Packed674.Columns14.Input')
+    src+='end Packed674.Columns14.Input\nend\n'
+    src+=clip('ColumnLayers','/-! ## Layers -/','def body14')
+    src+=clip('ColumnLayers','def beforeEmit : XIR','theorem terminal_eq_of_seq')
+    src+=clip('ColumnLayers','def body14','end Packed674.Columns14.Input')+'end Packed674.Columns14.Input\nend\n'
+    src=src.replace('DomainLog','JointScan').replace('Transcript.','JointChain.').replace('(virtual14 π)','(JointPrefix.virtual14 π)').replace('JointChain.Captured','JointChain.HistoryPlaceholder').replace('Position k','JointDomain.Position k').replace('Position 2','JointDomain.Position 2').replace('HighBytes k π p','PolyLog.Source k π L p').replace('RootBytes k','JointInput.RootBytes k').replace('f.points ','f.trial_points ').replace('Machine.level','Machine.trial_level').replace('stageInputs_sem','Tagged.stageInputs_sem').replace('stageInputs ','Tagged.stageInputs ').replace('prepareInputs','Tagged.prepareInputs')
+    names='Held Carry Points Start scan_exact scan_layer decodeLayer ingest load'.split()
+    src=re.sub(r'\b('+'|'.join(names)+r')\b',lambda m:'trial_'+m[0],src)
+    names='Matches Loaded14 read14 Captured init14 init14_sem init14_scan body14 next14 layers14 beforeEmit beforeEmit_layers beforeEmit_layers_of_seq LayerFacts last14 early14 Facts'.split()
+    src=re.sub(r'\b('+'|'.join(names)+r')\b',lambda m:'Trial'+m[0][0].upper()+m[0][1:],src).replace('JointChain.HistoryPlaceholder','JointChain.Captured')
+    src=src.replace('df.trial_points ', 'Machine.Cascade.InitFrame.trial_points df ').replace('f.trial_points ', 'Machine.Cascade.InitFrame.trial_points f ').replace('highCount k','JointInput.highCount k')
+    src+='#print axioms Packed674.Columns14.Input.TrialFacts.run\n'
+    (out/'JointRun.lean').write_text(src)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
