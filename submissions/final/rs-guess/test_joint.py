@@ -39,6 +39,25 @@ class ModelTests(unittest.TestCase):
         self.assertLess(miss,2**-40)
         self.assertEqual(round(trials),106559627)
 
+    def test_replay_budget(self):
+        self.assertEqual(j.replay_budget([j.U]*3),3)
+        for t in (j.U//2,j.U//1000,1):
+            # For two equal tickets the exact tail after n draws is the
+            # probability of zero or one successes.
+            from math import exp, log1p
+            p = t/j.U
+            n = j.replay_budget([t,t])
+            self.assertLessEqual(exp(n*log1p(-p))*(1+n*p/(1-p)),.01)
+            self.assertLess(n,11/p)
+            self.assertLess(j.replay_budget([t]),n)
+            self.assertGreater(j.replay_budget([t,t],.001),n)
+
+    def test_timed(self):
+        (score,model), = j.search([],timed=True)
+        self.assertEqual(model.layers,j.BASE)
+        self.assertAlmostEqual(score[1],sum(l.n*w for l,w in zip(j.BASE,j.COMMIT)))
+        self.assertEqual(score[3],j.replay_budget(j.wire_thresholds(j.BASE)))
+
     def test_wire(self):
         ts = j.wire_thresholds(j.BASE)
         self.assertEqual([ts[k] for k in (0,1,6,8,13,15)],

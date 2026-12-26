@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from fractions import Fraction as F
 from functools import cache
 from itertools import product
-from math import ceil, exp
+from math import ceil, exp, expm1, log, log1p
 from typing import NamedTuple
 
 R = 1 << 40
@@ -195,12 +195,50 @@ class Model:
         return size,sum(l.n for l in self.layers),trials,variance,miss,bits
 
 
-def frontier(options):
+def replay_budget(ts, risk=.01):
+    """Chernoff upper estimate of a trial quantile for independent searches.
+
+    For a geometric wait on {1,2,...}, E exp(sX) = p/(p+expm1(-s)).
+    Minimize (log M(s) - log risk)/s on the common finite domain.
+    Floating point, for ranking only. Nonce exhaustion is priced separately.
+    """
+    if not ts or not 0 < risk < 1 or not all(0 < t <= U for t in ts):
+        raise ValueError('invalid thresholds or tail probability')
+    if min(ts) == U:
+        return len(ts)
+    ps = [t/U for t in ts]
+    lo,hi = 0., -log1p(-min(.99,min(ps)))
+    best = float('inf')
+    for _ in range(48):
+        s = (lo+hi)/2
+        delta = expm1(-s)
+        if min(ps)+delta <= 0:
+            hi = s
+            continue
+        value = (-log(risk)-sum(log1p(delta/p) for p in ps))/s
+        best = min(best,value)
+        if sum(exp(-s)/(p+delta) for p in ps) < value:
+            lo = s
+        else:
+            hi = s
+    return ceil(best)
+
+
+# Per-leaf seconds from the three domain+prepare, CRT+leaves and upper
+# node timings of the local AVX2 signed joint run. Linear extrapolation.
+COMMIT = (13.572553949/15204352, 2.168841503/3801088, .907463483/2752512)
+
+
+def frontier(options, *, timed=False):
     keep = []
     for layers in product(*options):
         model = Model(layers)
         size,n,trials,var,miss,_ = model.metrics()
-        score = (size,n,trials,var)
+        if timed:
+            seconds = sum(l.n*c for l,c in zip(layers,COMMIT))
+            score = (size,seconds,trials,replay_budget(wire_thresholds(layers)))
+        else:
+            score = (size,n,trials,var)
         if miss > 2**-40 or any(all(a<=b for a,b in zip(row,score)) for row,_ in keep):
             continue
         keep = [(row,m) for row,m in keep if not all(a<=b for a,b in zip(score,row))]
@@ -208,7 +246,7 @@ def frontier(options):
     return sorted(keep, key=lambda x:x[0])
 
 
-def search(covers):
+def search(covers, *, timed=False):
     options = [[x] for x in BASE]
     for cover in covers:
         i,n,m,b = (cover[key] for key in ('layer','n','m','bits'))
@@ -216,12 +254,19 @@ def search(covers):
         for q in ((15,16),(11,12),(8,9))[i]:
             if charge(i,m,q)<=1841:
                 options[i].append(Layer(n,q,m,b,0,g,c))
-    return frontier(options)
+    return frontier(options,timed=timed)
 
 
 if __name__ == '__main__':
     import sys,json
     from pathlib import Path
+    if sys.argv[1:2] == ['--timed']:
+        covers = [json.loads(Path(p).read_text()) for p in sys.argv[2:]]
+        for (size,seconds,trials,tail),model in search(covers,timed=True):
+            print(' '.join(f'{l.n}/{l.draws}/{l.agreement}/{l.bits}' for l in model.layers),
+                  f'{float(size):.2f} B, {seconds:.3f} commitment s, '
+                  f'{float(trials)/1e6:.3f} M mean, {tail/1e6:.3f} M p99 upper estimate')
+        sys.exit()
     if len(sys.argv)>1:
         for (size,n,trials,var),model in search([json.loads(Path(p).read_text()) for p in sys.argv[1:]]):
             print(' '.join(f'{l.n}/{l.draws}/{l.agreement}/{l.bits}' for l in model.layers),

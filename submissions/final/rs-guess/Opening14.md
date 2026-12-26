@@ -350,3 +350,19 @@ paths and public projection. Changing one bit of the signature, tag,
 last opening byte or final statement caused rejection in each case.
 This is an interpreter test of the executable reader. The scored badge
 and the end-to-end certificate for 15/12/9 are still outstanding.
+
+### Commitment and replay projections
+
+Run `python3 -B joint.py --timed l[012]-*.json` on the generated covers.
+The four objectives are expected uncompressed bytes, estimated commitment
+seconds, expected mandatory trials and a Chernoff upper estimate of the
+99th percentile of mandatory trials. The latter uses independent geometric
+waiting times and floating-point arithmetic. The separate nonce exhaustion
+filter still applies. These are planning estimates, outside the soundness proof.
+
+The 13 covers produced 102 nondominated combinations under this model.
+For 15/12/9 the estimates are 39,027.33 bytes, 16.649 seconds, 11.427M
+mean trials and 43.339M for the tail. Using the baseline L1 with 11 openings
+and keeping the same L0 and L2 saves about 363 bytes but increases commitment
+time to 19.27 seconds and the tail to about 162M trials. Per-layer rates
+extrapolate linearly from one local AVX2 signed run and omit other stream work.
