@@ -4,12 +4,21 @@ set -euo pipefail
 native=$(realpath "${1:?entry containing prover/ from terminal/package-native.sh}")
 out=$(realpath -m "${2:?fresh output directory}")
 tail -n4 "$native/prover/unified-accelerated.s" | grep -Fx '# terminal-cpu=v4'
-tail -n1 "$native/prover/unified-accelerated.s" | grep -Fx '# unified-wire=fast11-compact'
+wire=$(tail -n1 "$native/prover/unified-accelerated.s")
+case $wire in
+    '# unified-wire=fast11-compact'|'# unified-wire=fast14-compact-15-12-9') ;;
+    *) echo "Unknown terminal wire format" >&2; exit 2 ;;
+esac
 grep -Fq '.Lunsupported_terminal:' "$native/prover/dispatch.s"
 mkdir "$out"
 entry="$out/submissions/final"
 mkdir -p "$entry/prover"
-cp -R submissions/final/{claim.json,lean} "$entry/"
+cp submissions/final/claim.json "$entry/"
+if [[ $wire == '# unified-wire=fast14-compact-15-12-9' ]]; then
+    python3 -B submissions/final/rs-guess/package_joint.py "$entry/lean"
+else
+    cp -R submissions/final/lean "$entry/"
+fi
 cp "$native"/prover/*.s "$entry/prover/"
 python3 -I scripts/source-rule.py "$entry/lean"
 (

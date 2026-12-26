@@ -7,6 +7,14 @@ stage=$(realpath "${PACKED674_STAGE:-.lake/674work/native-agent/release}")
 out=$(realpath -m "${1:?driver build directory}")
 matrix=$(realpath "${2:?compact terminal matrix}")
 columns=${TERMINAL_COLUMNS:-11}
+wire=fast$columns-compact
+if [[ -n ${TERMINAL_DRAWS:-} ]]; then
+    if [[ $columns != 14 || $TERMINAL_DRAWS != 15-12-9 ]]; then
+        echo "TERMINAL_DRAWS=15-12-9 requires TERMINAL_COLUMNS=14" >&2
+        exit 2
+    fi
+    wire=$wire-$TERMINAL_DRAWS
+fi
 case $columns in
     11) ;;
     14)
@@ -23,6 +31,10 @@ cp "$stage/src/crates/r3core/examples/packed674/service.rs" "$out/src/"
 python3 -B "$u/terminal/stage_fast11.py" "$stage/src/crates" "$out/src/terminal" "$matrix"
 if [[ $columns == 14 ]]; then
     python3 -B submissions/final/rs-guess/stage_opening.py --terminal "$out/src/terminal"
+fi
+if [[ -n ${TERMINAL_DRAWS:-} ]]; then
+    python3 -B submissions/final/rs-guess/stopping.py --recover --target 38388 \
+        --stage "$out/src/terminal"
 fi
 cp "$matrix" "$out/src/terminal/matrix.bin"
 {
@@ -59,7 +71,7 @@ if [[ -n ${FINAL_ASM:-} ]]; then
         --emit=asm -C linker-plugin-lto=no
     python3 -B "$stage/src/tools/asm-compat.py" "$out"/target/release/deps/unified_final-*.s "$out/final.tmp"
     python3 -B "$stage/src/tools/suffix-asm.py" "unified$FINAL_ASM" "$out/final.tmp" "$out/final.s"
-    printf '\n# terminal-cpu=%s\n\n# unified-wire=fast%s-compact\n' "${UNIFIED_CPU:-v4}" "$columns" >> "$out/final.s"
+    printf '\n# terminal-cpu=%s\n\n# unified-wire=%s\n' "${UNIFIED_CPU:-v4}" "$wire" >> "$out/final.s"
     exit
 fi
 static=()

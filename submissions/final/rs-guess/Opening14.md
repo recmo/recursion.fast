@@ -671,3 +671,41 @@ from all 54 modules together against the imported baseline. All 11
 `test_joint` model tests passed. This checks the experimental submission. Packaging
 it for the scored entry, running the full harness certificate gate and
 measuring the compiled badge remain release checks.
+
+### Packaging the 15/12/9 candidate
+
+Use the repository development shell with NumPy and SciPy available to
+Python. Start at the repository root with the packed release, matrix and
+handoff assembly described above. The generator reads the original
+list-bound templates from commit `4b7ec16e9be0b6dc705023800aac6b3ccdc8a71c`.
+The three inputs in `joint_covers.json` are the integer covers from
+the layer search. Lean checks the inequalities again during the build.
+
+```bash
+u=submissions/final/packed674/unified
+export PACKED674_STAGE=/path/to/packed-release
+export TERMINAL_COLUMNS=14 TERMINAL_DRAWS=15-12-9 UNIFIED_CPU=v4
+out=$(mktemp -d .lake/joint.XXXXXXXX)
+bash "$u/terminal/package-native.sh" "$out/build" "$matrix" "$out/native" "$handoff"
+bash "$u/package.sh" "$out/native" "$out/package"
+(cd "$out/package" && sha256sum -c SHA256SUMS)
+```
+
+The staged native terminal uses coefficient recovery and a selection
+target of 38,388 bytes to reproduce the signed fixture's policy tables.
+The archive `unified.tar.gz` contains only the scored files under
+`submissions/final`. Unpack it into a fresh harness tree with an empty
+submission directory, then run `rf-cert final`. The packaging script
+selects `TrialEntry.certified` from the assembly marker. Leaving both
+layout variables unset retains the 11-column packaging path.
+
+For local replay build the standalone driver using the same two layout
+variables with `FINAL_ASM` and `UNIFIED_CPU` unset. Source
+`terminal/cpu.sh` and set `FINAL_FLAGS="$RUSTFLAGS -C target-feature=+crt-static"`
+for `terminal/build-final.sh`. With a five-step signed stream and a
+successful certificate directory, measure the compiled verifier using
+`python3 -B "$u/check_final.py" "$run" "$oracle" "$stream" --steps 5`.
+On Nix systems add `--loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"`
+when needed. The script checks the verifier digest, pins one core, runs
+three warmed processes, then checks two wrong statements and one altered
+opening.

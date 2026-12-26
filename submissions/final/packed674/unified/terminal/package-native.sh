@@ -19,7 +19,12 @@ fi
 if [[ ${LINK_PREBUILT:-0} != 1 ]]; then
     FINAL_ASM=accelerated bash "$t/build-final.sh" "$build/asm-accelerated" "$matrix"
 fi
-tail -n1 "$build/asm-accelerated/final.s" | grep -Fx '# unified-wire=fast11-compact'
+case ${TERMINAL_COLUMNS:-11}/${TERMINAL_DRAWS:-} in
+    11/) wire=fast11-compact ;;
+    14/15-12-9) wire=fast14-compact-15-12-9 ;;
+    *) echo "Unsupported terminal layout" >&2; exit 2 ;;
+esac
+tail -n1 "$build/asm-accelerated/final.s" | grep -Fx "# unified-wire=$wire"
 python3 -B "$t/assemble_final.py" "$stage/submissions/final/prover" \
     "$handoff" "$build" "$entry/prover" --step "$step"
 python3 -B "$t/cpu_floor.py" "$entry/prover" "${UNIFIED_CPU:-v4}"
