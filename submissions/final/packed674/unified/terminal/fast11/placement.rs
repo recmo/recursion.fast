@@ -4,8 +4,6 @@ use super::{
     typed::{Matrix, Witness},
 };
 
-pub const SUFFIX: usize = 5 * 16;
-
 pub fn pages() -> [usize; layout::COUNT] {
     std::array::from_fn(|i| {
         let p = match layout::packed(i) {

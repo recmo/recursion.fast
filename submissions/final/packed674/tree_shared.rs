@@ -97,6 +97,12 @@ pub fn positions(o: &dyn Oracle, i: usize, mut hash: Digest) -> (Vec<usize>, Dig
         first = false;
     }
 }
+// This is the serialized opening width. The fold always uses the full row,
+// and only the final opening reconstructs its last extension-field element.
+pub(super) const fn opening_bytes(i: usize) -> usize {
+    LEVELS[i].row_bytes - if i == 2 { 16 } else { 0 }
+}
+
 impl Tree {
     // Folding consumes the message. Keep its coefficients, not the much
     // larger CRT plan, and evaluate only the requested rows in query order.
@@ -123,7 +129,7 @@ impl Tree {
     pub fn open(&self, i: usize, pos: &[usize], rows: &[[F64; 32]]) -> Vec<u8> {
         let mut result = vec![];
         for row in rows {
-            row_bytes(&row[..if i == 2 { 30 } else { 32 }], &mut result);
+            row_bytes(&row[..opening_bytes(i) / 8], &mut result);
         }
         for node in path(i, pos) {
             result.extend_from_slice(&self.nodes[node][..24]);
@@ -151,7 +157,7 @@ pub fn check(
     let mut live = BTreeMap::new();
     for &p in pos {
         let x = domain::point(o, i, p)?.0;
-        let mut data = take(input, if i == 2 { 240 } else { 256 })?.to_vec();
+        let mut data = take(input, opening_bytes(i))?.to_vec();
         let mut row = data
             .chunks_exact(16)
             .map(|s| E::from_limbs(codec::get_e(s)))

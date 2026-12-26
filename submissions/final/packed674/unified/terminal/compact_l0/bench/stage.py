@@ -23,21 +23,11 @@ verifier = {{ path = "{crates}/verifier" }}
 primitives = {{ package = "experimental_primitives", path = "{crates}/primitives" }}
 parallel = {{ package = "experimental_parallel", path = "{crates}/parallel" }}
 """)
-    # Only the tree, schedule and domain sampler are needed. No matrix or signing fixture.
-    suffix, = (line for line in (fast / "placement.rs").read_text().splitlines()
-               if line.startswith("pub const SUFFIX:"))
-    if baseline:
-        suffix = "pub const SUFFIX: usize = 64;"
-    mod = (fast / "mod.rs").read_text()
-    imports = mod[:mod.index("mod batch;")]
-    imports = imports.replace("Transcript, ", "").replace("reader::{Reader, cap, dot}", "reader::dot")
-    (src / "main.rs").write_text(
-        imports + "mod tree;\nmod placement { " + suffix + " }\n"
-        + mod[mod.index("const N:"):mod.index('include!("opening.rs")')]
-        + mod[mod.index("mod domain {"):]
-        + "\nfn main() { tree::bench(); }\n")
-    tree = (fast / "tree.rs").read_text()
-    (src / "tree.rs").write_text(tree[:tree.index("pub fn choose(")] + (here / "bench.rs").read_text())
+    for name in ("domain", "profile", "tree"):
+        shutil.copyfile(fast / f"{name}.rs", src / f"{name}.rs")
+    shutil.copyfile(here / "bench.rs", src / "bench.rs")
+    suffix = "const SUFFIX: usize = 64;" if baseline else "use profile::SUFFIX;"
+    (src / "main.rs").write_text(suffix + "\n" + (here / "main.rs").read_text())
     shutil.copyfile(packed / "tree_shared.rs", src / "tree_shared.rs")
 
 

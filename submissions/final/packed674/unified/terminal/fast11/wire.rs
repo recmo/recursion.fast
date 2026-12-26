@@ -1,22 +1,32 @@
 //! Convert the prover's transcript order to the verifier's logical layout.
 //! The sparse transport is applied only after the fixed fields and paths are in place.
-use super::front;
+use super::{LEVELS, front, tree::opening_bytes};
 
 pub const FRONT: usize = front::PACKED;
 pub const HEADER: usize = 840;
 pub const SEED: usize = 136;
 pub const OPENING: usize = SEED + front::LOGICAL - HEADER;
 
-// Row starts are relative to the seed. L2 reconstructs its last field.
+// Each level sends its reductions and query nonce, then the opened rows.
+// Only L2 omits the final field, which the reader reconstructs.
+pub(super) const L0_ROWS: usize = LEVELS[0].queries;
 pub(super) const L0_START: usize = FRONT + 1_216;
-pub(super) const L0_ROWS: usize = 17;
-pub(super) const ROW: usize = 256;
-const ENDS: [usize; 3] = [
-    L0_START + L0_ROWS * ROW,
-    FRONT + 6_600 + 11 * ROW,
-    FRONT + 12_360 + 9 * (ROW - 16),
-];
-pub const FIXED: usize = ENDS[2];
+pub(super) const L1: usize = L0_START + L0_ROWS * opening_bytes(0);
+pub(super) const L2: usize = L1 + 1_032 + LEVELS[1].queries * opening_bytes(1);
+pub const FIXED: usize = L2 + 2_944 + LEVELS[2].queries * opening_bytes(2);
+const ENDS: [usize; 3] = [L1, L2, FIXED];
+
+/// Write a bounded nonce into a zeroed bit stream, least significant bit first.
+pub(super) fn write_nonce(dst: &mut [u8], bit: &mut usize, value: u64, width: usize) -> Option<()> {
+    if value >= 1u64 << width {
+        return None;
+    }
+    for j in 0..width {
+        dst[*bit / 8] |= (((value >> j) & 1) as u8) << (*bit % 8);
+        *bit += 1;
+    }
+    Some(())
+}
 
 /// Move only the sibling paths. The verifier still reads the original seed and fields.
 pub fn assemble(header: &[u8], body: &[u8], sizes: [usize; 3]) -> Vec<u8> {

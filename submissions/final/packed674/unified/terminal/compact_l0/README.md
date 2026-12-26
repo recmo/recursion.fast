@@ -143,7 +143,7 @@ at the payload boundary. [Prefix lookup](../../../../lean/PackedBundle0320.lean)
 expands the same bytes. This keeps the five-byte header out of the fold.
 
 The terminal program has 456,437 instructions, 64 fewer than before.
-[The exact size proof](../../../../lean/SparsePack029.lean) gives 1,017,172
+[The exact size proof](../../../../lean/UnifiedCertificate.lean) gives 1,017,172
 instructions for the complete extractor. [Solution](../../../../lean/Solution.lean)
 uses the existing claim and recursive wiring.
 

@@ -8,7 +8,7 @@
   definition (`declared` copied verbatim).
 -/
 import RecursionFast.Contract
-import SparsePack030
+import TerminalWiring
 
 namespace RecursionFast.Challenge
 open RecursionFast

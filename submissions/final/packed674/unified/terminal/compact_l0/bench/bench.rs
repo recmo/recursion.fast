@@ -23,7 +23,7 @@ pub fn bench() {
             })
             .collect();
         if let Some(dir) = std::env::args().nth(1) {
-            if keep == 256 - placement::SUFFIX {
+            if keep == leaf_bytes(0) {
                 fixture(&o, &f, &dir);
             }
             continue;
@@ -31,7 +31,7 @@ pub fn bench() {
         let mut roots = [None; 2];
         for run in 0..6 {
             let variant = [0, 1, 1, 0, 0, 1][run];
-            let bytes = [256, keep][variant];
+            let bytes = [ROW, keep][variant];
             let start = Instant::now();
             let tree = build_width(&o, 0, &f, bytes);
             let elapsed = start.elapsed();
@@ -110,7 +110,7 @@ fn fixture(o: &dyn Oracle, f: &[E], dir: &str) {
     };
     let capture = Recorder(o, Default::default());
     let verify = |proof: &[u8]| {
-        let (mut data, mut paths) = proof.split_at(256 * pos.len());
+        let (mut data, mut paths) = proof.split_at(ROW * pos.len());
         check(&capture, 0, &pos, root, &fold, &[], &mut data, &mut paths).is_some()
             && data.is_empty()
             && paths.is_empty()

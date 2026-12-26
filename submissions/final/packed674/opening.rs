@@ -61,8 +61,8 @@ fn open(tr: &mut Transcript, bound: Bound, weights: &[E], target: E) -> [usize; 
         assert_eq!(last, tr.state());
         let opened = cur.opened_rows(i, &pos);
         let payload = cur.open(i, &pos, &opened);
-        path_sizes[i] = payload.len() - (if i == 2 { 240 } else { 256 }) * l.queries;
-        let bound = if i < 2 { 256 * l.queries } else { 0 };
+        path_sizes[i] = payload.len() - tree::opening_bytes(i) * l.queries;
+        let bound = if i < 2 { l.row_bytes * l.queries } else { 0 };
         tr.absorb(&payload[..bound]);
         tr.write_unabsorbed(&payload[bound..]);
         eprintln!(
@@ -143,7 +143,7 @@ fn read_opening(
         rd.state = last;
         if i < 2 {
             rd.pending
-                .extend_from_slice(rd.body.get(..256 * l.queries)?);
+                .extend_from_slice(rd.body.get(..l.row_bytes * l.queries)?);
         }
         let rows = tree::check(o, i, &pos, root, &fold, &high, &mut rd.body, &mut paths)?;
         if i == 2 {

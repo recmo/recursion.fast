@@ -2,35 +2,59 @@
 // The commitment seed group is interleaved by the transcript, not the wire.
 use super::batch;
 
-fn slots() -> impl Iterator<Item = (usize, usize)> {
-    // Header and three sponge phases, followed by typed rows and wiring.
-    let rounds = |count, words, bits| std::iter::repeat_n([(0, words), (3, bits)], count).flatten();
-    let segment = || rounds(15, 4, 7).chain(rounds(9, 6, 7)).chain(rounds(1, 8, 8));
-    rounds(1, 102, 11)
-        .chain(rounds(15, 6, 7))
-        .chain(rounds(9, 8, 8))
-        .chain(rounds(1, 18, 8))
-        .chain(segment())
-        .chain(segment())
-        .chain(std::iter::repeat_n((3, 6), 20))
-        .chain(rounds(20, 4, 7))
-        .chain([(0, 6), (3, 7)])
-        .chain(rounds(21, 4, 7))
-        .chain([(0, 2), (3, 7)])
-        .chain(rounds(batch::ROUNDS, 2, 7))
-        .chain([(3, 20)])
+// Each round sends a fixed number of words followed by one bounded nonce.
+// (repetitions, data words, nonce bits), in transcript order.
+const ROUNDS: &[(usize, usize, usize)] = &[
+    (1, 102, 11),
+    (15, 6, 7),
+    (9, 8, 8),
+    (1, 18, 8),
+    (15, 4, 7),
+    (9, 6, 7),
+    (1, 8, 8),
+    (15, 4, 7),
+    (9, 6, 7),
+    (1, 8, 8),
+    (20, 0, 6),
+    (20, 4, 7),
+    (1, 6, 7),
+    (21, 4, 7),
+    (1, 2, 7),
+    (batch::ROUNDS, 2, 7),
+    (1, 0, 20),
+];
+
+fn rounds() -> impl Iterator<Item = (usize, usize)> {
+    ROUNDS
+        .iter()
+        .flat_map(|&(count, words, bits)| std::iter::repeat_n((8 * words, bits), count))
 }
 
-// Each batch round sends one field element and a seven-bit nonce.
-// A final twenty-bit nonce chooses the scale.
-const DATA: usize = 5592 + 16 * batch::ROUNDS;
-const BITS: usize = 969 + 7 * batch::ROUNDS + 20;
-pub const LOGICAL: usize = 6720 + 24 * batch::ROUNDS + 8;
+const SIZES: (usize, usize, usize) = {
+    let (mut data, mut bits, mut logical) = (8, 0, 24);
+    let mut i = 0;
+    while i < ROUNDS.len() {
+        let (count, words, width) = ROUNDS[i];
+        data += count * words * 8;
+        bits += count * width;
+        logical += count * (words + 1) * 8;
+        i += 1;
+    }
+    (data, bits, logical)
+};
+const DATA: usize = SIZES.0;
+const BITS: usize = SIZES.1;
+pub const LOGICAL: usize = SIZES.2;
 pub const PACKED: usize = DATA + (BITS - 48).div_ceil(64) * 8;
 
 const MAGIC: &[u8; 8] = b"Slvm6\0\0\x03";
 fn header() -> Vec<u8> {
-    [MAGIC.as_slice(), &1u64.to_le_bytes(), &131072u64.to_le_bytes()].concat()
+    [
+        MAGIC.as_slice(),
+        &1u64.to_le_bytes(),
+        &131072u64.to_le_bytes(),
+    ]
+    .concat()
 }
 
 pub fn pack(logical: &[u8]) -> Option<Vec<u8>> {
@@ -38,23 +62,17 @@ pub fn pack(logical: &[u8]) -> Option<Vec<u8>> {
     let mut data = vec![0; 8];
     let mut stream = [0u8; PACKED - DATA + 6];
     let mut bit = 0;
-    for (tag, n) in slots() {
-        if tag == 0 {
-            let (block, rest) = input.split_at_checked(8 * n)?;
-            data.extend_from_slice(block);
-            input = rest;
-        } else {
-            let (block, rest) = input.split_at_checked(8)?;
-            let nonce = u64::from_le_bytes(block.try_into().ok()?);
-            if tag != 3 || nonce >= 1 << n {
-                return None;
-            }
-            for j in 0..n {
-                stream[bit / 8] |= (((nonce >> j) & 1) as u8) << (bit % 8);
-                bit += 1;
-            }
-            input = rest;
-        }
+    for (bytes, width) in rounds() {
+        let (block, rest) = input.split_at_checked(bytes)?;
+        data.extend_from_slice(block);
+        let (nonce, rest) = rest.split_at_checked(8)?;
+        super::wire::write_nonce(
+            &mut stream,
+            &mut bit,
+            u64::from_le_bytes(nonce.try_into().ok()?),
+            width,
+        )?;
+        input = rest;
     }
     if !input.is_empty() || bit != BITS || data.len() != DATA {
         return None;
@@ -69,15 +87,15 @@ pub fn pack(logical: &[u8]) -> Option<Vec<u8>> {
 // Every nonce exercises its top bit, including across word boundaries.
 pub fn fixture(path: &str) {
     let mut logical = header();
-    for (i, (tag, n)) in slots().enumerate() {
-        if tag == 0 {
-            for j in 0..8 * n {
-                logical.push((i * 37 + j * 71) as u8);
-            }
-        } else {
-            let nonce = (1u64 << (n - 1)) | ((i as u64 * 11) % (1 << n));
-            logical.extend_from_slice(&nonce.to_le_bytes());
+    let mut i = 0;
+    for (bytes, width) in rounds() {
+        if bytes != 0 {
+            logical.extend((0..bytes).map(|j| (i * 37 + j * 71) as u8));
+            i += 1;
         }
+        let nonce = (1u64 << (width - 1)) | ((i as u64 * 11) % (1 << width));
+        logical.extend_from_slice(&nonce.to_le_bytes());
+        i += 1;
     }
     let wire = pack(&logical).unwrap();
     assert_eq!((logical.len(), wire.len()), (LOGICAL, PACKED));
