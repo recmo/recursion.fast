@@ -180,7 +180,7 @@ theorem taggedQuery_restore {q tag : ByteArray} {L : Log} {d : Digest} (π : Pro
   rw [Recover9.locate_eq mem len unique]
   rfl
 
-def trialLast (base : Nat) (lambda : FE2) (s : PartialOpening) : Read Equation := do
+def trialLast (token : ByteArray) (base : Nat) (lambda : FE2) (s : PartialOpening) : Read Equation := do
   let (cs,ss,y) ← trialFolds .last s.next.2 s.target
   let c ← get
   guard (c.k = Recover9.omitted - 1024 ∧ c.pending.isEmpty ∧ ss.size = 9)
@@ -193,7 +193,8 @@ def trialLast (base : Nat) (lambda : FE2) (s : PartialOpening) : Read Equation :
   guard (highBlock high 1552)
   let poly := tailPoly high
   guard (ss.all (fun sample => terminalCheck sample poly))
-  let some tag ← oracle (taggedQuery (digestBytes c.st ++ high) (raw.extract 1024 1056))
+  -- Bind the answer to the same physical bytes the extractor scans.
+  let some tag ← oracle (taggedQuery (digestBytes c.st ++ high) token)
     | failure
   modify fun state => { state with st := tag, pending := .empty }
   let _ ← trialRows .last s.next.1 cs poly
@@ -201,16 +202,16 @@ def trialLast (base : Nat) (lambda : FE2) (s : PartialOpening) : Read Equation :
   guard (c.k = base+13768 ∧ c.path = c.pi.size)
   return equation s lambda cs y poly
 
-def trialOpening14 (base : Nat) (target : FE2) (initial : Digest × Array Sample) :
+def trialOpening14 (token : ByteArray) (base : Nat) (target : FE2) (initial : Digest × Array Sample) :
     Read Equation := do
   let answers ← takeBytes 48
   let lambda ← group 4
   let a ← trialEarly .first (start initial target answers lambda)
   let b ← trialEarly .middle a
-  trialLast base lambda b
+  trialLast token base lambda b
 
 open Lvm.T Lvm6 Lvm6.V Lvm6.CompactB Lvm6.Subfield32.Fast
-def trialAfterSeedWith (live : Bool) (capture : Hdr → VF Compact.Result) (front : ByteArray) (c : Packed674.Wire.Cursor)
+def trialAfterSeedWith (token : ByteArray) (live : Bool) (capture : Hdr → VF Compact.Result) (front : ByteArray) (c : Packed674.Wire.Cursor)
     (initial : Digest × Array Sample) (check : Hdr → Compact.Result → Equation → Bool) : OProg Bool :=
   let ns : NS := ⟨840,c.pending,c.st,[],[],[],0⟩
   driveN front [] Front.schedule ns fun last =>
@@ -220,15 +221,15 @@ def trialAfterSeedWith (live : Bool) (capture : Hdr → VF Compact.Result) (fron
     | some (r,[]) =>
       let target := (r.outputs x).1
       let cursor := { c with st := last.st, pending := last.buf }
-      ((trialOpening14 Front.packedSize target initial).run.run cursor).bind fun result =>
+      ((trialOpening14 token Front.packedSize target initial).run.run cursor).bind fun result =>
         match result.1 with
         | some eq => .ret (check x r eq)
         | none => .ret false
     | _ => .ret false
 
-def trialAfterSeed14 := trialAfterSeedWith Unified.Terminal.liveOk (Compact.capture Compact.eval)
+def trialAfterSeed14 (token : ByteArray) := trialAfterSeedWith token Unified.Terminal.liveOk (Compact.capture Compact.eval)
 
-def trialVerifyWith (vk stmt : Digest) (pi : ByteArray) (check : Hdr → Compact.Result → Equation → Bool) : OProg Bool :=
+def trialVerifyWith (token : ByteArray) (vk stmt : Digest) (pi : ByteArray) (check : Hdr → Compact.Result → Equation → Bool) : OProg Bool :=
   if pi.size < shortFrontBytes + 16 then .ret false else
   match Front.expand pi with
   | some front =>
@@ -240,7 +241,7 @@ def trialVerifyWith (vk stmt : Digest) (pi : ByteArray) (check : Hdr → Compact
         { pi := pi, st, k := Front.packedSize, path := Front.packedSize+13768 }
       ((trialSeed .first).run.run cursor).bind fun r =>
         match r.1 with
-        | some initial => trialAfterSeed14 front r.2 initial check
+        | some initial => trialAfterSeed14 token front r.2 initial check
         | none => .ret false
     else .ret false
   | _ => .ret false
@@ -295,6 +296,6 @@ def verify (vk stmt : Digest) (packed : Proof) : OProg Bool :=
   let placeholder := tag ++ ByteArray.mk (Array.replicate 112 0)
   match decode Front.packedSize (Recover9.splice packed placeholder 32) with
   | none => .ret false
-  | some logical => limit qVlvm (trialVerifyWith vk stmt logical fastCheck)
+  | some logical => limit qVlvm (trialVerifyWith tag vk stmt logical fastCheck)
 
 end Packed674.Columns14.Trial

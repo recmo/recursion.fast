@@ -500,3 +500,18 @@ give all three list and repeat bounds on that completion.
 tagged machine at 2^-128 per query. It is conditional on successful-log
 recovery for the selected events and relation. It does not certify the
 scored entry or establish recovery.
+
+### Accepted proofs and the last polynomial
+
+The trial verifier passes the 32-byte physical tag directly to its final
+polynomial query. `JointMachine` now proves `Trial.accepted_opening` and
+`Trial.accepted_draws` by inverting the executable reader. On a log without
+`FullBad`, `Trial.accepted_source` identifies the queried coefficients and
+the nine checked samples. Given a sorted reader and an initialized state,
+`Trial.accepted_load` proves that replay loads those 101 coefficients into
+the designated registers and preserves unrelated memory.
+
+A clean build against the verified baseline passed, as did all nine paired
+recovery fixtures. The existing 38,454-byte proof passed signed verification
+again with 1,071 queries. This is a replay of a saved fixture. No new timing
+or score is claimed.

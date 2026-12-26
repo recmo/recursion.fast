@@ -530,3 +530,392 @@ theorem program_size : (Unified.Machine.machine terminal).body.size ≤ progCap 
 end Packed674.Columns14.Tagged
 #print axioms Packed674.Columns14.Tagged.computes
 #print axioms Packed674.Columns14.Tagged.program_size
+
+/-! ## Accepted trial openings -/
+
+namespace Packed674.Columns14.Trial
+open RecursionFast Lvm Packed674.Wire Columns14.Reader
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 10000
+local instance : Monad OProg where
+  pure := .ret
+  bind := OProg.bind
+variable {L : Log} {c t : Cursor}
+attribute [local irreducible] trialFolds trialRows trialSeed trialDraw trialOpenRows Recover9.fill9
+def EarlyTrace (L : Log) (l : Layer) (s : PartialOpening) (c : Cursor)
+    (z : PartialOpening) (t : Cursor) : Prop :=
+  ∃ cs ss y u high v next w d e bytes rows a r,
+    Success L (trialFolds l s.next.2 s.target) c (cs,ss,y) u ∧
+    Success L (takeBytes 64) u high v ∧ highBlock high 0 = true ∧
+    Success L (trialSeed (if l == .first then .middle else .last)) v next w ∧
+    Success L advance w d e ∧
+    Success L (trialRows l s.next.1 cs #[]) e (bytes,rows) a ∧
+    Success L (group (9+queries l)) a r t ∧ z = advanceClaim l s cs ss y high next rows r
+
+theorem early_trace {l : Layer} {s z : PartialOpening}
+    (h : Success L (trialEarly l s) c z t) : EarlyTrace L l s c z t := by
+  unfold trialEarly at h
+  obtain ⟨⟨cs,ss,y⟩,u,fold,h⟩ := success_bind h
+  obtain ⟨high,v,read,h⟩ := success_bind h
+  obtain ⟨_,vg,test,h⟩ := success_bind h
+  obtain ⟨nonzero,hvg⟩ := guard_ok test
+  subst vg
+  obtain ⟨next,w,seeded,h⟩ := success_bind h
+  obtain ⟨d,e,adv,h⟩ := success_bind h
+  obtain ⟨⟨bytes,rows⟩,a,auth,h⟩ := success_bind h
+  obtain ⟨r,wr,grouped,h⟩ := success_bind h
+  obtain ⟨out,ht⟩ := pure_ok h
+  subst t
+  exact ⟨cs,ss,y,u,high,v,next,w,d,e,bytes,rows,a,r,fold,read,nonzero,seeded,adv,auth,grouped,out⟩
+
+
+def restoredHigh (raw : ByteArray) (r : Array FE2) :=
+  raw.extract 0 1024 ++ (List.range 9).foldl (fun b i => b ++ bytesE r[64+i]!) ByteArray.empty ++
+    raw.extract 1168 1616
+
+def LastTrace (token : ByteArray) (L : Log) (base : Nat) (lambda : FE2) (s : PartialOpening) (c : Cursor)
+    (eq : Equation) (t : Cursor) : Prop :=
+  ∃ cs ss y u raw v r tag out,
+    let high := restoredHigh raw r
+    let poly := tailPoly high
+    Success L (trialFolds .last s.next.2 s.target) c (cs,ss,y) u ∧
+    (u.k = Recover9.omitted - 1024 ∧ u.pending.isEmpty = true ∧ ss.size = 9) ∧
+    Success L (takeBytes 1616 false) u raw v ∧
+    Recover9.fill9 ss (Array.ofFn fun i : Fin 101 => readE raw (16*i.val)) = some r ∧
+    r.size = 101 ∧ highBlock high 1552 = true ∧
+    (∀ a ∈ ss, terminalCheck a poly = true) ∧
+    (taggedQuery (digestBytes u.st ++ high) token).runLog L = some (some tag) ∧
+    Success L (trialRows .last s.next.1 cs poly) {v with st := tag, pending := .empty} out t ∧
+    t.k = base+13768 ∧ t.path = t.pi.size ∧ eq = equation s lambda cs y poly
+
+theorem last_trace {token : ByteArray} {base : Nat} {lambda : FE2} {s : PartialOpening} {eq : Equation}
+    (h : Success L (trialLast token base lambda s) c eq t) : LastTrace token L base lambda s c eq t := by
+  unfold trialLast at h
+  obtain ⟨⟨cs,ss,y⟩,u,fold,h⟩ := success_bind h
+  obtain ⟨cur,w,got,h⟩ := success_bind h
+  obtain ⟨hc,hw⟩ := cursor_ok got
+  subst cur w
+  obtain ⟨_,ug,test,h⟩ := success_bind h
+  obtain ⟨ok,hug⟩ := guard_ok test
+  subst ug
+  obtain ⟨raw,v,read,h⟩ := success_bind h
+  dsimp only at h
+  split at h
+  · rename_i r fill
+    obtain ⟨_,vg,test,h⟩ := success_bind h
+    obtain ⟨size,hvg⟩ := guard_ok test
+    subst vg
+    obtain ⟨_,w,test,h⟩ := success_bind h
+    obtain ⟨nonzero,hw⟩ := guard_ok test
+    subst w
+    obtain ⟨_,w,test,h⟩ := success_bind h
+    obtain ⟨checks,hw⟩ := guard_ok test
+    subst w
+    obtain ⟨d,w,ask,h⟩ := success_bind h
+    obtain ⟨logged,hw⟩ := success_oracle ask
+    subst w
+    cases d with
+    | none => cases h
+    | some tag =>
+      obtain ⟨_,w,upd,h⟩ := success_bind h
+      change some (some (),{v with st := tag, pending := .empty}) = some (_,w) at upd
+      cases upd
+      obtain ⟨out,w,auth,h⟩ := success_bind h
+      obtain ⟨cur,wg,got,h⟩ := success_bind h
+      obtain ⟨hc,hw⟩ := cursor_ok got
+      subst cur wg
+      obtain ⟨_,we,endCheck,h⟩ := success_bind h
+      obtain ⟨⟨k,path⟩,he⟩ := guard_ok endCheck
+      subst we
+      obtain ⟨result,ht⟩ := pure_ok h
+      subst t
+      refine ⟨cs,ss,y,u,raw,v,r,tag,out,fold,ok,read,fill,size,nonzero,?_,logged,auth,k,path,result⟩
+      intro a ha
+      obtain ⟨i,hi,rfl⟩ := Array.mem_iff_getElem.mp ha
+      exact Array.all_eq_true.mp checks i hi
+  · cases h
+
+def OpeningTrace (token : ByteArray) (L : Log) (base : Nat) (target : FE2) (initial : Digest × Array Sample)
+    (c : Cursor) (eq : Equation) (t : Cursor) : Prop :=
+    ∃ answers u lambda v a w b z,
+      Success L (takeBytes 48) c answers u ∧ Success L (group 4) u lambda v ∧
+      EarlyTrace L .first (start initial target answers lambda) v a w ∧
+      EarlyTrace L .middle a w b z ∧ LastTrace token L base lambda b z eq t
+
+theorem opening_trace {token : ByteArray} {base : Nat} {target : FE2} {initial : Digest × Array Sample}
+    {eq : Equation} (h : Success L (trialOpening14 token base target initial) c eq t) :
+    OpeningTrace token L base target initial c eq t := by
+  unfold trialOpening14 at h
+  obtain ⟨answers,u,read,h⟩ := success_bind h
+  obtain ⟨lambda,v,grouped,h⟩ := success_bind h
+  obtain ⟨a,w,first,h⟩ := success_bind h
+  obtain ⟨b,z,middle,last⟩ := success_bind h
+  exact ⟨answers,u,lambda,v,a,w,b,z,read,grouped,early_trace first,early_trace middle,last_trace last⟩
+
+end Packed674.Columns14.Trial
+#print axioms Packed674.Columns14.Trial.opening_trace
+
+/-! ## From the physical proof to the opening trace -/
+
+namespace Packed674.Columns14.Trial
+open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V Lvm6.CompactB Lvm6.Subfield32.Fast
+open Machine
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 10000
+attribute [local irreducible] Compact.eval Unified.Terminal.liveOk Front.expand trialOpening14 Compact.capture Front.schedule P17B driveN trialSeed decode Recover9.splice
+
+def unpack (pi : Proof) :=
+  let tag := pi.extract Recover9.omitted (Recover9.omitted+32)
+  decode Front.packedSize (Recover9.splice pi (tag ++ ByteArray.mk (Array.replicate 112 0)) 32)
+
+theorem unpacked {L : Log} {vk c : Digest} {pi : Proof}
+    (h : (verify vk c pi).runLog L = some true) :
+    PolyLog.tokenAt+32 ≤ pi.size ∧ ∃ logical, unpack pi = some logical ∧
+      (trialVerifyWith (pi.extract PolyLog.tokenAt (PolyLog.tokenAt+32)) vk c logical fastCheck).runLog L = some true := by
+  unfold verify at h
+  split at h
+  · cases h
+  next room =>
+    dsimp only at h
+    split at h
+    · cases h
+    next logical he => exact ⟨le_of_not_gt room,logical,he,limit_accept _ _ _ h⟩
+
+structure Start (token : ByteArray) (L : Log) (vk c : Digest) (pi : Proof) (check : Check) : Prop where
+  window : shortFrontBytes + 16 ≤ pi.size
+  start : ∃ front a st u initial,
+    Front.expand pi = some front ∧
+    front.size = Front.logicalSize ∧
+    hdrOkWithM Cert.magicB leafStmtF nodeStmtF (toVB P17B).nStar vk c (front.extract 0 840) = true ∧
+    (q0Q,a) ∈ L ∧ (digestBytes a ++ front.extract 0 840,st) ∈ L ∧
+    Packed674.Wire.Anchored L st ∧
+    Packed674.Wire.Success L (trialSeed .first)
+      {pi := pi,st,k := Front.packedSize,path := Front.packedSize+13768} initial u ∧
+    (trialAfterSeed14 token front u initial check).runLog L = some true
+
+
+theorem start_ok {token : ByteArray} {L : Log} {vk c : Digest} {pi : Proof} {check : Check}
+    (h : (trialVerifyWith token vk c pi check).runLog L = some true) : Start token L vk c pi check := by
+  unfold trialVerifyWith at h
+  split at h
+  · cases h
+  next room =>
+    refine ⟨by omega,?_⟩
+    split at h
+    next front hf =>
+      dsimp only at h
+      split at h
+      next valid =>
+        obtain ⟨a,ha,h₁⟩ := Layer.query_inv h
+        obtain ⟨st,hst,h₂⟩ := Layer.query_inv h₁
+        obtain ⟨⟨initial,u⟩,seed,rest⟩ := Packed674.Wire.bind_inv h₂
+        cases initial with
+        | none => cases rest
+        | some v =>
+          have len := Front.expand_size hf
+          have sz : 8 ≤ (front.extract 0 840).size := by simp [ByteArray.size_extract,len,Front.logicalSize]
+          obtain ⟨i,hi⟩ := List.mem_iff_getElem?.mp ha
+          exact ⟨front,a,st,u,v,hf,len,valid,ha,hst,⟨_,chain_start hi sz valid,hst⟩,seed,rest⟩
+      next => cases h
+    · cases h
+
+theorem after_seed {token : ByteArray} (active : Bool) (capture : Hdr → VF Compact.Result) {L : Log} {front : ByteArray} {u : Packed674.Wire.Cursor}
+    {initial : Digest × Array Sample} {check : Check}
+    (h : (trialAfterSeedWith token active capture front u initial check).runLog L = some true) :
+    let x := hdrView P17B (Lvm6.Subfield32.Fast.hdrBytesB front)
+    ∃ last : NS, ∃ r : Compact.Result, ∃ eq t,
+      (Packed674.Wire.Anchored L u.st → Packed674.Wire.Anchored L last.st) ∧
+      (∀ k : NS → OProg Bool, (k last).runLog L = some true →
+        (driveN front [] Front.schedule (Front.startState u) k).runLog L = some true) ∧
+      last.off = front.size ∧ last.buf.isEmpty = true ∧
+      active = true ∧
+      capture x front last.acc.reverse = some (r,[]) ∧
+      Packed674.Wire.Success L (trialOpening14 token Front.packedSize (r.outputs x).1 initial)
+        {u with st := last.st,pending := last.buf} eq t ∧ check x r eq = true := by
+  unfold trialAfterSeedWith at h
+  obtain ⟨last,hk,ha,hr⟩ := Front.walk_tracks front Front.schedule Front.simple_schedule (Front.startState u) _ h
+  dsimp only at hk
+  split at hk
+  · cases hk
+  next ok =>
+    simp at ok
+    split at hk
+    next r claim =>
+      have live := Front.live_guard claim
+      rw [live] at claim
+      obtain ⟨⟨result,t⟩,success,accept⟩ := Packed674.Wire.bind_inv hk
+      cases result with
+      | none => cases accept
+      | some eq =>
+        exact ⟨last,r,eq,t,ha,hr,ok.1,ok.2,live,claim,success,Option.some.inj accept⟩
+    next => cases hk
+
+
+theorem accepted_opening {L : Log} {vk c : Digest} {pi : Proof}
+    (h : (verify vk c pi).runLog L = some true) :
+    PolyLog.tokenAt+32 ≤ pi.size ∧
+    ∃ logical front a st u initial last r eq t,
+      let x := hdrView P17B (Lvm6.Subfield32.Fast.hdrBytesB front)
+      unpack pi = some logical ∧ Front.expand logical = some front ∧
+      hdrOkWithM Cert.magicB leafStmtF nodeStmtF (toVB P17B).nStar vk c (front.extract 0 840) = true ∧
+      (q0Q,a) ∈ L ∧ (digestBytes a ++ front.extract 0 840,st) ∈ L ∧
+      Packed674.Wire.Anchored L st ∧
+      Packed674.Wire.Success L (trialSeed .first)
+        {pi := logical,st,k := Front.packedSize,path := Front.packedSize+13768} initial u ∧
+      (∀ k : NS → OProg Bool, (k last).runLog L = some true →
+        (driveN front [] Front.schedule (Front.startState u) k).runLog L = some true) ∧
+      Compact.capture Compact.eval x front last.acc.reverse = some (r,[]) ∧
+      OpeningTrace (pi.extract PolyLog.tokenAt (PolyLog.tokenAt+32)) L Front.packedSize (r.outputs x).1 initial
+        {u with st := last.st,pending := last.buf} eq t ∧ fastCheck x r eq = true := by
+  obtain ⟨fits,logical,decode,run⟩ := unpacked h
+  obtain ⟨_,front,a,st,u,initial,expand,_,hdr,first,second,anchor,seed,rest⟩ := start_ok run
+  obtain ⟨last,r,eq,t,_,drive,_,_,_,cap,opened,check⟩ := after_seed _ _ rest
+  exact ⟨fits,logical,front,a,st,u,initial,last,r,eq,t,decode,expand,hdr,first,second,
+    anchor,seed,drive,cap,opening_trace opened,check⟩
+end Packed674.Columns14.Trial
+#print axioms Packed674.Columns14.Trial.accepted_opening
+
+/-! ## Recovering the final polynomial from the accepted query -/
+
+namespace Packed674.Columns14.Trial
+open RecursionFast Lvm Lvm.FS Machine Machine.PolyLog Columns14.Reader
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 10000
+
+private theorem little_after (a b : ByteArray) (i : Nat) (h : i+8 ≤ b.size) :
+    Layer.little (a++b) (a.size+i) 8 = Layer.little b i 8 := by
+  let v : Vector UInt8 8 := Vector.ofFn fun j => b[i+j.val]!
+  have hv (j : Nat) (hj : j < 8) : b[i+j]! = v[j] := by simp [v]
+  rw [BEEP.little_vec_nat b i v hv]
+  refine BEEP.little_vec_nat _ _ v ?_
+  intro j hj
+  rw [← hv j hj,getElem!_pos _ _ (by rw [ByteArray.size_append]; omega),
+    ByteArray.getElem_append_right (by omega),getElem!_pos b _ (by omega)]
+  congr 1
+  omega
+
+private theorem read_after (d : Digest) (b : ByteArray) (i : Nat) (h : i+16 ≤ b.size) :
+    readE (digestBytes d ++ b) (32+i) = readE b i := by
+  have n : (digestBytes d).size = 32 := d.size_toArray
+  unfold readE
+  rw [← n,Nat.add_assoc,little_after _ _ i (by omega),little_after _ _ (i+8) (by omega)]
+
+theorem source_tail {pi high : Proof} {L : Log} {st tag : Digest}
+    (fits : tokenAt+32 ≤ pi.size) (clean : ¬FullBad L)
+    (logged : (taggedQuery (digestBytes st ++ high) (pi.extract tokenAt (tokenAt+32))).runLog L =
+      some (some tag)) :
+    Source 2 pi L (tailPoly high) := by
+  have h := source_of_taggedQuery fits (Bip.nodup_snd_of_not_fullBad clean) logged
+  have n := (taggedQuery_log logged).2.1
+  rw [ByteArray.size_append,show (digestBytes st).size = 32 from st.size_toArray] at n
+  rw [Source,ite_eq_left rfl] at h ⊢
+  obtain ⟨len,nd,j,sz,tok,read⟩ := h
+  refine ⟨len,nd,j,sz,tok,fun i hi => (read i hi).trans ?_⟩
+  unfold highE tailPoly terminalPad
+  rw [getElem!_pos _ i (by rw [Array.size_ofFn]; exact hi),Array.getElem_ofFn,
+    getElem!_pos _ i (by rw [Array.size_ofFn]; omega),Array.getElem_ofFn]
+  simp only [hi,ite_true]
+  rw [getElem!_pos _ i (by rw [Array.size_ofFn]; exact hi),Array.getElem_ofFn,
+    read_after _ _ _ (by omega)]
+
+theorem accepted_source {L : Log} {vk c : Digest} {pi : Proof}
+    (clean : ¬FullBad L) (h : (verify vk c pi).runLog L = some true) :
+    ∃ high, ∃ ss : Array Packed674.Sample, ∃ st tag, Source 2 pi L (tailPoly high) ∧
+      (taggedQuery (digestBytes st ++ high) (pi.extract tokenAt (tokenAt+32))).runLog L =
+        some (some tag) ∧
+      highBlock high 1552 = true ∧ ss.size = 9 ∧
+      (∀ a ∈ ss, terminalCheck a (tailPoly high) = true) := by
+  obtain ⟨fits,logical,front,a,st,u,initial,last,r,eq,t,_,_,_,_,_,_,_,_,_,opened,_⟩ :=
+    accepted_opening h
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,ending⟩ := opened
+  obtain ⟨cs,ss,y,v,raw,w,coeffs,tag,out,_,ok,_,_,_,nz,all,logged,_⟩ := ending
+  exact ⟨_,ss,v.st,tag,source_tail fits clean logged,logged,nz,ok.2.2,all⟩
+
+open Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Lvm6.CombinedCert
+open Lvm.Bip LeanVM.Parameters
+
+/-- Acceptance fixes the last polynomial in the actual replay machine. -/
+theorem accepted_load {L : Log} {vk c : Digest} {pi : Proof}
+    (clean : ¬FullBad L) (h : (verify vk c pi).runLog L = some true)
+    (r : Layer.Reader c pi L) (s : St) (hs : Inv s.M) (hz : XB.mem6B ≤ s.M.size) :
+    let t := semXIR (crTape c pi L) (PolyLog.load 2) s
+    Inv t.M ∧ ∃ high, ∃ ss : Array Packed674.Sample, ∃ st tag,
+      (taggedQuery (digestBytes st ++ high) (pi.extract tokenAt (tokenAt+32))).runLog L =
+        some (some tag) ∧ highBlock high 1552 = true ∧ ss.size = 9 ∧
+      (∀ a ∈ ss, terminalCheck a (tailPoly high) = true) ∧
+      (∀ i < 101, rdE2 t.M (highBase 2+2*i) = highE (tailPoly high) i) ∧
+      ∀ z, regs ≤ z → (z < highBase 2 ∨ highBase 2+202 ≤ z) → rd t.M z = rd s.M z := by
+  obtain ⟨high,ss,st,tag,source,logged,nz,size,checks⟩ := accepted_source clean h
+  obtain ⟨inv,loaded,frame⟩ := source.read r s hs hz
+  exact ⟨inv,high,ss,st,tag,logged,nz,size,checks,loaded,frame⟩
+end Packed674.Columns14.Trial
+#print axioms Packed674.Columns14.Trial.accepted_source
+#print axioms Packed674.Columns14.Trial.accepted_load
+
+/-! ## Draws made by an accepted trial proof -/
+
+namespace Packed674.Columns14.Trial
+open RecursionFast Lvm Packed674.Wire Columns14.Reader
+set_option autoImplicit false
+set_option maxHeartbeats 850000
+set_option maxRecDepth 10000
+local instance : Monad OProg where
+  pure := .ret
+  bind := OProg.bind
+variable {L : Log} {c t : Cursor}
+
+def Drawn (L : Log) (l : Layer) (root : Digest) (cs : Array (FE2 × FE2))
+    (poly : Array FE2) (c : Cursor) (v : Nat × Array Sample) (t : Cursor) : Prop :=
+  ∃ nonce u ps d, Success L (takeBytes 8 false) c nonce u ∧
+    (trialDraw l u.st nonce).runLog L = some (some (ps,d)) ∧ ps.length = queries l ∧
+    (trialOpenRows l root cs poly u.k ps [] #[] {u with st := d}).runLog L = some (some v,t)
+
+theorem rows_trace {l : Layer} {root : Digest} {cs : Array (FE2 × FE2)} {poly : Array FE2}
+    {v : Nat × Array Sample} (h : Success L (trialRows l root cs poly) c v t) :
+    Drawn L l root cs poly c v t := by
+  unfold trialRows at h
+  obtain ⟨nonce,u,read,h⟩ := success_bind h
+  obtain ⟨cur,w,got,h⟩ := success_bind h
+  obtain ⟨hc,hw⟩ := cursor_ok got
+  subst cur w
+  obtain ⟨a,w,ask,h⟩ := success_bind h
+  obtain ⟨draw,hw⟩ := success_oracle ask
+  subst w
+  cases a with
+  | none => cases h
+  | some a =>
+    obtain ⟨ps,d⟩ := a
+    obtain ⟨_,w,test,h⟩ := success_bind h
+    obtain ⟨count,hw⟩ := guard_ok test
+    subst w
+    obtain ⟨_,w,upd,h⟩ := success_bind h
+    change some (some (),{u with st := d}) = some (_,w) at upd
+    cases upd
+    obtain ⟨cur,w,got,h⟩ := success_bind h
+    obtain ⟨hc,hw⟩ := cursor_ok got
+    subst cur w
+    exact ⟨nonce,u,ps,d,read,draw,count,h⟩
+
+def DrawReceipt (L : Log) (l : Layer) : Prop :=
+  ∃ root cs poly c v t, Drawn L l root cs poly c v t
+
+theorem early_draw {l : Layer} {s z : PartialOpening} (h : EarlyTrace L l s c z t) :
+    DrawReceipt L l := by
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,auth,_⟩ := h
+  exact ⟨_,_,_,_,_,_,rows_trace auth⟩
+
+theorem accepted_draws {vk stmt : Digest} {pi : Proof}
+    (h : (verify vk stmt pi).runLog L = some true) (l : Layer) : DrawReceipt L l := by
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,opened,_⟩ := accepted_opening h
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,first,middle,ending⟩ := opened
+  cases l with
+  | first => exact early_draw first
+  | middle => exact early_draw middle
+  | last =>
+    obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,auth,_⟩ := ending
+    exact ⟨_,_,_,_,_,_,rows_trace auth⟩
+end Packed674.Columns14.Trial
+#print axioms Packed674.Columns14.Trial.accepted_draws
