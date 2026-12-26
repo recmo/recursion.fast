@@ -589,3 +589,10 @@ for the ragged trees. `JointExecution` assembles these into a three-layer
 execution from a seeded opening, preserving the terminal token and
 the restored polynomial. Connecting the execution to the extractor's
 replay and proving `RowsRecovered` remain open.
+
+`JointHistory`, `JointReplay` and `JointAccepted` prove that acceptance
+under the layout guard and absence of full-digest ambiguity imply
+`TrialEntry.Executed`. All 325 replay positions use the trial schedule.
+This includes the middle fold at byte 11,912 and the final fold at
+16,016 in the virtual prefix. The proof yields `Input.TrialCaptured`
+for the physical extractor input and the checked public equation.

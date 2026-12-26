@@ -1449,6 +1449,91 @@ end Packed674.Columns14.Trial
 '''
     (out/'JointExecution.lean').write_text(src)
 
+    # Prove the trial history transcript against the 325-query replay schedule.
+    src='''import JointExecution
+'''
+    src+=clip('ColumnChain','section\nnamespace Packed674.Columns14.Transcript\nopen RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced\nopen Machine Packed674.Wire\nopen Machine.Chain (Span first_match piece piece_empty View initialSpans frontSpans\n  draws four bridge delta Buffered read_one read_many restCount payload on_disk)\nset_option autoImplicit false\nset_option maxHeartbeats 850000\nset_option maxRecDepth 10000\n\nlocal instance : Monad OProg where\n  pure := .ret\n  bind := OProg.bind\n\n-- Specialize','end Packed674.Columns14.Transcript')
+    src+='''end Packed674.Columns14.Transcript
+end
+'''
+    src+=clip('ColumnHistory','/-! ## Trace','theorem high_seed')
+    src=src.replace('Columns14.Transcript','Columns14.JointChain').replace('Packed674.Wire.seed ','Trial.trialSeed ').replace('folds l samples','Trial.trialFolds l samples').replace('unfold folds at','unfold Trial.trialFolds at').replace('(prices l)','(Trial.trialPrices l)').replace(',price_list,',',BEEP.TrialProof.price_list,')
+    src=src.replace('l.expand ','Trial.morePositions l ').replace('Layer.expand','Trial.morePositions').replace('l.draw a','Trial.trialDraw l a').replace('Layer.draw','Trial.trialDraw').replace('l.extra','(if l == .last then 1 else 2)')
+    src+='''end Packed674.Columns14.JointChain
+end
+#print axioms Packed674.Columns14.JointChain.folds_trace
+'''
+    (out/'JointHistory.lean').write_text(src)
+
+    # Prove the trial replay transcript against the 325-query replay schedule.
+    src='''import JointHistory
+section
+namespace Packed674.Columns14.JointChain
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
+open Machine Packed674.Wire
+open Machine.Chain (Span first_match piece piece_empty View initialSpans frontSpans
+  draws four bridge delta Buffered read_one read_many restCount payload on_disk)
+set_option autoImplicit false
+set_option maxHeartbeats 1300000
+set_option maxRecDepth 10000
+variable {L : Log} {c t : Cursor} {π front v : Proof} {p o : Nat}
+def extra (l : Layer) := if l == .last then 1 else 2
+section
+variable {l : Layer} {cs : Array (FE2 × FE2)} {poly : Array FE2}
+    {root : Digest} {size : Nat} {out : Array Sample}
+'''
+    src+=part(339,'theorem rows_offsets {start','theorem auth_bounds').replace('openRows','Trial.trialOpenRows').replace('offsets hrow','offsets (Trial.read_trial_row hrow)').replace('readRow_state hrow','readRow_state (Trial.read_trial_row hrow)')
+    src+='''end
+'''
+    src+=clip('ColumnHistory','theorem high_seed','def extra (l')
+    src+=clip('ColumnHistory','theorem counters','  cases l\n')
+    src+='''
+  obtain ⟨d,mem,run⟩ := auth
+  obtain ⟨nonce,u,ps,last,read,draw,len,opened⟩ := Trial.rows_trace run
+  obtain ⟨_,rfl,_,rfl⟩ := Trial.take_raw read
+  obtain ⟨st,file,_⟩ := Trial.rows_state opened
+  obtain ⟨_,pos,pend⟩ := rows_offsets opened (Nat.le_refl _) (by simp [early])
+  rw [len] at pos
+  simp only [early,Bool.false_eq_true,↓reduceIte] at pend
+  exact ⟨file,pos,pend,d,ps,mem,by rw [st]; exact draw⟩
+
+'''
+    src+=clip('ColumnHistory','theorem auth_route','end Packed674.Columns14.Transcript')
+    src+='''end Packed674.Columns14.Transcript
+end
+'''
+    src+=clip('ColumnHistory','/-! ## History','end Packed674.Columns14.Transcript')
+    src=src.replace('Columns14.Transcript','Columns14.JointChain').replace('Reader.draws','Trial.queries').replace('Reader.draw ','Trial.trialDraw ').replace('draw_route14','draw_route').replace('Packed674.Wire.seed ','Trial.trialSeed ').replace('Reader.EarlyAt','Trial.EarlyAt').replace('Reader.Run L','Trial.Run token L').replace('theorem starting {','theorem starting {token : ByteArray} {').replace('theorem history {','theorem history {token : ByteArray} {')
+    src=src.replace('Success L (Reader.authenticate14 l root cs poly) c','∃ d, (digestBytes c.st ++ c.pending,d) ∈ L ∧ Success L (Trial.trialRows l root cs poly) {c with st := d,pending := .empty}').replace('fp kp bp auth run.group','fp kp bp ⟨_,run.auth.mem,auth⟩ run.group')
+    src=src.replace('(folds_run ','(BEEP.TrialProof.folds_run ').replace('(seed_run ','(BEEP.TrialProof.seed_run ').replace('11120','10864').replace('12168','11912').replace('⟨_,_,_,fold,_⟩ := last.fold','⟨_,_,_,_,_,fold,_⟩ := last.fold').replace('Extractor.virtual14','JointPrefix.virtual14').replace('Input.Captured','Input.TrialCaptured')
+    src+='''end Packed674.Columns14.JointChain
+end
+#print axioms Packed674.Columns14.JointChain.history
+'''
+    (out/'JointReplay.lean').write_text(src)
+
+    # Prove the trial accepted transcript against the 325-query replay schedule.
+    src='''import JointReplay
+'''
+    src+=clip('ColumnHistory','namespace Packed674.Columns14\nopen RecursionFast','attribute [local irreducible] Compact.eval').replace('namespace Packed674.Columns14\n','namespace Packed674.Columns14.TrialEntry\n').replace('shortFrontBytes + 16 ≤ pi.size ∧ Input.HighGuards pi ∧','19638 ≤ pi.size ∧').replace('Input.restore','Trial.unpack').replace('Front.expand pi','Front.expand logical').replace('Packed674.Wire.seed ','Trial.trialSeed ').replace('Transcript.','JointChain.').replace('Extractor.virtual14','JointPrefix.virtual14').replace('Reader.Run L','Trial.Run (pi.extract PolyLog.tokenAt (PolyLog.tokenAt+32)) L').replace('    Reader.Bytes pi initial e ∧\n','').replace('Input.Captured','Input.TrialCaptured')
+    src+='''
+attribute [local irreducible] Compact.eval liveOk Front.expand Trial.unpack Trial.trialOpening14 Compact.capture Front.schedule P17B Lvm6.V.driveN Trial.trialSeed Trial.OpeningTrace project14 fastCheck
+theorem executed {L : Log} {vk c : Digest} {pi : Proof}
+    (valid : layout pi = true) (accepted : (Trial.verify vk c pi).runLog L = some true)
+    (clean : ¬FullBad L) : Executed L vk c pi := by
+  obtain ⟨_,logical,restore,run⟩ := Trial.unpacked accepted
+  obtain ⟨room,front,a,st,u,initial,expand,size,hdr,q₀,q₁,anchor,seeded,rest⟩ := Trial.start_ok run
+  obtain ⟨last,r,eq,t,anchored,walk,off,empty,live,capture,opened,check⟩ := Trial.after_seed _ _ rest
+  obtain ⟨len,same⟩ := layout_spec valid restore expand
+  have trace := Trial.opening_trace opened
+  have al := anchored (BEEP.TrialProof.seed_run seeded anchor).1
+'''
+    src+=clip('ColumnHistory','  let i : Packed674.Wire.Cursor := {pi := logical','end Packed674.Columns14\n').replace('BEEP.Seeded','BEEP.TrialProof.Seeded').replace('Packed674.Wire.seed_run','BEEP.TrialProof.seed_run').replace('Reader.execution','Trial.execution').replace('  have layout := run.layout restore first rfl rfl al pu ku\n  have room := (Input.restore_spec restore).2.1.2','  have room : 17888 ≤ logical.size := le_trans (by decide) room').replace('Transcript.','JointChain.').replace('len,guards,','len,').replace('run,layout,mix','run,mix').replace('sameTarget,check⟩','sameTarget,fastCheck_spec check⟩')
+    src+='''end Packed674.Columns14.TrialEntry
+#print axioms Packed674.Columns14.TrialEntry.executed
+'''
+    (out/'JointAccepted.lean').write_text(src)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
