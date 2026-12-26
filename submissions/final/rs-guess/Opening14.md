@@ -311,4 +311,13 @@ These are isolated terminal measurements, not stream scores.
 | 2 | 38826 | 38084 | 15.864 | 14.990 |
 
 The selector saved 552.3 bytes on average. Three pairs are insufficient
-to establish a speed advantage. No optimized signed replay is claimed.
+to establish a speed advantage.
+
+A separate five-step development replay used the 15/12/9 AVX2 terminal
+with selection and recovery. The terminal request took 26.372 s timed
+and 29.529 s secure. Its proof was 38,454 bytes with 1,071 verifier
+queries. Both modes chose nonces 21,870,735, 12,758,428 and 4,718,908.
+All five files were byte-identical across modes. The service replayed all
+nine signatures with zero refusals and zero mismatches. The prefix used
+the development checkpoint driver. This run measures replay determinism
+and terminal cost only. Badge acceptance for 15/12/9 remains unverified.
