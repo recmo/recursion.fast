@@ -3801,14 +3801,28 @@ pub struct Folded {
 pub fn prove_folds(
     tr: &mut Transcript,
     l: &Level,
+    f: Vec<F128>,
+    w: Vec<F128>,
+    claim: F128,
+    live: Vec<Sample>,
+) -> Folded {
+    prove_folds_at(tr, l, 1 << l.log_k, f, w, claim, live)
+}
+
+/// Use an explicit low coefficient count inside the padded transform domain.
+pub fn prove_folds_at(
+    tr: &mut Transcript,
+    l: &Level,
+    k: usize,
     mut f: Vec<F128>,
     mut w: Vec<F128>,
     mut claim: F128,
     mut live: Vec<Sample>,
 ) -> Folded {
     let stride = 1 << l.folds;
-    let length = (1 << l.log_k) + l.folds;
-    assert_eq!(f.len(), stride << l.log_k);
+    assert!(k > 0 && k <= 1 << l.log_k);
+    let length = k + l.folds;
+    assert_eq!(f.len(), stride * k);
     assert!(w.len() == f.len() || w.len() == stride * length);
     f.resize(stride * length, F128::ZERO);
     w.resize(stride * length, F128::ZERO);
@@ -3857,6 +3871,11 @@ pub fn prove_folds(
         checks: live,
         challenges,
     }
+}
+
+#[cfg(all(test, not(feature = "monomial")))]
+mod short_tests {
+    include!("short_folds.rs");
 }
 
 mod reader {
@@ -3924,6 +3943,16 @@ mod reader {
         pub(super) fn rounds(
             &mut self,
             l: &Level,
+            w: Vec<F128>,
+            claim: F128,
+            live: Vec<Sample>,
+        ) -> Option<Folded> {
+            self.rounds_at(l, 1 << l.log_k, w, claim, live)
+        }
+        pub(super) fn rounds_at(
+            &mut self,
+            l: &Level,
+            k: usize,
             mut w: Vec<F128>,
             mut claim: F128,
             mut live: Vec<Sample>,
@@ -3931,7 +3960,10 @@ mod reader {
             let rd = self;
             let mut challenges = Vec::new();
             let mut bits = l.folds;
-            w.resize(((1 << l.log_k) + l.folds) << bits, F128::ZERO);
+            if k == 0 || k > 1usize.checked_shl(l.log_k.try_into().ok()?)? {
+                return None;
+            }
+            w.resize((k + l.folds) << bits, F128::ZERO);
             for (bi, block) in l.blocks.iter().enumerate() {
                 if bi != 0 {
                     let z = rd.group(block.seed)?;
@@ -4472,6 +4504,20 @@ pub fn fold_row(x: F64, row: &[F128], rounds: &[(F128, F128)]) -> Option<F128> {
 /// high part only after combining, so retired checks also constrain it.
 pub fn switch_claim(
     l: &Level,
+    weight: Vec<F128>,
+    claim: F128,
+    live: &[Sample],
+    high: &[F128],
+    rows: &[(F64, F128)],
+    lambda: F128,
+) -> Option<(Vec<F128>, F128)> {
+    switch_claim_at(l, 1 << l.log_k, weight, claim, live, high, rows, lambda)
+}
+
+/// Use an explicit low coefficient count inside the padded transform domain.
+pub fn switch_claim_at(
+    l: &Level,
+    k: usize,
     mut weight: Vec<F128>,
     mut claim: F128,
     live: &[Sample],
@@ -4479,8 +4525,7 @@ pub fn switch_claim(
     rows: &[(F64, F128)],
     lambda: F128,
 ) -> Option<(Vec<F128>, F128)> {
-    let k = 1 << l.log_k;
-    if weight.len() != k + l.folds
+    if k == 0 || k > 1usize.checked_shl(l.log_k.try_into().ok()?)? || weight.len() != k + l.folds
         || high.len() != l.folds
         || rows.len() != l.queries
         || live.len() != *l.blocks.last()?.active.last()?

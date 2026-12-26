@@ -11,7 +11,7 @@ from check import read, fitted, score, S, G, n, k, d, profiles, parameters
 BONUS = 3*S//2
 
 
-def emit_band(index, band, names, M, e, N, W):
+def emit_band(index, band, names, M, e, N, W, *, individual=True):
     H, B, J, lo, hi, tests = band
     charge = 0
     entries = []
@@ -38,7 +38,8 @@ def emit_band(index, band, names, M, e, N, W):
 
     print(f'def band{index} : RawBand := ⟨{D},{J},{H},{B},{lo},{hi},'
           f'[{",".join(entries)}],{cells(True,lo,G)},{cells(False,0,hi)}⟩')
-    print(f'theorem ok{index} : band{index}.check layer widthCap = true := by decide +kernel')
+    if individual:
+        print(f'theorem ok{index} : band{index}.check layer widthCap = true := by decide +kernel')
 
 
 def covers():

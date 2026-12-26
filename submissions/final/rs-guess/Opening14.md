@@ -1,0 +1,167 @@
+# Shortened terminal opening
+
+The development drivers default to 14 columns. Pass 11 as the final
+argument for the current submission profile. The scored assembly and
+`Solution.lean` still use 11 columns.
+
+| Quantity | Current | Shortened |
+| --- | ---: | ---: |
+| L0 field elements per leaf | 11 | 14 |
+| L0, L1, L2 low lengths | 32768, 2048, 128 | 24832, 1552, 97 |
+| Draws | 17, 11, 9 | 16, 11, 9 |
+| L0 ticket threshold | 267698353477 | 267764471396 |
+| Terminal elements including guard | 132 | 101 |
+| Logical bytes before paths, including front | 20320 | 19568 |
+| Bytes reused for siblings | 1480 | 632 |
+| Fixed serialized bytes | 18840 | 18936 |
+
+The shortened prover uses 16 lanes for folding and Merkle leaves of
+224 bytes. It passes the exact low lengths through folding, claim
+transfer and opened-row evaluation. Only the CRT input vectors are
+extended to the transform sizes. Both the stack and public weights
+are zeroed outside the 18 blocks in [ColumnTiles.lean](../lean/ColumnTiles.lean).
+
+The two leading suffixes hold 32 and 16 bytes of packed nonces. Exchanging
+a 22-bit fold nonce with the 37-bit L1 query nonce places the end of the
+13th field at exactly 256 bits. Every field fits in one suffix. The
+extractor can therefore use the existing bounded slot reader, including
+the original special case for front slot 164. The proof in
+[ColumnWire.lean](../lean/ColumnWire.lean) covers 2236 words, ending
+66 field elements into the terminal polynomial.
+
+## Comparison
+
+Run these commands from the worktree root in the Nix development shell.
+Choose fresh paths under `.lake`. The terminal test needs the prepared
+packed release, the packed terminal matrix and the signed intermediate J
+from the [development driver](../packed674/unified/Development.md).
+
+```sh
+r=submissions/final/rs-guess
+python3 -B "$r/opening_cost.py"
+bash "$r/run_opening.sh" .lake/short-open
+bash "$r/run_opening.sh" .lake/current-open 11
+export PACKED674_STAGE=/path/to/packed-release
+bash "$r/run_terminal.sh" .lake/short-term "$matrix" "$packet"
+bash "$r/run_terminal.sh" .lake/current-term "$matrix" "$packet" 11
+python3 -B "$r/compare_terminal.py" .lake/short-term .lake/current-term \
+  "$matrix" "$packet" .lake/paired --pairs 6
+```
+
+The drivers use the v4 target when the required extensions are present
+and AVX2 with PCLMULQDQ otherwise. On the AVX2 path the CRT uses
+VPCLMULQDQ when available. Otherwise it computes each product in
+two 128-bit halves and keeps the four-lane transform. Both profiles use eight workers.
+`UNIFIED_CPU=v3` forces the AVX2 build. The isolated opening uses a
+synthetic claim and a deterministic local oracle. The paired test checks
+the compiler flags, alternates run order and uses the same oracle key
+for both layouts in each pair. The timings cover the terminal process. The terminal test
+constructs the witness from J, checks the reduced matrix, proves the
+front and opening, and records the ordered queries for replay.
+
+Under independent uniform draws, a node at depth d is sent when it
+receives no draw and its sibling receives at least one. With m draws,
+the probability is (1 − 2⁻ᵈ)ᵐ − (1 − 2¹⁻ᵈ)ᵐ. Summing with the actual
+29-, 30- and 31-byte widths gives 9367.436 and 8861.134 expected L0
+sibling bytes. The expected total saving is 410.302 bytes after adding
+the 96-byte fixed cost. Lower layers have the same draw distribution.
+Nonce search and paths both vary across runs.
+
+### Local AVX2 measurements
+
+Six pairs used the same signed intermediate, eight workers, and deterministic
+oracle keys 0 through 5. The host supports VPCLMULQDQ. Each pair alternated
+which layout ran first. The times include process startup, matrix and packet
+checks, proof generation, trace replay and file output. A Lean interpreter
+was active during the measurements.
+
+| Key index | 11 bytes | 14 bytes | 11 seconds | 14 seconds |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 39254 | 39174 | 12.186 | 15.322 |
+| 1 | 39254 | 38678 | 12.157 | 13.771 |
+| 2 | 39471 | 39079 | 12.119 | 13.216 |
+| 3 | 39346 | 38956 | 14.477 | 11.215 |
+| 4 | 39811 | 38768 | 10.893 | 12.253 |
+| 5 | 39565 | 39016 | 11.872 | 14.555 |
+| Mean | 39450.2 | 38945.2 | 12.284 | 13.389 |
+
+Search and opening averaged 1.775 s for 11 columns and 2.303 s for 14.
+The remaining time increased by 0.576 s. If both layouts have a common
+prefix of T seconds, the mean paired difference in time times bytes
+(14 minus 11) is 37025.8 − 505 T. This crosses zero at 73.32 s.
+The local measurements do not establish an official score or a verifier
+time on Zen 4.
+
+## Lean replay
+
+```sh
+export RS_BASE="$(realpath ../../.lake/lean-audit/out)"
+export RS_LAKE_ROOT="$(realpath ../..)"
+bash "$r/verify_opening.sh" .lake/short-term --full
+```
+
+The script rebuilds the list bound, placement and opening proofs. It
+audits the key theorems and compares the native and Lean wire formats.
+The differential test uses the native projected value and target as
+reference data. The optional `--full` argument to `CheckColumnReader.lean`
+also computes the public projection from the compact front.
+
+Set `RS_MERKLE14=1` to also build the staged Merkle index and check that
+the 229-byte first-layer queries match the reader. The scored 11-column
+index still uses 181-byte queries.
+
+## Certificate status
+
+Run `python3 -B "$r/verify_certificate.py"` from the worktree root to
+stage a 224-byte L0 leaf and a 14-column `Solution.lean`. The script
+compiles every submission module in a fresh directory, then audits the
+axioms of `RecursionFast.Challenge.certified`. Set `RS_LAKE_ROOT` to an
+organiser checkout with built dependencies. The build uses two concurrent
+Lean processes by default. Override this with `JOBS`.
+
+`ColumnCertificate.lean` proves `certificate_at_width`. The staged
+solution discharges the payload size equality by computation. Both the
+probability law and the recovery proof use `Transcript.route.events`.
+The original submission still uses 11 columns pending the release checks.
+
+The first layer uses a list threshold of 100,068 and a degree bound of
+24,837. The draw must leave at least 100,089 agreeing positions. The
+extra 21 cover up to 15 duplicate coordinates and the six agreements
+needed by the four fold rounds. The next layers retain their original
+thresholds. `Input.visibility_loss` bounds the probability of exceeding
+the hidden-coordinate allowances across all three layers by 3 / 2^528.
+
+`Accepted.receipt` exposes the seed, compact front, three opening traces
+and public equation. `Policy.Posted.recover` proves that a layer with
+the specified history, equations and row coverage has a single selected
+message satisfying the public claim and the decoder's error bound.
+`Input.Facts.run` connects all three layers to the machine before witness
+emission. `recovered_of_rows` uses one domain completion for all three.
+
+`Receipt.executed` recovers the actual transcript prefixes.
+`DrawHistory.coverage` binds each opening to the logged root, and
+`Start.rows` works from the terminal polynomial back through the
+middle and first layers to the compact circuit witness. The verifier
+checks the machine prefix with `Extractor.replayPrefix`. Together these
+lemmas discharge the decoder argument for every verification key.
+
+The AVX2 fixtures exercise 325 Fiat–Shamir queries and 2,236 recovered
+words each. A full Lean interpreter replay also checked the public
+projection on one fixture. Release checks additionally require kernel
+replay, extractor limits, compiled verifier timing and a deterministic
+signed stream.
+
+## Certified baseline
+
+The staged entry passed local `rf-cert final` with no provisional reasons.
+The build took 923.5 s, the comparator 520.1 s, the gate 72.5 s and the
+badge 101.9 s. These are certificate timings on the development host.
+The declared error is 2⁻¹²⁸, completeness error is zero, and the query
+limit is 16,384. The extractor resource proof uses the unchanged fuel
+budget. The staged v4 assembly has SHA-256
+`3c9d0e66d03185cd4c6e85b8c5ad0f948f3ee64c75982ebc20e211d58bd314ca`.
+
+Build the candidate terminal with `TERMINAL_COLUMNS=14 FINAL_ASM=accelerated
+UNIFIED_CPU=v4` and the existing `terminal/build-final.sh` recipe. For a
+local signed replay use the same column setting with the standalone
+driver and the flags selected by `terminal/cpu.sh`.

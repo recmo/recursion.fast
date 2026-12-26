@@ -287,10 +287,16 @@ set_option autoImplicit false
 set_option maxHeartbeats 450000
 set_option maxRecDepth 5000
 
-def paid (l : Layer) (d : Digest) := Wire.ticket d < l.threshold
+/-- Account for both ticket schedules, including the shortened first layer. -/
+def paidLimit (l : Layer) := if l = .first then 267764471396 else l.threshold
 
-theorem paid_card (l : Layer) : (satisfying (paid l)).card ≤ 2^192 * l.threshold := by
-  let enc : ↥(satisfying (paid l)) → (E2 × Fin l.threshold) × LatePoint.Coordinate := fun d =>
+theorem threshold_le_paidLimit (l : Layer) : l.threshold ≤ paidLimit l := by
+  cases l <;> decide
+
+def paid (l : Layer) (d : Digest) := Wire.ticket d < (paidLimit l)
+
+theorem paid_card (l : Layer) : (satisfying (paid l)).card ≤ 2^192 * (paidLimit l) := by
+  let enc : ↥(satisfying (paid l)) → (E2 × Fin (paidLimit l)) × LatePoint.Coordinate := fun d =>
     ((Wire.fieldOf d,⟨Wire.ticket d,(mem_satisfying (paid l) d.val).mp d.property⟩),LatePoint.lanes d 3)
   have he : Function.Injective enc := by
     intro a b h
@@ -301,7 +307,7 @@ theorem paid_card (l : Layer) : (satisfying (paid l)).card ≤ 2^192 * l.thresho
   simp only [Fintype.card_coe,Fintype.card_prod,LatePoint.Coordinate,Fintype.card_fin,card_E2] at h
   exact h.trans (by cases l <;> decide)
 
-def passing (l : Layer) := 33*2^51*l.threshold + 4440
+def passing (l : Layer) := 33*2^51*(paidLimit l) + 4440
 abbrev Active := Log → ByteArray → Prop
 def always : Active := fun _ _ => True
 def counter (test : Active) (h : Digest → Prop) (n : Nat) (L : Log) :=

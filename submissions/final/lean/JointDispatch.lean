@@ -294,7 +294,7 @@ private theorem ksRegAffInner4B_of_accept_final {vk c : Digest} {π : Proof} {L 
             · simp only [ite_eq_right hb12]; exact .ret
   exact hleaf.runLog_ne_true h
 
-theorem branch {vk c : Digest} {π : Proof} {L : Log}
+theorem branch (driver : InnerCompatible) {vk c : Digest} {π : Proof} {L : Log}
     (hfb : ¬ FullBad L) (hμ4 : μI_inner4 L < 1)
     (hacc : (VInner4Fast (guardGate4 FInner4Concrete) vk c π).runLog L = some true)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
@@ -302,7 +302,7 @@ theorem branch {vk c : Digest} {π : Proof} {L : Log}
     (hm : XB.mem6B + mpwX * (extractorInput c π L).length ≤ s.M.size) :
     (π.size ≠ 225256 ∧ π.size ≠ 166408) ∧
     ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decInner4 s).o.toList = some w ∧
-      Rel (accV sparseV vk) c w := by
+      Rel (accV driver.verify vk) c w := by
   have hKs : ksRegAffInner4B = true := ksRegAffInner4B_of_accept_final hacc
   have hGateEq : guardGate4 FInner4Concrete = guardGate4 (FInner4 fLeaf4Concrete fPure4Concrete) := by
     funext π' acc; simp [guardGate4, FInner4Concrete, hKs]
@@ -314,21 +314,21 @@ theorem branch {vk c : Digest} {π : Proof} {L : Log}
   obtain ⟨-, -, -, -, nsFin, hEv, hExt, hRG, hW⟩ := μI_inner4_extract_rich hfb4 hμ4 hacc'
   have sz := (Lvm6.Inner4Ary.XSpec.walkHist4_align hbMode h16 hszHdr rfl hW).1
   refine ⟨by rw [sz]; split <;> decide,?_⟩
-  exact decInner4_sem (accV_sparse_of_VInner4Acc vk) hGuard hKs hbMode rfl h16 hszHdr hhdr
+  exact decInner4_sem (driver.accepts vk) hGuard hKs hbMode rfl h16 hszHdr hhdr
     hExt hRG hW hfb hq ht s hs ho hm
 
-theorem projection (r : Bool) {vk c : Digest} {π : Proof} {L : Log}
+theorem projection (driver : InnerCompatible) (r : Bool) {vk c : Digest} {π : Proof} {L : Log}
     (hfb : ¬ FullBad L) (hμ4 : μI_inner4 L < 1)
     (hacc : (inner vk c (Front.component r π)).runLog L = some true)
     (sz : π.size = 225256) (hd : InDomFinal c π L)
     (s : St) (hs : Inv s.M) (ho : s.o = #[])
     (hm : XB.mem6B + mpwX * (extractorInput c π L).length ≤ s.M.size) :
     ∃ w, decodeWit (semXIR (extractorInput c π L).toArray (lift r decInner4) s).o.toList = some w ∧
-      Rel (accV sparseV vk) c w := by
+      Rel (accV driver.verify vk) c w := by
   have short : (extractorInput c (Front.component r π) L).length ≤ (extractorInput c π L).length :=
     Nat.le.intro (tape_delta r c L sz)
   rw [sem (tape_matches r c L sz hd.2.2) _ ready_inner s hs.1]
-  exact (branch hfb hμ4 hacc hd.2.1 (short.trans hd.2.2) s hs ho
+  exact (branch driver hfb hμ4 hacc hd.2.1 (short.trans hd.2.2) s hs ho
       ((Nat.add_le_add_left (Nat.mul_le_mul_left _ short) _).trans hm)).2
 
 end Packed674.JointInner.View
@@ -359,13 +359,13 @@ theorem parsed_pair {π : Proof} {p : Pair} (h : parse π = some p) :
     · cases h; exact ⟨rfl,rfl⟩
     · cases h
 
-theorem joint_from {vk c : Digest} {π : Proof} {L : Log}
+theorem joint_from (driver : InnerCompatible) {vk c : Digest} {π : Proof} {L : Log}
     (hfb : ¬ FullBad L) (hμ : μI_inner4 L < 1)
     (ok : (verify vk c π).runLog L = some true) (hd : InDomFinal c π L)
     (start : St) (inv : Inv start.M) (empty : start.o = #[])
     (space : XB.mem6B + mpwX * (extractorInput c π L).length ≤ start.M.size) :
     π.size ≠ 166408 ∧
-    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder start).o.toList = some w ∧ Rel (accV sparseV vk) c w := by
+    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder start).o.toList = some w ∧ Rel (accV driver.verify vk) c w := by
   unfold verify at ok
   cases h : parse π with
   | none => simp [h,OProg.runLog] at ok
@@ -400,27 +400,27 @@ theorem joint_from {vk c : Digest} {π : Proof} {L : Log}
       by_cases hc : c = p.b
       · rw [ite_eq_right (hsB.mpr hc)]
         rw [← hc] at b
-        exact projection true hfb hμ b sz hd z hz ho hm
+        exact projection driver true hfb hμ b sz hd z hz ho hm
       · have zero := not_ne_iff.mp (mt hsB.mp hc)
         rw [ite_eq_left zero]
         rw [← member.resolve_right hc] at a
-        exact projection false hfb hμ a sz hd z hz ho hm
+        exact projection driver false hfb hμ a sz hd z hz ho hm
     · simp [OProg.runLog] at ok
 
-theorem ordinary_from {vk c : Digest} {π : Proof} {L : Log}
+theorem ordinary_from (driver : InnerCompatible) {vk c : Digest} {π : Proof} {L : Log}
     (hfb : ¬ FullBad L) (hμ : μI_inner4 L < 1)
     (ok : (inner vk c π).runLog L = some true) (hd : InDomFinal c π L)
     (start : St) (inv : Inv start.M) (empty : start.o = #[])
     (space : XB.mem6B + mpwX * (extractorInput c π L).length ≤ start.M.size) :
     π.size ≠ 166408 ∧
-    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder start).o.toList = some w ∧ Rel (accV sparseV vk) c w := by
+    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder start).o.toList = some w ∧ Rel (accV driver.verify vk) c w := by
   let inp := extractorInput c π L
   let s := semXIR inp.toArray checkLength start
   have hs : Inv s.M := inv_sem _ check_wf inv
   have ho : s.o = #[] := (sem_o _ checkLength start (by simp [checkLength,readAt,hasOut])).trans (empty)
   have hm : XB.mem6B + mpwX * inp.length ≤ s.M.size := by
     simpa only [s,size_sem] using space
-  obtain ⟨ne,done⟩ := branch hfb hμ ok hd.2.1 hd.2.2 s hs ho hm
+  obtain ⟨ne,done⟩ := branch driver hfb hμ ok hd.2.1 hd.2.2 s hs ho hm
   refine ⟨ne.2, ?_⟩
   have zero := not_ne_iff.mp (mt (check_sem c π L start inv
     (lt_of_le_of_lt hd.1 (by unfold outCap; decide))).mp ne.1)

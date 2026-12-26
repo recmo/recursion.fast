@@ -34,7 +34,8 @@ exec 9>/tmp/rf674-native.lock
 flock 9
 date -u
 ps -eo pid,etime,rss,comm --sort=-rss | head
-RUSTFLAGS="-C target-cpu=x86-64-v2 -C target-feature=+pclmulqdq -C opt-level=2" nice -n 19 cargo build --offline \
+if [[ -z ${TERMINAL_RUSTFLAGS:-} ]]; then source "$u/terminal/cpu.sh"; fi
+RUSTFLAGS="$TERMINAL_RUSTFLAGS" nice -n 19 cargo build --offline \
     --manifest-path "$out/Cargo.toml" --release -j1
 date -u
 /run/current-system/sw/bin/time -v nice -n 19 "$CARGO_TARGET_DIR/release/unified_sparse_open" \

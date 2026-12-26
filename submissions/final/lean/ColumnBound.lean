@@ -70,7 +70,7 @@ theorem Bad.shared {bits mAgree : Nat} {x : Site → Word} (h : Bad bits mAgree 
     exact sub_eq_zero.mpr (((rows (e a)).2.2.2 j ha b).trans ((rows (e c)).2.2.2 j hc b).symm)
 
 def wordEquiv : Word ≃ Fin (2^64) := ⟨BitVec.toFin,BitVec.ofFin,fun _ => rfl,fun _ => rfl⟩
-local instance : Fintype Word := Fintype.ofEquiv _ wordEquiv.symm
+local instance wordFintype : Fintype Word := Fintype.ofEquiv _ wordEquiv.symm
 
 theorem filter_spec {α : Type} (s : Finset α) (p : α → Prop) [DecidablePred p] :
     ∀ x ∈ s.filter p, p x := fun _ hx => (mem_filter.mp hx).2

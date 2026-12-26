@@ -69,14 +69,11 @@ for (a, b, p), rows in zip(
     )
     for i, (H, B, J, lo, hi, terms) in enumerate(rows):
         tests = [(trials[j][0], w, *trials[j][2:]) for j, w in terms]
-        g.emit_band(i, (H, B, J, lo, hi, tests), names, m, e, N, W)
+        g.emit_band(i, (H, B, J, lo, hi, tests), names, m, e, N, W, individual=False)
     print("def rows := [" + ",".join("band" + str(i) for i in range(len(rows))) + "]")
     print("theorem covered : bandsOK rows = true := by decide +kernel")
-    print(
-        "theorem checked : rows.all (fun b => b.check layer widthCap) = true := by\n  simp only [rows,List.all_cons,List.all_nil,Bool.and_self,"
-        + ",".join("ok" + str(i) for i in range(len(rows)))
-        + "]"
-    )
+    # One kernel check per region keeps the number of pending proof tasks small.
+    print("theorem checked : rows.all (fun b => b.check layer widthCap) = true := by decide +kernel")
     print("def certifiedCover := layerCover layer widthCap rows covered checked")
     print(f"end R{a}")
 print("end\nend Lvm6.Balanced.Adaptive.DensePrefix.Guess")

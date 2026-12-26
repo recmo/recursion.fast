@@ -93,9 +93,17 @@ theorem ordinary_mem (cap : L.length ≤ logCap) (hi : i < L.length) (ha : h L[i
 
 def charges (l : Layer) (L : Log) := indices always (paid l) logCap L
 
+/-- Both opening schedules have one possible seed per draw history.
+The shortened schedule reaches its terminal draw one query earlier. -/
+def chargedRoot (k : Fin 3) (t : Log) : Digest :=
+  if k = 2 ∧ t.length = 326 then
+    let q := queryAt (drawPast k t) 273
+    win q (q.size-40)
+  else rootAt (drawPast k t) k
+
 def obligation (k : Fin 3) (target : Target) (L : Log) (i j : Nat) : Option Digest :=
   if hj : j < L.length then
-    let root := rootAt (drawPast k (history L L[j].1)) k
+    let root := chargedRoot k (history L L[j].1)
     target (frozenPrefix L root) root i
   else none
 
@@ -500,8 +508,8 @@ variable {k : Fin 3} {L t : Log} {i : Nat} {target : Target} {value : Digest}
 
 theorem mem_pool (clean : ¬FullBad L) (safe : ¬Bad L) (cap : L.length ≤ logCap)
     {g : ByteArray} {d : Digest} (hist : History L g t)
-    (mem : (g,d) ∈ L) (pay : Wire.ticket d < (tree k).threshold)
-    (canonical : let root := rootAt (drawPast k t) k
+    (mem : (g,d) ∈ L) (pay : paid (tree k) d)
+    (canonical : let root := chargedRoot k t
                  target (frozenPrefix L root) root i = some value) :
     value ∈ pool k target L i := by
   obtain ⟨j,hj,e⟩ := List.mem_iff_getElem.mp mem
@@ -758,9 +766,12 @@ theorem admit_late (clean : ¬FullBad L) (safe : ¬Packed674.Late.Bad L)
   have ss : ¬Packed674.Late.Bad pre := fun bad => safe (eq.symm ▸ Packed674.Late.bad_mono bad)
   have size : pre.length ≤ logCap := by rw [eq,List.length_append] at cap; omega
   obtain ⟨hr,hf⟩ := frozen_draw clean dh seed atSeed entry eq hist
-  apply Packed674.Late.mem_pool ok ss size hist early pay
+  apply Packed674.Late.mem_pool ok ss size hist early (lt_of_lt_of_le pay (Packed674.Late.threshold_le_paidLimit _))
+  have legacy : ¬ (k = 2 ∧ t.length = 326) := by
+    rw [dh.len]
+    fin_cases k <;> decide
   dsimp only
-  rwa [hr,hf]
+  rwa [Packed674.Late.chargedRoot,ite_eq_right legacy,hr,hf]
 
 end
 end Packed674.Binding

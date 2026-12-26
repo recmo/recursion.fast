@@ -292,11 +292,27 @@ theorem draw_mass (l : Layer) (S : Finset Nat) :
     exact mul_le_mul_left (by exact_mod_cast first_card l S :
       ((l.firstBlock S).card : ℝ≥0) ≤ ((S.card*l.bucket)^4*l.threshold*256^4 : Nat)) C
 
+/-- The shared bank uses the smaller allowance and the larger draw count
+of the two first-layer schedules. -/
+theorem bank_covers (l : Layer) (H A n : Nat)
+    (base : Binding.baseAllow l.idx ≤ A) (count : n ≤ Binding.drawsOf l.idx) :
+    (((A + H : Nat) : ℝ≥0) / A) ^ n ≤ Binding.bankMult l.idx H := by
+  have b := Binding.baseAllow_pos l.idx
+  have ap : (0 : ℝ≥0) < A := by exact_mod_cast b.trans_le base
+  have bp : (0 : ℝ≥0) < Binding.baseAllow l.idx := by exact_mod_cast b
+  unfold Binding.bankMult
+  apply le_trans (pow_le_pow_right₀ ((one_le_div ap).mpr (by exact_mod_cast Nat.le_add_right A H)) count)
+  apply pow_le_pow_left'
+  rw [div_le_div_iff₀ ap bp]
+  exact_mod_cast (show (A + H) * Binding.baseAllow l.idx ≤ (Binding.baseAllow l.idx + H) * A by
+    rw [add_mul,add_mul,mul_comm A]; exact Nat.add_le_add_left (Nat.mul_le_mul_left H base) _)
+
 theorem draw_price_mc (l : Layer) (H : Nat) (S : Finset Nat) (size : S.card ≤ allowance l + H) :
     ∑ a : Digest, (draw l (inside S) a).risk ≤
       (Binding.εDraw * Binding.bankMult l.idx H) * 2^256 := by
-  have hbase_eq : Binding.baseAllow l.idx = allowance l := by cases l <;> decide
-  have hdraws_eq : Binding.drawsOf l.idx = l.draws := by cases l <;> decide
+  refine le_trans ?_ (mul_le_mul_of_nonneg_right
+    (mul_le_mul_of_nonneg_left (bank_covers l H (allowance l) l.draws
+      (by cases l <;> decide) (by cases l <;> decide)) zero_le) zero_le)
   have hbase_pos : (0 : ℝ≥0) < (allowance l : ℝ≥0) ^ l.draws := by
     have : 0 < allowance l := by cases l <;> decide
     exact_mod_cast Nat.pow_pos this
@@ -321,11 +337,11 @@ theorem draw_price_mc (l : Layer) (H : Nat) (S : Finset Nat) (size : S.card ≤ 
   apply le_of_mul_le_mul_right _ (show (0 : ℝ≥0) < (2^256 : ℝ≥0)^l.extra by positivity)
   refine mass.trans ?_
   apply le_of_mul_le_mul_right _ (show (0 : ℝ≥0) < 2^139 * (allowance l : ℝ≥0)^l.draws by positivity)
-  have hrhs : (Binding.εDraw * Binding.bankMult l.idx H * 2^256 * (2^256)^l.extra) *
+  have hrhs : (Binding.εDraw * (((allowance l + H : Nat) : ℝ≥0) / allowance l)^l.draws * 2^256 * (2^256)^l.extra) *
       (2^139 * (allowance l : ℝ≥0)^l.draws) =
       1895 * ((allowance l + H : Nat) : ℝ≥0)^l.draws * 2^256 * (2^256)^l.extra := by
-    unfold Binding.εDraw Binding.bankMult
-    rw [hbase_eq, hdraws_eq, div_pow, inv_pow]
+    unfold Binding.εDraw
+    rw [div_pow, inv_pow]
     have h2 : ((2 : ℝ≥0)^139) ≠ 0 := by positivity
     field_simp [hbase_pos.ne', h2]
   rw [hrhs, ← mul_assoc]

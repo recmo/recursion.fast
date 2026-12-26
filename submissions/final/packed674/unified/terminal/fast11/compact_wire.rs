@@ -10,7 +10,7 @@ const PACKED_NONCES: usize = {
         bits += NONCES[i].1;
         i += 1;
     }
-    assert!(bits % 8 == 0 && bits / 8 <= SUFFIX);
+    assert!(bits % 8 == 0 && bits / 8 <= SUFFIX * L0_ROWS);
     bits / 8
 };
 pub(super) const SAVE: usize = NONCES.len() * 8 + L0_ROWS * SUFFIX - PACKED_NONCES;
@@ -37,13 +37,24 @@ const NONCES: [(usize, usize); 21] = [
     (L2 + 816, 13),
     (L2 + 2936, QUERY_BITS[2]),
 ];
+// For 14 columns the first 13 nonces must end at bit 256. Exchanging a
+// 22-bit fold nonce with the 37-bit query nonce puts every field in a
+// single row suffix, so the extractor can use ordinary bit slices.
+fn stream_order() -> [(usize, usize); 21] {
+    let mut order = NONCES;
+    if SUFFIX == 32 {
+        order.swap(4, 14);
+    }
+    order
+}
+
 fn holes() -> impl Iterator<Item = std::ops::Range<usize>> {
     NONCES
         .iter()
         .map(|&(i, _)| i..i + 8)
         .chain((0..L0_ROWS).map(|p| {
             let off = TABLE + ROW * p;
-            off + if p == 0 { PACKED_NONCES } else { 0 }..off + SUFFIX
+            off + PACKED_NONCES.saturating_sub(p * SUFFIX).min(SUFFIX)..off + SUFFIX
         }))
 }
 pub fn encode(logical: &[u8]) -> Option<Vec<u8>> {
@@ -58,12 +69,18 @@ pub fn encode(logical: &[u8]) -> Option<Vec<u8>> {
             return None;
         }
     }
+    let mut packed = [0u8; PACKED_NONCES];
     let mut bit = 0;
-    for (p, n) in NONCES {
+    for (p, n) in stream_order() {
         let v = u64::from_le_bytes(logical[p..p + 8].try_into().ok()?);
-        write_nonce(&mut out[TABLE..TABLE + PACKED_NONCES], &mut bit, v, n)?;
+        write_nonce(&mut packed, &mut bit, v, n)?;
     }
     assert_eq!(bit, PACKED_NONCES * 8);
+    // A shorter zero suffix may spill the nonce stream into the next row.
+    for (row, chunk) in packed.chunks(SUFFIX).enumerate() {
+        let start = TABLE + row * ROW;
+        out[start..start + chunk.len()].copy_from_slice(chunk);
+    }
     let mut i = 0;
     for h in holes() {
         let next = i + h.len();
@@ -86,10 +103,12 @@ pub fn decode(pi: &[u8]) -> Option<Vec<u8>> {
         out[at..at + SUFFIX].fill(0);
     }
     let mut bit = 0;
-    for (p, n) in NONCES {
+    for (p, n) in stream_order() {
         let mut v = 0u64;
         for j in 0..n {
-            v |= (((pi[TABLE + bit / 8] >> (bit % 8)) & 1) as u64) << j;
+            let byte = bit / 8;
+            let at = TABLE + byte / SUFFIX * ROW + byte % SUFFIX;
+            v |= (((pi[at] >> (bit % 8)) & 1) as u64) << j;
             bit += 1;
         }
         out[p..p + 8].copy_from_slice(&v.to_le_bytes());

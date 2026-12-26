@@ -312,9 +312,11 @@ def firstBytes (d : Digest) :=
   let b := ByteArray.mk d.toArray
   b.extract 0 16 ++ b.extract 24 32
 
-def firstBlock (l : Layer) (S : Finset Nat) :=
-  univ.filter fun d : Digest => Wire.ticket d < l.threshold ∧
+def firstBlockAt (l : Layer) (limit : Nat) (S : Finset Nat) :=
+  univ.filter fun d : Digest => Wire.ticket d < limit ∧
     ∀ j < 4, digit40 (firstBytes d) j * l.count / 2^40 ∈ S
+
+def firstBlock (l : Layer) := firstBlockAt l l.threshold
 
 theorem first_get (d : Digest) (i : Nat) (hi : i < 16) :
     (firstBytes d)[i]! = d[i]'(by omega) := by
@@ -338,9 +340,9 @@ theorem first_tail (d : Digest) (i : Nat) (lo : 24 ≤ i) (hi : i < 28) :
   simp only [len,show 24+(i-8-16) = i by omega]
   rfl
 
-theorem first_card (l : Layer) (S : Finset Nat) :
-    (l.firstBlock S).card ≤ (S.card*l.bucket)^4 * l.threshold * 256^4 := by
-  let f : ↥(l.firstBlock S) → ((Fin 4 → ↥(l.digits S)) × Fin l.threshold) × (Fin 4 → Fin 256) :=
+theorem first_card_at (l : Layer) (limit : Nat) (S : Finset Nat) :
+    (l.firstBlockAt limit S).card ≤ (S.card*l.bucket)^4 * limit * 256^4 := by
+  let f : ↥(l.firstBlockAt limit S) → ((Fin 4 → ↥(l.digits S)) × Fin limit) × (Fin 4 → Fin 256) :=
     fun d => ((fun j => ⟨digitAt (firstBytes d.val) j.val,
       mem_filter.mpr ⟨mem_univ _,(mem_filter.mp d.property).2.2 _ j.isLt⟩⟩,
       ⟨Wire.ticket d.val,(mem_filter.mp d.property).2.1⟩),fun j => (d.val[28+j.val]'(by omega)).toFin)
@@ -367,6 +369,10 @@ theorem first_card (l : Layer) (S : Finset Nat) :
   have h := Fintype.card_le_of_injective f inj
   simp only [Fintype.card_coe,Fintype.card_prod,Fintype.card_fun,Fintype.card_fin] at h
   exact h.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (digits_card l S) 4)))
+
+theorem first_card (l : Layer) (S : Finset Nat) :
+    (l.firstBlock S).card ≤ (S.card*l.bucket)^4 * l.threshold * 256^4 :=
+  first_card_at l l.threshold S
 
 end
 end Packed674.Layer

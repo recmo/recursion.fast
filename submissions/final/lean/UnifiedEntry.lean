@@ -11,12 +11,15 @@ set_option maxRecDepth 8192
 
 /-- Only tapes outside the contract's machine domain may use search. The
     verification key for this branch is the one in the parsed argument. -/
-def outside (legacy : Digest → Proof → Log → Option Wit) (c : Digest) (π : Proof)
+def outsideWith (base : SProg) (legacy : Digest → Proof → Log → Option Wit) (c : Digest) (π : Proof)
     (L : Log) : Option Wit :=
-  if isS π && tag π then search (accV dispatch) (readDigestAt π 72) c
+  if isS π && tag π then search (accV base) (readDigestAt π 72) c
   else legacy c π L
 
-private theorem in_domain (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.qV = qVlvm)
+def outside := outsideWith dispatch
+
+private theorem in_domain (S : Submission)
+    (inner : ∀ vk c p, Lvm6.Inner4Ary.Node.VInner4Acc vk c p = true → S.acc vk c p = true)
     (terminal : XIR) (vk c : Digest) (π : Proof) (L : Log)
     (hs : isS π = true) (tagged : tag π = true) (hd : InDomFinal c π L)
     (sz : π.size = proofSize) (nh : ¬ StateHit L) (recovery : RecoveryAt vk π L)
@@ -45,17 +48,18 @@ private theorem in_domain (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.q
   have big : logBase + L.length + L.length ≤ z.M.size := by
     rw [mem]; simp only [logBase,XB.mem6B,mpwX]; omega
   have space : 2^36 ≤ z.M.size := by rw [mem]; exact Nat.le_add_right_of_le (by decide)
-  have answer := decoder_sound S hv qv vk c π L hd.2.1 hd.2.2 nh recovery ok z (inv_sem _ check_wf inv) empty big space
+  have answer := decoder_sound S inner vk c π L hd.2.1 hd.2.2 nh recovery ok z (inv_sem _ check_wf inv) empty big space
   unfold z s inp at answer
   exact answer
 
-theorem entry_sound (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.qV = qVlvm)
+theorem entry_sound (S : Submission) {base : SProg} (hv : S.V = Vwith base) (qv : S.qV = qVlvm)
+    (inner : ∀ vk c p, Lvm6.Inner4Ary.Node.VInner4Acc vk c p = true → S.acc vk c p = true)
     (terminal : XIR) (legacy : Digest → Proof → Log → Option Wit)
     (vk c : Digest) (π : Proof) (L : Log)
     (hs : isS π = true) (tagged : tag π = true)
     (nh : ¬ StateHit L) (recovery : RecoveryAt vk π L)
     (ok : (verifier vk c π).runLog L = some true) :
-    ∃ w, E terminal (outside legacy) c π L = some w ∧ Rel (S.acc vk) c w := by
+    ∃ w, E terminal (outsideWith base legacy) c π L = some w ∧ Rel (S.acc vk) c w := by
   have accepted := ok
   cases read : parse π with
   | none => simp [verifier,verify,read,OProg.runLog] at ok
@@ -72,7 +76,7 @@ theorem entry_sound (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.qV = qV
         rw [fields.1] at size
         by_cases hd : InDomFinal c π L
         · rw [E,ite_eq_left hd]
-          exact in_domain S hv qv terminal vk c π L hs tagged hd size nh recovery accepted
+          exact in_domain S inner terminal vk c π L hs tagged hd size nh recovery accepted
         have valid : validHeader h = true := by
           cases v : validHeader h
           · simp [replay,v,OProg.runLog] at ok
@@ -80,14 +84,14 @@ theorem entry_sound (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.qV = qV
         obtain ⟨_,_,⟨q,_,joint⟩,_⟩ := recovery h read key valid ns det check off caps events
         obtain ⟨_,guard,ks⟩ := decision_checks check
         simp only [validHeader,Bool.and_eq_true,decide_eq_true_eq] at valid
-        obtain ⟨a,children,n,b⟩ := witness_good S h _ _ q (inner_accepts S hv qv h.vk)
+        obtain ⟨a,children,n,b⟩ := witness_good S h _ _ q (inner h.vk)
           guard ks rfl (by simp [nodeHeader]) valid.1.2 valid.2 joint
         rw [key] at children
         have existsW : ∃ w, Rel (S.acc vk) c w := by
           rcases member with rfl | rfl
           · exact ⟨(witnessOf (nodeHeader h) q).toChildren.wit,a,children⟩
           · exact ⟨.leaf (witnessOf (nodeHeader h) q).xs,by rw [n]; decide,b⟩
-        rw [E,ite_eq_right hd,outside,hs,tagged,Bool.true_and,ite_eq_left rfl,← fields.2,key,← acc_eq dispatch S hv qv]
+        rw [E,ite_eq_right hd,outsideWith,hs,tagged,Bool.true_and,ite_eq_left rfl,← fields.2,key,← acc_eq base S hv qv]
         exact search_spec_acc (A := S.acc) (vk := vk) (c := c) (fun _ _ hp => sFits_of_acc (S := S) (by rw [qv]; decide) hp) existsW
       · simp [verifier,verify,read,key,Joint.select,member,OProg.runLog] at ok
     · simp [verifier,verify,read,key,OProg.runLog] at ok

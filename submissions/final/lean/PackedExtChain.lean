@@ -12,7 +12,7 @@ set_option maxRecDepth 10000
 def chainStage : XIR := .seq Chain.recover
   (.seq (Chain.guardedScan Chain.replayTab) (cpsIR Chain.copies))
 
-private theorem chain_static_of_parts (a : XIR) (tab : List Word) (cs : List (Bool × Nat × Nat))
+theorem chain_static_of_parts (a : XIR) (tab : List Word) (cs : List (Bool × Nat × Nat))
     (ok : WF a ∧ NoLoopT a ∧ hasOut a = false ∧ sizeIR a ≤ 72500 ∧ ∀ t, cost a t ≤ 99000)
     (ht : tab.length = 1308) (hs : cs.length = 48) : SafeStage (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) ∧ hasOut (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) = false ∧
     sizeIR (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) ≤ 88000 ∧ ∀ t, cost (.seq a (.seq (Chain.guardedScan tab) (cpsIR cs))) t ≤ 113000 + 240*t := by

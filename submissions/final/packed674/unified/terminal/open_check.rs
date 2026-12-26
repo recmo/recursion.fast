@@ -10,7 +10,9 @@ fn main() {
         terminal::front_fixture(args[2].to_str().unwrap());
         return;
     }
-    parallel::set_num_threads(4);
+    let threads = std::env::var("TERMINAL_THREADS")
+        .map_or(4, |n| n.parse().expect("invalid thread count"));
+    parallel::set_num_threads(threads);
     parallel::init();
     let matrix = read(&args[1]).unwrap();
     let packet = format::from_file(&read(&args[2]).unwrap()).unwrap();
@@ -31,6 +33,8 @@ fn main() {
         log.extend(a);
     }
     let out = std::path::Path::new(&args[3]);
+    write(out.join("statement.bin"), f).unwrap();
+    write(out.join("vk.bin"), vk).unwrap();
     write(out.join("terminal.bin"), pi).unwrap();
     write(out.join("terminal.trace"), log).unwrap();
 }

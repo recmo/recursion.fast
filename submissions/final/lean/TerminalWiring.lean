@@ -12,16 +12,17 @@ set_option autoImplicit false
 set_option maxHeartbeats 1500000
 set_option maxRecDepth 20000
 
-theorem bind_final {a : Packet} {π : Proof} {vk c : Digest} {L : Log} {h : Header}
-    (accepted : Packed674.Front.Accepted L vk c π) (valid : a.Valid L π)
-    (link : Links h (hdrView P17B (hdrBytesB a.front))) :
+/-- Header binding is independent of the opening layout. -/
+def FrontBound (vk c : Digest) (front : ByteArray) :=
+  ok₂ vk c (hdrBytesB front) = true
+
+theorem bind_final {front : ByteArray} {vk c : Digest} {h : Header}
+    (ok : FrontBound vk c front)
+    (link : Links h (hdrView P17B (hdrBytesB front))) :
     h.vk = vk ∧ c = nodeStmt h.A h.B := by
-  obtain ⟨f,_,_,_,_,he,_,ok,_⟩ := accepted.start
-  have eq := Option.some.inj (he.symm.trans valid.expanded)
-  subst f
-  have hdr := expanded_header valid.expanded ok
+  have hdr : ok₂ vk c (hdrBytesB front) = true := ok
   obtain ⟨_,hc,hvk,_⟩ := hdrB_of_ok hdr
-  have len : (hdrView P17B (hdrBytesB a.front)).n.toNat = 2^17 :=
+  have len : (hdrView P17B (hdrBytesB front)).n.toNat = 2^17 :=
     (hdrView_of_checks P17B vk c _ (Bool.and_eq_true_iff.mp hdr).2).1.n_eq
   exact ⟨link.key.trans hvk, by rw [link.previous, link.fresh, hc, len]⟩
 
@@ -78,20 +79,20 @@ noncomputable def memory (ly : Lay) (q : Stack) (x : Lvm6.Hdr) := memOf ly (rest
 
 /-- The arithmetic implication is the only semantic premise left over the
     typed program. Both acceptance checks use this exact signed packet. -/
-theorem checked {a : Packet} {π : Proof} {vk c : Digest} {L : Log} {ly : Lay} {q : Stack}
-    (accepted : Packed674.Front.Accepted L vk c π) (valid : a.Valid L π)
+theorem checked {front : ByteArray} {vk c : Digest} {ly : Lay} {q : Stack}
+    (bound : FrontBound vk c front)
     (gs : guardInner4All = true) (ks : ksRegAffInner4B = true)
     (base : guard ly = true) (aliasesOK : aliases ly = true) (s : Sponge q)
-    (good : Lvm6.Ty.WiringRelE program ly (restoredWords q (publicWords (hdrView P17B (hdrBytesB a.front)))))
-    (arith : let M := memory ly q (hdrView P17B (hdrBytesB a.front))
-             Satisfied ly (restoredWords q (publicWords (hdrView P17B (hdrBytesB a.front)))) →
+    (good : Lvm6.Ty.WiringRelE program ly (restoredWords q (publicWords (hdrView P17B (hdrBytesB front)))))
+    (arith : let M := memory ly q (hdrView P17B (hdrBytesB front))
+             Satisfied ly (restoredWords q (publicWords (hdrView P17B (hdrBytesB front)))) →
              HeaderFacts M sigI4 → TraceFacts (wsOf M) → Arithmetic M (localHeader M (Emit.packet q).π)) :
     ∃ h, Emit.Checked vk c q h := by
-  let x := hdrView P17B (hdrBytesB a.front)
+  let x := hdrView P17B (hdrBytesB front)
   have cells := aliases_sound aliasesOK q (publicWords x)
   have sat := guard_sound base (cells_one aliasesOK q _) good
   obtain ⟨tr,f,sig⟩ := sat.authenticate s cells cells.flag
-  obtain ⟨key,stmt⟩ := bind_final accepted valid (packet_links cells f)
+  obtain ⟨key,stmt⟩ := bind_final bound (packet_links cells f)
   have run := packet_replay cells f tr gs ks (arith sat f tr)
   have eq : digAt (memory ly q x).k sigI4.vk = vk := f.key.symm.trans key
   exact ⟨_,Emit.checked_of_replay key stmt (packet_parse cells f).1
@@ -173,15 +174,15 @@ theorem arithmetic {ly : Lay} {u : Nat → FK} {q : Stack} {x : Lvm6.Hdr}
 
 /-- Terminal circuit satisfaction yields the signed, exactly replayed
     intermediate proof for both members of the authenticated pair. -/
-theorem grid_checked {a : Packet} {π : Proof} {vk c : Digest} {L : Log} {ly : Lay} {q : Stack}
-    (accepted : Packed674.Front.Accepted L vk c π) (valid : a.Valid L π)
+theorem grid_checked {front : ByteArray} {vk c : Digest} {ly : Lay} {q : Stack}
+    (bound : FrontBound vk c front)
     (gs : guardInner4All = true) (ks : ksRegAffInner4B = true)
     (base : guard ly = true) (aliasesOK : aliases ly = true)
-    (good : Grid.Compact.good Packed674.Compact.columns ly (hdrView P17B (hdrBytesB a.front)) q) :
+    (good : Grid.Compact.good Packed674.Compact.columns ly (hdrView P17B (hdrBytesB front)) q) :
     ∃ h, Emit.Checked vk c q h := by
-  apply checked accepted valid gs ks base aliasesOK good.2.1 good.2.2
+  apply checked bound gs ks base aliasesOK good.2.1 good.2.2
   intro M sat _ _
-  have n : (hdrView P17B (hdrBytesB a.front)).accIn.1.length = 44 := by
+  have n : (hdrView P17B (hdrBytesB front)).accIn.1.length = 44 := by
     simp only [hdrView,List.length_map,List.length_range]; rfl
   exact arithmetic (aliases_sound aliasesOK _ _) n gs ks good.1 sat
 
@@ -203,7 +204,10 @@ theorem wiring (vk : Digest) : Emit.Wiring vk Binding.extra := by
   obtain ⟨_,base,aliasesOK,_⟩ := live_sound accepted.live_ok
   simp only [V.flagB, Bool.and_eq_true] at flag
   obtain ⟨⟨⟨⟨⟨⟨gs,ks⟩,_⟩,_⟩,_⟩,_⟩,_⟩ := flag
-  exact grid_checked accepted paid.valid gs ks base aliasesOK eligible
+  obtain ⟨f,_,_,_,_,he,_,ok,_⟩ := accepted.start
+  have eq := Option.some.inj (he.symm.trans paid.valid.expanded)
+  subst f
+  exact grid_checked (expanded_header paid.valid.expanded ok) gs ks base aliasesOK eligible
 
 end Packed674.Unified.Terminal
 end ScopeTerminalWiring

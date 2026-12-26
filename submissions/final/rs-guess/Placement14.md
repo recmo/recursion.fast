@@ -6,19 +6,19 @@ submission still uses its original placement and folding schedule.
 
 ## Address map
 
-[ColumnPages.lean](ColumnPages.lean) gives the input type `Pages`. Its 169
+[ColumnPages.lean](../lean/ColumnPages.lean) gives the input type `Pages`. Its 169
 ranked pages contain 8,192 low-subfield limbs each. `pageStack` embeds them
 into the logical 21-bit stack using the existing `SparsePages.rank`.
 For arbitrary stacks, the corresponding hypotheses are zero outside the
 live pages and membership of each limb in the 32-bit subfield.
 
-[ColumnTiles.lean](ColumnTiles.lean) gives the complete table of 18 aligned
+[ColumnTiles.lean](../lean/ColumnTiles.lean) gives the complete table of 18 aligned
 blocks. Each tile holds 1,024 limbs or 256 four-limb coefficients. A block
 with fields `bits, src, dst` takes the tile interval starting at
 `src * 2^bits` of length `2^bits` to the same-sized interval starting at
 `dst * 2^bits`, preserving all lower address bits. `valid_all` checks both
 directions, exact support, and uniqueness of destination hits on the
-2,048 tile indices using kernel reduction. [ColumnPlacement.lean](ColumnPlacement.lean)
+2,048 tile indices using kernel reduction. [ColumnPlacement.lean](../lean/ColumnPlacement.lean)
 lifts that check to every limb, including dot-product preservation.
 
 The polynomial index is `16 * row + lane`. The bridge uses the following
@@ -35,7 +35,7 @@ endpoint.
 | 18–19 | row[13:15] |
 | 20 | lane[3] |
 
-[ColumnPacking.lean](ColumnPacking.lean) defines `layout` as an equivalence
+[ColumnPacking.lean](../lean/ColumnPacking.lean) defines `layout` as an equivalence
 and uses the existing tower packer with its address rotation cancelled.
 `compact` returns 14 columns of 24,832 coefficients. `extend` inserts zeros
 back into the logical cube. `coefficient_zero` proves that lanes 14 and 15
@@ -52,28 +52,28 @@ assumption. It does not enforce a low-degree test on a prover.
 
 ## Evaluator
 
-[ColumnMask.lean](ColumnMask.lean) computes the less-than and equality
+[ColumnMask.lean](../lean/ColumnMask.lean) computes the less-than and equality
 states of a binary comparator in one traversal. `support_mle` proves its
 combined lane and row mask at every field point, and `occupied_iff`
 connects the mask to the physical addresses. The first eight lanes use
 the full 24,832 rows. Six lanes use 24,576 rows.
 
-[ColumnMLE.lean](ColumnMLE.lean) evaluates each aligned block by freezing
+[ColumnMLE.lean](../lean/ColumnMLE.lean) evaluates each aligned block by freezing
 the original high coordinates to its source and multiplying by an
 equality selector on its destination. The free low bits and the selector
 use disjoint coordinates. This proves multiaffinity even off the Boolean
 cube. Multiplying an arbitrary claim MLE by a mask at the challenge point
 would generally lose that property.
 
-[ColumnClaim.lean](ColumnClaim.lean) implements the transformation on
+[ColumnClaim.lean](../lean/ColumnClaim.lean) implements the transformation on
 `FClaim` over `FE2`. Each evaluation uses 18 source-function calls and
 18 high-bit equality products, independent of the number of limbs in a
 tile. This is a fixed-layout count. It gives no timing guarantee for the
 source-function calls.
 
-[ColumnPoint.lean](ColumnPoint.lean) proves that permuting the challenges
+[ColumnPoint.lean](../lean/ColumnPoint.lean) proves that permuting the challenges
 gives the correct interpolation in interleaved polynomial order.
-[ColumnPackedMLE.lean](ColumnPackedMLE.lean) proves that if an evaluator
+[ColumnPackedMLE.lean](../lean/ColumnPackedMLE.lean) proves that if an evaluator
 for the original limb MLE is supplied, one reindexed evaluation at the
 two normalized tower coordinates, scaled by (1 + g)(1 + Y), gives the
 packed coefficient MLE. The verifier can use the separate weight
@@ -93,5 +93,5 @@ nix develop --command bash submissions/final/rs-guess/verify_placement.sh
 The script generates fresh module outputs and checks one module at a
 time. The final axiom reports should contain only `propext`,
 `Classical.choice`, and `Quot.sound`. The [RS list bound](Columns.md)
-is independent. Integration still requires proving the folding and
-degree transitions and implementing the native and verifier changes.
+is independent. [Opening14.md](Opening14.md) covers the shortened folds,
+the native terminal driver and the Lean verifier and extractor checks.

@@ -460,17 +460,24 @@ private theorem ksRegAffInner4B_of_accept_final {vk c : Digest} {π : Proof} {L 
             · simp only [ite_eq_right hb12]; exact .ret
   exact hleaf.runLog_ne_true h
 
-theorem sFits_accV_sparse {vk c : Digest} {p : Signed} (h : accV sparseV vk c p = true) :
+theorem fits_inner (base : SProg) {vk c : Digest} {p : Signed} (h : accV base vk c p = true) :
     SFits p := by
-  have hacc : (XB.submissionOfB sparseV (EXFinal (accV sparseV)) extXFinal).acc vk c p = true := by
-    have heq : (XB.submissionOfB sparseV (EXFinal (accV sparseV)) extXFinal).acc = accV sparseV :=
-      acc_eq sparseV _ rfl rfl
+  have hacc : (XB.submissionOfB base (EXFinal (accV base)) extXFinal).acc vk c p = true := by
+    have heq : (XB.submissionOfB base (EXFinal (accV base)) extXFinal).acc = accV base :=
+      acc_eq base _ rfl rfl
     rwa [heq]
   exact sFits_of_acc (by decide : qVlvm ≤ qMax) hacc
 
-private theorem rel_of_inner4ModeWitness {vk c : Digest} {hdr : ByteArray} {b : ℕ} {w : Wit}
+/-- Terminal formats may change independently of the inner child verifier. -/
+structure InnerCompatible where
+  verify : SProg
+  accepts : ∀ vk c p, VInner4Acc vk c p = true → accV verify vk c p = true
+
+def sparseInner : InnerCompatible := ⟨sparseV,accV_sparse_of_VInner4Acc⟩
+
+private theorem rel_of_inner4ModeWitness (driver : InnerCompatible) {vk c : Digest} {hdr : ByteArray} {b : ℕ} {w : Wit}
     (h : Inner4ModeWitness (VInner4Acc vk) c hdr b w) :
-    Rel (accV sparseV vk) c w := by
+    Rel (accV driver.verify vk) c w := by
   cases b with
   | zero =>
     cases w with
@@ -482,16 +489,16 @@ private theorem rel_of_inner4ModeWitness {vk c : Digest} {hdr : ByteArray} {b : 
       cases w with
       | leaf _ => exact h.elim
       | node c₁ c₂ p₁ p₂ =>
-        exact ⟨h.2.2.1, accV_sparse_of_VInner4Acc vk c₁ p₁ h.2.2.2.1,
-          accV_sparse_of_VInner4Acc vk c₂ p₂ h.2.2.2.2⟩
+        exact ⟨h.2.2.1, driver.accepts vk c₁ p₁ h.2.2.2.1,
+          driver.accepts vk c₂ p₂ h.2.2.2.2⟩
     | succ b'' =>
       cases b'' with
       | zero =>
         cases w with
         | leaf _ => exact h.elim
         | node c₁ c₂ p₁ p₂ =>
-          exact ⟨h.2.2.1, accV_sparse_of_VInner4Acc vk c₁ p₁ h.2.2.2.1,
-            accV_sparse_of_VInner4Acc vk c₂ p₂ h.2.2.2.2⟩
+          exact ⟨h.2.2.1, driver.accepts vk c₁ p₁ h.2.2.2.1,
+            driver.accepts vk c₂ p₂ h.2.2.2.2⟩
       | succ _ => cases w <;> exact h.elim
 
 private theorem digestAt_88_extract {π : Proof} (hsz : modeHdrLen4 π ≤ π.size) :
@@ -503,11 +510,11 @@ private theorem digestAt_88_extract {π : Proof} (hsz : modeHdrLen4 π ≤ π.si
   rw [extract_getBang_lt (by omega) hsz]
   rfl
 
-theorem sparse_inner4_branch_extract (terminal : XIR) {vk c : Digest} {π : Proof} {L : Log}
+theorem sparse_inner4_branch_extract (driver : InnerCompatible) (terminal : XIR) {vk c : Digest} {π : Proof} {L : Log}
     (hlen : L.length ≤ logCap) (hfb : ¬ FullBad L) (hμ4 : μI_inner4 L < 1)
     (hS : isS π = true) (hNotB : Lvm6.Cert.isB π = false)
     (hacc : (VInner4Fast (guardGate4 FInner4Concrete) vk c π).runLog L = some true) :
-    ∃ w, extractor terminal (accV sparseV) c π L = some w ∧ Rel (accV sparseV vk) c w := by
+    ∃ w, extractor terminal (accV driver.verify) c π L = some w ∧ Rel (accV driver.verify vk) c w := by
   have hKs : ksRegAffInner4B = true := ksRegAffInner4B_of_accept_final hacc
   have hGateEq : guardGate4 FInner4Concrete = guardGate4 (FInner4 fLeaf4Concrete fPure4Concrete) := by
     funext π' acc; simp [guardGate4, FInner4Concrete, hKs]
@@ -518,8 +525,8 @@ theorem sparse_inner4_branch_extract (terminal : XIR) {vk c : Digest} {π : Proo
   have hfb4 := not_fullBad4_of_not_fullBad hfb
   obtain ⟨-, -, -, -, nsFin, hEv, hExt, hRG, hW⟩ := μI_inner4_extract_rich hfb4 hμ4 hacc'
   by_cases hD : InDomFinal c π L
-  · rw [inner_eq terminal (accV sparseV) hS hNotB (by omega) hD]
-    exact decInner4_sem (accV_sparse_of_VInner4Acc vk) hGuard hKs hbMode rfl h16 hszHdr hhdr
+  · rw [inner_eq terminal (accV driver.verify) hS hNotB (by omega) hD]
+    exact decInner4_sem (driver.accepts vk) hGuard hKs hbMode rfl h16 hszHdr hhdr
       hExt hRG hW hfb hD.2.1 hD.2.2 (initStFinal _) (initStFinal_inv _) (initStFinal_o _)
       (le_of_eq (initStFinal_size _).symm)
   · have hvk : hdrKeyFinal π = vk := by
@@ -531,23 +538,23 @@ theorem sparse_inner4_branch_extract (terminal : XIR) {vk c : Digest} {π : Proo
       exact (digestAt_88_extract hszHdr).symm.trans hvkE
     have hSL := (guardInner4All_ok hGuard).1
     have hSP := (guardInner4All_ok hGuard).2.1
-    have hEx : ∃ w, Rel (accV sparseV vk) c w := by
+    have hEx : ∃ w, Rel (accV driver.verify vk) c w := by
       let hob := inner4B34Obligations vk
       rcases hbMode with hb0 | hb1 | hb2
       · have hhdr0 : hdrOkWith4 leafStmt nodeStmt (2 ^ 17) vk c (π.extract 0 (hdrLen4 43)) = true := by
           simpa [modeHdrLen4, hb0] using hhdr
         obtain ⟨w, -, hMw⟩ := hob.leafCase L c π hlen hfb4 hμ4 hSL hhdr0 hb0 hacc
-        exact ⟨w, rel_of_inner4ModeWitness hMw⟩
+        exact ⟨w, rel_of_inner4ModeWitness driver hMw⟩
       · have hhdr1 : hdrOkWith4 leafStmt nodeStmt (2 ^ 17) vk c (π.extract 0 (hdrLen4 44)) = true := by
           simpa [modeHdrLen4, hb1] using hhdr
         obtain ⟨w, -, hMw⟩ := hob.step2Case L c π hlen hfb4 hμ4 hSL hSP hhdr1 hb1 hacc
-        exact ⟨w, rel_of_inner4ModeWitness hMw⟩
+        exact ⟨w, rel_of_inner4ModeWitness driver hMw⟩
       · have hhdr2 : hdrOkWith4 leafStmt nodeStmt (2 ^ 17) vk c (π.extract 0 (hdrLen4 44)) = true := by
           simpa [modeHdrLen4, hb2] using hhdr
         obtain ⟨w, -, hMw⟩ := hob.recCase L c π hlen hfb4 hμ4 hSL hSP hhdr2 hb2 hacc
-        exact ⟨w, rel_of_inner4ModeWitness hMw⟩
+        exact ⟨w, rel_of_inner4ModeWitness driver hMw⟩
     rw [extractor, ite_eq_left hS, ite_eq_right hD, hvk]
-    exact search_spec_acc (fun _ _ hp' => sFits_accV_sparse hp') hEx
+    exact search_spec_acc (fun _ _ hp' => fits_inner driver.verify hp') hEx
 
 end Packed674.Machine
 end ScopeSparseInner
@@ -627,15 +634,15 @@ theorem parsed {pi : Proof} {p : Pair} (h : parse pi = some p) : valid p = true 
 
 /-- Only one component extractor is run. Its statement is the original
     request, so the extractor does not take vk or trust a signed trace. -/
-noncomputable def extract (terminal : XIR) (c : Digest) (pi : Proof) (L : Log) : Option Wit :=
+noncomputable def extract (driver : InnerCompatible) (terminal : XIR) (c : Digest) (pi : Proof) (L : Log) : Option Wit :=
   match parse pi with
   | none => none
-  | some p => extractor terminal (accV sparseV) c (if c = p.a then p.left else p.right) L
+  | some p => extractor terminal (accV driver.verify) c (if c = p.a then p.left else p.right) L
 
-theorem extract_ok (terminal : XIR) {vk c : Digest} {pi : Proof} {L : Log}
+theorem extract_ok (driver : InnerCompatible) (terminal : XIR) {vk c : Digest} {pi : Proof} {L : Log}
     (cap : L.length ≤ logCap) (good : ¬ FullBad L) (budget : μI_inner4 L < 1)
     (ok : (verify vk c pi).runLog L = some true) :
-    ∃ w, extract terminal c pi L = some w ∧ Rel (accV sparseV vk) c w := by
+    ∃ w, extract driver terminal c pi L = some w ∧ Rel (accV driver.verify vk) c w := by
   unfold verify at ok
   cases h : parse pi with
   | none => simp [h, OProg.runLog] at ok
@@ -651,10 +658,10 @@ theorem extract_ok (terminal : XIR) {vk c : Digest} {pi : Proof} {L : Log}
       simp only [extract, h]
       by_cases first : c = p.a
       · subst c
-        simpa only [ite_true] using sparse_inner4_branch_extract terminal cap good budget hl hnl l
+        simpa only [ite_true] using sparse_inner4_branch_extract driver terminal cap good budget hl hnl l
       · have second := member.resolve_left first
         subst c
-        simpa only [ite_eq_right first] using sparse_inner4_branch_extract terminal cap good budget hr hnr r
+        simpa only [ite_eq_right first] using sparse_inner4_branch_extract driver terminal cap good budget hr hnr r
     · simp [OProg.runLog] at ok
 
 open scoped NNReal Classical

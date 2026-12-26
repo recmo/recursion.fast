@@ -6,10 +6,24 @@ u=submissions/final/packed674/unified
 stage=$(realpath "${PACKED674_STAGE:-.lake/674work/native-agent/release}")
 out=$(realpath -m "${1:?driver build directory}")
 matrix=$(realpath "${2:?compact terminal matrix}")
+columns=${TERMINAL_COLUMNS:-11}
+case $columns in
+    11) ;;
+    14)
+        mkdir -p "$out"
+        PACKED674_STAGE="$stage" bash submissions/final/rs-guess/stage_pin.sh "$out"
+        stage="$out/pin"
+        export PACKED674_STAGE="$stage"
+        ;;
+    *) echo "Choose 11 or 14 columns" >&2; exit 2 ;;
+esac
 bash "$u/witness/stage.sh" "$out" joint
 sed -i 's/^name = "unified_joint"/name = "unified_final"/' "$out/Cargo.toml"
 cp "$stage/src/crates/r3core/examples/packed674/service.rs" "$out/src/"
 python3 -B "$u/terminal/stage_fast11.py" "$stage/src/crates" "$out/src/terminal" "$matrix"
+if [[ $columns == 14 ]]; then
+    python3 -B submissions/final/rs-guess/stage_opening.py --terminal "$out/src/terminal"
+fi
 cp "$matrix" "$out/src/terminal/matrix.bin"
 {
     echo '#![allow(dead_code)]'
@@ -45,7 +59,7 @@ if [[ -n ${FINAL_ASM:-} ]]; then
         --emit=asm -C linker-plugin-lto=no
     python3 -B "$stage/src/tools/asm-compat.py" "$out"/target/release/deps/unified_final-*.s "$out/final.tmp"
     python3 -B "$stage/src/tools/suffix-asm.py" "unified$FINAL_ASM" "$out/final.tmp" "$out/final.s"
-    printf '\n# terminal-cpu=%s\n\n# unified-wire=fast11-compact\n' "${UNIFIED_CPU:-v4}" >> "$out/final.s"
+    printf '\n# terminal-cpu=%s\n\n# unified-wire=fast%s-compact\n' "${UNIFIED_CPU:-v4}" "$columns" >> "$out/final.s"
     exit
 fi
 static=()

@@ -176,15 +176,15 @@ theorem witness_den (c : Digest) (π : Proof) (L : Log) (hπ : π.size < 2 ^ 64)
 
 /-- The extra guard is the only program executed before the legacy decoder.
     Its temporary registers need not retain their initial values. -/
-theorem legacy_den {vk c : Digest} {π : Proof} {L : Log} (hd : InDomFinal c π L)
+theorem legacy_den {base : SProg} {vk c : Digest} {π : Proof} {L : Log} (hd : InDomFinal c π L)
     (hs : isS π = true) (hb : Cert.isB π = false) (pos : 0 < π.size)
     (accept : ∀ s : St, Inv s.M → s.o = #[] →
       XB.mem6B + mpwX * (extractorInput c π L).length ≤ s.M.size →
       π.size ≠ 166408 ∧
       ∃ w, decodeWit (semXIR (extractorInput c π L).toArray JointInner.View.decoder s).o.toList =
-        some w ∧ Rel (accV sparseV vk) c w) :
+        some w ∧ Rel (accV base vk) c w) :
     ∃ w, Eden XB.mem6B mpwX (Packed674.Machine.program terminal combined) c π L = some w ∧
-      Rel (accV sparseV vk) c w := by
+      Rel (accV base vk) c w := by
   have small : π.size < 2^64 := lt_of_le_of_lt hd.1 (by unfold outCap; decide)
   let inp := extractorInput c π L
   let s := initStFinal inp
@@ -256,7 +256,7 @@ theorem sound (S : Submission) (hv : S.V = Vwith dispatch) (hq : S.qV = qVlvm)
   have small : InDomFinal c π L → π.size < 2^64 :=
     fun d => lt_of_le_of_lt d.1 (by unfold outCap; decide)
   have no : (isS π && tag π) ≠ true := by simpa only [Ne,Bool.and_eq_true] using old
-  simp only [Machine.E,Machine.outside,ite_eq_right no]
+  simp only [Machine.E,Machine.outside,Machine.outsideWith,ite_eq_right no]
   cases hs : isS π
   · obtain ⟨w, hw, hr⟩ := V_W_runLog dispatch vk c π hs hacc
     refine ⟨w,?_,hr⟩
@@ -277,9 +277,9 @@ theorem sound (S : Submission) (hv : S.V = Vwith dispatch) (hq : S.qV = qVlvm)
         · simp [OProg.runLog] at hacc
         next p h => rw [(JointInner.View.parsed_pair h).1]; decide
       obtain ⟨w,he,hr⟩ := Machine.legacy_den terminal d hs hb pos
-        (JointInner.View.joint_from hf hi hacc d)
+        (JointInner.View.joint_from sparseInner hf hi hacc d)
       exact ⟨w,by rw [ite_eq_left d]; exact he,lift_rel (JointInner.lift_rel hr)⟩
-    · obtain ⟨w,he,hr⟩ := JointInner.extract_ok terminal hl hf hi hacc
+    · obtain ⟨w,he,hr⟩ := JointInner.extract_ok sparseInner terminal hl hf hi hacc
       refine ⟨w,?_,lift_rel (JointInner.lift_rel hr)⟩
       rw [ite_eq_right d,legacy,ite_eq_left hs,ite_eq_left eq]
       exact he
@@ -289,10 +289,10 @@ theorem sound (S : Submission) (hv : S.V = Vwith dispatch) (hq : S.qV = qVlvm)
     by_cases d : InDomFinal c π L
     · have pos := (Inner4Ary.VInner4Fast_guardGate_accept hacc).1
       obtain ⟨w,he,hr⟩ := Machine.legacy_den terminal d hs hb (by omega)
-        (JointInner.View.ordinary_from hf hi hacc d)
+        (JointInner.View.ordinary_from sparseInner hf hi hacc d)
       exact ⟨w,by rw [ite_eq_left d]; exact he,lift_rel (JointInner.lift_rel hr)⟩
-    · obtain ⟨w,he,hr⟩ := sparse_inner4_branch_extract terminal hl hf hi hs hb hacc
-      exact ⟨w,by simp [legacy,d,hs,hb,eq,he],lift_rel (JointInner.lift_rel hr)⟩
+    · obtain ⟨w,he,hr⟩ := sparse_inner4_branch_extract sparseInner terminal hl hf hi hs hb hacc
+      exact ⟨w,by simpa [legacy,d,hs,hb,eq,sparseInner] using he,lift_rel (JointInner.lift_rel hr)⟩
   · unfold sparseV at hacc
     rw [ite_eq_left hb] at hacc
     dsimp only at hacc

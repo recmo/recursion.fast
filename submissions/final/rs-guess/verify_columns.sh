@@ -15,13 +15,10 @@ export LEAN_PATH="$out:$(realpath "$base"):$(cd "${RS_LAKE_ROOT:-$repo}" && lake
 cd "$src"
 python3 -B column_check.py
 python3 -B column_grid.py > "$out/ColumnsGrid.lean"
+cmp "$out/ColumnsGrid.lean" "$src/../lean/ColumnsGrid.lean"
 for mod in PackedMixture RS130Guess RS130Occupancy RS130Dual PackedBundle0320 \
            ColumnSelection ColumnFactor ColumnWitness ColumnCharges ColumnsGrid ColumnBound; do
-    case "$mod" in
-        ColumnsGrid) dir="$out" ;;
-        Column*) dir="$src" ;;
-        *) dir="$src/../lean" ;;
-    esac
+    dir="$src/../lean"
     echo "Checking $mod"
     ps -eo pid,etime,rss,comm --sort=-rss | head || true
     (cd "$dir" && lean -j1 -o "$out/$mod.olean" "$mod.lean")

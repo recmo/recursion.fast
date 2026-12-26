@@ -2299,10 +2299,12 @@ mod packed512 {
     }
 }
 
-    /// Four independent columns use one product tree. Dispatch once per block
-/// to keep the portable assembly variant executable on older CPUs.
+// Four columns share a product tree. Specialize at compile time so
+// feature dispatch remains outside the butterfly loops.
 #[cfg(target_arch = "x86_64")]
-mod packed {
+macro_rules! packed_crt {
+    ($name:ident, $features:literal, $wide:literal) => {
+mod $name {
     use super::{F, lower};
     use std::arch::x86_64::*;
     type V = __m256i;
@@ -2311,8 +2313,17 @@ mod packed {
     unsafe fn mul(x: V, c: F) -> V {
         unsafe {
             let y = _mm256_set1_epi64x(c.0 as i64);
-            let a = _mm256_clmulepi64_epi128::<0>(x, y);
-            let b = _mm256_clmulepi64_epi128::<1>(x, y);
+            let (a, b) = if $wide {
+                (_mm256_clmulepi64_epi128::<0>(x, y), _mm256_clmulepi64_epi128::<1>(x, y))
+            } else {
+                // AVX2 predates VPCLMULQDQ. Form the same two products in
+                // each 128-bit half and retain four lanes for the entire FFT.
+                let l = _mm256_castsi256_si128(x);
+                let h = _mm256_extracti128_si256::<1>(x);
+                let c = _mm256_castsi256_si128(y);
+                (_mm256_set_m128i(_mm_clmulepi64_si128::<0>(h, c), _mm_clmulepi64_si128::<0>(l, c)),
+                 _mm256_set_m128i(_mm_clmulepi64_si128::<1>(h, c), _mm_clmulepi64_si128::<1>(l, c)))
+            };
             let lo = _mm256_unpacklo_epi64(a, b);
             let hi = _mm256_unpackhi_epi64(a, b);
             let s1 = _mm256_slli_epi64::<1>(hi);
@@ -2369,7 +2380,7 @@ mod packed {
         static SCRATCH256: std::cell::RefCell<Vec<V>> = const { std::cell::RefCell::new(Vec::new()) };
     }
 
-    #[target_feature(enable = "avx2,vpclmulqdq")]
+    #[target_feature(enable = $features)]
     unsafe fn expand256(a: &mut [V]) {
         unsafe {
             let n = a.len();
@@ -2398,7 +2409,7 @@ mod packed {
         }
     }
 
-    #[target_feature(enable = "avx2,vpclmulqdq")]
+    #[target_feature(enable = $features)]
     unsafe fn convert256(a: &mut [V]) {
         unsafe {
             let n = a.len();
@@ -2429,7 +2440,7 @@ mod packed {
         }
     }
 
-    #[target_feature(enable = "avx2,vpclmulqdq")]
+    #[target_feature(enable = $features)]
     unsafe fn descend256(
         data: &mut [V],
         tmp: &mut [V],
@@ -2498,7 +2509,7 @@ mod packed {
 
     // SAFETY: caller checks both features. All vector storage is owned and
     // aligned. Scalar row writes copy only the active lanes in the last pack.
-    #[target_feature(enable = "avx2,vpclmulqdq")]
+    #[target_feature(enable = $features)]
     pub unsafe fn evaluate_packs(
         packs4: &[(usize, usize, Vec<[u64; 4]>)],
         width: usize,
@@ -2548,6 +2559,13 @@ mod packed {
         }
     }
 }
+
+    };
+}
+#[cfg(target_arch = "x86_64")]
+packed_crt!(packed, "avx2,vpclmulqdq", true);
+#[cfg(target_arch = "x86_64")]
+packed_crt!(packed_avx2, "avx2,pclmulqdq", false);
 
     std::thread_local! {
         static BLOCK_BUF: std::cell::RefCell<(Vec<F>, Vec<F>)> = const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
@@ -2744,10 +2762,22 @@ mod packed {
                 #[cfg(target_arch = "x86_64")]
                 if (!cfg!(test) || std::env::var_os("BALANCED_SCALAR").is_none())
                     && std::is_x86_feature_detected!("avx2")
-                    && std::is_x86_feature_detected!("vpclmulqdq")
+                    && std::is_x86_feature_detected!("pclmulqdq")
                 {
+                    // SAFETY: both variants require AVX2 and the selected
+                    // carry-less multiplication instruction is available.
                     unsafe {
-                        packed::evaluate_packs(&self.packs4_all, width, t, &inverse, layers_flat, log_k, rows);
+                        if std::is_x86_feature_detected!("vpclmulqdq") {
+                            packed::evaluate_packs(&self.packs4_all, width, t, &inverse, layers_flat, log_k, rows);
+                            #[cfg(test)]
+                            {
+                                let mut alt = vec![ZERO; rows.len()];
+                                packed_avx2::evaluate_packs(&self.packs4_all, width, t, &inverse, layers_flat, log_k, &mut alt);
+                                assert_eq!(rows, alt.as_slice());
+                            }
+                        } else {
+                            packed_avx2::evaluate_packs(&self.packs4_all, width, t, &inverse, layers_flat, log_k, rows);
+                        }
                     }
                     return;
                 }
@@ -2847,7 +2877,7 @@ mod packed {
     fn balanced_crt_zero_suffix() {
         let k = 64;
         let points = vec![ONE; 8 * k];
-        for live in [32, 24, 22, 0, 1, 31] {
+        for live in [32, 28, 24, 22, 0, 1, 31] {
             let mut cols = vec![vec![ZERO; k]; 32];
             for col in &mut cols[..live] {
                 col[0] = ONE;

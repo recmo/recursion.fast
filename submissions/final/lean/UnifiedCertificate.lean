@@ -65,32 +65,41 @@ set_option autoImplicit false
 set_option maxHeartbeats 5000000
 set_option maxRecDepth 100000
 
-def finishWith (r : Sparse.Routing) : XIR := .seq (normalization 0) (.seq r.install (.seq unpack emit))
+def finishUsing (install : XIR) : XIR := .seq (normalization 0) (.seq install (.seq unpack emit))
+def finishWith (r : Sparse.Routing) : XIR := finishUsing r.install
 def finishUnary : XIR := finishWith Sparse.routing
 def terminal : XIR := endProgram finishUnary
 
 attribute [local irreducible] normalization Sparse.Routing.install unpack emit
 
-theorem finish_static (r : Sparse.Routing) (t : Nat) :
-    SafeStage (finishWith r) ∧ outs (finishWith r) t ≤ outCap ∧ sizeIR (finishWith r) ≤ 124908 ∧
-    Lvm.X.cost (finishWith r) t ≤ 832000000000 := by
+theorem finishUsing_static (install : XIR) (t : Nat)
+    (bounds : WF install ∧ NoLoopT install ∧ hasOut install = false ∧
+      sizeIR install ≤ 25090 ∧ cost install t ≤ 4211202) :
+    SafeStage (finishUsing install) ∧ outs (finishUsing install) t ≤ outCap ∧ sizeIR (finishUsing install) ≤ 124908 ∧
+    Lvm.X.cost (finishUsing install) t ≤ 832000000000 := by
   obtain ⟨wf,nl,no,sz,ct⟩ := normalization_static 0 t
-  obtain ⟨a,b,c,d,e⟩ := r.install_static t
+  obtain ⟨a,b,c,d,e⟩ := bounds
   obtain ⟨ew,en,ec,eo⟩ := bounded t
   have uw : WF unpack := by unfold unpack; exact ⟨XB.wf_unpackIR _ _,XB.wf_unpackIR _ _⟩
   have un : NoLoopT unpack := by unfold unpack; exact ⟨XB.noLoopT_unpackIR _ _,XB.noLoopT_unpackIR _ _⟩
-  have fixed : NoLoopT (finishWith r) := ⟨nl,b,un,en⟩
+  have fixed : NoLoopT (finishUsing install) := ⟨nl,b,un,en⟩
   refine ⟨⟨⟨wf,a,uw,ew⟩,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' fixed s⟩,?_,?_,?_⟩
-  · simp only [finishWith,outs,no_outputs _ _ no,no_outputs _ _ c,unpack,XB.outs_unpackIR,zero_add]
+  · simp only [finishUsing,outs,no_outputs _ _ no,no_outputs _ _ c,unpack,XB.outs_unpackIR,zero_add]
     exact eo
-  · simp only [finishWith,sizeIR,sz,unpack,XB.sizeIR_unpackIR,measured.1]
+  · simp only [finishUsing,sizeIR,sz,unpack,XB.sizeIR_unpackIR,measured.1]
     omega
   · have bd : 57176+32*(Basis.conversionCost 0+1) ≤ 831000000000 := by decide
-    rw [finishWith,Lvm.X.cost,Lvm.X.cost,Lvm.X.cost,ct,ec,unpack,Lvm.X.cost,XB.cost_unpackIR,XB.cost_unpackIR]
+    rw [finishUsing,Lvm.X.cost,Lvm.X.cost,Lvm.X.cost,ct,ec,unpack,Lvm.X.cost,XB.cost_unpackIR,XB.cost_unpackIR]
     unfold XB.halfStrideB
     exact (Nat.add_le_add (Nat.add_le_add bd (Nat.add_le_add (Nat.add_le_add e (le_refl _)) (le_refl _))) (le_refl _)).trans (by decide)
 
-def terminalWords : Nat := 456437
+theorem finish_static (r : Sparse.Routing) (t : Nat) :
+    SafeStage (finishWith r) ∧ outs (finishWith r) t ≤ outCap ∧ sizeIR (finishWith r) ≤ 124908 ∧
+    Lvm.X.cost (finishWith r) t ≤ 832000000000 := by
+  obtain ⟨a,b,c,d,e⟩ := r.install_static t
+  exact finishUsing_static r.install t ⟨a,b,c,by omega,by omega⟩
+
+def terminalWords : Nat := if Layer.first.payloadSize = 224 then 456461 else 456437
 
 theorem terminal_size : sizeIR terminal = terminalWords := by decide +kernel
 
@@ -135,6 +144,35 @@ theorem packet_padded (q : Stack) : packet (padded q) = packet q := by
   unfold packet lane
   rw [padded_unpack]
 
+theorem finishUsing_sem (install : XIR) (silent : hasOut install = false) (I : Array Word) (s : St) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
+    (empty : s.o = #[]) (q : Stack) (T : Tup E2 4)
+    (hd : DegLE (Recovery.degree 0) T) (atMem : DecodedAt 0 T s.M)
+    (copy : ∀ a : St, X.Inv a.M → XB.mem6B ≤ a.M.size →
+      (∀ i < 32, ∀ j < Basis.dim 0, rdK a.M (Basis.slot 0 i+j) = gridValue 0 (decoded 0 T) i j) →
+      X.Inv (semXIR I install a).M ∧ XB.HeapHoldsB (semXIR I install a).M (padded q))
+    {vk c : Digest} {h : Header} (ok : Checked vk c q h) :
+    decodeWit (semXIR I (finishUsing install) s).o.toList = some (output q h) := by
+  let a := semXIR I (normalization 0) s
+  let b := semXIR I install a
+  let z := semXIR I unpack b
+  obtain ⟨ha,data,_⟩ := normalization_sem 0 T I s hs hz hd atMem
+  have size : XB.mem6B ≤ a.M.size := by unfold a; rw [size_sem]; exact hz
+  obtain ⟨hb,heap⟩ := copy a ha size data
+  have room : XB.mem6B ≤ b.M.size := by unfold b; rw [size_sem]; exact size
+  have no : b.o = #[] := by
+    unfold b a
+    rw [sem_o _ _ _ silent,sem_o _ _ _ (normalization_static 0 0).2.2.1,empty]
+  obtain ⟨hz',out,got⟩ := unpack_sem I b hb room _ heap
+  rw [packet_padded] at got
+  have read : parse (child z.M tB6 (tB6+34875)).π = some h := by rw [got]; exact ok.read
+  have eq := node_sem I z hz' tB6 (tB6+34875) (by decide)
+    (by change tB6 + 34875 < 2^40; decide) (by decide) (by decide)
+  rw [binding _ _ _ h read,got,out,no,Array.toList_empty,List.nil_append] at eq
+  rw [finishUsing,semXIR_seq,semXIR_seq,semXIR_seq,emit]
+  change decodeWit (semXIR I (nodeOut tB6 (tB6+34875)) z).o.toList = _
+  rw [eq]
+  exact decodeWit_witWords _ (fits_of_rel ok.rel)
+
 theorem finish_sem (r : Sparse.Routing) (I : Array Word) (s : St) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
     (empty : s.o = #[]) (q : Stack) (T : Tup E2 4)
     (hd : DegLE (Recovery.degree 0) T) (atMem : DecodedAt 0 T s.M)
@@ -142,26 +180,8 @@ theorem finish_sem (r : Sparse.Routing) (I : Array Word) (s : St) (hs : X.Inv s.
     {vk c : Digest} {h : Header} (ok : Checked vk c q h) :
     decodeWit (semXIR I (finishWith r) s).o.toList = some (output q h) := by
   subst q
-  let a := semXIR I (normalization 0) s
-  let b := semXIR I r.install a
-  let z := semXIR I unpack b
-  obtain ⟨ha,data,_⟩ := normalization_sem 0 T I s hs hz hd atMem
-  have size : XB.mem6B ≤ a.M.size := by unfold a; rw [size_sem]; exact hz
-  obtain ⟨hb,heap⟩ := r.install_sem T I a ha size data
-  have room : XB.mem6B ≤ b.M.size := by unfold b; rw [size_sem]; exact size
-  have no : b.o = #[] := by
-    unfold b a
-    rw [sem_o _ _ _ (r.install_static 0).2.2.1,sem_o _ _ _ (normalization_static 0 0).2.2.1,empty]
-  obtain ⟨hz',out,got⟩ := unpack_sem I b hb room _ heap
-  rw [packet_padded] at got
-  have read : parse (child z.M tB6 (tB6+34875)).π = some h := by rw [got]; exact ok.read
-  have eq := node_sem I z hz' tB6 (tB6+34875) (by decide)
-    (by change tB6 + 34875 < 2^40; decide) (by decide) (by decide)
-  rw [binding _ _ _ h read,got,out,no,Array.toList_empty,List.nil_append] at eq
-  rw [finishWith,semXIR_seq,semXIR_seq,semXIR_seq,emit]
-  change decodeWit (semXIR I (nodeOut tB6 (tB6+34875)) z).o.toList = _
-  rw [eq]
-  exact decodeWit_witWords _ (fits_of_rel ok.rel)
+  exact finishUsing_sem r.install (r.install_static 0).2.2.1 I s hs hz empty _ T hd atMem
+    (r.install_sem T I) ok
 
 end Packed674.Unified.Emit
 end ScopeUnifiedFinishSem

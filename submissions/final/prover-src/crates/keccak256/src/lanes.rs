@@ -1088,6 +1088,7 @@ pub fn hash_position_rows(
             (64, Some(width), 0) => x86::position_batch::<8, 1, true, 0>(key, data, stride, off, tag, first_id, width, dst),
             (176, None, 0) => x86::position_batch::<22, 2, false, 0>(key, data, stride, off, tag, first_id, 32, dst),
             (192, None, 0) => x86::position_batch::<24, 2, false, 0>(key, data, stride, off, tag, first_id, 32, dst),
+            (224, None, 0) => x86::position_batch::<28, 2, false, 0>(key, data, stride, off, tag, first_id, 32, dst),
             (256, None, 0) => x86::position_batch::<32, 3, false, 0>(key, data, stride, off, tag, first_id, 32, dst),
             (344, None, 0) => x86::position_batch::<43, 3, false, 0>(key, data, stride, off, tag, first_id, 32, dst),
             (256, None, POSITION_PAD) => {
@@ -1097,8 +1098,29 @@ pub fn hash_position_rows(
             }
             _ => {}
         }
-        if matches!((len, pair_width, pad), (64, Some(_), 0) | (176 | 192 | 256 | 344, None, 0) | (256, None, POSITION_PAD)) {
+        if matches!((len, pair_width, pad), (64, Some(_), 0) | (176 | 192 | 224 | 256 | 344, None, 0) | (256, None, POSITION_PAD)) {
             done = 8 * groups;
+        }
+    }
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2", not(target_feature = "avx512f")))]
+    if pad == 0 && matches!(len, 64 | 176 | 192 | 224 | 256) {
+        // Hash four complete position queries together. Keep the scalar
+        // remainder for partial batches and the padded legacy format.
+        let size = 32 + len + 5;
+        let mut images = [0u8; LANES * (32 + 256 + 5)];
+        for chunk in out.chunks_exact_mut(LANES) {
+            for (lane, image) in images[..LANES * size].chunks_exact_mut(size).enumerate() {
+                let i = done + lane;
+                image[..32].copy_from_slice(key);
+                image[32..32 + len].copy_from_slice(&data[i * stride + off..][..len]);
+                if let Some(width) = pair_width {
+                    for start in [56, 88] { image[start..start + 32 - width].fill(0); }
+                }
+                image[32 + len] = tag;
+                image[33 + len..].copy_from_slice(&(first_id + i as u32).to_le_bytes());
+            }
+            hash_many(&images[..LANES * size], size, chunk.as_flattened_mut());
+            done += LANES;
         }
     }
     for i in done..out.len() {

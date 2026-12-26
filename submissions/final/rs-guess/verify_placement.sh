@@ -17,8 +17,7 @@ for mod in SparsePages ColumnTiles ColumnPlacement ColumnMLE ColumnClaim ColumnP
            ColumnPages ColumnMask ColumnPoint ColumnPackedMLE; do
     echo "Checking $mod"
     ps -eo pid,etime,rss,comm --sort=-rss | head || true
-    dir=$src
-    if [[ $mod == SparsePages ]]; then dir="$src/../lean"; fi
+    dir="$src/../lean"
     (cd "$dir" && lean -j1 -o "$out/$mod.olean" "$mod.lean") | tee "$out/$mod.log"
 done
 if grep -E 'sorryAx|declaration uses .sorry.' "$out"/*.log; then

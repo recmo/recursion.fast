@@ -13,7 +13,7 @@ pub fn build(o: &dyn Oracle, i: usize, f: &[E]) -> Tree {
 }
 
 fn build_width(o: &dyn Oracle, i: usize, f: &[E], bytes_per_leaf: usize) -> Tree {
-    assert!(bytes_per_leaf == ROW || (i == 0 && matches!(bytes_per_leaf, 176 | 192)));
+    assert!(bytes_per_leaf == ROW || (i == 0 && matches!(bytes_per_leaf, 176 | 192 | 224)));
     // CRT evaluation acts independently on each column. Check the coefficient
     // columns once, before producing any queries, instead of scanning 2 GiB.
     if bytes_per_leaf < ROW {

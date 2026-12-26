@@ -23,7 +23,7 @@ def RecoveryAt (vk : Digest) (π : Proof) (L : Log) : Prop :=
       List.Forall₂ (NV4MatchesSrc4 query h.wire L) ns.acc.reverse sources →
       RecoveredRun h L ns
 
-theorem decoder_sound (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.qV = qVlvm)
+theorem decoder_sound (S : Submission) (inner : ∀ vk c p, Lvm6.Inner4Ary.Node.VInner4Acc vk c p = true → S.acc vk c p = true)
     (vk c : Digest) (π : Proof) (L : Log)
     (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
     (nh : ¬ StateHit L)
@@ -56,7 +56,7 @@ theorem decoder_sound (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.qV = 
         rw [decoder,semXIR_seq,semXIR_seq,output_sem c π L h read sz member _ q ti to' (by rw [ts]; exact space) stored]
         obtain ⟨_,guard,ks⟩ := decision_checks check
         simp only [validHeader,Bool.and_eq_true,decide_eq_true_eq] at valid
-        obtain ⟨a,children,n,b⟩ := witness_good S h _ _ q (inner_accepts S hv qv h.vk)
+        obtain ⟨a,children,n,b⟩ := witness_good S h _ _ q (inner h.vk)
           guard ks rfl (by simp [nodeHeader]) valid.1.2 valid.2 joint
         rw [key] at children
         exact Joint.project_sound (Rel (S.acc vk)) h.A h.B c _ _

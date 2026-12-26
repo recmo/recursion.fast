@@ -132,7 +132,7 @@ theorem extract_log (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.qV = qV
     ∃ w, Unified.Machine.E terminal (Unified.Machine.outside legacy) c π L = some w ∧
       Rel (S.acc vk) c w := by
   rw [hv,V_S dispatch vk c π hs,dispatch,ite_eq_left tagged] at ok
-  exact Unified.Machine.entry_sound S hv qv terminal legacy vk c π L hs tagged
+  exact Unified.Machine.entry_sound S hv qv (inner_accepts S hv qv) terminal legacy vk c π L hs tagged
     (BipBridge.notStateHit_of_notFullBad clean)
     (recovery_at (not_fullBad4_of_not_fullBad clean) small vk π) ok
 

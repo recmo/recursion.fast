@@ -397,7 +397,7 @@ set_option maxRecDepth 8000
 set_option exponentiation.threshold 10000
 attribute [local irreducible] Finset.univ
 
-def baseAllow (t : ℕ) : ℕ := if t = 0 then 130020 else if t = 1 then 12020 else 1020
+def baseAllow (t : ℕ) : ℕ := if t = 0 then 100088 else if t = 1 then 12020 else 1020
 def drawsOf (t : ℕ) : ℕ := if t = 0 then 17 else if t = 1 then 11 else 9
 
 theorem baseAllow_pos (t : ℕ) : 0 < baseAllow t := by
