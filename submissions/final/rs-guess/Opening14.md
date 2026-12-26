@@ -334,8 +334,8 @@ nine signatures with zero refusals and zero mismatches. The prefix used
 the development checkpoint driver. This run measures replay determinism
 and terminal cost only.
 
-For the signed argument check, compile `TrialReader.lean` and
-`Recover9.lean`, then run the following command with the replay directory
+For the signed argument check, compile `Recover9.lean` and then
+`TrialReader.lean`, then run the following command with the replay directory
 as `DIR` and the checked modules on `LEAN_PATH`.
 
 ```sh
@@ -343,8 +343,11 @@ lean --run CheckRecover9.lean --signed-joint "$DIR/vk.hex" "$DIR/proof-5.bin" "$
 ```
 
 The check uses the organiser’s signed-file parser and checks the trace
-signature. It reconstructs the omitted coefficients, checks the tag,
-then runs the trial reader on the entire trace with the final statement.
+signature. The trial reader takes the compressed proof directly. It
+derives the nine samples in order, solves for the missing coefficients,
+checks the serialized polynomial and all nine equations, then asks the
+full commitment query and checks its answer against the wire tag. The
+independent reconstruction from the log runs only after acceptance.
 The 38,454-byte proof passed the front, all three opening layers, Merkle
 paths and public projection. Changing one bit of the signature, tag,
 last opening byte or final statement caused rejection in each case.

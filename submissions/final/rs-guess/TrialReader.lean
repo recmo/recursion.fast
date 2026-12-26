@@ -1,8 +1,9 @@
 import ColumnSubmission
+import Recover9
 
 /- Executable differential reader for the shortened 15/12/9 trial. The
-scored entry keeps its original domain parameters. This reader consumes
-the expanded proof after the tag lookup and sample checks. -/
+scored entry keeps its original domain parameters. The reader reconstructs the
+terminal polynomial from its own samples before asking the commitment query. -/
 namespace Packed674.Columns14.Trial
 open RecursionFast Lvm Lvm.Bip Packed674.Wire Columns14.Reader
 set_option autoImplicit false
@@ -130,9 +131,8 @@ def trialOpenRows (l : Layer) (root : Digest) (cs : Array (FE2 × FE2)) (poly : 
             | some xs => trialOpenRows l root cs poly start ps xs (collect l cs x row rows) c'
     else .ret (none,c)
 
-def trialAuth (l : Layer) (root : Digest) (cs : Array (FE2 × FE2))
+def trialRows (l : Layer) (root : Digest) (cs : Array (FE2 × FE2))
     (poly : Array FE2) : Read (Nat × Array Sample) := do
-  let _ ← advance
   let nonce ← takeBytes 8 false
   let some (ps,h) ← oracle (trialDraw l (← get).st nonce) | failure
   guard (ps.length = (queries l))
@@ -145,17 +145,58 @@ def trialEarly (l : Layer) (s : PartialOpening) : Read PartialOpening := do
   let high ← takeBytes 64
   guard (highBlock high 0)
   let next ← trialSeed (if l == .first then .middle else .last)
-  let (_,rows) ← trialAuth l s.next.1 cs #[]
+  let _ ← advance
+  let (_,rows) ← trialRows l s.next.1 cs #[]
   let r ← group (9+queries l)
   return advanceClaim l s cs ss y high next rows r
 
+/-- The commitment is the existing full polynomial query. The wire tag
+must equal its answer and never replaces an oracle call. -/
+def taggedQuery (q tag : ByteArray) : OProg (Option Digest) :=
+  .query q fun d => .ret (if q.size = 1648 ∧ digestBytes d = tag then some d else none)
+
+theorem taggedQuery_log {q tag : ByteArray} {L : Log} {d : Digest}
+    (h : (taggedQuery q tag).runLog L = some (some d)) :
+    (q,d) ∈ L ∧ q.size = 1648 ∧ digestBytes d = tag := by
+  rw [taggedQuery,OProg.runLog,Option.bind_eq_some_iff] at h
+  obtain ⟨⟨a,b⟩,hf,ha⟩ := h
+  have eq : a = q := by simpa using List.find?_some hf
+  subst a
+  rw [OProg.runLog,Option.some.injEq] at ha
+  split at ha
+  · rename_i ok
+    cases Option.some.inj ha
+    exact ⟨List.mem_of_find?_eq_some hf,ok⟩
+  · contradiction
+
+/-- Under answer uniqueness the extractor restores exactly the bytes from
+the accepted query, independently of the solver and its pivot choices. -/
+theorem taggedQuery_restore {q tag : ByteArray} {L : Log} {d : Digest} (π : Proof)
+    (h : (taggedQuery q tag).runLog L = some (some d))
+    (unique : ∀ a, (a,d) ∈ L → a = q) :
+    Recover9.fromLog π d L = some (Recover9.splice π (q.extract 1056 1200) 32) := by
+  obtain ⟨mem,len,_⟩ := taggedQuery_log h
+  unfold Recover9.fromLog
+  rw [Recover9.locate_eq mem len unique]
+  rfl
+
 def trialLast (base : Nat) (lambda : FE2) (s : PartialOpening) : Read Equation := do
   let (cs,ss,y) ← trialFolds .last s.next.2 s.target
-  let high ← takeBytes 1616
+  let c ← get
+  guard (c.k = Recover9.omitted - 1024 ∧ c.pending.isEmpty ∧ ss.size = 9)
+  let raw ← takeBytes 1616 false
+  let p := Array.ofFn fun i : Fin 101 => readE raw (16*i.val)
+  let some r := Recover9.fill9 ss p | failure
+  guard (r.size = 101)
+  let block := (List.range 9).foldl (fun b i => b ++ bytesE r[64+i]!) ByteArray.empty
+  let high := raw.extract 0 1024 ++ block ++ raw.extract 1168 1616
   guard (highBlock high 1552)
   let poly := tailPoly high
   guard (ss.all (fun sample => terminalCheck sample poly))
-  let _ ← trialAuth .last s.next.1 cs poly
+  let some tag ← oracle (taggedQuery (digestBytes c.st ++ high) (raw.extract 1024 1056))
+    | failure
+  modify fun state => { state with st := tag, pending := .empty }
+  let _ ← trialRows .last s.next.1 cs poly
   let c ← get
   guard (c.k = base+13768 ∧ c.path = c.pi.size)
   return equation s lambda cs y poly
@@ -204,7 +245,56 @@ def trialVerifyWith (vk stmt : Digest) (pi : ByteArray) (check : Hdr → Compact
     else .ret false
   | _ => .ret false
 
-def verify (vk stmt : Digest) (logical : Proof) : OProg Bool :=
-  limit qVlvm (trialVerifyWith vk stmt logical fastCheck)
+def slots : List (Nat × Nat × Nat) :=
+  [(32, 0, 22),
+   (184, 22, 9),
+   (352, 31, 24),
+   (552, 55, 24),
+   (768, 268, 24),
+   (1000, 107, 22),
+   (1104, 129, 17),
+   (1208, 146, 28),
+   (5056, 174, 11),
+   (5224, 185, 18),
+   (5424, 203, 18),
+   (5640, 221, 18),
+   (5872, 239, 17),
+   (5976, 256, 12),
+   (6080, 79, 28),
+   (9160, 292, 12),
+   (9328, 304, 12),
+   (9528, 316, 13),
+   (9744, 329, 13),
+   (9976, 342, 13),
+   (11600, 355, 29)]
+
+theorem slots_fit : slots.all Columns14.Wire.fits14 = true := by decide +kernel
+
+def decode (base : Nat) (π : Proof) : Option Proof := do
+  guard (base + 13768 ≤ π.size)
+  let mut out := π
+  let mut spill := ByteArray.emptyWithCapacity 600
+  for (p,b,n) in slots do
+    let atByte := base+p
+    spill := spill ++ π.extract atByte (atByte+8)
+    let w := putLE64 (Columns14.Wire.readNonce π (base+1440) b n)
+    out := w.copySlice 0 out atByte 8
+  let zeros := ByteArray.mk (Array.replicate 32 0)
+  for j in [:15] do
+    let pos := base+1440+256*j
+    let used := min 32 (48-32*j)
+    spill := spill ++ π.extract (pos+used) (pos+32)
+    out := zeros.copySlice 0 out pos 32
+  return out ++ spill
+
+/-- Preserve the tag in the first two omitted slots. fill9 clears all nine
+slots before solving. The original signed trace is consumed in order. -/
+def verify (vk stmt : Digest) (packed : Proof) : OProg Bool :=
+  if packed.size < Recover9.omitted + 32 then .ret false else
+  let tag := packed.extract Recover9.omitted (Recover9.omitted+32)
+  let placeholder := tag ++ ByteArray.mk (Array.replicate 112 0)
+  match decode Front.packedSize (Recover9.splice packed placeholder 32) with
+  | none => .ret false
+  | some logical => limit qVlvm (trialVerifyWith vk stmt logical fastCheck)
 
 end Packed674.Columns14.Trial

@@ -22,48 +22,6 @@ open Packed674.Columns14 Packed674.Columns14.Recover9
 namespace Packed674.Columns14.Trial
 open Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Machine.Chain
 set_option maxRecDepth 8192
-def slots : List (Nat × Nat × Nat) :=
-  [(32, 0, 22),
-   (184, 22, 9),
-   (352, 31, 24),
-   (552, 55, 24),
-   (768, 268, 24),
-   (1000, 107, 22),
-   (1104, 129, 17),
-   (1208, 146, 28),
-   (5056, 174, 11),
-   (5224, 185, 18),
-   (5424, 203, 18),
-   (5640, 221, 18),
-   (5872, 239, 17),
-   (5976, 256, 12),
-   (6080, 79, 28),
-   (9160, 292, 12),
-   (9328, 304, 12),
-   (9528, 316, 13),
-   (9744, 329, 13),
-   (9976, 342, 13),
-   (11600, 355, 29)]
-
-theorem slots_fit : slots.all Columns14.Wire.fits14 = true := by decide +kernel
-
-def decode (base : Nat) (π : Proof) : Option Proof := do
-  guard (base + 13768 ≤ π.size)
-  let mut out := π
-  let mut spill := ByteArray.emptyWithCapacity 600
-  for (p,b,n) in slots do
-    let atByte := base+p
-    spill := spill ++ π.extract atByte (atByte+8)
-    let w := putLE64 (Columns14.Wire.readNonce π (base+1440) b n)
-    out := w.copySlice 0 out atByte 8
-  let zeros := ByteArray.mk (Array.replicate 32 0)
-  for j in [:15] do
-    let pos := base+1440+256*j
-    let used := min 32 (48-32*j)
-    spill := spill ++ π.extract (pos+used) (pos+32)
-    out := zeros.copySlice 0 out pos 32
-  return out ++ spill
-
 def spans : List Span := initialSpans ++ frontSpans ++ [(6984,56)] ++
   four 7040 ++ bridge 7856 2 3840 ++ four 11912 ++ bridge 12728 2 3072 ++ four 16016
 
@@ -102,8 +60,7 @@ def checkTrial (dir : String) : IO Unit := do
   let tr ← parseTrace (← IO.FS.readBinFile (dir ++ "/terminal.trace"))
   discard <| checkRecovery dir packed tr
 
-/-- Check the signature on the trace and the recovery path. Full argument
-acceptance still requires the 15/12/9 verifier. -/
+/-- Verify the signed compressed argument in order, then cross-check log recovery. -/
 def checkSigned (key file statements : String) : IO Unit := do
   let some vk := RFBadge.parseHex32 (← IO.FS.readFile key) | throw (IO.userError "invalid key")
   let some proof := RFBadge.parseSigned (← IO.FS.readBinFile file)
@@ -111,12 +68,12 @@ def checkSigned (key file statements : String) : IO Unit := do
   unless SigOkF vk (traceDigestF proof.tr) proof.σ do
     throw (IO.userError "trace signature rejected")
   IO.println s!"signed trace of {proof.tr.length} queries"
-  let logical ← checkRecovery file proof.π proof.tr.toArray
   let data ← IO.FS.readBinFile statements
   unless data.size ≥ 32 && data.size % 32 == 0 do throw (IO.userError "bad statements")
   let stmt := Lvm.digestAt data (data.size - 32)
-  unless (verify vk stmt logical).runSeq proof.tr == some true do
+  unless (verify vk stmt proof.π).runSeq proof.tr == some true do
     throw (IO.userError "trial verifier rejected the argument")
+  let _ ← checkRecovery file proof.π proof.tr.toArray
   IO.println "Compact front, shortened opening, all Merkle paths and public projection accepted."
 
 end Packed674.Columns14.Trial
