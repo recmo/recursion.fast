@@ -221,8 +221,7 @@ The first domain exceeds 2²³, so its repeat charge uses the full
 counting inequality. The file also checks the probe reserves, 40-bit draw
 bounds, short-label inequalities and ticket reserves. The `reader_prices`, `reader_width` and
 `reader_draw_bound` theorems check the executable parameters against
-these bounds. The adaptive log accounting and its application to
-the knowledge-soundness theorem remain open.
+these bounds. The end-to-end proof below applies these bounds to the adaptive log.
 
 ## Bounded sibling search experiment
 
@@ -247,7 +246,7 @@ build, pass `--stage /absolute/path/to/fresh/driver/src/terminal` to
 `stopping.py` after staging the 14-column Rust driver. This modifies the
 staged driver and its private fs6 transcript source. Use a second fresh
 copy with `--first` for the control. Rebuild each driver with matching CPU
-flags. The trial reader still needs a complete certificate before deployment.
+flags. The deployment checks are listed below.
 The selector consumes the selected nonce plus one for mandatory searches,
 independent of how many answers the local or service batch fetched.
 It reuses the service adapter and compares the exact serialized paths in
@@ -284,8 +283,7 @@ times were 82.589, 82.612 and 80.257 ms. The median remains above 64 ms.
 All of these certificate and badge measurements use the 16/11/9 profile.
 
 `Recover9.lean` checks the nine final samples against the reconstructed
-polynomial. It rejects a zero pivot. The verifier still needs to run the
-entire original argument on the recovered proof. The tag is the answer to
+polynomial. It rejects a zero pivot. The trial verifier runs the opening argument on the recovered polynomial. The tag is the answer to
 the 1,648-byte message consisting of the previous digest and all 101
 coefficients. The 325-answer fixture in `CheckRecover9.lean` reconstructs
 the original proof from both the nine equations and the tagged log entry.
@@ -305,9 +303,8 @@ It does not check the full opening or authenticate the signed file.
 `TagLog.lean` proves that, given the matching unique answer and the
 specified unchanged input slices, the extractor can scan the log and
 copy the 202 polynomial words into the correct memory region. The
-staged input code costs at most 13,650 + 19t steps. The complete extractor
-still needs to discharge the source conditions from verifier acceptance
-and account for this scan in the cascade budget.
+staged input code costs at most 13,650 + 19t steps. The complete extractor uses this scan in the cascade budget.
+`Trial.Run.layout` derives its source conditions from the accepted execution.
 
 The 15/12/9 native experiment accepts `--recover` with both selector modes.
 The staged prover checks reconstruction and all existing sample equations
@@ -351,8 +348,7 @@ independent reconstruction from the log runs only after acceptance.
 The 38,454-byte proof passed the front, all three opening layers, Merkle
 paths and public projection. Changing one bit of the signature, tag,
 last opening byte or final statement caused rejection in each case.
-This is an interpreter test of the executable reader. The scored badge
-and the end-to-end certificate for 15/12/9 are still outstanding.
+This is an interpreter test of the executable reader. The scored badge still needs a separate run.
 
 ### Commitment and replay projections
 
@@ -465,9 +461,8 @@ replays queries from the machine prefix.
 `Tagged.computes` proves the contract machine computes its defined
 extractor within fuel for all inputs in the contract domain.
 `Tagged.program_size` checks the combined program against `progCap`.
-These proofs use the shortened table rebuild and tagged loads. The
-shared indexed row scanner and decoder still require specialization to
-the new domains before claiming semantic recovery for accepted proofs.
+These proofs use the shortened table rebuild and tagged loads. The end-to-end proof uses the specialized scanner and decoder in
+`JointPipeline` and `JointPath`.
 
 ### Adaptive draw accounting for 15/12/9
 
@@ -477,8 +472,7 @@ Run `python3 -B joint_cert.py --adaptive OUT` in this directory to generate
 54 of 1,895 units for retroactive hits and 1,841 for the truncation bank.
 `JointBinding.retro_law` supplies the retroactive term in both ledger steps.
 `Trial.pricedDraw_excess` and `pricedDraw_live` connect the actual draw to
-the released excess when the candidate set fits its allowance. This does
-not yet prove that every accepted transcript supplies such sets.
+the released excess when the candidate set fits its allowance. `JointCoverage` derives such sets for accepted transcripts under the log hypotheses.
 
 The same command emits `JointDomain` and `JointMask`. Check these next,
 after `JointPrice`. The joint event costs at most 124 / 2^264 on the three
@@ -532,8 +526,7 @@ scanner, reads the 2^25-stride table, and follows the 24/22/22-level
 ragged trees. The checked terminal size is 471,234 statements, and
 `Tagged.trial_program_words` gives 1,031,969 statements for the complete
 program, 16,607 below the cap. `Tagged.trial_computes` proves execution
-within `XB.fuel6B`. The decoder's correctness on accepted logs remains
-a distinct obligation.
+within `XB.fuel6B`. `JointCertified` applies the decoder proof to accepted logs.
 
 Build `JointPath` after `JointPipeline`. It proves the path split for
 present and absent rows, probe correctness given coverage and tables,
@@ -587,8 +580,7 @@ coverage of each sampled index by a matching row or an exceptional path.
 `JointEvidence` proves that successful reads yield authenticated rows
 for the ragged trees. `JointExecution` assembles these into a three-layer
 execution from a seeded opening, preserving the terminal token and
-the restored polynomial. Connecting the execution to the extractor's
-replay and proving `RowsRecovered` remain open.
+the restored polynomial. `JointAccepted` connects this execution to the extractor replay.
 
 `JointHistory`, `JointReplay` and `JointAccepted` prove that acceptance
 under the layout guard and absence of full-digest ambiguity imply
@@ -617,3 +609,65 @@ and the tagged query supply the machine's polynomial sources.
 from the actual high-block guards. `JointFreeze` proves row equality on
 an unambiguous prefix. The new slice guard accepted the same signed
 38,454-byte proof and consumed all 1,071 queries.
+
+### End-to-end 15/12/9 certificate
+
+`JointCertified` proves
+`Packed674.Columns14.TrialEntry.certified : CertificateR XB.declared6B submission`
+inside the trial namespace. The knowledge error per query is 2⁻¹²⁸ at
+the contract log cap of 2¹²⁰. Completeness error is zero. The machine
+uses at most 2⁴⁸ + 8,192t steps for an input of t words.
+
+`JointHits` identifies competing and late requests in each ragged
+tree. `JointBind` charges a late path to the draw that preceded it.
+`JointCoverage` shows that every sampled position either matches the
+selected polynomial or belongs to the charged exception set. This
+discharges the hypothesis of the adaptive draw quota. The last layer
+uses the logged polynomial, then recovery proceeds through the middle
+and first layers. The three layers share one completion of the log.
+`TrialEntry.rows` supplies the resulting machine facts and compact grid
+relation to `certificate_of_rows` without any extra hypotheses.
+
+#### Reproduce the Lean check
+
+Use the 14-column baseline at `ee2cbc5` for the compiled submission
+dependencies. Put its checked Lean library and the organizer libraries
+on `LEAN_PATH`. From this directory use an absolute scratch path in
+`OUT` and the three short-layer JSON covers generated above. The
+following commands generate the 45 adaptive modules and compile the
+54 modules in dependency order. The generator reads templates from the
+current worktree.
+
+```bash
+set -e
+mkdir -p "$OUT"
+for i in 0 1 2; do
+  python3 -B joint_cert.py "/tmp/short$i.json" "$OUT/ShortLayer$i.lean"
+done
+cp Recover9.lean TrialReader.lean JointPrice.lean JointDraw.lean TagLog.lean JointMachine.lean "$OUT/"
+python3 -B joint_cert.py --adaptive "$OUT"
+(
+  cd "$OUT"
+  export LEAN_PATH="$OUT:$LEAN_PATH"
+  for m in Recover9 TrialReader ShortLayer{0,1,2} JointPrice JointBinding JointDraw JointLate \
+    JointDomain JointScan TagLog JointMachine JointPipeline JointPath JointLayer JointCarry \
+    JointRun JointMask JointLaw JointPlans JointUnified JointEntry JointFinish JointHidden \
+    JointPulls JointSeed JointFold JointRoutes JointPolicy JointExceptions JointCapture \
+    JointEvidence JointExecution JointHistory JointReplay JointAccepted JointTrail \
+    JointFrontData JointEvents JointQuota JointPost JointLater JointSwitch JointGrid \
+    JointRoots JointPosted JointBytes JointVisible JointFreeze JointHits JointBind \
+    JointCoverage JointCertified; do
+    ps -eo pid,etime,rss,comm --sort=-rss | head
+    lean -j2 -s65536 -o "$m.olean" "$m.lean"
+  done
+  LEAN_NUM_THREADS=1 leanchecker -v JointCertified
+)
+```
+
+Lean reports only `propext`, `Classical.choice` and `Quot.sound` for
+the final theorem. In addition to the single-module check above,
+a local `Lean.Kernel.Environment.replay` run checked 3,401 declarations
+from all 54 modules together against the imported baseline. All 11
+`test_joint` model tests passed. This checks the experimental submission. Packaging
+it for the scored entry, running the full harness certificate gate and
+measuring the compiled badge remain release checks.

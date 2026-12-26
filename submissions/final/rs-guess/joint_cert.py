@@ -1,4 +1,4 @@
-"""Generate Lean list-bound modules from integer covers, without changing scored sources."""
+"""Generate the shortened list bounds and the 15/12/9 Lean certificate in a scratch directory."""
 import argparse
 from contextlib import redirect_stdout
 from fractions import Fraction as F
@@ -110,7 +110,7 @@ def emit(data):
 
 
 def adaptive(out):
-    """Reuse the checked binding and late-hit proofs with the trial schedule."""
+    """Generate the adaptive probability and extractor proofs through TrialEntry.certified."""
     d=Path(__file__).resolve().parents[1]/'lean'
     out.mkdir(parents=True,exist_ok=True)
     # Keep total per-query units at 1895, reserving 54 for retroactive hits.
@@ -1457,7 +1457,7 @@ variable {L : Log} {c t : Cursor}
     src+='''end Packed674.BEEP.TrialProof
 '''
     s=clip('ColumnTrail','/-! ## Trail','def layerBase')+'end\nend Packed674.Columns14.Transcript\nend\n'
-    s+= (d/'ColumnTrail.lean').read_text().split('theorem post_layer')[1].split('namespace Packed674.Columns14.Transcript')[1].join(['section\nnamespace Packed674.Columns14.Transcript',''])
+    s+='section\nnamespace Packed674.Columns14.Transcript'+(d/'ColumnTrail.lean').read_text().rsplit('namespace Packed674.Columns14.Transcript',1)[1]
     s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Transcript.','JointChain.').replace('Policy.','JointDomain.').replace('12040','11784').replace('12136','11880').replace('13088','12832')
     s=re.sub(r'\b(Seeded|Folded|seed_capture)\b',r'BEEP.TrialProof.\1',s).replace('Packed674.Wire.seed_logged','BEEP.TrialProof.seed_logged').replace('Packed674.Wire.seed_root','BEEP.TrialProof.seed_root')
     s=re.sub(r'\b(seedData|rowsBefore)\b',r'JointDomain.Seed.\1',s).replace('Position k','JointDomain.Position k').replace('Seed.select','JointDomain.Seed.select')
@@ -1612,7 +1612,7 @@ end
 '''
     (out/'JointPost.lean').write_text(src)
 
-    # Check trial later against the concrete event schedule.
+    # Reconstruct the weights at the two later layers.
     src='''import JointPost
 '''
     s=clip('ColumnLater','/-! ## RowRead','open Machine.Chain (morePos')
@@ -1733,7 +1733,7 @@ variable {L : Log} {c t : Cursor}
 '''
     (out/'JointRoots.lean').write_text(src)
 
-    # Check trial posts against the concrete event schedule.
+    # Assign all three layer histories to the concrete event schedule.
     src='''import JointRoots
 namespace Packed674.Columns14.JointChain
 open RecursionFast Lvm Lvm6 Lvm6.Balanced Table Machine LeanVM.Parameters
@@ -1932,6 +1932,170 @@ set_option maxRecDepth 15000
 #print axioms Packed674.Layer.trial_Opened.freeze
 '''
     (out/'JointFreeze.lean').write_text(src)
+
+    # Relate competing and late requests to the charged set of Merkle nodes.
+    src='''import JointFreeze
+open private Lvm.Bip.dg_toList_append_mchg from BipartiteMerkle
+open private Lvm.Bip.dg_drop_32_append_mchg from BipartiteMerkle
+namespace Packed674.JointBinding
+open RecursionFast Lvm.Bip Lvm6.Params17BS Layer Finset
+open scoped Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 15000
+variable {l : Layer} {i p s cutoff : Nat} {q : ByteArray} {L R : Log} {a root : Digest}
+theorem node_width (l : Layer) (i : Nat) : bytes l.idx i.log2 = Columns14.Trial.width l i :=
+  (Columns14.Trial.label_eq l i).symm
+'''
+    s=part(344,'theorem ofU32_bound','\nend\nend Packed674.Binding')
+    s+=part(344,'theorem hit_of_earlier','\nend\nend Packed674.Binding')
+    s+=part(345,'theorem unique_path','def canonical')
+    s+=part(345,'theorem canonical_eq','\nend\nend Packed674.Binding')
+    s+=part(346,'theorem pair_length (l','\nend\nend Packed674.Binding')
+    s+=part(346,'theorem unique_cut','\nend\nend Packed674.Binding')
+    s+='\nend\nend Packed674.Binding\n'
+    s+=(d/'PackedRaggedParentHit.lean').read_text().split('import PackedBundle0346')[1]
+    s+='\n'+part(348,'namespace Packed674.Binding','end Packed674.Binding')+'end Packed674.Binding\n'
+    src+=trial_tree(s).replace('Columns14.Trial.depth l.idx','height l.idx').replace('theorem canonical_eq','attribute [local irreducible] canonical trial_prefixWalk trimMchg\ntheorem canonical_eq').replace('Layer.count','Columns14.Trial.sites').replace('maxHeartbeats 200000','maxHeartbeats 1200000')
+    src=src.replace('  rw [canonical,dite_eq_left ex,← clear.walk ex.choose_spec shift eq hi,clear.walk link shift eq hi]', '''  unfold canonical
+  split
+  next found =>
+    exact (trial_Unambiguous.walk clear found.choose_spec shift eq hi).symm.trans
+      (trial_Unambiguous.walk clear link shift eq hi)
+  next absent => exact (absent ex).elim''')
+    src+='''#print axioms Packed674.JointBinding.late_request
+'''
+    (out/'JointHits.lean').write_text(src)
+
+    # Bind the three draws to frozen Merkle paths and bound late requests.
+    src='''import JointHits
+'''
+    s=part(359,'namespace Packed674.Binding\nopen RecursionFast Lvm Lvm.FS Lvm.Bip Multiproof.TruncatedMerkle Machine Machine.Chain BEEP Layer Finset','theorem paid_draw')
+    s+=part(359,'theorem later {d : Digest}','end Packed674.Binding')+'end Packed674.Binding\n'
+    s+=part(359,'namespace Packed674.Late\nopen RecursionFast Lvm.FS Finset Machine Machine.Chain','end Packed674.Late')+'end Packed674.Late\n'
+    s+=part(359,'namespace Packed674.Binding\nopen RecursionFast Lvm Lvm.FS Lvm.Bip Multiproof.TruncatedMerkle Machine Machine.Chain BEEP Layer Finset','theorem request_ne')
+    s+=part(359,'theorem charged (pos : 0 < i)','theorem frozen_draw')
+    s+='''def extra (k : Fin 3) (pre : Log) (_ : Digest) := exceptions (tree k) pre
+end
+end Packed674.Binding
+'''
+    s=s.replace('Packed674.Binding','Packed674.JointBinding').replace('l.header','Columns14.Trial.header l').replace('Layer.header','Columns14.Trial.header')
+    s+=clip('ColumnCoverage','/-! ## DrawHistory','/-! ## Coverage')
+    s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Policy.','JointDomain.').replace('Reader.LastAt L','Trial.LastAt token L').replace('theorem final_draw_history {','theorem final_draw_history {token : ByteArray} {').replace('terminalAt','JointDomain.Replay.terminalAt')
+    s=s.replace('⟨u,ss,high,fold,read,poly,_⟩','⟨u,ss,high,raw,vv,fold,read,cur,logged,_,poly,_⟩')
+    s=s[:s.index('  obtain ⟨_,_,len,eq⟩ := Packed674.Wire.take_ok read')]+'''  have eq := (Trial.take_raw read).2.2.2
+  have len := (Trial.taggedQuery_log logged).2.1
+  rw [ByteArray.size_append,show (digestBytes u.st).size = 32 from u.st.size_toArray] at len
+  have len : high.size = 1616 := by omega
+  have pen : req.cursor.pending = high := by rw [cur]
+'''+s[s.index('  obtain ⟨rows,au⟩ := run.auth'):]
+    s=s.replace('by rw [eq]; exact endFold.state','by rw [cur,eq]; exact endFold.state')
+    s=s.replace('TruncatedMerkle Binding Finset','TruncatedMerkle JointBinding Finset').replace(' Binding.',' JointBinding.').replace('Packed674.Late','Packed674.JointLate').replace('Seeded L','BEEP.TrialProof.Seeded L')
+    s=s.replace('(tree k).count','(Trial.sites (tree k))').replace('(tree k).width','Trial.width (tree k)').replace('(tree k).leaf_range','(tree k).trial_leaf_range')
+    s=re.sub(r'\b(NodeRequest|Opened|Unambiguous)\b',r'trial_\1',s)
+    s=s.replace('Reader.draw ','Trial.trialDraw ').replace('Reader.draws','Trial.queries').replace('Position k','JointDomain.Position k').replace('Assignment keys','Assignment JointDomain.keys')
+    s=s[:s.index('  fin_cases k\n  · change (Trial.trialDraw')]+'''  unfold Trial.trialDraw at draw
+  split at draw
+  · obtain ⟨d,mem,h⟩ := Layer.query_inv draw
+    dsimp only at h
+    split at h
+    next pay => exact ⟨d,mem,pay⟩
+    next => cases h
+  · cases draw
+
+'''+s[s.index('structure Bound (L'):]
+    s=s.replace('theorem charged (pos','open Packed674.Columns14\ntheorem charged (pos').replace('theorem admit_late','attribute [local irreducible] JointBinding.canonical JointBinding.charge JointLate.pool JointLate.Bad\ntheorem admit_late')
+    src+=s+'''#print axioms Packed674.Columns14.JointChain.bind_tree
+'''
+    (out/'JointBind.lean').write_text(src)
+
+    # Cover sampled positions by matches or charged exceptions.
+    src='''import JointBind
+namespace Packed674.Machine
+open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
+open Lvm6.Balanced Layer Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
+open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir Recovery Columns14
+open scoped Classical
+noncomputable section
+set_option maxRecDepth 10000
+set_option maxHeartbeats 1300000
+section
+variable {l : Layer} {root : Digest} {L : Log} {cs : Array (FE2 × FE2)} {poly : Array FE2}
+    {ps : List Nat} {u : Wire.Cursor} {rows out : Array Sample}
+'''
+    s=part(344,'theorem evidence_in (ev : Wire.Evidence','theorem read_last')+'end\n'
+    s+=part(344,'theorem sampled {k : Fin 3}','end\nend Packed674.Machine')
+    s+='variable {k : Fin 3} {L : Log}\n'+part(352,'theorem positions_bound {root','theorem pure_candidate')
+    s+='end\nend Packed674.Machine\n'
+    s+=clip('ColumnCoverage','/-! ## Coverage','/-- The scored Merkle')
+    s+=(d/'ColumnCoverage.lean').read_text().split('simp_all [Packed674.Wire.readRow,guard]')[-1]
+    s=s[:s.index('  have evidence :')]+'''  have evidence := ev
+'''+s[s.index('  let x := coordinates'):]
+    s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Policy.','JointDomain.').replace('Packed674.Late','Packed674.JointLate').replace('Binding.extra','JointBinding.extra').replace('open Binding Multiproof','open JointBinding JointLedger Multiproof').replace('Reader.AuthAt','Trial.AuthAt').replace(' (width : LeafReader)','').replace('auth width early','auth early')
+    s=re.sub(r'(?<![.\w])(keys|coordinates|primary|Selected|Position|domainSize|maskLimit)\b',r'JointDomain.\1',s)
+    s=re.sub(r'(?<![.\w])(route|drawSites|polynomials)\b',r'JointDomain.Replay.\1',s)
+    s=re.sub(r'\b(evidence_in|evidence_at|sampled|positions_bound|Opened|sites)\b',r'trial_\1',s)
+    s=s.replace('Wire.Evidence','Columns14.Trial.Evidence').replace('Seeded L','BEEP.TrialProof.Seeded L').replace('Seed.','JointDomain.Seed.').replace('rowsBefore','JointDomain.Seed.rowsBefore').replace('Input.RootBytes','JointInput.RootBytes').replace('Input.HighBytes k π high','PolyLog.Source k π L high').replace('Packet.HiddenOK','JointDomain.HiddenOK').replace('Input.LayerFacts','Input.TrialLayerFacts')
+    s=s.replace('  rw [hf,hr,hc,hp]','''  have er : Transcript.rootAt (drawPast k t) k = rootAt (drawPast k t) k := rfl
+  rw [er,hf,hr,hc,hp]''')
+    s=s.replace('bindingCost','JointLedger.bindingCost').replace('  rw [preEq]','  rw [preEq]; rfl')
+    src+=s+'''\n#print axioms Packed674.Columns14.JointChain.DrawHistory.recover
+'''
+    (out/'JointCoverage.lean').write_text(src)
+
+    # Recover all layers and close the recursive submission certificate.
+    src='''import JointCoverage
+'''
+    s=clip('ColumnCertificate','/-! ## LastRecovery','/-! ## Certificate')
+    s=s.replace('Columns14.Transcript','Columns14.JointChain').replace('Policy.','JointDomain.').replace('Packed674.Late','Packed674.JointLate').replace('Binding.retro','JointBinding.retro').replace('bindingCost','JointLedger.bindingCost').replace('Reader.EarlyAt','Trial.EarlyAt').replace('(width : LeafReader) ','').replace(' width ',' ').replace('Seeded L','BEEP.TrialProof.Seeded L')
+    s=s.replace('⟨_,ss,high,fold,_,poly,checks⟩','⟨_,ss,high,_,_,fold,_,_,_,_,poly,checks⟩').replace('variable {L','variable {token : ByteArray} {L').replace('Start L v','Start token L v')
+    s=re.sub(r'(?<![.\w])(keys|coordinates|primary|Selected|Position|maskLimit)\b',r'JointDomain.\1',s)
+    s=re.sub(r'(?<![.\w])(route|laterMix|mixInput|polynomials|earlyPolyAt|terminalAt|middleWeightAt)\b',r'JointDomain.Replay.\1',s)
+    s=s.replace('Seed.','JointDomain.Seed.').replace('Input.RootBytes','JointInput.RootBytes').replace('Input.HighBytes','JointInput.HighBytes').replace('Packet.HiddenOK','JointDomain.HiddenOK').replace('Input.LayerFacts','Input.TrialLayerFacts').replace('Reader.Bytes pi','Trial.Bytes L pi').replace('Input.AllVisible (roots.visible bytes) u','∀ k, (roots.visible h.guards k).visible u').replace('roots.unhide bytes vis','roots.unhide h.guards vis')
+    s=s.replace('equations rootBytes highBytes','equations rootBytes (by rw [PolyLog.Source,ite_eq_right early]; exact highBytes)').replace('(expand : Front.expand pi = some front) (history : Input.Captured','(history : Input.TrialCaptured')
+    s=s.replace(': RowsRecovered L pi := by',''': ∃ b T₀ T₁ T₂, Input.TrialFacts pi L b T₀ T₁ T₂ ∧
+      Packed674.Unified.Terminal.Grid.Compact.good Compact.columns Packed674.Unified.Terminal.liveLay
+        (hdrView P17B (hdrBytesB front)) (recover (extend (extract T₀))) := by''')
+    s=s.replace('refine ⟨front,pick','refine ⟨e,pick').replace('    e,expand,?_,history,f₂,f₁,f₀⟩','    ⟨history,f₂,f₁,f₀⟩,?_⟩')
+    src+=s+'''
+namespace Packed674.Columns14.TrialEntry
+open RecursionFast Lvm Lvm.FS Lvm.T Lvm6 Lvm6.UnifiedPot Machine Lvm.Bip
+open Lvm6.CompactB
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 15000
+attribute [local irreducible] JointDomain.Replay.route JointDomain.price JointDomain.keys
+  Compact.eval Front.expand Trial.unpack Trial.verify JointDomain.plans JointDomain.coordinates
+theorem rows (vk : Digest) : RowsRecovered JointDomain.Replay.route.events vk := by
+  intro L c pi size no clean budget _ _ flag valid accepted logical front unpack expand
+  obtain ⟨len,logical',front',a,st,u,initial,last,r,eq,e,unpack',expand',_,hdr,first,second,anchor,
+    seeded,view,_,al,walk,_,empty,live,capture,run,stop,history,inputs,_,_,check⟩ :=
+    executed valid accepted clean
+  have same := Option.some.inj (unpack'.symm.trans unpack)
+  subst logical'
+  have same := Option.some.inj (expand'.symm.trans expand)
+  subst front'
+  have uniq : (L.map Prod.fst).Nodup := Classical.byContradiction fun bad => clean (.inl bad)
+  obtain ⟨before,buf⟩ := JointChain.first_seed view uniq first second seeded
+  let cursor : Packed674.Wire.Cursor :=
+    {pi := logical,st,k := Front.packedSize,path := Front.packedSize+13768}
+  have start : JointChain.Start _ L (Machine.Chain.virtual logical front) logical front cursor u initial last r eq e :=
+    ⟨clean,view,view.version hdr,flag,live,⟨seeded,anchor⟩,by change 0+72 ≤ queryCap; decide,
+      before,buf,stop,walk,capture,empty,run,history,check⟩
+  obtain ⟨_,pu,ku,_⟩ := BEEP.TrialProof.seed_run seeded anchor
+  have slices : JointInput.Slices pi logical := ⟨len,(layout_spec valid unpack expand).2.2⟩
+  have bytes := Trial.Run.layout clean run slices start.seed rfl rfl al pu ku
+  obtain ⟨roots⟩ := start.roots
+  obtain ⟨cost,v,vis,sel⟩ := JointDomain.choose_visible (List.ne_nil_of_mem first) budget (roots.visible start.guards)
+  exact start.rows roots bytes inputs (fun bad => no (.inr bad)) size cost sel vis
+
+theorem certified : CertificateR XB.declared6B submission :=
+  certificate_of_rows JointDomain.Replay.route.events rows
+end Packed674.Columns14.TrialEntry
+#print axioms Packed674.Columns14.TrialEntry.certified
+'''
+    (out/'JointCertified.lean').write_text(src)
 
 
 if __name__=='__main__':
