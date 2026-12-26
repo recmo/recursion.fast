@@ -1,5 +1,5 @@
 import JointPrice
-import PackedBundle0343
+import PackedBundle0345
 
 /- Specialize the digest counting and conditional-risk arguments of
 PackedBundle0328 and PackedBundle0343 to the executable ragged domains. -/
@@ -299,9 +299,51 @@ theorem draw_price (l : Layer) (H : Nat) (S : Finset Nat) (size : S.card ≤ all
   unfold Binding.εDraw multiplier
   rw [div_pow, inv_pow, pow_succ _ (extra l)]
   field_simp
+
+open Machine.Future (Away digest_away)
+
+theorem more_away (l : Layer) (bad : List Nat → Prop) (n : Nat) (d : Digest) (ps : List Nat) :
+    Away (more l bad n d ps) := by
+  induction n generalizing d ps with
+  | zero => rw [more,Away]; trivial
+  | succ n ih =>
+    rw [more,Away]
+    exact ⟨digest_away d,fun a => ih _ _⟩
+
+def charge (l : Layer) (H : Nat) := Binding.εDraw * (multiplier l H - 1)
+
+theorem cost_split (l : Layer) (H : Nat) :
+    Binding.εDraw * multiplier l H = Binding.εDraw + charge l H := by
+  have pos : (0 : ℝ≥0) < allowance l := by
+    exact_mod_cast (show 0 < allowance l by unfold allowance; omega)
+  have ge : 1 ≤ multiplier l H := by
+    unfold multiplier
+    refine one_le_pow₀ ((one_le_div pos).mpr ?_)
+    exact_mod_cast Nat.le_add_right (allowance l) H
+  unfold charge
+  rw [mul_tsub, mul_one, add_tsub_cancel_of_le (le_mul_of_one_le_right zero_le ge)]
+
+/-- A plan can depend on the previously exposed log. The size proof is
+needed at construction so no overlarge set is silently accepted. -/
+def drawTest (l : Layer) (H : Nat) (S : Finset Nat) (size : S.card ≤ allowance l + H) :
+    Machine.Test where
+  run := drawFuture l S
+  excess := charge l H
+  cost _ _ _ _ := by
+    refine (draw_price l H S size).trans ?_
+    rw [cost_split]
+    refine mul_le_mul_of_nonneg_right (add_le_add ?_ le_rfl) zero_le
+    unfold Binding.εDraw Lvm6.Inner4Ary.Whir4Ext.ε4_nn
+    rw [← NNReal.coe_le_coe]; push_cast; norm_num [Lvm6.Inner4Ary.epsIBNum4_120]
+  away d := by
+    unfold drawFuture
+    split
+    · exact more_away ..
+    · rw [Away]; trivial
 end
 end Packed674.Columns14.Trial
 #print axioms Packed674.Columns14.Trial.draw_mass
 #print axioms Packed674.Columns14.Trial.draw_run
 #print axioms Packed674.Columns14.Trial.mass_price
 #print axioms Packed674.Columns14.Trial.draw_price
+#print axioms Packed674.Columns14.Trial.drawTest
