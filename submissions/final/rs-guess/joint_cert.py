@@ -858,6 +858,172 @@ section
     src+='#print axioms Packed674.Columns14.Input.TrialFacts.run\n'
     (out/'JointRun.lean').write_text(src)
 
+    # Use the guarded trial reader in the real recursive dispatch and prove the other branches.
+    src='''import JointRun
+import JointUnified
+import Batteries.Tactic.OpenPrivate
+'''
+    src+=clip('ColumnSubmission','/-! ## Submission -/','/-! ## Intermediate -/')
+    src+=clip('ColumnSubmission','/-! ## Intermediate -/','end Packed674.Columns14')+'end Packed674.Columns14\nend\n'
+    src=src.replace('namespace Packed674.Columns14\n','namespace Packed674.Columns14.TrialEntry\n').replace('end Packed674.Columns14\n','end Packed674.Columns14.TrialEntry\n')
+    src=src.replace('verifyFast14','Trial.verify').replace('queriesFast14 H k d p','JointDomain.queries k H d p').replace('Accepted L vk c pi fastCheck','(Trial.verify vk c pi).runLog L = some true').replace('fast_accepted ok','ok')
+    src=src.replace('Input.terminal','Tagged.trial_terminal').replace('Input.resources','Tagged.trial_resources').replace('Unified.Machine.program_size Tagged.trial_terminal Tagged.trial_resources.2','Tagged.trial_program_size')
+    layout='''def layout (pi : Proof) : Bool :=
+  if pi.size < 19638 then false else
+  match Trial.unpack pi with
+  | none => false
+  | some logical =>
+    match Front.expand logical with
+    | none => false
+    | some front => JointPrefix.replayPrefix pi == Machine.Chain.virtualPrefix logical front
+
+theorem layout_spec {pi logical front : Proof} (ok : layout pi = true)
+    (u : Trial.unpack pi = some logical) (f : Front.expand logical = some front) :
+    19638 ≤ pi.size ∧ JointPrefix.replayPrefix pi = Machine.Chain.virtualPrefix logical front := by
+  simp [layout,u,f] at ok
+  exact ok
+
+'''
+    src=src.replace('/-- Only tag 3',layout+'/-- Only tag 3')
+    src=src.replace('hdrKey6BC pi = vk then','hdrKey6BC pi = vk ∧ layout pi = true then').replace('hdrKey6BC pi = vk ∧ (Trial.verify','hdrKey6BC pi = vk ∧ layout pi = true ∧ (Trial.verify').replace('guard.2.2,ok','guard.2.2.1,guard.2.2.2,ok').replace('V.flagB = true → (Trial.verify','V.flagB = true → layout pi = true → (Trial.verify').replace('flag,pos,key,accepted','flag,pos,key,layoutOk,accepted').replace('hs hb flag accepted','hs hb flag layoutOk accepted')
+    src=src.replace('law : MaskLaw f','law : JointDomain.MaskLaw f').replace('exact variable_ks','exact JointDomain.variable_ks')
+    src+='#print axioms Packed674.Columns14.TrialEntry.intermediate\n#print axioms Packed674.Columns14.TrialEntry.certificate_of_recovery\n'
+    (out/'JointEntry.lean').write_text(src)
+
+    # Connect row facts to child checks, witness emission, and the declared contract.
+    src='''import JointEntry
+namespace Packed674.Columns14.TrialEntry
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
+open Lvm6.Balanced Lvm6.Subfield32.Fast LeanVM.Parameters Lvm6.UnifiedPot
+open Machine Unified.Terminal Unified.Emit Lvm.Bip Lvm.FS Lvm6.Inner4Ary.Whir4Ext
+open LeanVM.Protocol.Whir LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir
+open scoped NNReal Classical
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 30000
+set_option linter.constructorNameAsVariable false
+attribute [local irreducible] JointDomain.price JointDomain.plans JointDomain.keys
+attribute [local irreducible] packet semXIR decodeWit Tagged.trial_terminal Install.finish
+'''
+    src+=clip('ColumnLayers','theorem child_route','namespace Input').replace('Input.terminal','Tagged.trial_terminal')
+    src+=clip('ColumnLayers','theorem terminal_eq_of_seq','end Input').replace('beforeEmit','Input.TrialBeforeEmit')
+    src=src.replace('run terminal','run Tagged.trial_terminal').replace('I terminal','I Tagged.trial_terminal').replace('[terminal,indexed,pipeline,','[Tagged.trial_terminal,trial_indexed,trial_pipeline,')
+    src+='''
+attribute [local irreducible] liveOk liveLay Compact.eval Compact.capture Front.expand Trial.unpack Trial.verify
+
+theorem live {L : Log} {vk c : Digest} {pi : Proof}
+    (ok : (Trial.verify vk c pi).runLog L = some true) : liveOk = true := by
+  obtain ⟨_,logical,_,run⟩ := Trial.unpacked ok
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,rest⟩ := Trial.start_ok run
+  obtain ⟨_,_,_,_,_,_,_,_,active,_⟩ := Trial.after_seed liveOk (Compact.capture Compact.eval) rest
+  exact active
+
+def RowsRecovered (e : JointDomain.Events) (vk : Digest) : Prop :=
+  ∀ L c pi, L.length ≤ logCap → ¬ (BadOff L ∨ JointLate.Bad L) → ¬ FullBad L →
+    JointDomain.price e L < 1 → isS pi = true → Cert.isB pi = true → V.flagB = true →
+    layout pi = true → (Trial.verify vk c pi).runLog L = some true →
+    ∀ logical front, Trial.unpack pi = some logical → Front.expand logical = some front →
+    ∃ b T₀ T₁ T₂, Input.TrialFacts pi L b T₀ T₁ T₂ ∧
+      Grid.Compact.good Compact.columns liveLay (hdrView P17B (hdrBytesB front))
+        (recover (extend (extract T₀)))
+
+theorem finish {e : JointDomain.Events} {vk : Digest} (rows : RowsRecovered e vk) :
+    Finish (fun L => BadOff L ∨ JointLate.Bad L) (JointDomain.price e) vk := by
+  intro L c pi cap no clean budget signed tagged flag valid ok
+  obtain ⟨_,logical,front,a,st,u,initial,last,r,eq,t,unpack,expand,hdr,first,_⟩ :=
+    Trial.accepted_opening ok
+  obtain ⟨len,_⟩ := layout_spec valid unpack expand
+  obtain ⟨b,T₀,T₁,T₂,facts,good⟩ :=
+    rows L c pi cap no clean budget signed tagged flag valid ok logical front unpack expand
+  obtain ⟨_,base,aliasesOK,_⟩ := live_sound (live ok)
+  simp only [V.flagB, Bool.and_eq_true] at flag
+  obtain ⟨⟨⟨⟨⟨⟨gs,ks⟩,_⟩,_⟩,_⟩,_⟩,_⟩ := flag
+  obtain ⟨h,checked⟩ := grid_checked (expanded_header expand hdr) gs ks base aliasesOK good
+  refine ⟨_,checked_rel checked,?_⟩
+  intro dom
+  exact finish_prefix Input.TrialBeforeEmit Tagged.trial_terminal prefix_quiet terminal_eq
+    (extractorInput c pi L) T₀ facts.first.degree checked (facts.run len (List.length_pos_of_mem first) clean dom)
+
+theorem certificate_of_rows (e : JointDomain.Events) (rows : ∀ vk, RowsRecovered e vk) :
+    CertificateR XB.declared6B submission := by
+  refine certificate_of_recovery (load_budget JointDomain.small) (JointDomain.unifiedLaw e)
+    (fun vk => intermediate vk) ?_
+  intro vk L c pi cap clean valid budget
+  unfold FiatShamir.combined at budget
+  exact finish (rows vk) L c pi cap clean valid (lt_of_le_of_lt le_self_add budget)
+
+end Packed674.Columns14.TrialEntry
+#print axioms Packed674.Columns14.TrialEntry.certificate_of_rows
+'''
+    (out/'JointFinish.lean').write_text(src)
+
+    # Account for hidden coordinates after adaptive polynomial selection.
+    src='''import JointFinish
+namespace Packed674.Columns14.JointDomain
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.Balanced
+open Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
+open Table Layer
+open Machine (tree trial_sites row_agreement_bound)
+open Packed674.Machine
+open LatePoint (Coordinate)
+open PackedTable (overlay overlay_apply)
+open scoped NNReal Classical
+noncomputable section
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 10000
+set_option exponentiation.threshold 2048
+namespace HiddenCount
+'''
+    src+=part(343,'theorem tail (k : Fin 3) (S : Position k','end\nend Packed674.Machine.HiddenCount')
+    src+=part(344,'abbrev Domain := Assignment keys','end HiddenCount')+'end HiddenCount\n'
+    src+="attribute [local irreducible] keys projected coordinates Table.complete\n"
+    src+=part(344,'theorem hidden_coordinate (k : Fin 3)','end\nend Packed674.Machine')
+    src=src.replace("  intro u hu\n  refine mem_filter","  intro u hu\n  unfold hiddenBad at hu\n  refine mem_filter").replace("  let row (i : Position k) := ((tree k).prefixRow","  let row (i : Position k) := ((tree k).trial_prefixRow")
+    src+=part(344,'open HiddenCount (Domain)\n\ndef hiddenAdaptiveBad','end\nend Packed674.Machine')
+    src=src.replace("  · intro u hu v\n    obtain", "  · intro u hu v\n    unfold hiddenAdaptiveBad at hu\n    obtain")
+    src+=part(362,'def HiddenOK (k : Fin 3)','structure Openings').replace('(b : Block)','(b : BEEP.Block)')
+    src+=part(362,'theorem layer_hidden_count (k : Fin 3)','\n\n')
+    src=src.replace("    intro u hu\n    exact mem_filter.mpr", "    intro u hu\n    unfold hiddenAdaptiveBad hiddenBad\n    exact mem_filter.mpr")
+    src+='\n'+clip('ColumnCandidates','set_option exponentiation.threshold 600 in\ntheorem three_loss','def AllVisible')
+    src=src.replace('2^17','2^16').replace('2^23','2^24').replace('PackedTable.projected','projected').replace('completion_count S','Machine.HiddenCount.completion_count S').replace('sites k pre','trial_sites k pre').replace('Packet.three_failures','Machine.Packet.three_failures')
+    src=src.replace('HiddenCount','TrialHiddenCount').replace('Machine.TrialHiddenCount.completion_count','Machine.HiddenCount.completion_count')
+    src+='''
+structure Visibility (L : Log) (k : Fin 3) where
+  pre : Log
+  root : Digest
+  block : BEEP.Block
+  poly : Assignment keys → E2[X]
+  count : block.challenges.size = 4
+  degree : ∀ u, 4 < (poly u).natDegree ∧ (poly u).natDegree ≤ Recovery.degree k
+  stable : ∀ u v, (∀ l : Fin 3, l ≠ k → coordinates (Table.complete L u) l =
+    coordinates (Table.complete L v) l) → poly u = poly v
+
+def Visibility.visible {L : Log} {k : Fin 3} (a : Visibility L k) (u : Assignment keys) :=
+  HiddenOK k a.pre L a.root (Table.complete L u) a.block (a.poly u)
+
+open JointBinding JointLedger
+theorem choose_visible {e : Events} {L : Log} (ne : L ≠ []) (budget : price e L < 1)
+    (a : ∀ k, Visibility L k) :
+    JointLedger.bindingCost JointBinding.retro L < 1 ∧ ∃ u : Assignment keys,
+      (∀ k, (a k).visible u) ∧
+      (∀ i, (Future.book (plans e (Table.complete L u) i) L).failed = false) ∧
+      Good (Table.complete L u) := by
+  let W := fun u => ∀ k, (a k).visible u
+  have loss (k : Fin 3) :
+      (univ.filter fun u => ¬(a k).visible u).card * 2^528 ≤ Fintype.card (Assignment keys) :=
+    layer_hidden_count k _ _ _ _ _ (a k).count (a k).degree (a k).stable
+  have bound := three_loss _ _ _ W (loss 0) (loss 1) (loss 2)
+    (fun u x y z k => by fin_cases k; exact x; exact y; exact z)
+  obtain ⟨cost,u,mem,paid,good⟩ := choose (e := e) ne budget _ bound
+  simp only [mem_filter,mem_univ,true_and,not_not] at mem
+  exact ⟨cost,u,mem,paid,good⟩
+end
+end Packed674.Columns14.JointDomain
+#print axioms Packed674.Columns14.JointDomain.choose_visible
+'''
+    (out/'JointHidden.lean').write_text(src)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)

@@ -548,3 +548,17 @@ domains and stored challenges. `JointRun` proves `Input.TrialFacts.run`
 from a fresh extractor tape through all three decoders. Its hypotheses
 include the actual tagged polynomial source, replay history, root entries
 and `TrialMatches` at each cutoff. The accepted-log proof must supply them.
+
+`JointEntry` defines the experimental recursive submission. Its terminal
+branch checks the physical replay prefix and the 19,638-byte machine
+window before running the tagged verifier. `JointFinish` proves `certificate_of_rows`
+(in namespace `TrialEntry`). This connects the unified probability law, recursive
+branches, machine execution, child checks, and witness emission to
+`CertificateR`, conditional on `RowsRecovered` for one event schedule.
+
+`JointHidden` proves that adaptively chosen layer polynomials whose
+coefficients depend only on the other domains lose at most 3 / 2^528
+together, provided their degrees exceed four and fit the decoder.
+The 24-bit domain bound uses the tighter 16-bit degree bound.
+`JointDomain.choose_visible` combines this with the plan and list bounds
+to choose one common completion.
