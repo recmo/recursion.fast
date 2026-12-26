@@ -121,6 +121,21 @@ class StoppingTests(unittest.TestCase):
                     live.add(node//2)
                 self.assertEqual(x,size)
 
+    def test_recovery_target_and_pairing(self):
+        import stopping as s
+        import numpy as np
+        policy = s.train(500,98,5,3,38500,200,recover=True)
+        shifted = s.train(500,98,5,3,38612,200)
+        for (_,_,a),(_,_,b) in zip(policy,shifted):
+            np.testing.assert_array_equal(a,b)
+        first = s.train(500,98,0,3,38500,200)
+        a,b,c,d = s.evaluate(policy,1000,99,recover=True)
+        x,_,y,_ = s.evaluate(first,1000,99)
+        np.testing.assert_array_equal(x,a+112)
+        np.testing.assert_array_equal(y,c)
+        self.assertTrue(np.any(d>c))
+        self.assertTrue(np.any(a>b))
+
     def test_stop(self):
         import stopping as s
         import numpy as np

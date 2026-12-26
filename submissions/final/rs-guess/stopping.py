@@ -6,6 +6,7 @@ from joint import K, Layer, Model, probes, width, wire_thresholds, U, R, BASE, R
 LAYERS = tuple(Layer(n,q,m,b,0,*probes(k,b)) for k,(n,q,m,b) in zip(K,(
     (15204352,15,112000,77),(3801088,12,8100,77),(2752512,9,750,76))))
 FIXED = 18936+sum(w*(x.draws-b.draws) for x,b,w in zip(LAYERS,BASE,ROWS))
+RECOVERED = 9*16-32
 WINDOW = 1 << 20
 BIN = 16
 TICKETS = (7,14,20)
@@ -43,7 +44,7 @@ def draw(rng,i,count):
     return costs(i,(x*l.n >> 40).astype(np.int64))
 
 
-def train(samples,seed,horizon,price,target,bonus):
+def train(samples,seed,horizon,price,target,bonus,*,recover=False):
     """Backward induction. price is measured in bytes per complete window.
 
     A prefix and an incumbent are each rounded to BIN. Model the mandatory
@@ -59,7 +60,7 @@ def train(samples,seed,horizon,price,target,bonus):
     limits = np.array([(int(x.min()),int(x.max())) for x,_ in hist])
     offsets = np.vstack(([0,0],limits.cumsum(axis=0)))
     policies = [None]*3
-    x = FIXED+BIN*np.arange(offsets[3,0],offsets[3,1]+1)
+    x = FIXED-recover*RECOVERED+BIN*np.arange(offsets[3,0],offsets[3,1]+1)
     future = np.broadcast_to(x-bonus*(x<target),(horizon+1,len(x)))
     for i in reversed(range(3)):
         values,probs = hist[i]
@@ -92,16 +93,21 @@ def train(samples,seed,horizon,price,target,bonus):
     return policies
 
 
-def evaluate(policies,n,seed):
-    rng = np.random.default_rng(seed)
+def evaluate(policies,n,seed,*,recover=False):
+    # Couple mandatory draws across policies even when earlier stages
+    # consume different numbers of optional windows.
+    streams = np.random.SeedSequence(seed).spawn(4)
+    mandatory = np.random.default_rng(streams[0])
+    fixed = FIXED-recover*RECOVERED
     work = np.zeros(n,dtype=np.int64)
-    first = np.full(n,FIXED,dtype=np.int64)
+    first = np.full(n,fixed,dtype=np.int64)
     prefix = np.zeros(n,dtype=np.int64)
     extra = np.zeros(n,dtype=np.int64)
     for i,(base,values,policy) in enumerate(policies):
         for t in TS[(TICKETS[i-1]+1 if i else 0):TICKETS[i]+1]:
-            work += rng.geometric(t/U,n)
-        best = draw(rng,i,n)
+            work += mandatory.geometric(t/U,n)
+        best = draw(mandatory,i,n)
+        rng = np.random.default_rng(streams[i+1])
         first += best
         live = np.arange(n)
         while len(live):
@@ -114,7 +120,7 @@ def evaluate(policies,n,seed):
             if hits.sum():
                 np.minimum.at(best,np.repeat(live,hits),draw(rng,i,hits.sum()))
         prefix += best
-    return first,FIXED+prefix,work,work+extra
+    return first,fixed+prefix,work,work+extra
 
 
 def stage(directory,policy):
@@ -220,27 +226,37 @@ if __name__ == '__main__':
     p.add_argument('--target',type=int,default=38500)
     p.add_argument('--save')
     p.add_argument('--stage',help='fresh staged src/terminal directory')
-    p.add_argument('--recover',action='store_true',help='also stage 112-byte compression')
+    p.add_argument('--recover',action='store_true',help='train, report and stage with 112-byte compression')
     p.add_argument('--first',action='store_true')
+    p.add_argument('--sweep',action='store_true',help='compare price and bonus settings offline')
+    p.add_argument('--fixed-seconds',type=float,default=25.,help='modeled time excluding nonce trials')
+    p.add_argument('--window-ms',type=float,default=24.,help='modeled time per million (2^20) trials')
     opt = p.parse_args()
-    if opt.recover:
-        if not opt.stage:
-            p.error('--recover needs --stage')
+    if opt.sweep and (opt.stage or opt.save or opt.first):
+        p.error('--sweep is simulation only')
+    if opt.recover and opt.stage:
         compress(opt.stage)
     if opt.first:
         if not opt.stage:
             p.error('--first needs --stage')
         stage(opt.stage,None)
         raise SystemExit
-    policy = train(opt.train,401,opt.windows,opt.price,opt.target,opt.bonus)
-    if opt.stage:
-        stage(opt.stage,policy)
-    if opt.save:
-        np.savez_compressed(opt.save,**{f'{i}_{name}':v for i,row in enumerate(policy)
-                            for name,v in zip(('base','values','policy'),row)})
-    for seed in (769071,2950122):
-        a,b,c,d = evaluate(policy,opt.test,seed)
-        assert np.all(b<=a) and np.all(d>=c) and np.all(d-c<=opt.windows*WINDOW)
-        for label,x,t in [('first',a,c),('select',b,d)]:
-            print(seed,label,'bytes',x.mean(),'below target',(x<opt.target).mean(),
-                  'trials mean/p95',t.mean(),np.quantile(t,.95))
+    settings = [(opt.price,opt.bonus)]
+    if opt.sweep:
+        settings = [(6,400),(6,0),(16,0),(36,0),(36,400)]
+    for price,bonus in settings:
+        policy = train(opt.train,401,opt.windows,price,opt.target,bonus,recover=opt.recover)
+        if opt.stage:
+            stage(opt.stage,policy)
+        if opt.save:
+            np.savez_compressed(opt.save,**{f'{i}_{name}':v for i,row in enumerate(policy)
+                                for name,v in zip(('base','values','policy'),row)})
+        for seed in (769071,2950122):
+            a,b,c,d = evaluate(policy,opt.test,seed,recover=opt.recover)
+            assert np.all(b<=a) and np.all(d>=c) and np.all(d-c<=opt.windows*WINDOW)
+            for label,x,t in [('first',a,c),('select',b,d)]:
+                seconds = opt.fixed_seconds+t/WINDOW*opt.window_ms/1000
+                print(seed,label,price,bonus,'bytes',round(x.mean(),2),
+                      'below target',round((x<opt.target).mean(),4),
+                      'trials M mean/p95/p99',np.round([t.mean()/1e6,*np.quantile(t/1e6,[.95,.99])],3),
+                      'projected s/product',round(seconds.mean(),3),round((seconds*x).mean()),flush=True)

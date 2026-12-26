@@ -366,3 +366,23 @@ mean trials and 43.339M for the tail. Using the baseline L1 with 11 openings
 and keeping the same L0 and L2 saves about 363 bytes but increases commitment
 time to 19.27 seconds and the tail to about 162M trials. Per-layer rates
 extrapolate linearly from one local AVX2 signed run and omit other stream work.
+
+### Paired compressed holdouts
+
+Run `python3 -B stopping.py --recover --sweep`. With recovery the target
+now applies to the actual compressed size. To reproduce the earlier trained
+table use `--recover --target 38388`. Mandatory waits and first eligible
+multiproofs are paired across policies. Each of the two holdouts uses 50,000
+samples, independently of the 100,000 training samples.
+
+| Window price / target bonus | Mean bytes (two seeds) | Mean trials (M) | p99 trials (M) |
+| --- | --- | --- | --- |
+| First eligible | 38917 / 38917 | 11.41 / 11.42 | 30.92 / 31.30 |
+| 6 / 400 | 38436 / 38438 | 40.80 / 40.90 | 61.55 / 62.04 |
+| 36 / 0 | 38800 / 38801 | 14.09 / 14.07 | 38.35 / 38.67 |
+
+The size policy clears 38,500 bytes in 67–68% of simulations. With 25 seconds
+of fixed work and 24 ms per 2^20 trials, the projected mean paired product
+for 36 / 0 improves by just 0.06% over first eligible. This difference is
+small relative to local timing noise. Both timing inputs are configurable.
+These projections exclude service batching and do not establish replay time.
