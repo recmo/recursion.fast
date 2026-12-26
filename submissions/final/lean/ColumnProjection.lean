@@ -546,14 +546,13 @@ theorem factored_eq (top tile : Pages) (r lo : List FE2) (ctx : DotContext)
 /-- A shortened tile permutation need not have the 128-page periodicity of
 the original layout. Use the general state gather with the cached carry rows. -/
 def endpointPrepared (g : Prepared) (col : LaneRow) (top : Bool) (r lo : List FE2) (ctx : DotContext)
-    (make : List FE2 → Tables.Built Pages) (pads : Nat → Nat → FE2) (d : Carry.Shared) :=
-  let state := (make r).read
+    (state : Pages) (pads : Nat → Nat → FE2) (d : Carry.Shared) :=
   Tables.lanes col lo state (if top then none else
     some ((Carry.build d r lo.tail ctx g.digits).get g pads))
 
 def endpoint14 (col : LaneRow) (top : Bool) (r lo : List FE2) (ctx : DotContext)
     (rows : Array GatherFactor) :=
-  endpointPrepared (Tables.compact ctx) col top r lo ctx (fun u => gather14 u lo.tail ctx rows)
+  endpointPrepared (Tables.compact ctx) col top r lo ctx (gather14 r lo.tail ctx rows).read
 
 theorem endpoint14_eq (col : LaneRow) (top : Bool) (c : KClaimF) (k : Fin 32)
     (ctx : DotContext) (lo : List FE2) (hl : ctx.low = eqAtFB lo.tail) :
@@ -595,9 +594,10 @@ open private Packed674.Unified.Terminal.Grid.Tables.Carry.planeDot_eq
   Packed674.Unified.Terminal.Grid.Tables.orbitPair from SparsePack023
 
 /-- Cache the 32 conjugates once across all four tower components.
-Only the general page contraction depends on the shortened placement. -/
+Build both endpoint closures before calling lanes. Returning the pair
+keeps the weight tables outside the loop over 150 page offsets. -/
 def runTables (r : Packed674.Compact.Result) (t : Tables.Ready)
-    (lo : List FE2) (ctx : DotContext) (make : List FE2 → Tables.Built Pages) : FE2 :=
+    (lo : List FE2) (ctx : DotContext) (make : List FE2 → List FE2 → Pages × Pages) : FE2 :=
   let pads := (padRows ctx).read
   let d := Carry.shared ctx
   let g := Tables.compact ctx
@@ -606,15 +606,17 @@ def runTables (r : Packed674.Compact.Result) (t : Tables.Ready)
     let x := term.2
     let plane := m2B (m2B (digitPair 8 x.planePoint lo) x.fixed)
       (dotGFArr x.weights d.plane 0 0 64)
-    term.1 * (endpointPrepared g x.cols.1 false x.bottom.point lo ctx make pads d +
-      x.a * endpointPrepared g x.cols.2 true x.top.point lo ctx make pads d + x.c * plane)) +
+    let states := make x.bottom.point x.top.point
+    term.1 * (endpointPrepared g x.cols.1 false x.bottom.point lo ctx states.1 pads d +
+      x.a * endpointPrepared g x.cols.2 true x.top.point lo ctx states.2 pads d + x.c * plane)) +
     Tables.scalar r.wire ctx lo
 
 def tablePages (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (p : Array FE2) : FE2 :=
   let ctx : DotContext := ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩
   let rows := prepareGather 3000 ctx.page
-  runTables r t lo ctx (fun u => gather14 u lo.tail ctx rows)
+  runTables r t lo ctx fun u v =>
+    ((gather14 u lo.tail ctx rows).read, (gather14 v lo.tail ctx rows).read)
 
 theorem tablePages_eq (r : Packed674.Compact.Result) (cols : LaneColumns)
     (lo : List FE2) (p : Array FE2) :
@@ -667,7 +669,8 @@ def factorWith (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ls top : Pages) (vals p : Array FE2) : FE2 :=
   let ctx : DotContext := ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩
   let tiles := prepareGather 750 (tileWeight ls vals)
-  runTables r t lo ctx (fun u => factoredGather top tiles u lo.tail ctx)
+  runTables r t lo ctx fun u v =>
+    ((factoredGather top tiles u lo.tail ctx).read, (factoredGather top tiles v lo.tail ctx).read)
 
 def factorTables (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ls top : Pages) (vals : Array FE2) : FE2 :=
@@ -678,13 +681,13 @@ private theorem factorWith_eq (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ls top : Pages) (vals p : Array FE2)
     (sup : ∀ j < 3000, p.getD (j%8192) 0 = top (j%4) * tileWeight ls vals (j/4)) :
     factorWith r t lo ls top vals p = tablePages r t lo p := by
-  have helper (ctx : DotContext)
-      (hs : ∀ j < 3000, ctx.page j = top (j%4) * tileWeight ls vals (j/4)) :
-      runTables r t lo ctx (fun u => factoredGather top (prepareGather 750 (tileWeight ls vals)) u lo.tail ctx) =
-      runTables r t lo ctx (fun u => gather14 u lo.tail ctx (prepareGather 3000 ctx.page)) :=
-    congrArg (runTables r t lo ctx) (funext fun u => factored_eq top (tileWeight ls vals) u lo.tail ctx hs)
+  let ctx : DotContext := ⟨(eqTable lo.tail).read, fun j => p.getD (j%8192) 0⟩
   unfold factorWith tablePages
-  exact helper ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩ sup
+  refine congrArg (runTables r t lo ctx) ?_
+  funext u v
+  exact congrArg₂ (fun a b : Built Pages => (a.read,b.read))
+    (factored_eq top (tileWeight ls vals) u lo.tail ctx sup)
+    (factored_eq top (tileWeight ls vals) v lo.tail ctx sup)
 
 private theorem supportAt (routing : Array (Option Nat)) (ls top : Pages) (vals : Array FE2)
     (j : Nat) (hj : j < 3000) :
