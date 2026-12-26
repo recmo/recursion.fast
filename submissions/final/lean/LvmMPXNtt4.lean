@@ -4,8 +4,6 @@
 import PackedBundle0082
 import LvmMPXNtt
 
-
-
 -- ===== merged from `LvmMPXNtt2` (GOLF module merge: `LvmMPXNtt2.lean` is now a stub importing `LvmMPXNtt4`) =====
 section
 -- New for lvm2 roll 11 (M′, R11-X): the inverse NTT's semantics at any table dimension `N`. Adapted from
@@ -167,14 +165,6 @@ theorem alphaNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {b
   rw [Nat.zero_add] at this
   exact this.2.2.2.2.2
 
-/-- `α` on a table row is `wAt ptK N l base`. -/
-theorem alphaNIR_wAt (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {base ta l : ℕ}
-    (hb : base < 2 ^ 64) (hta : regs ≤ ta) (hta2 : ta + N < 2 ^ 64)
-    (hBs : rd s.M rBs = toWord base) (hTr : rd s.M rTr = toWord ta)
-    (hT : ∀ i < N, rdK s.M (ta + i) = (wRow ptK N l).getD i 0) :
-    rdK (semXIR I (alphaNIR N) s).M fAl = wAt ptK N l base :=
-  alphaNIR_sem I s hM hN hb hta hta2 hBs hTr hT
-
 /-! ## One butterfly on the machine -/
 
 /-- Proof help for `pairNBody_nw` (kept separate so that `pairNBody_nw` itself has no `_simp_` auxiliaries). -/
@@ -307,16 +297,16 @@ theorem pairNBody_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {
 
 /-! ## A level, and the iteration -/
 
-/-- **A level** `l < ℓ` on the row of `2^ℓ` elements at `A`, with the table row `wRow ptK N l`
+/-- **A level** `l < ℓ` on the row of `2^ℓ` elements at `A`, with the table row `wRow point N l`
 at `ta`: every element becomes `bflyLevel`'s; the heap outside the row is kept. -/
-theorem levelNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A ta ℓ l : ℕ} {Y : ℕ → BF64}
+theorem levelNIR_sem {point : ℕ → BF64} (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A ta ℓ l : ℕ} {Y : ℕ → BF64}
     (hℓ : ℓ ≤ N) (hl : l < ℓ) (hA : regs ≤ A) (hA2 : A + 2 ^ ℓ < 2 ^ 64)
     (hsz : A + 2 ^ ℓ ≤ s.M.size) (hta : regs ≤ ta) (hta2 : ta + N < 2 ^ 64)
     (hdisj : ta + N ≤ A ∨ A + 2 ^ ℓ ≤ ta)
     (hLv : rd s.M rLv = toWord l) (hA0 : rd s.M rA0 = toWord A) (hTr : rd s.M rTr = toWord ta)
-    (hT : ∀ i < N, rdK s.M (ta + i) = (wRow ptK N l).getD i 0)
+    (hT : ∀ i < N, rdK s.M (ta + i) = (wRow point N l).getD i 0)
     (hY : ∀ i < 2 ^ ℓ, rdK s.M (A + i) = Y i) :
-    (∀ i < 2 ^ ℓ, rdK (semXIR I ((levelNIR N ℓ)) s).M (A + i) = bflyLevel ptK N 0 l Y i) ∧
+    (∀ i < 2 ^ ℓ, rdK (semXIR I ((levelNIR N ℓ)) s).M (A + i) = bflyLevel point N 0 l Y i) ∧
     (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd (semXIR I ((levelNIR N ℓ)) s).M x = rd s.M x) ∧
     (semXIR I ((levelNIR N ℓ)) s).M.size = s.M.size := by
   have hs := hM.1
@@ -364,7 +354,7 @@ theorem levelNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A
     rd s'.M rTr = toWord ta ∧
     (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd s'.M x = rd s.M x) ∧
     ∀ i < 2 ^ ℓ, rdK s'.M (A + i) =
-      if pairOf l i < j then bflyLevel ptK N 0 l Y i else Y i
+      if pairOf l i < j then bflyLevel point N 0 l Y i else Y i
   have nwP : ∀ r, (r = rA0 ∨ r = rP2 ∨ r = rTr) → ∀ s', Inv s'.M →
       rd (decS rC1 (semXIR I (pairNBody N) s')).M r = rd s'.M r := fun r hr s' hs' => by
     rw [rd_decS (by rcases hr with rfl | rfl | rfl <;> decide)]
@@ -374,11 +364,11 @@ theorem levelNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A
     rintro j s' hj ⟨i1, i2, i3, i4, i5, i6, i7, i8⟩
     have hhi := hiP_lt hl hj
     have hlh := loP_lt_hiP l j
-    have hT' : ∀ i < N, rdK s'.M (ta + i) = (wRow ptK N l).getD i 0 := fun i hi => by
+    have hT' : ∀ i < N, rdK s'.M (ta + i) = (wRow point N l).getD i 0 := fun i hi => by
       rw [← hT i hi]
       exact rdK_eq (i7 _ (by simp only [regs]; (clear * - hta; omega)) (by (clear * - hdisj hi; omega)))
     obtain ⟨e1, e2, e3, e4⟩ := pairNBody_sem I s' i1 hN (A := A)
-      (T := fun i => (wRow ptK N l).getD i 0)
+      (T := fun i => (wRow point N l).getD i 0)
       (by (clear * - hPl; omega)) (by simp only [regs]; omega) (by (clear * - hP1 hj; omega)) (by (clear * - hA2 hhi; omega)) (by (clear * - hsz z0 i2 hhi; omega))
       (by simp only [regs]; (clear * - hta; omega)) hta2 i3 i4 i5 i6 hT'
     have hd : ∀ x, x ≠ rC1 → rd (decS rC1 (semXIR I (pairNBody N) s')).M x =
@@ -440,14 +430,14 @@ theorem levelNIR_nw {r : ℕ} (hr : r = rA0 ∨ r = rLv ∨ r = rTr ∨ r = rC3 
 
 /-- **The inverse NTT** (`bflyRun`) on the machine: from the row `Y` of `2^ℓ` elements at `A`
 (`rA0 = A`) and the basis table at `tb` (row `v` at `tb + N v`), `(bflyNIR N ℓ tb)` leaves
-`bflyRun ptK N 0 ℓ Y` in the row and keeps the heap outside it. -/
-theorem bflyNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A tb ℓ : ℕ} {Y : ℕ → BF64}
+`bflyRun point N 0 ℓ Y` in the row and keeps the heap outside it. -/
+theorem bflyNIR_sem {point : ℕ → BF64} (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A tb ℓ : ℕ} {Y : ℕ → BF64}
     (hℓ : ℓ ≤ N) (hA : regs ≤ A) (hA2 : A + 2 ^ ℓ < 2 ^ 64)
     (hsz : A + 2 ^ ℓ ≤ s.M.size) (htb : regs ≤ tb) (htb2 : tb + N * N < 2 ^ 64)
     (hdisj : tb + N * N ≤ A ∨ A + 2 ^ ℓ ≤ tb) (hA0 : rd s.M rA0 = toWord A)
-    (hW : ∀ v < N, ∀ i < N, rdK s.M (tb + N * v + i) = (wRow ptK N v).getD i 0)
+    (hW : ∀ v < N, ∀ i < N, rdK s.M (tb + N * v + i) = (wRow point N v).getD i 0)
     (hY : ∀ i < 2 ^ ℓ, rdK s.M (A + i) = Y i) :
-    (∀ i < 2 ^ ℓ, rdK (semXIR I ((bflyNIR N ℓ tb)) s).M (A + i) = bflyRun ptK N 0 ℓ Y i) ∧
+    (∀ i < 2 ^ ℓ, rdK (semXIR I ((bflyNIR N ℓ tb)) s).M (A + i) = bflyRun point N 0 ℓ Y i) ∧
     (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd (semXIR I ((bflyNIR N ℓ tb)) s).M x = rd s.M x) ∧
     Inv (semXIR I ((bflyNIR N ℓ tb)) s).M := by
   have hs := hM.1
@@ -490,16 +480,16 @@ theorem bflyNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A 
   let P : ℕ → St → Prop := fun j s' => Inv s'.M ∧ s'.M.size = s.M.size ∧
     rd s'.M rLv = toWord j ∧ rd s'.M rTr = toWord (tb + N * j) ∧ rd s'.M rA0 = toWord A ∧
     (∀ x, regs ≤ x → (x < A ∨ A + 2 ^ ℓ ≤ x) → rd s'.M x = rd s.M x) ∧
-    ∀ i < 2 ^ ℓ, rdK s'.M (A + i) = bflyRun ptK N 0 j Y i
+    ∀ i < 2 ^ ℓ, rdK s'.M (A + i) = bflyRun point N 0 j Y i
   have step : ∀ j s', j < ℓ → P j s' → P (j + 1) (decS rC3 (semXIR I ((lvlNStep N ℓ)) s')) := by
     rintro j s' hj ⟨i1, i2, i3, i4, i5, i6, i7⟩
     have hjN : N * j + N ≤ N * N := by
       rw [show N * j + N = N * (j + 1) by ring]; exact Nat.mul_le_mul_left N (by (clear * - hℓ hj; omega))
-    have hT : ∀ i < N, rdK s'.M (tb + N * j + i) = (wRow ptK N j).getD i 0 :=
+    have hT : ∀ i < N, rdK s'.M (tb + N * j + i) = (wRow point N j).getD i 0 :=
       fun i hi => by
         rw [← hW j (by (clear * - hℓ hj; omega)) i (by omega)]
         exact rdK_eq (i6 _ (by simp only [regs]; (clear * - htb; omega)) (by (clear * - hA hA2 htb2 hdisj hjN hi; omega)))
-    obtain ⟨e1, e2, e3⟩ := levelNIR_sem I s' i1 hN (Y := bflyRun ptK N 0 j Y) (by (clear * - hℓ; omega)) hj
+    obtain ⟨e1, e2, e3⟩ := levelNIR_sem (point := point) I s' i1 hN (Y := bflyRun point N 0 j Y) (by (clear * - hℓ; omega)) hj
       (by simp only [regs]; (clear * - hA; omega)) hA2 (by (clear * - hsz z0 i2; omega)) (by simp only [regs]; (clear * - htb; omega)) (by (clear * - htb2 hjN; omega))
       (by (clear * - hdisj hjN; omega)) i3 i5 i4 hT i7
     have hM1 := inv_sem I wl i1
@@ -548,24 +538,12 @@ theorem bflyNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A 
       rw [hE _ (by simp only [rC3, regs] at *; (clear * - hx; omega)) (by simp only [cTmp, regs] at *; (clear * - hx; omega)),
         hH0 x hx]
     · dsimp only
-      rw [show bflyRun ptK N 0 0 Y i = Y i from rfl, ← hY i hi]
+      rw [show bflyRun point N 0 0 Y i = Y i from rfl, ← hY i hi]
       exact rdK_eq ((hE _ (by simp only [rC3]; (clear * - hA; omega)) (by simp only [cTmp]; (clear * - hA; omega))).trans
         (hH0 _ (by simp only [regs]; (clear * - hA; omega))))
   have := iterL_ind (f := semXIR I ((lvlNStep N ℓ))) (c := rC3) (m := ℓ) P step ℓ 0 _ (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - ℓ; omega))) hP0
   rw [Nat.zero_add] at this
   exact ⟨this.2.2.2.2.2.2, this.2.2.2.2.2.1, this.1⟩
-
-/-- **The inverse NTT computes the novel-basis coefficients** (`bflyRun_eq`): `coeffsAt` of the
-values on `ptK [0, 2^ℓ)`. -/
-theorem bflyNIR_coeffs (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A tb ℓ : ℕ} {Y : ℕ → BF64}
-    (hℓ : ℓ ≤ N) (hA : regs ≤ A) (hA2 : A + 2 ^ ℓ < 2 ^ 64)
-    (hsz : A + 2 ^ ℓ ≤ s.M.size) (htb : regs ≤ tb) (htb2 : tb + N * N < 2 ^ 64)
-    (hdisj : tb + N * N ≤ A ∨ A + 2 ^ ℓ ≤ tb) (hA0 : rd s.M rA0 = toWord A)
-    (hW : ∀ v < N, ∀ i < N, rdK s.M (tb + N * v + i) = (wRow ptK N v).getD i 0)
-    (hY : ∀ i < 2 ^ ℓ, rdK s.M (A + i) = Y i) :
-    ∀ i < 2 ^ ℓ, rdK (semXIR I ((bflyNIR N ℓ tb)) s).M (A + i) = coeffsAt ptK N ℓ 0 Y i :=
-  fun i hi => ((bflyNIR_sem I s hM hN hℓ hA hA2 hsz htb htb2 hdisj hA0 hW hY).1 i hi).trans
-    (bflyRun_eq ptK N 0 ℓ Y hi)
 
 end Lvm.X
 end
@@ -1106,13 +1084,6 @@ theorem wtabNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) (hN
   have eN : N * (N - 1 + 1) = N * N := by rw [Nat.sub_add_cancel hN1]
   exact ⟨fun v hv i hi => f5 v (by (clear * - hN hN1 hv; omega)) i (by omega), fun x hx hx2 => f6 x hx (by (clear * - eN hx2; omega)), f1, f2⟩
 
-/-- **The table holds `Ŵ_v(ptK 2^i)`** (`Lvm.Nb.wRow_spec`). -/
-theorem wtabNIR_normW (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) (hN1 : 1 ≤ N) {tb : ℕ} (htb : regs ≤ tb)
-    (htb2 : tb + N * N < 2 ^ 64) (hsz : tb + N * N ≤ s.M.size) :
-    ∀ v < N, ∀ i < N, rdK (semXIR I ((wtabNIR N tb)) s).M (tb + N * v + i) =
-      (Lvm.Nb.normW ptK v).eval (ptK (2 ^ i)) := fun v hv i hi => by
-  rw [(wtabNIR_sem (hN := hN) (hN1 := hN1) I s hM htb htb2 hsz).1 v hv i hi, wRow_spec ptK_xor (ptK_injOn hN) v hv i hi]
-
 end Lvm.X
 end
 -- ===== end of `LvmMPXNtt3` =====
@@ -1559,21 +1530,5 @@ theorem fwdNIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A t
   refine ⟨fun i hi => ?_, this.2.2.2.2.2.1, this.1⟩
   rw [this.2.2.2.2.2.2 i hi, fwdRun_topN N ℓ Y ℓ le_rfl, Nat.sub_self]
   rfl
-
-/-- **`Enc` on the machine**: on a message `c` of `2^m` coefficients zero-padded to the row of
-`2^ℓ` elements (`m ≤ ℓ ≤ N`), `(fwdNIR N ℓ tb)` leaves `Enc(c)` at `ptK j`, i.e. `encN ptK c j`, at
-every position `j < 2^ℓ`. -/
-theorem fwdNIR_enc (I : Array Word) (s : St) (hM : Inv s.M) (hN : N ≤ 64) {A tb ℓ m : ℕ}
-    (hℓ : ℓ ≤ N) (hmℓ : m ≤ ℓ) (hA : regs ≤ A) (hA2 : A + 2 ^ ℓ < 2 ^ 64)
-    (hsz : A + 2 ^ ℓ ≤ s.M.size) (htb : regs ≤ tb) (htb2 : tb + N * N < 2 ^ 64)
-    (hdisj : tb + N * N ≤ A ∨ A + 2 ^ ℓ ≤ tb) (hA0 : rd s.M rA0 = toWord A)
-    (hW : ∀ v < N, ∀ i < N, rdK s.M (tb + N * v + i) = (wRow ptK N v).getD i 0)
-    (c : Fin (2 ^ m) → BF64)
-    (hY : ∀ i < 2 ^ ℓ, rdK s.M (A + i) = if h : i < 2 ^ m then c ⟨i, h⟩ else 0) :
-    ∀ j < 2 ^ ℓ, rdK (semXIR I ((fwdNIR N ℓ tb)) s).M (A + j) = encN ptK c j := by
-  intro j hj
-  rw [(fwdNIR_sem (hN := hN) I s hM hℓ hA hA2 hsz htb htb2 hdisj hA0 hW
-    (Y := fun i => if h : i < 2 ^ m then c ⟨i, h⟩ else 0) hY).1 j hj]
-  exact fwdRun_enc ptK_xor (ptK_injOn hN) hmℓ hℓ c _ (fun _ => rfl) hj
 
 end Lvm.X

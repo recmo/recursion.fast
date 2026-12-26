@@ -38,34 +38,5 @@ attribute [local irreducible] liveCache liveLay program liveOk
 
 namespace Grid
 
-def wireLookup : VF Wire.FastResult :=
-  VF.bind fZero fun z =>
-  VF.bind (fWireSumQ2BB z.2) fun w =>
-  VF.pure ⟨w.2.1.1, w.2.2, liveCache.oneLookup w.1 (z.1 ++ w.2.1.1), w.2.1.2⟩
-
-theorem wireLookup_eq : wireLookup = wireSingle := by
-  simp only [wireLookup,wireSingle,Matrix.Cache.oneLookup_eq]
-
-def captureLookup (x : Hdr) : VF Captured :=
-  VF.bind fSpongeBodyBB fun sp =>
-  VF.bind wireLookup fun o =>
-  VF.bind (fAccProgBothPair phiFastInner4Pair
-    (x.accIn.1.map FE2.ofE2, FE2.ofE2 x.accIn.2)) fun _ =>
-  VF.bind (fE2Sample 2) fun μ =>
-  VF.bind (fE2Reads 31) fun ts =>
-  VF.guard (decide (Params17BS.admitsT ((P17B.J₀ + 1) * P17B.L₀) Params17BS.batchT = true ∧
-      Params17BS.batchT ≤ 2 ^ 64)) <|
-  VF.bind (VF.bind fSample fun _ => VF.pure ()) fun _ =>
-  VF.bind fRead fun _ =>
-  VF.bind (fSamples 13) fun ds =>
-  VF.guard (powHeadT Params17BS.batchT ds) (VF.pure ⟨sp,o,μ,ts,ds⟩)
-
-def observedLookup (x : Hdr) : VF (FE2 × Dot7) :=
-  VF.guard liveOk <| VF.bind (captureLookup x) fun a => VF.pure (a.outputs x)
-
-theorem observedLookup_eq (x : Hdr) : observedLookup x = observed x := by
-  rw [← observedPaired_eq]
-  simp only [observedLookup,observedPaired,captureLookup,capturePaired,wireLookup_eq]
-
 end Grid
 end Packed674.Unified.Terminal

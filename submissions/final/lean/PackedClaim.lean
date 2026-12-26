@@ -35,22 +35,5 @@ def projectWith (dot : Dot7) (eq : Equation) : FE2 := Id.run do
     power := power * eq.lambda
   return total * scale
 
-def projected (cl : FClaim) (eq : Equation) : FE2 :=
-  projectWith (fun lo hi _ vs => Id.run do
-    let mut acc : FE2 := 0
-    for v in vs, j in [:128] do
-      let tail := List.ofFn fun i : Fin 7 => if j.testBit i.val then (1 : FE2) else 0
-      acc := acc + cl.f (lo ++ tail ++ hi) * v
-    return acc) eq
-
-def checkEquation (cl : FClaim) (eq : Equation) : Bool :=
-  eq.alphas.size == 12 && eq.poly.size == 128 && projected cl eq == eq.required
-
 -- Called after the recursive front has fixed its batched claim.
-def finish (cl : FClaim) (c : Wire.Cursor) (initial : Digest × Array Sample) :
-    OProg Bool :=
-  ((Wire.opening cl.v initial).run.run c).bind fun result =>
-    match result.1 with
-    | some (_,eq) => .ret (checkEquation cl eq)
-    | none => .ret false
 end Packed674

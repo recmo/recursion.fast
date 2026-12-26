@@ -5,8 +5,6 @@ section BroadLvmFieldE2Correct
 -- New for lvm2 S1 (E2-F, E2F-V), E2AC-DES §6 statement 15 (`fe2_mul_eq`): the machine-word `FE2`
 -- (`LvmFieldE2Fast`) is `LvmFieldE2`'s `E2` (cf. E3's `LvmFieldCorrect`).
 
-
-
 /-!
 # `FE2` is `E2`
 
@@ -257,8 +255,6 @@ end BroadLvmFieldE2Correct
 section BroadLvmE2QFieldCorrect
 -- New for lvm2 E2F (slice S1, E2F-Q): the schoolbook form of `FE2`'s product (the form LoopIR's `E2` rows state,
 -- coordinate by coordinate), from E2F-V's Karatsuba (LvmFieldE2Fast) and ring (LvmFieldE2Correct).
-
-
 
 /-!
 # `FE2`'s product, schoolbook

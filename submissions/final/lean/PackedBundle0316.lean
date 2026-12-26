@@ -3,7 +3,6 @@ import PackedBundle0312
 
 section ScopeDomainBridge
 
-
 namespace Packed674.Layer
 open RecursionFast Lvm6.Balanced Lvm6.Balanced.DomainLog
 
@@ -53,8 +52,6 @@ end ScopeDomainBridge
 
 section ScopeResourceCheck
 
-
-
 namespace Packed674.Recovery
 open Lvm.X Lvm6.Balanced.DomainLog
 
@@ -70,14 +67,6 @@ theorem scans (t : Nat) :
 
 -- Conditional on the original per-lane bound. The packed machine still
 -- needs its own layout proof for all 32 limbs of each received row.
-def steps (i : Fin 3) : Nat :=
-  let q := quota i
-  37 + 28 * (2*(q+1)+2) + q*(112+244*(q+1))
-
-theorem solve_estimate (work : Fin 3 → Nat)
-    (bound : ∀ i, work i ≤ 32 * steps i) :
-    work 0 + work 1 + work 2 ≤ 8424689845984 :=
-  (Nat.add_le_add (Nat.add_le_add (bound 0) (bound 1)) (bound 2)).trans (by decide)
 end Packed674.Recovery
 
 end ScopeResourceCheck

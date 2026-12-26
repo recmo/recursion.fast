@@ -1,11 +1,8 @@
 import PackedBundle0353
-import PackedInner
-import PackedCertificate
 import Lvm6UnifiedPot
 import PackedBundle0049
 import Lvm6NodeBThm
 import PackedBundle0124
-import PackedBundle0296
 import Joint
 import RecursionFast.Library.Oracle
 
@@ -581,13 +578,6 @@ def verify (vk c : Digest) (pi : Proof) : OProg Bool :=
   | none => .ret false
   | some p => Joint.select p.a p.b c (core vk p)
 
-theorem one_check (S : Submission) (vk : Digest) (s : Signed) (p : Pair)
-    (read : parse s.π = some p) (dispatch : ∀ c, S.V vk c s.π = verify vk c s.π) :
-    Rel (S.acc vk) (nodeStmt p.a p.b) (.node p.a p.b s s) ↔
-      s.π.size < 2^64 ∧ s.tr.length ≤ S.qV ∧ (∀ e ∈ s.tr, e.1.size ≤ queryCap) ∧
-      SigOk vk (traceDigest s.tr) s.σ = true ∧ (core vk p).runSeq s.tr = some true :=
-  Joint.single_replay S vk p.a p.b s (core vk p) (fun c => by rw [dispatch, verify, read])
-
 theorem cost (H : ByteArray → Digest) (vk c : Digest) (pi : Proof) :
     ((verify vk c pi).queries H).length ≤ 2880 := by
   unfold verify
@@ -658,74 +648,5 @@ theorem extract_ok (terminal : XIR) {vk c : Digest} {pi : Proof} {L : Log}
 
 open scoped NNReal Classical
 
-/-- Both components use the same potential, which covers all statements on
-    one log. No independence assumption or second error charge is needed. -/
-noncomputable def state (terminal : XIR) (vk : Digest) :
-    KState (Rel (accV sparseV vk)) (verify vk) (extract terminal)
-      (ε4_nn + (fullBadCount4 logCap : ℝ≥0) / 2^256) where
-  μ L := if FullBad4 L then 1 else μI_inner4 L
-  empty := by simp [not_fullBad4_nil, μI_inner4_empty]
-  step := (kstateInner4 (inner4B34Obligations vk).toBound).step
-  final L c pi cap h ok := by
-    have clean : ¬ FullBad4 L := by intro bad; simp [bad] at h
-    have small : μI_inner4 L < 1 := by simpa [clean] using h
-    exact extract_ok terminal cap (UnifiedPot.not_fullBad_of_not_fullBad4 clean) small ok
-
-theorem secure (terminal : XIR) (vk : Digest) :
-    KS (Rel (accV sparseV vk)) (verify vk) (extract terminal) errorCap 2880 := by
-  have bound : ε4_nn + (fullBadCount4 logCap : ℝ≥0) / 2^256 ≤ errorCap := by
-    apply UnifiedPot.ε4_plus_fullBad_le.trans
-    unfold errorCap
-    rw [← NNReal.coe_le_coe]
-    push_cast
-    norm_num
-  exact ((state terminal vk).mono bound).ks (fun H => cost H vk)
-
 end Packed674.JointInner
 end ScopeJointInner
-
-section ScopeJointWitness
-namespace Packed674.JointInner
-open RecursionFast Lvm6.Inner4Ary Lvm6.Inner4Ary.Link4
-set_option autoImplicit false
-set_option maxRecDepth 8000
-
-/-- Ordered replay consumes exactly the two sections, including repeats. -/
-theorem append_replay (left right : OProg Bool) (x y : Trace)
-    (hx : left.runSeq x = some true) (hy : right.runSeq y = some true) :
-    (left.bind fun b => if b then right else .ret false).runSeq (x ++ y) = some true := by
-  induction left generalizing x with
-  | ret b =>
-    cases x <;> cases b <;> simp_all [OProg.runSeq, OProg.bind]
-  | query q k ih =>
-    cases x with
-    | nil => simp [OProg.runSeq] at hx
-    | cons e xs =>
-      obtain ⟨q',a⟩ := e
-      simp only [OProg.runSeq, Option.ite_none_right_eq_some] at hx
-      obtain ⟨rfl,hx⟩ := hx
-      simpa only [List.cons_append, OProg.bind, OProg.runSeq, ite_true] using ih a xs hx
-
-/-- The outer circuit only needs two trace segments and one signature.
-    The two argument bodies can be derived from the trace, with neither
-    component signature in the witness. -/
-def fromTrace (x y : Trace) (sig : Sig) : Signed :=
-  ⟨"SJoint01".toUTF8 ++ reassemble4 planPure4_t7 x ++ reassemble4 planLeaf4_t8 y, x ++ y, sig⟩
-
-theorem shared_witness (S : Submission) (vk : Digest) (p : Pair) (x y : Trace) (sig : Sig)
-    (read : parse (fromTrace x y sig).π = some p)
-    (dispatch : ∀ c, S.V vk c (fromTrace x y sig).π = verify vk c (fromTrace x y sig).π)
-    (len : (x ++ y).length ≤ S.qV) (cap : ∀ e ∈ x ++ y, e.1.size ≤ queryCap)
-    (signed : SigOk vk (traceDigest (x ++ y)) sig = true)
-    (left : (inner vk p.a p.left).runSeq x = some true)
-    (right : (inner vk p.b p.right).runSeq y = some true) :
-    Rel (S.acc vk) (nodeStmt p.a p.b)
-      (.node p.a p.b (fromTrace x y sig) (fromTrace x y sig)) := by
-  apply (one_check S vk _ p read dispatch).mpr
-  have n : (fromTrace x y sig).π.size = 225256 := by
-    by_contra h
-    simp [parse, h] at read
-  exact ⟨by rw [n]; decide, len, cap, signed, append_replay _ _ x y left right⟩
-
-end Packed674.JointInner
-end ScopeJointWitness

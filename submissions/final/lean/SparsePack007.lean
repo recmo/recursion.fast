@@ -29,19 +29,6 @@ theorem bottom_endpoint (q : Stack) (m x j : Nat) (hj : j < 1600) :
   simp only [zero_add]
   rfl
 
-theorem endpoint_sum (top : Bool) (q : Stack) (claim : KClaim E2) (hs : ClaimShapeB 12 claim) :
-    ∑ k : Fin 32, frobE2 k.1
-      (∑ i : Fin (2 ^ 21), spFrobWtB 0 12 claim k (boolPt 21 i) * ofK2 (packStack32 (endpoint top q) i)) =
-    claimSumB (if top then topStateOf 12 (column q) (output q) else statesOfB (inState 12 (column q)) 4)
-      12 claim.point claim.weights := by
-  rw [spFrobWtB_sum_off 0 12 (by decide) (by decide) _ claim hs (fun i _ => packStack32_mem_low _ i)]
-  rw [show unpackStack32 (packStack32 (endpoint top q)) = endpoint top q from
-    funext (unpack_packStack32 _)]
-  refine claimSumB_congr 12 (fun m x j hm hx hj => ?_) _ _
-  cases top
-  · exact bottom_endpoint q m x j hj
-  · exact top_endpoint q hm (by omega) hj
-
 end Packed674.Unified.Terminal.Placement
 end ScopeUnifiedEndpoints
 
@@ -275,20 +262,6 @@ theorem physical_sum (top : Bool) (claim : KClaim E2) (hs : ClaimShapeB 12 claim
   unfold physicalWeight
   apply congrArg (frobE2 k.val)
   exact transpose_dot (n := 2^21) rfl top (coefficients claim k) q
-
-def physicalClaim (top : Bool) (claim : KClaim E2) (q : Stack) : Prop :=
-  claim.value - spongeValue top claim (fun _ => 0) =
-    ∑ k : Fin 32, frobE2 k.1
-      (∑ i : Fin (2^21), physicalWeight top claim k (boolPt 21 i) * ofK2 (q i))
-
-theorem physical_iff (out : SpOutB) (hs : SpongeShapeB 12 out)
-    (q : Stack) (low : ∀ i < 2^21, q i ∈ Subfield32.low) :
-    physicalClaim false out.1 q ∧ physicalClaim true out.2 q ↔
-      SpongeClaimsB 12 25 (column q) (output q) out := by
-  unfold physicalClaim
-  rw [sub_eq_iff_eq_add, sub_eq_iff_eq_add, physical_sum false _ hs.1 q low,
-      physical_sum true _ hs.2 q low]
-  rfl
 
 end
 end Packed674.Unified.Terminal.Placement

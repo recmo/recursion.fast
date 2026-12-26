@@ -118,10 +118,6 @@ theorem initStFinal_size (inp : List Word) :
     (initStFinal inp).M.size = XB.mem6B + mpwX * inp.length := by
   rw [initStFinal, size_sem, size_initSt]
 
-theorem sizeIR_parseFinalIR : sizeIR parseFinalIR ≤ 45 := by decide
-
-theorem sizeIR_wIR : sizeIR wIR ≤ 45 := by decide
-
 theorem cost_parseFinalIR (t : ℕ) : cost parseFinalIR t ≤ 60 := by
   simp only [parseFinalIR, readAt, parseFinalPs, cost, blkSteps, List.length_cons, List.length_nil]
   decide

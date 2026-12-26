@@ -16,7 +16,6 @@ open Lvm6.Inner4Ary Lvm6.Inner4Ary.Asm Lvm6.Inner4Ary.Rel Lvm6.Inner4Ary.Phases
 open Lvm6.Inner4Ary.Link4 Lvm6.Inner4Ary.SpD8
 open scoped NNReal ENNReal
 
-
 /-! ### 2a. Static 4-ary Plan Helpers (`plan4OkB`, `eLane6_step`, `QIn4`, `PowLanes6`, `stream_of_laneLink4` & `traceDigest`) -/
 
 /-- Extract the core byte-alignment facts of `plan4OkB P os = true`. -/
@@ -685,8 +684,6 @@ theorem posBits_of_outs4 {P : List PE6} {os : List Open4Q} {lay : Layout6} {ly :
   have h3 := h2 zz (by simp [posSpec4, hzz]) (by rw [hout]; exact hzz)
   rwa [hout] at h3
 
-/-! ## 3. 4-ary `walk4` `runSeq` Simulation & Stream Split (`VInner4Fast_runSeq_of_walk4`) -/
-
 /-! ### 3.1. Decoded Trace, Answer Bits, and `reassemble4` Byte-Lane Lemmas -/
 
 private theorem plan4OkB_full {P : List PE6} {os : List Open4Q} (h : plan4OkB P os = true) :
@@ -1161,12 +1158,6 @@ def stepMeta4 (capCnt openIdx : ℕ) (lastPos : Option ℕ) : Item4 → ℕ × �
   | .open4 _ => (capCnt, openIdx + 1, lastPos)
   | _ => (capCnt, openIdx, lastPos)
 
-def walkMeta4 : ℕ → ℕ → Option ℕ → List Item4 → ℕ × ℕ × Option ℕ
-  | c, o, lp, [] => (c, o, lp)
-  | c, o, lp, it :: r =>
-    let m := stepMeta4 c o lp it
-    walkMeta4 m.1 m.2.1 m.2.2 r
-
 theorem stepPlan4_len_eq (L : List Lev4) (w : WS4Sim) (it : Item4) :
     (stepPlan4 L w it).1.length = Shape4.queriesI4 L it ∧
     (stepPlan4 L w it).2.i = w.i + (stepPlan4 L w it).1.length := by
@@ -1219,87 +1210,6 @@ theorem first_fs4 {L : List Lev4} {os : List Open4Q} :
     | open4 idx =>
       simp only [schedOk4B, Bool.and_eq_true, beq_iff_eq] at hok; omega
 
-/-- Algebraic proof that `walkA4` produces `laneW4 P w_k` at every item `k` of `s`! -/
-theorem walkA4_eq_laneW4 {P : List PE6} {os : List Open4Q} {L : List Lev4}
-    (hplan : plan4OkB P os = true) :
-    ∀ (s : List Item4) (w : WS4Sim) (capCnt openIdx : ℕ) (lastPos : Option ℕ),
-      2 ≤ w.i → w.buf % 8 = 0 → P.drop w.i = (walkPlan4Sim L w s).1 →
-      schedOk4B L os w capCnt openIdx lastPos s = true →
-      ∀ k < s.length,
-        (walkA4 L s ((lens6 P).drop w.i) (laneW4 P w) (bOff6 P w.i)).getD k 0 =
-          laneW4 P (walkPlan4Sim L w (s.take k)).2
-  | [], _, _, _, _, _, _, _, _, k, hk => absurd hk (Nat.not_lt_zero k)
-  | it :: s, w, capCnt, openIdx, lastPos, h2, h8, hdrop, hok, k, hk => by
-    cases k with
-    | zero => simp [walkA4, walkPlan4Sim]
-    | succ k' =>
-      have hk' : k' < s.length := by simp at hk; omega
-      have hStepLen := stepPlan4_len_eq L w it
-      have hdrop' : P.drop (stepPlan4 L w it).2.i = (walkPlan4Sim L (stepPlan4 L w it).2 s).1 := by
-        rw [hStepLen.2, ← List.drop_drop, hdrop, walkPlan4Sim, List.drop_left]
-      have hbufMod : (stepPlan4 L w it).2.buf % 8 = 0 := by
-        cases it with
-        | D m => cases m <;> simp [stepPlan4] <;> omega
-        | _ => simp [stepPlan4] <;> omega
-      have hok' : schedOk4B L os (stepPlan4 L w it).2
-          (stepMeta4 capCnt openIdx lastPos it).1
-          (stepMeta4 capCnt openIdx lastPos it).2.1
-          (stepMeta4 capCnt openIdx lastPos it).2.2 s = true := by
-        cases it <;> simp only [schedOk4B, stepMeta4, Bool.and_eq_true] at hok ⊢
-        all_goals first | exact hok | exact hok.2
-      have hrec := walkA4_eq_laneW4 hplan s (stepPlan4 L w it).2 _ _ _ (by have := hStepLen.2; omega)
-        hbufMod hdrop' hok' k' hk'
-      have htake : (walkPlan4Sim L w ((it :: s).take (k' + 1))).2 =
-          (walkPlan4Sim L (stepPlan4 L w it).2 (s.take k')).2 := rfl
-      rw [htake, ← hrec]
-      have hOffGen : ∀ n : ℕ, bOff6 P w.i + slenS (((lens6 P).drop w.i).take n) = bOff6 P (w.i + n) := fun n => by
-        rw [bOff6, bOff6, Nat.add_assoc, ← slenS_append4, ← List.take_add]
-      cases it with
-      | E m =>
-        have hlane : layStep4 L (.E m) (laneW4 P w) = laneW4 P (stepPlan4 L w (.E m)).2 := by
-          simp only [layStep4, laneW4, stepPlan4]; omega
-        simp only [walkA4, List.getD_cons_succ, stepPlan4, hlane]
-      | K m =>
-        have hlane : layStep4 L (.K m) (laneW4 P w) = laneW4 P (stepPlan4 L w (.K m)).2 := by
-          simp only [layStep4, laneW4, stepPlan4]; omega
-        simp only [walkA4, List.getD_cons_succ, stepPlan4, hlane]
-      | cap4 idx =>
-        have hw2i : (stepPlan4 L w (.cap4 idx)).2.i = w.i + Shape4.queriesI4 L (.cap4 idx) := by rw [hStepLen.2, hStepLen.1]
-        have hlane : bOff6 P (stepPlan4 L w (.cap4 idx)).2.i / 8 + 5 = laneW4 P (stepPlan4 L w (.cap4 idx)).2 := by
-          unfold laneW4 eLane6; rw [show (stepPlan4 L w (.cap4 idx)).2.buf = 0 from rfl]
-        simp only [walkA4, List.getD_cons_succ, hOffGen, List.drop_drop, ← hw2i, hlane]
-      | G g =>
-        have hw2i : (stepPlan4 L w (.G g)).2.i = w.i + Shape4.queriesI4 L (.G g) := by rw [hStepLen.2, hStepLen.1]
-        have hlane : bOff6 P (stepPlan4 L w (.G g)).2.i / 8 + 5 = laneW4 P (stepPlan4 L w (.G g)).2 := by
-          unfold laneW4 eLane6; rw [show (stepPlan4 L w (.G g)).2.buf = 0 from rfl]
-        simp only [walkA4, List.getD_cons_succ, hOffGen, List.drop_drop, ← hw2i, hlane]
-      | D m =>
-        simp only [schedOk4B, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hok
-        cases m with
-        | zero => omega
-        | succ m' =>
-          have hw2i : (stepPlan4 L w (.D (m' + 1))).2.i = w.i + Shape4.queriesI4 L (.D (m' + 1)) := by rw [hStepLen.2, hStepLen.1]
-          have hlane : bOff6 P (stepPlan4 L w (.D (m' + 1))).2.i / 8 + 5 = laneW4 P (stepPlan4 L w (.D (m' + 1))).2 := by
-            unfold laneW4 eLane6; rw [show (stepPlan4 L w (.D (m' + 1))).2.buf = 0 from rfl]
-          simp only [walkA4, List.getD_cons_succ, hOffGen, List.drop_drop, ← hw2i, hlane]
-      | B =>
-        have hw2i : (stepPlan4 L w .B).2.i = w.i + Shape4.queriesI4 L .B := by rw [hStepLen.2, hStepLen.1]
-        have hlane : bOff6 P (stepPlan4 L w .B).2.i / 8 + 5 = laneW4 P (stepPlan4 L w .B).2 := by
-          unfold laneW4 eLane6; rw [show (stepPlan4 L w .B).2.buf = 0 from rfl]
-        simp only [walkA4, List.getD_cons_succ, hOffGen, List.drop_drop, ← hw2i, hlane]
-      | pos idx g =>
-        have hw2i : (stepPlan4 L w (.pos idx g)).2.i = w.i + Shape4.queriesI4 L (.pos idx g) := by rw [hStepLen.2, hStepLen.1]
-        have hlane : bOff6 P (stepPlan4 L w (.pos idx g)).2.i / 8 + 5 = laneW4 P (stepPlan4 L w (.pos idx g)).2 := by
-          unfold laneW4 eLane6; rw [show (stepPlan4 L w (.pos idx g)).2.buf = 0 from rfl]
-        simp only [walkA4, List.getD_cons_succ, hOffGen, List.drop_drop, ← hw2i, hlane]
-      | open4 idx =>
-        simp only [schedOk4B, Bool.and_eq_true, beq_iff_eq] at hok
-        have hbuf0 : w.buf = 0 := hok.1.1.1
-        have hw2i : (stepPlan4 L w (.open4 idx)).2.i = w.i + Shape4.queriesI4 L (.open4 idx) := by rw [hStepLen.2, hStepLen.1]
-        have hlane : bOff6 P (stepPlan4 L w (.open4 idx)).2.i / 8 + 5 = laneW4 P (stepPlan4 L w (.open4 idx)).2 := by
-          unfold laneW4 eLane6; rw [show (stepPlan4 L w (.open4 idx)).2.buf = 0 from hbuf0]
-        simp only [walkA4, List.getD_cons_succ, hOffGen, List.drop_drop, ← hw2i, hlane]
-
 open private walkPlanOnly4 WS4.mk in planOnly4
 
 private theorem walkOnly_eq (L : List Lev4) (s : List Item4) (w : WS4Sim) :
@@ -1323,6 +1233,5 @@ theorem plans4_sched_static :
     planPure4_t7.drop 2 = (walkPlan4Sim levsPure4_t7 ⟨2, 1, 0, [], 0⟩ schedPure4_t7).1 ∧
     schedOk4B levsPure4_t7 opensPure4_t7 ⟨2, 1, 0, [], 0⟩ 0 0 none schedPure4_t7 = true := by
   refine ⟨planOnly_eq _ _ _, ?_, planOnly_eq _ _ _, ?_⟩ <;> decide +kernel
-
 
 end Lvm6.Inner4Ary.Node

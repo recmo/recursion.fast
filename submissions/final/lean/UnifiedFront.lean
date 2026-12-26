@@ -1,4 +1,4 @@
-import UnifiedReader
+import Lvm6Inner4XFront
 import UnifiedMachine
 
 namespace Packed674.Unified.Machine
@@ -13,7 +13,6 @@ open LeanVM.Parameters LeanVM.Protocol.Whir
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
 
 attribute [local irreducible] entryK storeM
-
 
 open private Lvm6.Inner4Ary.XFront.tab4_length from Lvm6Inner4XFront
 open private Lvm6.Inner4Ary.XFront.tab4_getD from Lvm6Inner4XFront
@@ -147,7 +146,6 @@ private theorem chain4_sem_exists {pz pL nCh n' : ℕ} (same : nCh = n') {msgs :
     ∀ x, regs ≤ x → (x < chB ∨ chEnd ≤ x) → rd s'.M x = rd s.M x := by
   subst n'
   exact ⟨_, rfl, chain_sem hpL hnCh hnLe hpz hmsg hfsQ hok c π L hs hq ht nh s hM hsz⟩
-
 
 private theorem wrap_chain {I : Array Word} {a b c d e f g : XIR} {s₀ s2 : St}
     (eq : semXIR I b (semXIR I a s₀) = s2) :
@@ -392,7 +390,7 @@ theorem front_sem {c : Digest} {π : Proof} {L : Log} {h : List Ev}
     (by rw [hS1]; simp only [chEnd, logBase] at hsz₀ ⊢; omega)
   have hXs2 : ∀ a < L.length, rd s2.M (logBase + a) = Xi a := fun a ha =>
     (hfr2 _ (by simp only [logBase, regs]; omega) (Or.inr (by simp only [chEnd, logBase]; omega))).trans (hXs1 a ha)
-  obtain ⟨hr0, hM3, hO3, hS3, hfr3⟩ := read_aligned (bX := logBase) (pL := logWord) (capW := 124)
+  obtain ⟨hr0, hM3, hO3, hS3, hfr3⟩ := read4IR_sem (bX := logBase) (pL := logWord) (capW := 124)
     (wB := rows) (co := 952) (ht := 22) (lb := 1552)
     (by decide) (by decide) (by decide) (Or.inl rfl) (by decide) (by decide) (by decide)
     (by decide) (by rw [hs]; decide) (by decide) hDom hSorted s2 hM2 (by rw [hS2, hS1]; omega) hXs2
@@ -401,7 +399,7 @@ theorem front_sem {c : Digest} {π : Proof} {L : Log} {h : List Ev}
     (hfr3 _ (by simp only [logBase, regs]; omega) (Or.inr (by simp only [rows, logBase]; omega))).trans (hXs2 a ha)
   obtain ⟨hr1, hM4, hO4, hS4, hfr4⟩ := read4IR_sem (bX := logBase) (pL := logWord) (capW := 8629)
     (wB := wB4 1) (co := 68992) (ht := 20) (lb := 512)
-    (by decide) (by decide) (by decide) (Or.inr rfl) (Or.inr (Or.inr rfl)) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by rw [hs]; decide) (by decide) hDom hSorted s3 hM3 (by rw [hS3, hS2, hS1]; omega) hXs3
   set s4 := semXIR I (read4IR logBase logWord (8629) (wB4 1) 20 512) s3
   obtain ⟨_, hftRange, hftNodup⟩ := copies_facts 1102 1158 (by decide) (by decide)

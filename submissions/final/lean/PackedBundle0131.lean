@@ -1,12 +1,9 @@
 import Lvm6FDCost
 import Lvm6FDSemLam
 
-
-
 section ScopeLvm6FDSemLane
 -- lvm6 X1 (BLUEPRINT §3 `FD1`): `laneIR` decodes one lane. New; on season 1's `bflyNIR_sem`,
 -- `fwdNIR_sem` (`LvmMPXNtt4`).
-
 
 /-!
 # `laneIR` computes `fd1`
@@ -76,12 +73,6 @@ theorem bflyNIR_nwAL (N ℓ tb : ℕ) : ¬ Writes (bflyNIR N ℓ tb) rA0 := by
   exact nw_seq (nw_blk (by simp +decide [Prim.dst, rLv, rTr, rN3, rA0]))
     (nw_loopK (by decide) (by decide) (nw_seq (levelNIR_nw (Or.inl rfl) ℓ)
       (nw_blk (by simp +decide [Prim.dst, rLv, uT1, rTr, rA0]))))
-
-theorem fwdNIR_nwAL (N ℓ tb : ℕ) : ¬ Writes (fwdNIR N ℓ tb) rA0 := by
-  simp only [fwdNIR, fStepN]
-  exact nw_seq (nw_blk (by simp +decide [Prim.dst, rKf, rTbf, rN3, rA0]))
-    (nw_loopK (by decide) (by decide) (nw_seq (nw_blk (by simp +decide [fPreN, Prim.dst, rLv, uT1, rTr, rA0]))
-      (nw_seq (flevelNIR_nw (Or.inl rfl) ℓ) (nw_blk (by simp +decide [Prim.dst, rKf, rA0])))))
 
 /-! ## Zeroing the lane workspace -/
 
@@ -1030,93 +1021,7 @@ end Lvm6.FD
 
 end ScopeLvm6FDSemLane
 
-section ScopeLvm6FDSem
--- lvm6 X1 (BLUEPRINT §3 `FD1`): one decoding end to end. New.
-
-
-
-
-
-
-/-!
-# `FD1` end to end
-
-* `wf_fd1IR`, `fd1IR_sem`: `lamIR` then `laneIR` leaves `fd1 N ℓ S y` at `outA B ℓ`;
-* **`fd1IR_correct`**: with at most one error on the `k + 2` positions `S` (`OneErr`), the program
-  leaves the message's novel-basis coefficients there (`fd1_correct`).
-
-The extractor (X2) runs `lamIR` once per fold round and `laneIR` once per lane: `laneIR_sem` keeps
-`LamOk` (it writes only the lane workspace), and the lane's values `y` are rewritten in between.
--/
-
-namespace Lvm6.FD
-
-open RecursionFast Lvm.X Lvm.Nb
-
-theorem wf_fd1IR (N ℓ m B : ℕ) : WF (fd1IR N ℓ m B) := ⟨wf_lamIR N ℓ m B, wf_laneIR N ℓ m B⟩
-
-/-- **`LamOk` survives** any change of the heap outside `[tbA, yA)` and `[tA, fdEnd)`: `laneIR` (it writes only the lane workspace) and the extractor's stores of the next lane's `y`. -/
-theorem lamOk_of_frame {N ℓ B : ℕ} {S : List ℕ} {M M' : Mem} (hN64 : N ≤ 64) (hL : LamOk N ℓ B S M)
-    (hf : ∀ x, regs ≤ x → (x < yA B ℓ ∨ tA B ℓ ≤ x) → rd M' x = rd M x) (hB : regs ≤ B)
-    (hm : S.length ≤ 2 ^ ℓ) : LamOk N ℓ B S M' := by
-  obtain ⟨l1, l2, l3, l4⟩ := hL
-  simp only [regs] at hB
-  have hNN : N * N ≤ 4096 := by have := Nat.mul_le_mul hN64 hN64; simpa using this
-  refine ⟨fun v hv i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun j hj => ?_⟩
-  · have : N * v + i < 4096 := by
-      have := Nat.mul_le_mul_left N (show v + 1 ≤ N by omega); rw [Nat.mul_succ] at this; omega
-    rw [← l1 v hv i hi]
-    exact rdK_eq (hf _ (by simp only [regs, tbA]; omega) (Or.inl (by simp only [tbA, yA]; omega)))
-  · rw [← l2 i hi]
-    exact hf _ (by simp only [regs, sA]; omega) (Or.inl (by simp only [sA, yA]; omega))
-  · rw [← l3 i hi]
-    exact rdK_eq (hf _ (by simp only [regs, tA]; omega) (Or.inr (by simp only [tA]; omega)))
-  · rw [← l4 j hj]
-    exact rdK_eq (hf _ (by simp only [regs, iA]; omega) (Or.inr (by simp only [tA, iA]; omega)))
-
-/-- **One decoding**: `lamIR` then `laneIR` leaves `fd1 N ℓ S y` at `outA B ℓ`. -/
-theorem fd1IR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : List ℕ} {y : ℕ → BF64}
-    (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B) (hsz : fdEnd B ℓ ≤ s.M.size)
-    (h64 : fdEnd B ℓ < 2 ^ 64) (hm : S.length ≤ 2 ^ ℓ) (hSn : ∀ j ∈ S, j < 2 ^ ℓ)
-    (hS : ∀ i < S.length, rd s.M (sA B + i) = toWord (S.getD i 0))
-    (hy : ∀ j < 2 ^ ℓ, rdK s.M (yA B ℓ + j) = y j) :
-    (∀ x < 2 ^ ℓ, rdK (semXIR I (fd1IR N ℓ S.length B) s).M (outA B ℓ + x) = fd1 N ℓ S y x) ∧
-    Inv (semXIR I (fd1IR N ℓ S.length B) s).M ∧ (semXIR I (fd1IR N ℓ S.length B) s).o = s.o := by
-  have hB' := hB
-  simp only [regs] at hB'
-  rw [fd1IR, semXIR_seq]
-  obtain ⟨a1, a2, a3, a4⟩ := lamIR_sem I s hM hN hN64 hB hsz h64 hm hSn hS
-  have z1 := size_sem I (lamIR N ℓ S.length B) s
-  generalize semXIR I (lamIR N ℓ S.length B) s = s1 at a1 a2 a3 a4 z1
-  obtain ⟨b1, b2, b3, _⟩ := laneIR_sem I s1 a2 (y := y) hN hN64 hB (by rw [z1]; exact hsz) h64 hm hSn a1
-    (fun j hj => by
-      rw [← hy j hj]
-      exact rdK_eq (a4 _ (by simp only [regs, yA]; omega)
-        (Or.inr (Or.inl ⟨by simp only [yA, sA]; omega, by simp only [yA, tA]; omega⟩))))
-  exact ⟨b1, b2, b3.trans a3⟩
-
-/-- **`FD1` on the machine decodes one error**: under `OneErr`, `lamIR` then `laneIR` leave the
-message's novel-basis coefficients (zero-padded to `2^ℓ`) at `outA B ℓ`. -/
-theorem fd1IR_correct (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ k B : ℕ} {S : List ℕ}
-    {y : ℕ → BF64} {c : Fin k → BF64} (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B)
-    (hsz : fdEnd B ℓ ≤ s.M.size) (h64 : fdEnd B ℓ < 2 ^ 64) (h : OneErr ℓ k S y c)
-    (hS : ∀ i < S.length, rd s.M (sA B + i) = toWord (S.getD i 0))
-    (hy : ∀ j < 2 ^ ℓ, rdK s.M (yA B ℓ + j) = y j) :
-    ∀ x < 2 ^ ℓ, rdK (semXIR I (fd1IR N ℓ S.length B) s).M (outA B ℓ + x) =
-      if hx : x < k then c ⟨x, hx⟩ else 0 := by
-  have hm : S.length ≤ 2 ^ ℓ := by
-    obtain ⟨hnd, _, hSn, _⟩ := h
-    rw [← List.toFinset_card_of_nodup hnd, ← Finset.card_range (2 ^ ℓ)]
-    exact Finset.card_le_card fun j hj => Finset.mem_range.2 (hSn j (by simpa using hj))
-  intro x hx
-  rw [(fd1IR_sem I s hM hN hN64 hB hsz h64 hm h.2.2.1 hS hy).1 x hx, fd1_correct hN hN64 h x hx]
-
-end Lvm6.FD
-
-end ScopeLvm6FDSem
-
 section ScopeSubfield32MachineOps
-
 
 set_option autoImplicit false
 set_option maxRecDepth 6000
@@ -1148,52 +1053,9 @@ theorem copyPoint_frame (d b q : Nat) (hd : 8 < d) (hd' : d < regs) (hq : q < 5 
   rw [copyPoint, semXIR_seq, basis_frame d q hd hd' hq hqd gates I _ (inv_sem I (copyPoint_wf d b hd).1 hM), semBlk]
   simp only [runPrims, List.foldl, Prim.run, rd_set_ne hqd.symm]
 
-theorem copyPoint_heap (d b q : Nat) (hd : 8 < d) (hd' : d < regs) (hq : regs ≤ q)
-    (I : Array Word) (s : St) (hM : Inv s.M) :
-    rd (semXIR I (copyPoint d b) s).M q = rd s.M q :=
-  copyPoint_frame d b q hd hd' (Or.inr (by unfold regs at hq; omega))
-    (Nat.ne_of_gt (Nat.lt_of_lt_of_le hd' hq)) I s hM
-
 def mulPoint : XIR := .seq (copyPoint zU zI) (mulK zU zW zU)
 
-theorem mulPoint_wf : WF mulPoint := ⟨copyPoint_wf _ _ (by decide), wf_mulK _ _ _ (by decide)⟩
-
-theorem mulPoint_eq (I : Array Word) (s : St) (hM : Inv s.M) :
-    rdK (semXIR I mulPoint s).M zU = rdK s.M zW * point (rd s.M zI).toNat := by
-  have v : rdK (semXIR I (copyPoint zU zI) s).M zU = point (rd s.M zI).toNat :=
-    congrArg wK (copyPoint_eq zU zI (by decide) (by decide) I s hM)
-  rw [mulPoint, semXIR_seq, mulK_sem (inv_sem I mulPoint_wf.1 hM) (by decide) (by decide) (by decide) (by decide),
-    rdK_eq (copyPoint_frame zU zI zW (by decide) (by decide) (by decide) (by decide) I s hM),
-    v]
-
-theorem mulPoint_frame (q : Nat) (hq : q < 5 ∨ 9 ≤ q) (hqd : q ≠ zU)
-    (I : Array Word) (s : St) (hM : Inv s.M) : rd (semXIR I mulPoint s).M q = rd s.M q := by
-  rw [mulPoint, semXIR_seq, mulK, sem_blk, mulKC_frame _ _ _ hq hqd]
-  exact copyPoint_frame zU zI q (by decide) (by decide) hq hqd I s hM
-
 def mulIndex : XIR := .seq (mulK zU zS1 zW) (basisCode zU gates.reverse)
-theorem mulIndex_wf : WF mulIndex := ⟨wf_mulK _ _ _ (by decide), basis_wf _ (by decide) _⟩
-
-theorem rdK_word (M : Mem) (r : Nat) : (rdK M r).toBitVec.toNat = (rd M r).toNat := by
-  simp only [rdK, wK, BF64.toBitVec_ofBitVec]
-
-theorem mulIndex_eq (I : Array Word) (s : St) (hM : Inv s.M) :
-    (rd (semXIR I mulIndex s).M zU).toNat =
-      decode (rdK s.M zS1 * rdK s.M zW).toBitVec.toNat := by
-  have h := mulK_sem (I := I) (s := s) hM (d := zU) (a := zS1) (b := zW)
-    (by decide) (by decide) (by decide) (by decide)
-  rw [mulIndex, semXIR_seq, basis_sem zU (by decide) (by decide) gates.reverse
-    (fun g hg => gates_bounded g (List.mem_reverse.mp hg)) I _ (inv_sem I mulIndex_wf.1 hM)]
-  rw [toNat_toWord (change_bounded (fun g hg => (gates_bounded g (List.mem_reverse.mp hg)).1) (rd _ _).isLt)]
-  change decode _ = decode _
-  apply congrArg decode
-  rw [← h, rdK_word]
-
-theorem mulIndex_frame (q : Nat) (hq : q < 5 ∨ 9 ≤ q) (hqd : q ≠ zU)
-    (I : Array Word) (s : St) (hM : Inv s.M) : rd (semXIR I mulIndex s).M q = rd s.M q := by
-  rw [mulIndex, semXIR_seq, basis_frame zU q (by decide) (by decide) hq hqd _ I _ (inv_sem I mulIndex_wf.1 hM),
-    mulK, sem_blk, mulKC_frame _ _ _ hq hqd]
-
 end Lvm6.Subfield32.Machine
 
 end ScopeSubfield32MachineOps

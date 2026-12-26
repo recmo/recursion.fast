@@ -12,13 +12,6 @@ section ScopeLvm6TySpecP
 --   Lvm6TyWire: the wiring and the relayout at `E2` (`wireProgE`, `relayProgE`): season 1's
 --   Lvm6TySpecP: the proof of `TypedSpecEStmt` from the mini-bus's frozen statement: the zerocheck,
 
-
-
-
-
-
-
-/-! ### Part `Lvm6TyZero` (was its own module) -/
 section
 
 /-!
@@ -288,7 +281,6 @@ end Phase
 end Lvm6.Ty
 end -- part Lvm6TyZero
 
-/-! ### Part `Lvm6TyRegion` (was its own module) -/
 section
 
 /-!
@@ -446,16 +438,6 @@ theorem src?_mem (hTi : Ti.Ok) {reg : YReg} (hreg : reg ∈ Ti.lay.yregs) {i : �
     Ti.src? (reg.base + i) = some reg.src :=
   ysrcL_of_mem (yregs_pairwise Ti hTi).1 hreg hi
 
-/-- A commitment's cell inside it is its word's entry. -/
-theorem comCell_of_lt (qm : Column L.nuMain) (qr : Column L.nuRec) (rec : Bool) {n : ℕ}
-    (hn : n < 2 ^ (if rec then L.nuRec else L.nuMain)) :
-    TInst6.comCell L qm qr rec n = if rec then qr.values.getD n 0 else qm.values.getD n 0 := by
-  cases rec
-  · simp only [Bool.false_eq_true, ite_false] at hn ⊢
-    simp [TInst6.comCell, hn, Vector.getD, Array.getD]
-  · simp only [ite_true] at hn ⊢
-    simp [TInst6.comCell, hn, Vector.getD, Array.getD]
-
 end Inst
 
 /-! ## Words at `E2` -/
@@ -475,123 +457,15 @@ theorem kG_zero : kG 0 = 0 := by
 theorem kG_one : kG 1 = 1 := by
   rw [kG, Lvm.FE2.toE2_ofK, FK.toBF64_one, Lvm.Quad.C_eq_algebraMap, map_one]
 
-/-! ## The claims at `E2` -/
-
-/-- **A region claim holds iff the region sum of the column's words through the map is its value** (the map
-inside the column). -/
-theorem holds_regClaimE (Ti : TInst6) (μ : ℕ) (s : YSrc) (w : ℕ → ℕ) (r : List E2) (v : E2) (q : Column μ)
-    (hw : ∀ reg ∈ Ti.lay.yregs, reg.src = s → ∀ i < 2 ^ reg.log, w (reg.base + i) < 2 ^ μ) :
-    ClaimE.Holds μ (regClaimE Ti s w r v) q ↔
-      regSumT Ti (fun s' ↦ s' == s) (fun y ↦ algebraMap K E2 (q.values.getD (w y) 0)) r = v := by
-  unfold ClaimE.Holds regClaimE
-  refine Eq.congr_left ?_
-  rw [Fin.sum_univ_eq_sum_range (fun x ↦ regSumT Ti (fun s' ↦ s' == s) (fun y ↦ eqAtF (bitsF x μ) (w y)) r *
-    algebraMap K E2 (q.values.getD x 0)) (2 ^ μ)]
-  simp only [regSumT, regSumW_mul]
-  rw [sum_regSumW]
-  refine regSumW_congr Ti _ fun reg hreg hS i hi ↦ ?_
-  have hwl := hw reg hreg (by simpa using hS) i hi
-  rw [Finset.sum_eq_single (w (reg.base + i))]
-  · rw [eqAtF_bitsF_lt hwl hwl, ite_eq_left rfl, mul_one]
-  · intro u hu hne
-    rw [eqAtF_bitsF_lt (Finset.mem_range.mp hu) hwl, ite_eq_right (Ne.symm hne), mul_zero, zero_mul]
-  · intro h; exact absurd (Finset.mem_range.mpr hwl) h
-
-/-! ## The instance's facts -/
-
 section Facts
 
 variable (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
-
-/-- **`z̃(r_y)` at `E2` is the regions' sums** (the committed, `S_flat`, `σ′`, `KS` parts and the executable
-`virtE`). -/
-theorem mleZ_zOfE (hTi : Ti.Ok) (qm : Column L.nuMain) (qr : Column L.nuRec) {ry : List E2}
-    (hry : ry.length = yVars) :
-    mleYE ry (zwE (Ti.zOf L pw qm qr)) =
-      regSumT Ti (· == .com) (zwE (Ti.zOf L pw qm qr)) ry + regSumT Ti (· == .sflat) (zwE (Ti.zOf L pw qm qr)) ry +
-        regSumT Ti (· == .sigma) (zwE (Ti.zOf L pw qm qr)) ry + regSumT Ti (· == .ks) (zwE (Ti.zOf L pw qm qr)) ry +
-          virtE Ti pw ry := by
-  obtain ⟨hP, hfit⟩ := yregs_pairwise Ti hTi
-  rw [mleYE, hry]
-  rw [sum_regionsW (2 ^ yVars) _ hP hfit (fun y ↦ eqAtF ry y * zwE (Ti.zOf L pw qm qr) y) (fun y hy ↦ by
-    simp only [zwE, TInst6.zOf, src?_eq, ysrcL_none hy, kG_zero, mul_zero])]
-  rw [← regSumW_sources Ti fun y ↦ eqAtF ry y * zwE (Ti.zOf L pw qm qr) y]
-  have hc : ∀ (s : YSrc) (f : ℕ → E2), (∀ y, Ti.src? y = some s → f y = zwE (Ti.zOf L pw qm qr) y) →
-      regSumT Ti (· == s) f ry = regSumW Ti (· == s) (fun y ↦ eqAtF ry y * zwE (Ti.zOf L pw qm qr) y) :=
-    fun s f hf ↦ regSumW_congr Ti (· == s) fun reg hreg hS i hi ↦ by
-      rw [hf _ (by rw [src?_mem Ti hTi hreg hi]; simpa using hS)]
-  have hv : virtE Ti pw ry =
-      regSumW Ti (· == .pub) (fun y ↦ eqAtF ry y * zwE (Ti.zOf L pw qm qr) y) +
-        regSumW Ti (· == .qlt) (fun y ↦ eqAtF ry y * zwE (Ti.zOf L pw qm qr) y) +
-          regSumW Ti (· == .one) (fun y ↦ eqAtF ry y * zwE (Ti.zOf L pw qm qr) y) := by
-    unfold virtE
-    rw [hc .pub _ fun y hy ↦ by simp only [zwE, TInst6.zOf, hy],
-      hc .qlt _ fun y hy ↦ by simp only [zwE, TInst6.zOf, hy],
-      hc .one _ fun y hy ↦ by simp only [zwE, TInst6.zOf, hy, kG_one]]
-  rw [hv]
-  rfl
-
-/-- **A region claim holds iff the region's true value is its value**, when the candidate's words on the source's
-regions are the column's words through the map, inside the column. -/
-theorem holds_regTrueE (hTi : Ti.Ok) {μ : ℕ} (s : YSrc) (w : ℕ → ℕ) (q : Column μ) (z : ℕ → FK) (ry : List E2)
-    (v : E2) (hz : ∀ y, Ti.src? y = some s → w y < 2 ^ μ ∧ zwE z y = algebraMap K E2 (q.values.getD (w y) 0)) :
-    ClaimE.Holds μ (regClaimE Ti s w ry v) q ↔ regSumT Ti (· == s) (zwE z) ry = v := by
-  have hm : ∀ reg ∈ Ti.lay.yregs, reg.src = s → ∀ i < 2 ^ reg.log, Ti.src? (reg.base + i) = some s :=
-    fun reg hreg hS i hi ↦ by rw [src?_mem Ti hTi hreg hi, hS]
-  rw [holds_regClaimE Ti μ s w ry v q fun reg hreg hS i hi ↦ (hz _ (hm reg hreg hS i hi)).1]
-  refine Eq.congr_left (regSumW_congr Ti _ fun reg hreg hS i hi ↦ ?_)
-  rw [(hz _ (hm reg hreg (by simpa using hS) i hi)).2]
-
-/-- The committed block's claim. -/
-theorem holds_comE (hTi : Ti.Ok) (hmaps : Ti.MapsFit L) (qm : Column L.nuMain) (qr : Column L.nuRec)
-    (ry : List E2) (v : E2) :
-    ClaimE.Holds L.nuMain (regClaimE Ti .com Ti.comW ry v) qm ↔
-      regSumT Ti (· == .com) (zwE (Ti.zOf L pw qm qr)) ry = v :=
-  holds_regTrueE Ti hTi .com Ti.comW qm _ ry v fun y hy ↦ by
-    have hb : Ti.comW y < 2 ^ L.nuMain := by have := hmaps y; simp only [hy] at this; exact this
-    refine ⟨hb, ?_⟩
-    simp only [zwE, TInst6.zOf, hy, comCell_of_lt L qm qr false (by simpa using hb)]
-    exact kG_ofBF64 _
-
-/-- The `KS` aliases' claim. -/
-theorem holds_ksE (hTi : Ti.Ok) (hmaps : Ti.MapsFit L) (qm : Column L.nuMain) (qr : Column L.nuRec)
-    (ry : List E2) (v : E2) :
-    ClaimE.Holds L.nuMain (regClaimE Ti .ks Ti.ksW ry v) qm ↔
-      regSumT Ti (· == .ks) (zwE (Ti.zOf L pw qm qr)) ry = v :=
-  holds_regTrueE Ti hTi .ks Ti.ksW qm _ ry v fun y hy ↦ by
-    have hb : Ti.ksW y < 2 ^ L.nuMain := by have := hmaps y; simp only [hy] at this; exact this
-    refine ⟨hb, ?_⟩
-    simp only [zwE, TInst6.zOf, hy, comCell_of_lt L qm qr false (by simpa using hb)]
-    exact kG_ofBF64 _
-
-/-- `S_flat`'s claim. -/
-theorem holds_sflatE (hTi : Ti.Ok) (hmaps : Ti.MapsFit L) (qm : Column L.nuMain) (qr : Column L.nuRec)
-    (ry : List E2) (v : E2) :
-    ClaimE.Holds L.nuRec (regClaimE Ti .sflat Ti.sflatW ry v) qr ↔
-      regSumT Ti (· == .sflat) (zwE (Ti.zOf L pw qm qr)) ry = v :=
-  holds_regTrueE Ti hTi .sflat Ti.sflatW qr _ ry v fun y hy ↦ by
-    have hb : Ti.sflatW y < 2 ^ L.nuRec := by have := hmaps y; simp only [hy] at this; exact this
-    refine ⟨hb, ?_⟩
-    simp only [zwE, TInst6.zOf, hy, comCell_of_lt L qm qr true (by simpa using hb)]
-    exact kG_ofBF64 _
-
-/-- `σ′`'s claim. -/
-theorem holds_sigmaE (hTi : Ti.Ok) (hmaps : Ti.MapsFit L) (qm : Column L.nuMain) (qr : Column L.nuRec)
-    (ry : List E2) (v : E2) :
-    ClaimE.Holds L.nuRec (regClaimE Ti .sigma Ti.sigmaW ry v) qr ↔
-      regSumT Ti (· == .sigma) (zwE (Ti.zOf L pw qm qr)) ry = v :=
-  holds_regTrueE Ti hTi .sigma Ti.sigmaW qr _ ry v fun y hy ↦ by
-    have hb : Ti.sigmaW y < 2 ^ L.nuRec := by have := hmaps y; simp only [hy] at this; exact this
-    refine ⟨hb, ?_⟩
-    simp only [zwE, TInst6.zOf, hy, comCell_of_lt L qm qr true (by simpa using hb)]
-    exact kG_ofBF64 _
 
 end Facts
 
 end Lvm6.Ty
 end -- part Lvm6TyRegion
 
-/-! ### Part `Lvm6TyAcc` (was its own module) -/
 section
 
 /-!
@@ -638,8 +512,6 @@ theorem lineE_one : ∀ (a b : List E2), a.length = b.length → lineE a b 1 = b
     have ih := lineE_one a b (by simpa using h)
     simp only [lineE, List.zipWith_cons_cons, one_mul] at ih ⊢
     rw [ih, ← add_assoc, CharTwo.add_self_eq_zero, zero_add]
-
-theorem hEvalE_cons (c : E2) (hs : List E2) (t : E2) : hEvalE (c :: hs) t = c + t * hEvalE hs t := rfl
 
 /-- The polynomial of a coefficient list. -/
 noncomputable def hPolyE (hs : List E2) : E2[X] := hs.foldr (fun c acc ↦ C c + X * acc) 0
@@ -769,10 +641,6 @@ theorem sum_sel_filterE (g : ℕ → E2) (f : EntT → E2) :
 /-- **The matrices' errors** (`o < 4`). -/
 def deltaE (Q : Program) (lay : Lay) (vs rxy : List E2) (o : ℕ) : E2 := vs.getD o 0 - matMleE Q lay o rxy
 
-/-- **Nothing to fold away**: the incoming claim is true (`Φ_Q(a) = y_in`) and every matrix value is (`δ = 0`). -/
-def AccGoodE (yIn : E2) (a : List E2) (Q : Program) (lay : Lay) (vs rxy : List E2) : Prop :=
-  PhiQE Q lay a = yIn ∧ ∀ w < 2 ^ selBitsE, deltaE Q lay vs rxy w = 0
-
 /-- `y_own(κ)` as the selector-weighted sum of the four values. -/
 theorem yOwnE_eq (vs κ : List E2) (hvs : vs.length = 4) (hκ : κ.length = selBitsE) :
     yOwnE vs κ = ∑ w ∈ range (2 ^ selBitsE), eqAtF κ w * vs.getD w 0 := by
@@ -812,103 +680,15 @@ theorem lineDegE (Q : Program) (lay : Lay) (a b : List E2) (ha : a.length = phiV
   rw [hgv, phiQE_eq_sum, List.map_map]
   exact congrArg List.sum (List.map_congr_left fun e _ ↦ rfl)
 
-theorem length_bOfE (κ rxy : List E2) (a : List E2) (ha : a.length = phiVarsE)
-    (hr : rxy.length = xVars + yVars) (hκ : κ.length = selBitsE) : a.length = (κ ++ rxy).length := by
-  rw [List.length_append, ha, hr, hκ]
-  rfl
-
-/-! ## Outside `AccGoodE`: the phase never returns in doom -/
-
 section Bad
 
 variable {Q : Program} {lay : Lay} {yIn : E2} {a rxy vs : List E2} {εmax T : ℝ≥0∞}
 
-/-- The checks at `t`. -/
-def PassE (Q : Program) (lay : Lay) (yIn : E2) (a rxy vs κ hs : List E2) (t : E2) : Prop :=
-  hEvalE hs 0 = yIn ∧ hEvalE hs 1 = yOwnE vs κ ∧ hEvalE hs t = PhiQE Q lay (lineE a (κ ++ rxy) t)
-
-/-- The zero test's alive predicate after `κ` (its length carried inside). -/
-def AliveKE (Q : Program) (lay : Lay) (yIn : E2) (a rxy vs κ : List E2) (_ : Unit) : Prop :=
-  κ.length = selBitsE → ZeroOnF (deltaE Q lay vs rxy) κ selBitsE ∧ PhiQE Q lay a = yIn
-
-/-- `AliveKE` after `h` (its length carried inside). -/
-def AliveHE (Q : Program) (lay : Lay) (yIn : E2) (a rxy vs κ hs : List E2) (q : Unit) : Prop :=
-  hs.length = phiVarsE + 1 → AliveKE Q lay yIn a rxy vs κ q
-
-/-- **The escape at `t`**: a wrong line polynomial agrees with `Φ_Q ∘ line` at an accepted challenge with
-probability `≤ errG gT 43`. -/
-theorem escape_tE (ha : a.length = phiVarsE) (hr : rxy.length = xVars + yVars) (hvs : vs.length = 4)
-    (κ hs : List E2) (q : Unit) (hq : ¬ AliveHE Q lay yIn a rxy vs κ hs q) :
-    avgE (fun c ↦ indE (powOK gT c ∧ PassE Q lay yIn a rxy vs κ hs (e2OfE c))) ≤ errG gT phiVarsE := by
-  unfold AliveHE AliveKE at hq
-  have hhs : hs.length = phiVarsE + 1 := not_imp.mp hq |>.1
-  have hκ : κ.length = selBitsE := not_imp.mp (not_imp.mp hq).2 |>.1
-  have hd := not_imp.mp (not_imp.mp hq).2 |>.2
-  by_cases hp : hEvalE hs 0 = yIn ∧ hEvalE hs 1 = yOwnE vs κ
-  · obtain ⟨g, hg, hgv⟩ := lineDegE Q lay a (κ ++ rxy) ha
-    have hlen := length_bOfE κ rxy a ha hr hκ
-    have hne : hPolyE hs ≠ g := by
-      intro he
-      have e0 := hgv 0
-      have e1 := hgv 1
-      rw [← he, eval_hPolyE, lineE_zero _ _ hlen] at e0
-      rw [← he, eval_hPolyE, lineE_one _ _ hlen] at e1
-      refine hd ⟨(zeroOnF_full _ hκ).mpr ?_, by rw [← e0, hp.1]⟩
-      rw [← phiQE_fold Q lay rxy vs hvs κ hκ, ← e1, hp.2, sub_self]
-    refine (avgE_mono fun c ↦ indE_mono fun hc ↦ ⟨hc.1, ?_⟩).trans
-      (sampleG_escape (by norm_num) hne (natDegree_hPolyE hs phiVarsE hhs.le) hg)
-    rw [eval_hPolyE, hgv]
-    exact hc.2.2.2
-  · refine (avgE_mono fun c ↦ indE_mono (q := False) fun hc ↦ ?_).trans
-      ((avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le)
-    exact hp ⟨hc.2.1, hc.2.2.1⟩
-
-/-- **Outside `AccGoodE` the phase never returns in doom**: each `κ_j` escapes with `errG gKappa 1` (lead `0`:
-every sample follows its nonce), `t` with `errG gT 43` (its follower `T`), the reads keep doom, the checks reject. -/
-noncomputable def accBadSpecE (ha : a.length = phiVarsE) (hr : rxy.length = xVars + yVars)
-    (hvs : vs.length = 4) (hκ : errG gKappa 1 ≤ εmax) (ht : errG gT phiVarsE + T ≤ εmax) :
-    Spec (accProgE Q lay yIn a rxy vs) (fun _ ↦ ¬ AccGoodE yIn a Q lay vs rxy) (fun _ _ ↦ False)
-      εmax 0 T :=
-  ((zeroSpecE2 (C := unitC) (L₀ := 1) (T := 0) (εmax := εmax) stable_unitC ncard_unitC (g := gKappa)
-      (by norm_num) (fun _ ↦ deltaE Q lay vs rxy) (fun _ ↦ PhiQE Q lay a = yIn)
-      (n := selBitsE) (m := 1) le_rfl (by rw [Nat.cast_one, one_mul, add_zero]; exact hκ)).bind' fun κ ↦
-    ((e2ReadsSpec (T := 0) (εmax := εmax) stable_unitC (AliveKE Q lay yIn a rxy vs κ) zero_le
-        phiVarsE).mono
-      (fun _ ⟨hl, hd⟩ ↦ Doomed.mono hd fun _ hk ↦ hk hl) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun hs ↦
-      ((doomE2SampleSpec (T := T) (εmax := εmax) stable_unitC ncard_unitC (g := gT)
-          (AliveHE Q lay yIn a rxy vs κ hs) (fun t _ ↦ PassE Q lay yIn a rxy vs κ hs t)
-          (errG gT phiVarsE) (escape_tE ha hr hvs κ hs)
-          (by rw [Nat.cast_one, one_mul]; exact ht)).mono
-        (fun _ ⟨hl, hd⟩ ↦ Doomed.mono hd fun _ hk ↦ hk hl) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind'
-        fun t ↦
-          Spec.require (Pre := Doomed unitC fun _ ↦ PassE Q lay yIn a rxy vs κ hs t)
-            (Post := fun _ _ ↦ False)
-            fun _ hd hc ↦ doomed_unitC.mp hd ⟨hc.1, hc.2.1, hc.2.2.symm⟩).mono
-    (fun _ hg ↦ by
-      rw [doomed_unitC]
-      rintro ⟨hz, hΦ⟩
-      exact hg ⟨hΦ, (zeroOnF_nil _ _).mp hz⟩)
-    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end Bad
-
-/-! ## The phase's specification -/
-
-/-- **A23's specification at `E2`**: from `¬AccGoodE ∨ M` to `M`, for a predicate `M` of the history the phase
-keeps. Escape `errG gKappa 1` per `κ_j`, `errG gT 43` at `t` (follower `0`); lead `0`. -/
-noncomputable def accSpecQE (Q : Program) (lay : Lay) {yIn : E2} (a rxy vs : List E2) (ha : a.length = phiVarsE)
-    (hr : rxy.length = xVars + yVars) (hvs : vs.length = 4)
-    (M : List Ev → Prop) (hM : ∀ h₀ l, (accProgE Q lay yIn a rxy vs).Reach h₀ l → M h₀ → M (h₀ ++ l))
-    {εmax : ℝ≥0∞} (hκ : errG gKappa 1 ≤ εmax) (ht : errG gT phiVarsE ≤ εmax) :
-    Spec (accProgE Q lay yIn a rxy vs) (fun h ↦ ¬ AccGoodE yIn a Q lay vs rxy ∨ M h)
-      (fun _ h ↦ M h) εmax 0 0 :=
-  ((accBadSpecE (T := 0) ha hr hvs hκ (by rw [add_zero]; exact ht)).orStable hM zero_le).mono (fun _ h ↦ h)
-    (fun _ _ h ↦ h) le_rfl (max_le zero_le le_rfl) le_rfl
 
 end Lvm6.Ty
 end -- part Lvm6TyAcc
 
-/-! ### Part `Lvm6TyWire` (was its own module) -/
 section
 
 /-!
@@ -1058,75 +838,11 @@ theorem sum_pos_collapseE {α : Type} (l : List α) (pos : α → ℕ) (N : ℕ)
 theorem wBatchE_eq (γ : E2) (v : List E2) : wBatchE γ v = ∑ k ∈ range 3, γ ^ k * v.getD k 0 := by
   simp [wBatchE, Finset.sum_range_succ]
 
-/-- **The three values batched by `γ`, as an entry sum.** -/
-theorem vals3_batch (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (z : ℕ → FK) (γ : E2) {rx : List E2}
-    (hrx : rx.length = xVars) :
-    wBatchE γ (vals3 Q lay z rx) = ((entsE Q lay).map fun e ↦
-      γ ^ kE e.o * (eqAtF rx e.x * (FE2.toE2 e.c * zwE z e.y))).sum := by
-  have hb : wBatchE γ (vals3 Q lay z rx) = ∑ k ∈ range 3, γ ^ k * mleXE rx (colE Q lay z k) := by
-    simp [wBatchE, vals3, Finset.sum_range_succ]
-  rw [hb, Finset.sum_congr rfl fun k hk ↦ by rw [mleXE_colE Q lay hlay z (Finset.mem_range.mp hk) hrx]]
-  exact sum_k_collapseE _ (entsE_o Q lay) γ _
-
 /-! ## The family -/
-
-/-- **The four matrices batched by `γ`** at `(r_x, pt)`, as an entry sum. -/
-def wireME (Q : Program) (lay : Lay) (γ : E2) (rx pt : List E2) : E2 :=
-  ((entsE Q lay).map fun e ↦ γ ^ kE e.o * (FE2.toE2 e.c * eqAtF (rx ++ pt) (e.x + 2 ^ xVars * e.y))).sum
-
-/-- **The wiring's summand**: the batched matrices times `z̃`. -/
-def wireGE (Q : Program) (lay : Lay) (z : ℕ → FK) (γ : E2) (rx pt : List E2) : E2 :=
-  wireME Q lay γ rx pt * mleYE pt (zwE z)
-
-theorem polyLEF_wireME (Q : Program) (lay : Lay) (γ : E2) (rx pre post : List E2) :
-    PolyLEF 1 fun x ↦ wireME Q lay γ rx (pre ++ x :: post) := by
-  refine polyLEF_listSumE 1 _ _ fun e _ ↦ PolyLEF.const_mul (PolyLEF.const_mul ?_ _) _
-  have := polyLEF_eqAtF (rx ++ pre) post (e.x + 2 ^ xVars * e.y)
-  simpa only [List.append_assoc] using this
 
 theorem polyLEF_mleYE (pre post : List E2) (f : ℕ → E2) : PolyLEF 1 fun x ↦ mleYE (pre ++ x :: post) f :=
   (polyLEF_mle pre post (2 ^ (pre.length + post.length + 1)) f).congr fun x ↦ by
     rw [mleYE, List.length_append, List.length_cons, Nat.add_assoc]
-
-/-- **The summand has degree 2 in each of `y`'s coordinates.** -/
-theorem polyLEF_wireGE (Q : Program) (lay : Lay) (z : ℕ → FK) (γ : E2) (rx pre post : List E2) :
-    PolyLEF 2 fun x ↦ wireGE Q lay z γ rx (pre ++ x :: post) :=
-  PolyLEF.mul (polyLEF_wireME Q lay γ rx pre post) (polyLEF_mleYE pre post (zwE z))
-
-/-- `wire_nilE` at a symbolic number `n = yVars` of `y`'s coordinates (no literal range meets a defeq check). -/
-theorem wire_nil_genE (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (z : ℕ → FK) (γ : E2) {rx : List E2}
-    (hrx : rx.length = xVars) (n : ℕ) (hn : yVars = n) :
-    tCubeSumF n (wireGE Q lay z γ rx) [] = wBatchE γ (vals3 Q lay z rx) := by
-  have hfit := entsE_fit Q lay hlay
-  have hy : ∀ e ∈ entsE Q lay, e.y < 2 ^ n := fun e he ↦ hn ▸ (hfit e he).2.2
-  rw [tCubeSumF_nil, vals3_batch Q lay hlay z γ hrx]
-  have hpt : ∀ u < 2 ^ n, ∀ e ∈ entsE Q lay,
-      eqAtF (rx ++ bitsF u n) (e.x + 2 ^ xVars * e.y) = eqAtF rx e.x * (if e.y = u then 1 else 0) :=
-    fun u hu e he ↦ by
-      have hx := (hfit e he).2.1
-      rw [eqAtF_append, eqAtF_mod rx, hrx, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx,
-        Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hx, zero_add, eqAtF_bitsF_lt hu (hy e he)]
-  have hmle : ∀ u < 2 ^ n, mleYE (bitsF u n) (zwE z) = zwE z u := fun u hu ↦ by
-    rw [mleYE, bitsF_length]
-    exact sum_eqAtF_bitsF hu _
-  have hu : ∀ u ∈ range (2 ^ n), wireGE Q lay z γ rx (bitsF u n) =
-      ((entsE Q lay).map fun e ↦ if e.y = u then
-        γ ^ kE e.o * (eqAtF rx e.x * (FE2.toE2 e.c * zwE z e.y)) else 0).sum := fun u hu ↦ by
-    have hu' := Finset.mem_range.mp hu
-    rw [wireGE, wireME, hmle u hu', ← List.sum_map_mul_right]
-    refine congrArg List.sum (List.map_congr_left fun e he ↦ ?_)
-    rw [hpt u hu' e he]
-    split_ifs with h
-    · rw [h]; ring
-    · ring
-  rw [Finset.sum_congr rfl hu]
-  exact sum_pos_collapseE (entsE Q lay) EntT.y (2 ^ n) hy _
-
-/-- **The wiring's start is the batch of the three true values** (`r_x` of 20 coordinates). -/
-theorem wire_nilE (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (z : ℕ → FK) (γ : E2) {rx : List E2}
-    (hrx : rx.length = xVars) :
-    tCubeSumF yVars (wireGE Q lay z γ rx) [] = wBatchE γ (vals3 Q lay z rx) :=
-  wire_nil_genE Q lay hlay z γ hrx yVars rfl
 
 /-! ## `γ`'s escape -/
 
@@ -1168,97 +884,17 @@ theorem wGE_eq (γ : E2) (vs : List E2) : wGE γ vs = ∑ o ∈ range (2 ^ selBi
   norm_num
   ring
 
-/-- **The batched matrices at `(r_x, r_y)` are the four matrix values batched** (`wGE`), when they are true. -/
-theorem wireME_vs (Q : Program) (lay : Lay) (γ : E2) (rx ry vs : List E2)
-    (hV : ∀ o < 4, vs.getD o 0 = matMleE Q lay o (rx ++ ry)) : wireME Q lay γ rx ry = wGE γ vs := by
-  rw [wGE_eq, Finset.sum_congr rfl fun o ho ↦ by
-    rw [hV o (by simpa [selBitsE] using Finset.mem_range.mp ho)]]
-  simp only [matMleE]
-  rw [sum_sel_filterE (fun o ↦ γ ^ kE o) _ _ (entsE_o Q lay)]
-  rfl
-
-theorem sumF_fourE (rv : List E2) (h : rv.length = 4) :
-    sumF rv = rv.getD 0 0 + rv.getD 1 0 + rv.getD 2 0 + rv.getD 3 0 := by
-  match rv, h with
-  | [a, b, c, d], _ => simp [sumF_eq_sum, add_assoc]
-
-/-! ## The phases -/
-
 section Phase
 
 variable (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK) (R : Column L.nuMain × Column L.nuRec → Prop)
 
-/-- A candidate's words. -/
-abbrev zE (q : Column L.nuMain × Column L.nuRec) : ℕ → FK := Ti.zOf L pw q.1 q.2
-
-/-- The four matrix values are the matrices' extensions at `r_x ++ r_y`. -/
-def VsTrueE (rxy vs : List E2) : Prop := ∀ o < 4, vs.getD o 0 = matMleE Ti.Q Ti.lay o rxy
-
-/-- The four region values (committed, `S_flat`, `σ′`, `KS`) are true at `r_y`. -/
-def RegsE (ry rv : List E2) (q : Column L.nuMain × Column L.nuRec) : Prop :=
-  rv.getD 0 0 = regSumT Ti (· == .com) (zwE (zE Ti L pw q)) ry ∧
-    rv.getD 1 0 = regSumT Ti (· == .sflat) (zwE (zE Ti L pw q)) ry ∧
-    rv.getD 2 0 = regSumT Ti (· == .sigma) (zwE (zE Ti L pw q)) ry ∧
-    rv.getD 3 0 = regSumT Ti (· == .ks) (zwE (zE Ti L pw q)) ry
-
 variable {L₀ : ℕ} {εmax T : ℝ≥0∞} {C : List Ev → Set (Column L.nuMain × Column L.nuRec)}
-
-/-- **The wiring at `E2`** (`γ`, 21 plain rounds, the four matrix and four region values, the final check): from
-doom of "the three values are true at `r_x`" to doom of "the matrix values and the region values are true"; lead
-`0`; groups `γ` (`errG gGamma 2`) and the rounds (`errG gWire 2`). -/
-noncomputable def wireSpecE (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (hTi : Ti.Ok)
-    (hγ : (L₀ : ℝ≥0∞) * errG gGamma 2 + 0 ≤ εmax) (hw : (L₀ : ℝ≥0∞) * errG gWire 2 + 0 ≤ εmax) (hT : T ≤ εmax)
-    (rx v : List E2) :
-    Spec (wireProgE Ti pw v)
-      (fun h ↦ rx.length = xVars ∧ v.length = 3 ∧
-        Doomed C (fun q ↦ v = vals3 Ti.Q Ti.lay (zE Ti L pw q) rx ∧ R q) h)
-      (fun w h ↦ w.1.length = yVars ∧ w.2.1.length = 4 ∧ w.2.2.length = 4 ∧
-        Doomed C (fun q ↦ VsTrueE Ti (rx ++ w.1) w.2.1 ∧ RegsE Ti L pw w.1 w.2.2 q ∧ R q) h) εmax 0 T := by
-  exact if hz : rx.length = xVars ∧ v.length = 3 then by
-    unfold wireProgE
-    refine ((doomE2SampleSpec (T := 0) hst hcard (fun q ↦ v = vals3 Ti.Q Ti.lay (zE Ti L pw q) rx ∧ R q)
-      (fun γ q ↦ wBatchE γ v = tCubeSumF yVars (wireGE Ti.Q Ti.lay (zE Ti L pw q) γ rx) [] ∧ R q)
-      (errG gGamma 2) (fun q hq ↦ by
-        by_cases hR : R q
-        · have hne : v ≠ vals3 Ti.Q Ti.lay (zE Ti L pw q) rx := fun h ↦ hq ⟨h, hR⟩
-          refine (avgE_mono fun c ↦ indE_mono fun h ↦ ⟨h.1, ?_⟩).trans
-            (gamma_escapeE (by norm_num) hz.2 (by simp [vals3]) hne)
-          rw [h.2.1, wire_nilE Ti.Q Ti.lay hTi.1 _ _ hz.1]
-        · exact (avgE_mono fun c ↦ indE_mono (q := False) fun h ↦ hR h.2.2).trans
-            ((avgE_le_of_le fun c ↦ (indE_of_not not_false).le).trans zero_le)) hγ).mono
-      (fun _ hp ↦ hp.2.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun γ ↦ ?_
-    refine (sumcheckGSpec (T := 0) hst hcard R
-      (Fm := fun q acc ↦ tCubeSumF yVars (wireGE Ti.Q Ti.lay (zE Ti L pw q) γ rx) acc)
-      (tCubeSumF_plainFamily yVars 2 _ fun q pre post ↦ polyLEF_wireGE _ _ _ γ rx pre post)
-      (count := 3) (by norm_num) (by norm_num) (g := gWire) (by norm_num) hw yVars [] _ (by simp)).bind'
-      fun rf ↦ ?_
-    exact if hry : rf.1.length = yVars then
-      ((e2ReadsSpec hst (fun q ↦ rf.2 = tCubeSumF yVars (wireGE Ti.Q Ti.lay (zE Ti L pw q) γ rx) ([] ++ rf.1) ∧
-          R q) zero_le 3).mono (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun vs ↦
-      if hvs : vs.length = 4 then
-        ((e2ReadsSpec hst (fun q ↦ rf.2 = tCubeSumF yVars (wireGE Ti.Q Ti.lay (zE Ti L pw q) γ rx) ([] ++ rf.1) ∧
-            R q) hT 3).mono (fun _ hp ↦ hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun rv ↦
-        if hrv : rv.length = 4 then
-          (Spec.require (Pre := fun h ↦ rv.length = 3 + 1 ∧ Doomed C (fun q ↦
-              rf.2 = tCubeSumF yVars (wireGE Ti.Q Ti.lay (zE Ti L pw q) γ rx) ([] ++ rf.1) ∧ R q) h)
-            (Post := fun _ h ↦ Doomed C (fun q ↦ VsTrueE Ti (rx ++ rf.1) vs ∧ RegsE Ti L pw rf.1 rv q ∧ R q) h)
-            fun _ hp hc ↦ Doomed.mono hp.2 fun q ⟨hV, ⟨h0, h1, h2, h3⟩, hR⟩ ↦ ⟨by
-              rw [List.nil_append, tCubeSumF_full _ _ hry, wireGE, wireME_vs Ti.Q Ti.lay γ rx rf.1 vs hV,
-                mleZ_zOfE Ti L pw hTi q.1 q.2 hry, hc, sumF_fourE rv hrv, h0, h1, h2, h3], hR⟩).bind' fun _ ↦
-            (Spec.ret (Post := fun w h ↦ w.1.length = yVars ∧ w.2.1.length = 4 ∧ w.2.2.length = 4 ∧
-                Doomed C (fun q ↦ VsTrueE Ti (rx ++ w.1) w.2.1 ∧ RegsE Ti L pw w.1 w.2.2 q ∧ R q) h)
-              (rf.1, vs, rv)).mono (fun _ hp ↦ ⟨hry, hvs, hrv, hp⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-        else Spec.dead.mono (fun _ hp ↦ hrv hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-      else Spec.dead.mono (fun _ hp ↦ hvs hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-    else Spec.dead.mono (fun _ hp ↦ hry hp.1) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
-  else Spec.dead.mono (fun _ hp ↦ hz ⟨hp.1, hp.2.1⟩) (fun _ _ h ↦ h) le_rfl zero_le le_rfl
 
 end Phase
 
 end Lvm6.Ty
 end -- part Lvm6TyWire
 
-/-! ### Part `Lvm6TySpecP` (was its own module) -/
 section
 
 /-!
@@ -1285,110 +921,12 @@ open Lvm6.Mb (ClaimE)
 open Finset
 open scoped ENNReal NNReal
 
-/-- The typed phases' program, unfolded. -/
-theorem typedProgE_eq (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK) (acc : List E2 × E2) :
-    typedProgE Ti L pw acc =
-      (zeroProgE >>= fun z ↦ wireProgE Ti pw z.2 >>= fun w ↦
-        accProgE Ti.Q Ti.lay acc.2 acc.1 (z.1 ++ w.1) w.2.1 >>= fun _ ↦
-          pure (typedClaimsE Ti w.1 w.2.2)) := by
-  rw [typedProgE]
-
-theorem errG_mono_cE (g : ℕ) {c c' : ℕ} (h : c ≤ c') : errG g c ≤ errG g c' := by
-  unfold errG
-  gcongr
-
-/-- **The error side conditions in the phases' forms.** -/
-theorem TErrsE.factsE {L₀ : ℕ} {εmax : ℝ≥0∞} (h : TErrsE L₀ εmax) :
-    (L₀ : ℝ≥0∞) * errG gTau 1 + 0 ≤ εmax ∧ (L₀ : ℝ≥0∞) * errG gZero 2 + 0 ≤ εmax ∧
-      (L₀ : ℝ≥0∞) * errG gGamma 2 + 0 ≤ εmax ∧ (L₀ : ℝ≥0∞) * errG gWire 2 + 0 ≤ εmax ∧
-      errG gKappa 1 ≤ εmax ∧ errG gT phiVarsE ≤ εmax :=
-  ⟨by rw [add_zero]; exact h.tau,
-    by rw [add_zero]; exact le_trans (by gcongr; exact errG_mono_cE _ (by norm_num)) h.zero,
-    by rw [add_zero]; exact h.gamma, by rw [add_zero]; exact h.wire, h.kappa, h.t⟩
-
 section Phases
 
 variable (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK) (acc : List E2 × E2)
   (R : Column L.nuMain × Column L.nuRec → Prop)
 
-/-- The carried predicate: `R` and the incoming accumulator. -/
-def aR0E (q : Column L.nuMain × Column L.nuRec) : Prop :=
-  R q ∧ AccOkE Ti acc
-
-/-- **The typed phases at `E2` on a fixed candidate set**: zerocheck, wiring, and A23 composed, returning the four
-region claims (`S_flat`, `σ′` on `C_rec`; `com`, `KS` on `C_main`). -/
-noncomputable def typedSpecInE {L₀ : ℕ} {εmax : ℝ≥0∞}
-    (S : Set (Column L.nuMain × Column L.nuRec)) (hS : S.ncard ≤ L₀)
-    (hTi : Ti.Ok) (hmaps : Ti.MapsFit L) (hacc : acc.1.length = phiVarsE)
-    (herr : TErrsE L₀ εmax) :
-    Spec (typedProgE Ti L pw acc)
-      (fun h ↦ Doomed (fun _ ↦ S) (fun p ↦ TGoodE Ti L pw p ∧ R p ∧ AccOkE Ti acc) h)
-      (fun out h ↦ Doomed (fun _ ↦ S) (fun p ↦ TClaimsHoldE L out p ∧ R p) h) εmax 0 0 := by
-  obtain ⟨hτ, hz, hγ, hwr, hκ, ht⟩ := herr.factsE
-  have hst : Stable (fun _ : List Ev ↦ S) := fun _ _ _ ↦ rfl
-  have hcard : ∀ h : List Ev, ((fun _ : List Ev ↦ S) h).ncard ≤ L₀ := fun _ ↦ hS
-  rw [typedProgE_eq]
-  refine ((zeroSpecE (C := fun _ ↦ S) (T := 0) Ti.Q Ti.lay (zE Ti L pw) (aR0E Ti L acc R) hst hcard
-      hτ hz zero_le).mono
-    (fun _ hp ↦ Doomed.mono hp fun q hq ↦ ⟨wiringRelE_of_zeroOn _ _ hTi.1 _ hq.1, hq.2.1, hq.2.2⟩)
-    (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun z ↦ ?_
-  by_cases hz' : z.1.length = xVars ∧ z.2.length = 3
-  swap
-  · exact Spec.dead.mono (fun _ hp ↦ hz' ⟨hp.1, hp.2.1⟩) (fun _ _ hp ↦ hp) le_rfl zero_le le_rfl
-  refine (wireSpecE (C := fun _ ↦ S) (T := 0) Ti L pw (aR0E Ti L acc R) hst hcard hTi hγ hwr zero_le
-      z.1 z.2).bind' fun w ↦ ?_
-  by_cases hw' : w.1.length = yVars ∧ w.2.1.length = 4 ∧ w.2.2.length = 4
-  swap
-  · exact Spec.dead.mono (fun _ hp ↦ hw' ⟨hp.1, hp.2.1, hp.2.2.1⟩) (fun _ _ hp ↦ hp) le_rfl zero_le le_rfl
-  refine ((accSpecQE Ti.Q Ti.lay (yIn := acc.2) acc.1 (z.1 ++ w.1) w.2.1 hacc
-      (by rw [List.length_append, hz'.1, hw'.1]) hw'.2.1
-      (Doomed (fun _ ↦ S) (fun q ↦ RegsE Ti L pw w.1 w.2.2 q ∧ R q))
-      (fun _ _ _ h ↦ h) hκ ht).mono
-    (fun _ hp ↦ by
-      by_cases hg : AccGoodE acc.2 acc.1 Ti.Q Ti.lay w.2.1 (z.1 ++ w.1)
-      · refine .inr (Doomed.mono hp.2.2.2 fun q ⟨hreg, hR⟩ ↦ ⟨fun o ho ↦ ?_, hreg, hR, hg.1⟩)
-        have h0 := hg.2 o (by simp only [selBitsE]; omega)
-        rw [deltaE, sub_eq_zero] at h0
-        exact h0
-      · exact .inl hg)
-    (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun _ ↦ ?_
-  exact (Spec.ret (Post := fun out h ↦ Doomed (fun _ ↦ S) (fun p ↦ TClaimsHoldE L out p ∧ R p) h)
-      (typedClaimsE Ti w.1 w.2.2)).mono
-    (fun _ hp ↦ Doomed.mono hp fun q hq ↦ by
-      obtain ⟨⟨h1, h2⟩, hR⟩ := hq
-      refine ⟨⟨?_, ?_, ?_, ?_⟩, hR⟩
-      · exact ((holds_comE Ti L pw hTi hmaps q.1 q.2 w.1 _).mp
-          (h2 _ List.mem_cons_self)).symm
-      · exact ((holds_sflatE Ti L pw hTi hmaps q.1 q.2 w.1 _).mp
-          (h1 _ List.mem_cons_self)).symm
-      · exact ((holds_sigmaE Ti L pw hTi hmaps q.1 q.2 w.1 _).mp
-          (h1 _ (List.mem_cons_of_mem _ List.mem_cons_self))).symm
-      · exact ((holds_ksE Ti L pw hTi hmaps q.1 q.2 w.1 _).mp
-          (h2 _ (List.mem_cons_of_mem _ List.mem_cons_self))).symm)
-    (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl
-
 end Phases
-
-/-- **The typed phases at `E2`, generic in the candidate sets** (glued, as season 1's `typedSpecGT`). -/
-noncomputable def typedSpecGE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
-    (acc : List E2 × E2)
-    (C : List Ev → Set (Column L.nuMain × Column L.nuRec)) (R : Column L.nuMain × Column L.nuRec → Prop)
-    {L₀ : ℕ} {εmax : ℝ≥0∞} (G : List Ev → Prop)
-    (hTi : Ti.Ok) (hmaps : Ti.MapsFit L) (hacc : acc.1.length = phiVarsE)
-    (hCG : ∀ h₀ l, G h₀ → C (h₀ ++ l) = C h₀) (hf : ∀ h, (C h).Finite) (hc : ∀ h, (C h).ncard ≤ L₀)
-    (herr : TErrsE L₀ εmax) :
-    Spec (typedProgE Ti L pw acc)
-      (fun h ↦ G h ∧ Doomed C (fun p ↦ TGoodE Ti L pw p ∧ R p ∧ AccOkE Ti acc) h)
-      (fun out h ↦ Doomed C (fun p ↦ TClaimsHoldE L out p ∧ R p) h) εmax 0 0 :=
-  (Lvm.M3.Spec.glue (ι := {S : Set (Column L.nuMain × Column L.nuRec) // S.Finite ∧ S.ncard ≤ L₀})
-      (fun h ↦ ⟨C h, hf h, hc h⟩) G (fun h₀ l hG ↦ Subtype.ext (hCG h₀ l hG))
-      fun S ↦ typedSpecInE Ti L pw acc R S.1 S.2.2 hTi hmaps hacc herr).mono
-    (fun _ hp ↦ ⟨hp.1, hp.2⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl
-
-/-- **The typed phases' frozen statement** (`TypedSpecEStmt`). -/
-theorem typedSpecE_direct : TypedSpecEStmt := by
-  intro Ti L pw acc C R L₀ εmax G hTi hmaps hacc hCG hf hc herr
-  exact ⟨typedSpecGE Ti L pw acc C R G hTi hmaps hacc hCG hf hc herr⟩
 
 /-! ## The error side conditions are satisfiable -/
 
@@ -1403,53 +941,14 @@ theorem errG_le_εI {c g : ℕ} (h : Lvm6.Params.admits c g = true) : errG g c �
   calc (2 : ℝ≥0∞)⁻¹ ^ g * (c * (2 : ℝ≥0∞)⁻¹ ^ 128) = c * (2 : ℝ≥0∞)⁻¹ ^ (128 + g) := by rw [pow_add]; ring
     _ ≤ _ := h2
 
-set_option maxRecDepth 4000 in
-/-- **`εI < 1`.** -/
-theorem εI_lt_one : εI < 1 := by
-  have h : (25 * (2 : ℝ≥0)⁻¹ ^ 133 : ℝ≥0) < 1 := by norm_num
-  have h2 : ((25 * (2 : ℝ≥0)⁻¹ ^ 133 : ℝ≥0) : ℝ≥0∞) < 1 := ENNReal.coe_lt_one_iff.mpr h
-  simp only [ENNReal.coe_mul, ENNReal.coe_pow, ENNReal.coe_inv_two, ENNReal.coe_ofNat] at h2
-  exact h2
-
-/-- **The typed errors at one candidate against `εI`** (non-vacuity of `TErrsE`): every group is admitted by
-PARAM's rule. -/
-theorem errsE_at : TErrsE 1 εI := by
-  have hg : ∀ {c g : ℕ}, Lvm6.Params.admits c g = true → ((1 : ℕ) : ℝ≥0∞) * errG g c ≤ εI := fun h ↦ by
-    rw [Nat.cast_one, one_mul]; exact errG_le_εI h
-  exact ⟨hg (by decide), hg (by decide), hg (by decide), hg (by decide), errG_le_εI (by decide),
-    errG_le_εI (by decide)⟩
-
 end Lvm6.Ty
 end -- part Lvm6TySpecP
 
 end ScopeLvm6TySpecP
 
-section ScopeLvm6TySpec
--- New for lvm6 Y1 (2026-11-22): the typed phases at `E = GF(2^128)` proved: BLUEPRINT §5 T4 (`typedSpecE`),
--- directly from `typedSpecE_direct` (Lvm6TySpecP).
-
-
-/-!
-# `typedSpecE`
-
-The frozen statement `TypedSpecEStmt` (Lvm6TyProg), discharged directly by `typedSpecE_direct`.
--/
-
-set_option autoImplicit false
-
-namespace Lvm6.Ty
-
-/-- **T4: the typed phases at `E2`** (zerocheck, wiring, A23 at `Φ_Q` in 43 variables). -/
-theorem typedSpecE : TypedSpecEStmt := typedSpecE_direct
-
-end Lvm6.Ty
-
-end ScopeLvm6TySpec
-
 section ScopeLvm6PhBTyZero
 -- Shape B zerocheck over `Q_two = Q0 ⊕ Q1` (`21 × G(1)` τ, 21 eq rounds, `E(2)` with `C = fin + A·B`).
 -- Copy 0 (`x' < 2^20`) uses `(Q0, lay0)` (`P17`); Copy 1 (`x' ≥ 2^20`) uses `(Q1, lay1)` (`Pure-Leaf_16`).
-
 
 set_option autoImplicit false
 

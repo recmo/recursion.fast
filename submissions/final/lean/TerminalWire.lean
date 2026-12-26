@@ -214,8 +214,6 @@ theorem wire_sound {c : Ctx} {M : Mem} (lyL lyP : Lay) (xHdr : Hdr4)
   · rw [hvL, Lvm6.QK.scal, List.map_map]; rfl
   · rw [hrvs, Lvm6.QK.scal, List.map_map]; rfl
 
-
-
 def typedAt (tiL tiP : Lvm6.Ty.TInst6) (ain : List C2) (yIn : C2) (own : List C2) (ownY : C2)
     (a : ℕ) (gate : Cell) : BM TyOut2C := do
   let zo ← zero6_2 a gate

@@ -510,16 +510,6 @@ theorem rs_prefix_mass {α : Type*} (s : Finset α) (r : ℝ) :
     small, sum_union dis, one, powersetCard_zero, sum_singleton, card_empty, pow_zero,
     add_comm (1 + (s.card : ℝ) * r)]
 
-/-- Total weight for skipping a coordinate or marking at least two labels. -/
-theorem rs_prefix_weight (q : Type*) [Fintype q] (r : ℝ) (hr : 0 ≤ r) :
-    1 + (∑ S ∈ (univ : Finset q).powerset.filter (fun S => 2 ≤ S.card),
-      r ^ S.card / (1 + (Fintype.card q : ℝ) * r)) =
-      (1 + r) ^ Fintype.card q / (1 + (Fintype.card q : ℝ) * r) := by
-  have pos : 0 < 1 + (Fintype.card q : ℝ) * r := by positivity
-  have mass := rs_prefix_mass (univ : Finset q) r
-  rw [card_univ] at mass
-  rw [← sum_div, ← mass, add_div, div_self pos.ne']
-
 end Lvm6.Balanced.Adaptive
 
 namespace Lvm6.Balanced.Adaptive
@@ -708,18 +698,6 @@ variable [Fintype A] [Nonempty A] {m : Nat}
 abbrev RSChoice (A : Type) [Fintype A] :=
   Option ↥((univ : Finset A).powerset.filter (fun S => 2 ≤ S.card))
 
-def rsWeight (r : ℝ) : RSChoice A → ℝ
-  | none => 1
-  | some s => r ^ s.val.card / (1 + (Fintype.card A : ℝ) * r)
-
-theorem rs_weight_sum (r : ℝ) (hr : 0 ≤ r) :
-    (∑ c : RSChoice A, rsWeight r c) =
-      (1+r)^Fintype.card A / (1 + (Fintype.card A : ℝ) * r) := by
-  rw [Fintype.sum_option,← rs_prefix_weight A r hr]
-  simp only [rsWeight]
-  congr 1
-  exact Finset.sum_attach _ (fun S : Finset A => r ^ S.card / (1 + (Fintype.card A : ℝ) * r))
-
 def rsSet (c : RSChoice A) : Finset A := c.elim ∅ Subtype.val
 
 def rsCenter (c : RSChoice A) : A :=
@@ -801,7 +779,6 @@ noncomputable section
 
 variable {F A I J : Type} [Field F]
 variable [Fintype A] [Nonempty A] {m n d : Nat} {x z r : ℝ}
-
 
 theorem rs_marked_score [LinearOrder A] (v : I ↪ F) (s : Fin n → I) (hz : 0 ≤ z)
     (W : RSSpace F A (d+1)) (S : Fin n → Finset A)
@@ -1162,38 +1139,6 @@ variable {F A I J : Type} [Field F] [Fintype A] [Nonempty A] [LinearOrder A]
 variable [Fintype J] [Fintype I] [Nonempty I]
 variable {d : Nat} {g r x z : ℝ}
 
-/-- The original number of columns and the original uniform draw space
-are used even when the witness sublist, star positions and their number
-vary across bad domains. This is the log-test inequality before charging
-the loss for clipping and sampling distinct labels. -/
-theorem marked_conditional_log (v : I ↪ F)
-    (hg : 0 < g) (hr : 0 < r) (hx : 0 < x) (le : x ≤ 1) (hz : 0 ≤ z)
-    (bad : Finset (J → I)) (ne : bad.Nonempty)
-    (D : (J → I) → Finset J) (M : (J → I) → J → Finset A)
-    (wide : ∀ u ∈ bad, ∀ j ∈ D u, 3 ≤ (M u j).card)
-    (inj : ∀ u ∈ bad, Set.InjOn u ↑(D u))
-    (small : ∀ u ∈ bad, ∀ a, ((D u).filter fun j => a ∈ M u j).card ≤ d+1)
-    (shared : ∀ u ∈ bad, ∃ W : RSSpace F A (d+1), rsSeparate W ∧
-        ∀ j a b, a ∈ M u j → b ∈ M u j →
-          W ≤ LinearMap.ker (rsRow (d+1) (v (u j)) a b)) :
-    (∑ u ∈ bad, Real.log (markedFactor g r x z (D u) (M u) d)) / bad.card ≤
-      Real.log ((starMass (Fintype.card A) g r +
-        (1 + ((Fintype.card A).choose 2 : ℝ) * z *
-          (x + (d : ℝ)/Fintype.card I)))^Fintype.card J) +
-      Real.log ((Fintype.card (J → I) : ℝ) / bad.card) := by
-  have lower (u) (hu : u ∈ bad) :
-      markedFactor g r x z (D u) (M u) d ≤
-        denseZ v (rsOrderedPairs (univ : Finset A)) d g r x z
-          (starSplit I (D u) u).1 (starSplit I (D u) u).2 := by
-    obtain ⟨W,sep,keep⟩ := shared u hu
-    exact markedFactor_lower v hg.le hr.le hx le hz u (D u) (M u)
-      (wide u hu) (inj u hu) (small u hu) W sep keep
-  have h := dense_log_test (starSplit I) D v (rsOrderedPairs (univ : Finset A))
-    (fun _ he => (mem_rsOrderedPairs.mp he).2.2.ne) d hg.le hr.le hx le hz bad ne
-    (fun u => markedFactor g r x z (D u) (M u) d)
-    (fun u _ => markedFactor_pos hg hr hx hz _ _ _) lower
-  simpa only [rsOrderedPairs_card,card_univ,Nat.choose_two_right] using h
-
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
 
@@ -1206,61 +1151,6 @@ set_option maxRecDepth 10000
 noncomputable section
 
 variable {A J : Type} [Fintype J] {g r x z a b v : ℝ}
-
-/-- The degree-independent part of the score. The constants a, b and v
-may be rounded down. They are expressed in natural-log units. -/
-def useStar (a b v : ℝ) (P : Finset J) (j : J) (c : Nat) : Prop :=
-  j ∈ P ∧ 3 ≤ c ∧ v ≤ (c : ℝ)*a+b
-
-def roundedScore (a b v : ℝ) (P : Finset J) (j : J) (c : Nat) : ℝ :=
-  if useStar a b v P j c then (c : ℝ)*a+b else if 2 ≤ c then v else 0
-
-def selected (a b v : ℝ) (P : Finset J) (M : J → Finset A) : Finset J :=
-  univ.filter fun j => useStar a b v P j (M j).card
-
-theorem selected_spec (a b v : ℝ) (P : Finset J) (M : J → Finset A) {j : J}
-    (h : j ∈ selected a b v P M) : j ∈ P ∧ 3 ≤ (M j).card :=
-  ⟨(mem_filter.mp h).2.1,(mem_filter.mp h).2.2.1⟩
-
-theorem roundedScore_site (hg : 0 < g) (hr : 0 < r) (hx : 0 < x) (hz : 0 ≤ z)
-    (ha : a ≤ Real.log (r/x)) (hb : b ≤ Real.log (g*x)) (hv : v ≤ Real.log (1+z))
-    (P : Finset J) (M : J → Finset A) (j : J) :
-    roundedScore a b v P j (M j).card ≤
-    Real.log (siteFactor g r x z (selected a b v P M) M j) := by
-  simp only [roundedScore,siteFactor,selected,mem_filter,mem_univ,true_and]
-  by_cases h : useStar a b v P j (M j).card
-  · rw [if_pos h,if_pos h]
-    refine le_trans (add_le_add (mul_le_mul_of_nonneg_left ha (Nat.cast_nonneg _)) hb) ?_
-    have h1 : 1 ≤ (M j).card := le_trans (by decide : 1 ≤ 3) h.2.1
-    rw [Real.log_div hr.ne' hx.ne',Real.log_mul hg.ne' hx.ne',
-        Real.log_div (mul_pos hg (pow_pos hr _)).ne' (pow_pos hx _).ne',
-        Real.log_mul hg.ne' (pow_pos hr _).ne',Real.log_pow,Real.log_pow,
-        Nat.cast_sub h1,Nat.cast_one]
-    exact le_of_eq (by ring)
-  · rw [if_neg h,if_neg h]
-    split
-    · next h2 =>
-      refine hv.trans (Real.log_le_log (by positivity) (add_le_add le_rfl ?_))
-      have count : 1 ≤ (M j).card * ((M j).card-1) / 2 := by
-        have hmul := Nat.mul_le_mul h2 (show 1 ≤ (M j).card-1 by omega)
-        omega
-      exact le_mul_of_one_le_right hz (by exact_mod_cast count)
-    · apply Real.log_nonneg
-      exact le_add_of_nonneg_right (by positivity)
-
-theorem roundedScore_product [Fintype A] (hg : 0 < g) (hr : 0 < r) (hx : 0 < x) (hz : 0 ≤ z)
-    (ha : a ≤ Real.log (r/x)) (hb : b ≤ Real.log (g*x)) (hv : v ≤ Real.log (1+z))
-    (P : Finset J) (M : J → Finset A) (d : Nat) :
-    (∑ j, roundedScore a b v P j (M j).card) +
-      (((Fintype.card A - 1) * (d+1) : Nat) : ℝ) * Real.log x ≤
-    Real.log (markedFactor g r x z (selected a b v P M) M d) := by
-  have pos (j : J) : 0 < siteFactor g r x z (selected a b v P M) M j := by
-    unfold siteFactor
-    split <;> positivity
-  unfold markedFactor
-  rw [Real.log_mul (prod_pos (s := univ) (fun j _ => pos j)).ne' (pow_pos hx _).ne',
-      Real.log_prod (fun j _ => (pos j).ne'),Real.log_pow]
-  exact add_le_add (sum_le_sum fun j _ => roundedScore_site hg hr hx hz ha hb hv P M j) le_rfl
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -1560,35 +1450,6 @@ noncomputable section
 
 variable {J : Type} {a b v K : ℝ}
 
-/-- The first pair, the first star and subsequent star increments are the
-only possible sources of positive one-mark gain. -/
-theorem roundedScore_step (ha : a ≤ K) (hp : v ≤ K) (h0 : 0 ≤ v)
-    (hs : 3*a+b-v ≤ K) (P : Finset J) (j : J) (n : Nat) :
-    roundedScore a b v P j (n+1) ≤ roundedScore a b v P j n + K := by
-  have hk := h0.trans hp
-  by_cases small : n < 3
-  · interval_cases n <;> norm_num [roundedScore,useStar] <;> (try split_ifs) <;> linarith
-  have h2 : 2 ≤ n := by omega
-  have h3 : 3 ≤ n := by omega
-  have h2' : 2 ≤ n+1 := by omega
-  have h3' : 3 ≤ n+1 := by omega
-  simp only [roundedScore,useStar,h2,h3,h2',h3',true_and,ite_true,Nat.cast_add,Nat.cast_one]
-  by_cases hj : j ∈ P
-  · simp only [hj,true_and]
-    split_ifs <;> linarith
-  · simp only [hj,false_and,ite_false]
-    linarith
-
-theorem roundedScore_lip (ha : a ≤ K) (hp : v ≤ K) (h0 : 0 ≤ v)
-    (hs : 3*a+b-v ≤ K) (P : Finset J) (j : J) (l h : Nat) (le : l ≤ h) :
-    roundedScore a b v P j h ≤ roundedScore a b v P j l + K*((h : ℝ)-l) := by
-  induction h, le using Nat.le_induction with
-  | base => simp
-  | succ n _ ih =>
-    refine (roundedScore_step ha hp h0 hs P j n).trans ?_
-    rw [Nat.cast_add,Nat.cast_one]
-    linarith only [ih]
-
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
 
@@ -1607,54 +1468,6 @@ variable {t d m : Nat} [NeZero t] {g r x z a b v K ε : ℝ}
 def iidScore (t : Nat) (raw : B → Finset J) (score : J → Nat → ℝ) : ℝ :=
   (∑ f : Fin t → B, ∑ j, score j (markCount (raw ∘ f) j)) /
     (Fintype.card (Fin t → B) : ℝ)
-
-/-- The selected set of star positions may depend on the entire outcome,
-including the optimally chosen sublist. The partition uses neither the
-marks nor the sublist. -/
-theorem iid_point (embed : I ↪ F) (u : J → I)
-    (hg : 0 < g) (hr : 0 < r) (hx : 0 < x) (le : x ≤ 1) (hz : 0 ≤ z)
-    (ha : a ≤ Real.log (r/x)) (hb : b ≤ Real.log (g*x)) (hv : v ≤ Real.log (1+z))
-    (hK : a ≤ K) (hp : v ≤ K) (h0 : 0 ≤ v) (hs : 3*a+b-v ≤ K)
-    (capacity : t ≤ Fintype.card B)
-    (P support : Finset J) (inj : Set.InjOn u ↑support)
-    (raw clip : B → Finset J) (sub : ∀ i, clip i ⊆ raw i)
-    (valid : ∀ i, raw i ⊆ support) (size : ∀ i, (raw i).card ≤ m)
-    (small : ∀ i, (clip i ∩ P).card ≤ d+1)
-    (mass : (∑ i, lostMarks raw clip i) ≤ Fintype.card B * ε)
-    (shared : ∀ e : Fin t ↪ B, ∃ W : RSSpace F (Fin t) (d+1), rsSeparate W ∧
-        ∀ j i k, j ∈ raw (e i) → j ∈ raw (e k) →
-          W ≤ LinearMap.ker (rsRow (d+1) (embed (u j)) i k)) :
-    ∃ D : Finset J, Real.exp (iidScore t raw (roundedScore a b v P) +
-        (((t - 1) * (d+1) : Nat) : ℝ) * Real.log x -
-        K * ((t : ℝ)*ε + (m : ℝ)*t.choose 2 / Fintype.card B)) ≤
-      denseZ embed (rsOrderedPairs (univ : Finset (Fin t))) d g r x z
-        (starSplit I D u).1 (starSplit I D u).2 := by
-  obtain ⟨e,kept,keep,bound⟩ := iid_transfer capacity raw clip sub size mass
-    (roundedScore a b v P) (h0.trans hp) (roundedScore_lip hK hp h0 hs P)
-  obtain ⟨W,sep,common⟩ := shared e
-  let M := fun j => (univ : Finset (Fin t)).filter fun i => j ∈ kept i
-  let D := selected a b v P M
-  have wide (j) (hj : j ∈ D) := (selected_spec a b v P M hj).2
-  have mem (j i) (hi : i ∈ M j) : j ∈ clip (e i) := keep i (mem_filter.mp hi).2
-  have inc : D ⊆ support := by
-    intro j hj
-    obtain ⟨i,hi⟩ := card_pos.mp (lt_of_lt_of_le (by decide : 0 < 3) (wide j hj))
-    exact valid _ (sub _ (mem j i hi))
-  have few (i) : (D.filter fun j => i ∈ M j).card ≤ d+1 := by
-    refine le_trans (card_le_card ?_) (small (e i))
-    intro j hj
-    obtain ⟨hd,hi⟩ := mem_filter.mp hj
-    exact mem_inter.mpr ⟨mem j i hi,(selected_spec a b v P M hd).1⟩
-  refine ⟨D,le_trans ?_ (markedFactor_lower embed hg.le hr.le hx le hz u D M
-    wide (inj.mono (show (↑D : Set J) ⊆ ↑support from inc)) few W sep
-    (fun j i k hi hk => common j i k (sub _ (mem j i hi)) (sub _ (mem j k hk))))⟩
-  rw [← Real.le_log_iff_exp_le (markedFactor_pos hg hr hx hz D M d)]
-  have score := roundedScore_product hg hr hx hz ha hb hv P M d
-  rw [Fintype.card_fin] at score
-  change iidScore t raw (roundedScore a b v P) ≤
-    (∑ j, roundedScore a b v P j (M j).card) + _ at bound
-  unfold D
-  linarith only [score,bound]
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -1800,59 +1613,6 @@ def bandCost (n q t d m N : Nat) (g r x z K ε : ℝ) : ℝ :=
   Real.log ((starMass t g r + (1 + (t.choose 2 : ℝ) * z *
     (x + (d : ℝ)/q)))^n) - (((t-1)*(d+1) : Nat) : ℝ)*Real.log x +
     K * ((t : ℝ)*ε + (m : ℝ)*t.choose 2 / N)
-
-/-- This is the per-test premise for the dual bound. The same normalized
-marks p can be used for tests with different t and different log weights. -/
-theorem iid_conditional (embed : I ↪ F)
-    (hg : 0 < g) (hr : 0 < r) (hx : 0 < x) (le : x ≤ 1) (hz : 0 ≤ z)
-    (ha : a ≤ Real.log (r/x)) (hb : b ≤ Real.log (g*x)) (hv : v ≤ Real.log (1+z))
-    (hK : a ≤ K) (hp : v ≤ K) (h0 : 0 ≤ v) (hs : 3*a+b-v ≤ K)
-    (capacity : t ≤ N)
-    (P : (J → I) → Finset J) (p : (J → I) → J → ℝ)
-    (bad : Finset (J → I)) (ne : bad.Nonempty)
-    (marks : ∀ u ∈ bad, BandMarks embed u (P u) (p u) t d m N ε) :
-    (∑ u ∈ bad, ∑ j, binMean t (p u j) (roundedScore a b v (P u) j)) / bad.card ≤
-      bandCost (Fintype.card J) (Fintype.card I) t d m N g r x z K ε +
-        Real.log ((Fintype.card (J → I) : ℝ) / bad.card) := by
-  let score := fun u => ∑ j, binMean t (p u j) (roundedScore a b v (P u) j)
-  let rank := (((t-1)*(d+1) : Nat) : ℝ)*Real.log x
-  let fee := fun n : Nat => K * ((t : ℝ)*ε + (m : ℝ)*t.choose 2 / n)
-  have test (u) (hu : u ∈ bad) :
-      ∃ D : Finset J, Real.exp (score u + rank - fee N) ≤
-        denseZ embed (rsOrderedPairs (univ : Finset (Fin t))) d g r x z
-          (starSplit I D u).1 (starSplit I D u).2 := by
-    obtain ⟨n,S,raw,hn,inj,valid,size,freq,loss,shared⟩ := marks u hu
-    have pos : 0 < N := (NeZero.pos t).trans_le capacity
-    letI : NeZero n := ⟨(pos.trans_le hn).ne'⟩
-    obtain ⟨clip,sub,small,mass⟩ := clip_marks (ε := ε) raw (P u) (d+1)
-      (by simpa only [Fintype.card_fin] using loss)
-    have cap : t ≤ Fintype.card (Fin n) := by simpa using capacity.trans hn
-    obtain ⟨D,bound⟩ := iid_point embed u hg hr hx le hz ha hb hv hK hp h0 hs
-      cap (P u) S inj raw clip sub valid size small mass shared
-    rw [iidScore_eq,Fintype.card_fin] at bound
-    have eq : score u = ∑ j, binMean t ((markCount raw j : ℝ)/n)
-        (roundedScore a b v (P u) j) := by
-      unfold score
-      exact sum_congr rfl fun j _ => by rw [freq j]
-    have fees : fee n ≤ fee N := by
-      apply mul_le_mul_of_nonneg_left _ (h0.trans hp)
-      exact add_le_add le_rfl (div_le_div_of_nonneg_left (by positivity)
-        (by exact_mod_cast pos) (by exact_mod_cast hn))
-    refine ⟨D,le_trans (Real.exp_le_exp.mpr (sub_le_sub_left fees _)) ?_⟩
-    rw [eq]
-    exact bound
-  choose! D lower using test
-  have h := dense_log_test (starSplit I) D embed (rsOrderedPairs (univ : Finset (Fin t)))
-    (fun _ he => (mem_rsOrderedPairs.mp he).2.2.ne) d hg.le hr.le hx le hz bad ne
-    (fun u => Real.exp (score u + rank - fee N)) (fun _ _ => Real.exp_pos _) lower
-  simp only [Real.log_exp,rsOrderedPairs_card,card_univ,Fintype.card_fin,
-    Nat.choose_two_right,sum_sub_distrib,sum_add_distrib,sum_const,nsmul_eq_mul] at h
-  have pb : (0 : ℝ) < bad.card := by exact_mod_cast card_pos.mpr ne
-  rw [sub_div,add_div,mul_div_cancel_left₀ _ pb.ne',mul_div_cancel_left₀ _ pb.ne'] at h
-  unfold bandCost
-  unfold score rank fee at h
-  simp only [Nat.choose_two_right] at h ⊢
-  linarith only [h]
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -2025,51 +1785,6 @@ open scoped Classical
 set_option autoImplicit false
 set_option maxHeartbeats 650000
 
-/-- All tests use the same normalized marks. The surviving list size and
-the prefix may depend on the outcome. -/
-theorem conditional_dual {Ω I J : Type*} [Fintype I] [Fintype J]
-    (bad : Finset Ω) (ne : bad.Nonempty)
-    (u pre : Ω → I → ℝ) (score : J → Ω → I → ℝ) (w K : J → ℝ)
-    (a k moment D H B target loss : ℝ)
-    (first : ∀ o ∈ bad, ∑ i, u o i = a)
-    (prefixMass : ∀ o ∈ bad, k ≤ ∑ i, pre o i)
-    (second : ∀ o ∈ bad, ∑ i, u o i ^ 2 ≤ moment)
-    (weights : ∀ j, 0 ≤ w j) (pos : 0 < ∑ j, w j)
-    (signH : H ≤ 0) (signB : 0 ≤ B)
-    (dual : ∀ o ∈ bad, ∀ i, u o i ≤
-      D + H * pre o i + B * u o i ^ 2 + ∑ j, w j * score j o i)
-    (tests : ∀ j, (∑ o ∈ bad, ∑ i, score j o i) / bad.card ≤ K j + loss)
-    (budget : (Fintype.card I : ℝ)*D + H*k + B*moment +
-      ∑ j, w j * (K j + target) ≤ a) : target ≤ loss := by
-  let c := (Fintype.card I : ℝ)*D + H*k + B*moment
-  have point (o) (ho : o ∈ bad) :
-      a - c ≤ ∑ j, w j * ∑ i, score j o i := by
-    have h := sum_le_sum (s := univ) (fun i _ => dual o ho i)
-    rw [first o ho, sum_add_distrib, sum_add_distrib, sum_add_distrib,
-      sum_const,card_univ,nsmul_eq_mul,← mul_sum,← mul_sum,
-      sum_comm (s := (univ : Finset I)) (t := (univ : Finset J))] at h
-    simp_rw [← mul_sum] at h
-    rw [sub_le_iff_le_add,add_comm]
-    exact h.trans (add_le_add (add_le_add (add_le_add le_rfl
-      (mul_le_mul_of_nonpos_left (prefixMass o ho) signH))
-      (mul_le_mul_of_nonneg_left (second o ho) signB)) le_rfl)
-  have size : (0 : ℝ) < bad.card := by exact_mod_cast card_pos.mpr ne
-  have avg := sum_le_sum point
-  rw [sum_const,nsmul_eq_mul,sum_comm] at avg
-  have h : a-c ≤ ∑ j, w j * (K j + loss) := by
-    apply le_of_mul_le_mul_left _ size
-    refine avg.trans ?_
-    rw [mul_sum]
-    refine sum_le_sum fun j _ => ?_
-    rw [← mul_sum,mul_left_comm]
-    apply mul_le_mul_of_nonneg_left _ (weights j)
-    rw [mul_comm (bad.card : ℝ)]
-    exact (div_le_iff₀ size).mp (tests j)
-  change c + _ ≤ a at budget
-  simp only [mul_add,sum_add_distrib,← sum_mul] at budget h
-  apply le_of_mul_le_mul_left _ pos
-  linarith only [budget,h]
-
 end Lvm6.Balanced.Adaptive.DensePrefix
 
 namespace Lvm6.Balanced.Adaptive.DensePrefix
@@ -2120,31 +1835,4 @@ open scoped Classical
 set_option autoImplicit false
 set_option maxHeartbeats 500000
 
-/-- Each band can use its own tests. The ambient space in the logarithm
-is the original draw space, before observing the selected prefix. -/
-theorem band_union {Ω T : Type*} [Fintype Ω] (bad : Finset Ω)
-    (bands : Finset T) (small : bands.card ≤ 32) (event : T → Finset Ω)
-    (cover : ∀ o ∈ bad, ∃ t ∈ bands, o ∈ event t)
-    (bound : ∀ t ∈ bands, (event t).Nonempty →
-      Real.log ((2 : ℝ)^261) ≤ Real.log ((Fintype.card Ω : ℝ) / (event t).card)) :
-    bad.card * 2^256 ≤ Fintype.card Ω := by
-  have count (t) (ht : t ∈ bands) : (event t).card * 2^261 ≤ Fintype.card Ω := by
-    rcases (event t).eq_empty_or_nonempty with h|h
-    · simp [h]
-    have hb : (0 : ℝ) < (event t).card := by exact_mod_cast card_pos.mpr h
-    have hn := hb.trans_le (Nat.cast_le.mpr (card_le_univ (event t)))
-    have p := (Real.log_le_log_iff (by positivity) (div_pos hn hb)).mp (bound t ht h)
-    rw [le_div_iff₀ hb,mul_comm] at p
-    exact_mod_cast p
-  have incl : bad ⊆ bands.biUnion event := fun o ho => mem_biUnion.mpr (cover o ho)
-  have size := (card_le_card incl).trans card_biUnion_le
-  apply Nat.le_of_mul_le_mul_right _ (by decide : 0 < 32)
-  rw [Nat.mul_assoc,show 2^256 * 32 = (2:Nat)^261 by decide]
-  refine (Nat.mul_le_mul_right _ size).trans ?_
-  rw [sum_mul]
-  refine (sum_le_sum count).trans ?_
-  rw [sum_const,smul_eq_mul,mul_comm]
-  exact Nat.mul_le_mul_left _ small
-
 end Lvm6.Balanced.Adaptive.DensePrefix
-

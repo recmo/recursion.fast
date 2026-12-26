@@ -30,31 +30,6 @@ theorem trace_sizes_of_words (W : Nat → Word) :
   exact (traced _ W (fun l hl => (f.hLens8 l hl).1)).trans
     (f.hPlens.symm.trans (eq_of_beq geometry.1))
 
-theorem trace_sizes (m : Mem) (tB sB : Nat) :
-    (child m tB sB).tr.map (fun e => e.1.size) = lengths :=
-  trace_sizes_of_words (fun i => rd m (tB+i))
-
-theorem accepted_size (m : Mem) (tB sB : Nat) (h : Header)
-    (read : parse (child m tB sB).π = some h)
-    (sig : SigOk h.vk (traceDigest (child m tB sB).tr) (child m tB sB).σ = true)
-    (run : (replay decision h).runSeq (child m tB sB).tr = some true) :
-    (witWords (witness m tB sB)).length = 112559 := by
-  rw [binding m tB sB h read]
-  apply outer_size _ _ _ _ sig _ (trace_sizes m tB sB)
-  have valid : validHeader h = true := by
-    cases hv : validHeader h
-    · simp [replay,hv] at run
-      cases ht : (child m tB sB).tr <;> simp [ht,OProg.runSeq] at run
-    · rfl
-  simp only [validHeader,Bool.and_eq_true,decide_eq_true_eq] at valid
-  generalize (child m tB sB).π = p at read ⊢
-  unfold parse at read
-  split_ifs at read with bad
-  cases Option.some.inj read
-  have sz := valid.1.1.1
-  rw [output_checked.1]
-  omega
-
 /-- Contiguous scratch region for the tagged trace and signature. -/
 def emit := nodeOut tB6 (tB6+34875)
 

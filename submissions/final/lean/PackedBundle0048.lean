@@ -21,8 +21,6 @@ the Keccak GKR proves them in (`Lvm6LeafBlock`):
 The root check on row 0 and the random-point form of (W) are the next work package's (K1).
 -/
 
-
-
 namespace Lvm6
 
 open RecursionFast RecursionFast.Keccak
@@ -78,32 +76,6 @@ theorem rows_root {k : ℕ} {xs : List Digest} (hn : xs.length = 2 ^ k) {In Out 
   rw [← rows_sound hn h]
   exact digest_ext_dLane fun j hj => by rw [← laneOf_eq _ hj, hd j hj]
 
-/-- The honest input rows: node rows from the computed heap's children, leaf rows from the
-blocks. -/
-def rowsIn (xs : List Digest) (κ : ℕ) : State :=
-  if κ < xs.length then nodeLanes (dLane (heapOf xs (2 * κ))) (dLane (heapOf xs (2 * κ + 1)))
-  else itemLanes (dLane (xs.getD (κ - xs.length) d0))
-
-theorem heapOf_eq_rows (xs : List Digest) {κ : ℕ} (h1 : 1 ≤ κ) (h2 : κ < 2 * xs.length) :
-    heapOf xs κ = outDigest (keccakF (rowsIn xs κ)) := by
-  rw [heapOf, rowsIn]
-  by_cases h : xs.length ≤ κ
-  · rw [dite_eq_left h, ite_eq_right (by omega), ← leafItem_block]
-    simp [List.getD_eq_getElem?_getD, show κ - xs.length < xs.length by omega]
-  · rw [dite_eq_right h, ite_eq_right (by omega), ite_eq_left (by omega), dataNode_block]
-
-/-- **Non-vacuity**: the honest rows satisfy `RowsOk` (for every `xs`). -/
-theorem rowsIn_ok (xs : List Digest) :
-    RowsOk xs (rowsIn xs) (fun κ => keccakF (rowsIn xs κ)) where
-  perm _ _ _ := rfl
-  node k h1 h2 := by
-    rw [rowsIn, ite_eq_left h2]
-    refine nodeLanes_congr (fun j hj => ?_) (fun j hj => ?_) <;>
-      rw [laneOf_eq _ hj, ← heapOf_eq_rows _ (by omega) (by omega)]
-  leaf i hi := by
-    rw [rowsIn, ite_eq_right (by omega), Nat.add_sub_cancel_left]
-    simp [List.getD_eq_getElem?_getD, hi]
-
 end Lvm6
 
 end ScopeLvm6LeafRows
@@ -131,8 +103,6 @@ definition; the middle-state slots 8–32 are mechanism of the Keccak GKR and do
 
 Slots 4–7 of leaf rows and slots 0–3 of row 0 are unconstrained (no weight reads them; §2.2).
 -/
-
-
 
 set_option autoImplicit false
 
@@ -172,12 +142,6 @@ structure TreeOkAt (q : Stack) (h : Digest) : Prop where
 def blocksOfAt (q : Stack) : List Digest :=
   (List.range (2 ^ k)).map fun i => ofWords fun m => slot k q (2 ^ k + i) m
 
-/-- The tree relation at the season's `N★ = 2^17` (PORT17; was `2^18`). -/
-abbrev TreeOk : Stack → Digest → Prop := TreeOkAt 17
-
-/-- The blocks at `N★ = 2^17` (PORT17; was `2^18`). -/
-abbrev blocksOf : Stack → List Digest := blocksOfAt 17
-
 /-! ## Proof helpers -/
 
 theorem itemLanes_congr {w w' : ℕ → UInt64} (hw : ∀ j < 4, w j = w' j) :
@@ -212,81 +176,6 @@ theorem TreeOkAt.sound {q : Stack} {h : Digest} (hT : TreeOkAt k q h) :
     have := hT.right 0 (by positivity) j hj
     rw [hT.root j hj] at this
     exact this.symm
-
-/-- **Tree soundness** (BLUEPRINT T1, `FORMAT6.md` §S's `tree_sound`; the name `tree_sound` is T1's
-heap form in `Lvm6LeafTree`): the tree relation gives `dataRoot (blocksOf q) = h`. -/
-theorem treeOk_sound {q : Stack} {h : Digest} : TreeOk q h → dataRoot (blocksOf q) = h :=
-  TreeOkAt.sound 17
-
-/-! ## Non-vacuity: the honest stack -/
-
-/-- The honest words of row `r`, slot `s`, for the blocks `xs` (`2^k` of them): parent rows carry
-their children's digests in slots 0–7 (row 0: zero, then the root), leaf rows their block in slots 0–3. -/
-def honestSlot (xs : List Digest) (r s : ℕ) : UInt64 :=
-  if r < 2 ^ k then
-    if s < 4 then (if r = 0 then 0 else dLane (heapOf xs (2 * r)) s)
-    else if s < 8 then dLane (heapOf xs (2 * r + 1)) (s - 4) else 0
-  else if s < 4 then dLane (xs.getD (r - 2 ^ k) d0) s else 0
-
-/-- **The honest stack** of the blocks `xs`. -/
-def honestStack (xs : List Digest) : Stack := fun i =>
-  K.ofLane (honestSlot k xs (i % 2 ^ (k + 1)) (i / 2 ^ (k + 1)))
-
-theorem slot_honest (xs : List Digest) {r : ℕ} (hr : r < 2 ^ (k + 1)) (s : ℕ) :
-    slot k (honestStack k xs) r s = honestSlot k xs r s := by
-  have hp : 0 < 2 ^ (k + 1) := by positivity
-  have h1 : (r + 2 ^ (k + 1) * s) % 2 ^ (k + 1) = r := by
-    rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hr]
-  have h2 : (r + 2 ^ (k + 1) * s) / 2 ^ (k + 1) = s := by
-    rw [Nat.add_mul_div_left _ _ hp, Nat.div_eq_of_lt hr, zero_add]
-  simp only [slot, honestStack, h1, h2]
-  rfl
-
-theorem rowIn_honest {xs : List Digest} (hn : xs.length = 2 ^ k) {r : ℕ} (h1 : 1 ≤ r)
-    (h2 : r < 2 ^ (k + 1)) : rowIn k (honestStack k xs) r = rowsIn xs r := by
-  rw [rowIn, rowsIn, hn]
-  by_cases hr : r < 2 ^ k
-  · rw [ite_eq_left hr, ite_eq_left hr]
-    refine nodeLanes_congr (fun j hj => ?_) (fun j hj => ?_)
-    · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_left hj, ite_eq_right (by omega)]
-    · rw [slot_honest k xs h2, honestSlot, ite_eq_left hr, ite_eq_right (by omega),
-        ite_eq_left (by omega), Nat.add_sub_cancel_left]
-  · rw [ite_eq_right hr, ite_eq_right hr]
-    refine itemLanes_congr fun j hj => ?_
-    rw [slot_honest k xs h2, honestSlot, ite_eq_right hr, ite_eq_left hj]
-
-theorem rowOut_honest {xs : List Digest} (hn : xs.length = 2 ^ k) {r : ℕ} (h1 : 1 ≤ r)
-    (h2 : r < 2 ^ (k + 1)) {m : ℕ} (hm : m < 4) :
-    rowOut k (honestStack k xs) r m = dLane (heapOf xs r) m := by
-  rw [rowOut, rowIn_honest k hn h1 h2, laneOf_eq _ hm,
-    ← heapOf_eq_rows xs h1 (by rw [hn, ← pow_succ']; exact h2)]
-
-/-- **Non-vacuity of `TreeOk`**: the honest stack of `2^k` blocks satisfies the tree relation
-for their data root. -/
-theorem honest_treeOk {xs : List Digest} (hn : xs.length = 2 ^ k) :
-    TreeOkAt k (honestStack k xs) (dataRoot xs) where
-  left r h1 h2 m hm := by
-    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2, ite_eq_left hm,
-      ite_eq_right (by omega), rowOut_honest k hn (by omega) (by rw [pow_succ]; omega) hm]
-  right r h2 m hm := by
-    rw [slot_honest k xs (by rw [pow_succ]; omega), honestSlot, ite_eq_left h2,
-      ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left,
-      rowOut_honest k hn (by omega) (by rw [pow_succ]; omega) hm]
-  root m hm := by
-    rw [slot_honest k xs (by positivity), honestSlot, ite_eq_left (by positivity : 0 < 2 ^ k),
-      ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left,
-      Nat.mul_zero, Nat.zero_add, heapOf_one hn]
-
-/-- The honest stack's blocks are `xs`. -/
-theorem blocksOf_honest {xs : List Digest} (hn : xs.length = 2 ^ k) :
-    blocksOfAt k (honestStack k xs) = xs := by
-  refine List.ext_getElem (by rw [length_blocksOfAt, hn]) fun i hi _ => ?_
-  have hi' : i < 2 ^ k := by rwa [length_blocksOfAt] at hi
-  rw [getElem_blocksOfAt]
-  refine digest_ext_dLane fun j hj => ?_
-  rw [dLane_ofWords _ hj, slot_honest k xs (by rw [pow_succ]; omega), honestSlot,
-    ite_eq_right (by omega), ite_eq_left hj, Nat.add_sub_cancel_left]
-  simp [List.getD_eq_getElem?_getD, hn ▸ hi']
 
 end Lvm6
 

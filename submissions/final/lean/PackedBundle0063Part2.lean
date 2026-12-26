@@ -2,8 +2,6 @@ import PackedBundle0037
 
 section ScopeLvmLoopIR
 
-
-
 /-!
 # LoopIR: the verifier arithmetic as loop tables (the language, its layout, its interpreter)
 
@@ -86,9 +84,6 @@ structure Addr where
 /-- The cell an operand names at loop index `j`. -/
 def Addr.at (a : Addr) (j : List Nat) : Nat := a.base + dot a.strides j
 
-/-- An operand that does not move with the loop. -/
-def Addr.fixed (ty : Ty) (base : Nat) : Addr := ⟨ty, base, []⟩
-
 /-- An `E2` function of `K` operands (an `E2` operand is two consecutive operands `re, im`). -/
 inductive E2Fn where
   /-- `a·b + d`, operands `[a₀, a₁, b₀, b₁, d₀, d₁]`. -/
@@ -110,12 +105,6 @@ def E2Fn.val (f : E2Fn) (a : Nat → FK) : FE2 :=
   match f with
   | .mul => E2Fn.opd a 0 * E2Fn.opd a 1 + E2Fn.opd a 2
   | .lin k k₀ k₁ => E2Fn.opd a 0 + FE2.ofK k * E2Fn.opd a 1 + ⟨k₀, k₁⟩
-
-/-- An `E2` function reads only its first `arity` operands. -/
-theorem E2Fn.val_congr (f : E2Fn) {a b : Nat → FK} (h : ∀ o < f.arity, a o = b o) : f.val a = f.val b := by
-  cases f <;> simp only [E2Fn.val, E2Fn.opd, E2Fn.arity] at h ⊢ <;>
-    simp only [h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide)]
-  rw [h 4 (by decide), h 5 (by decide)]
 
 /-- The operations. Operand lists: `muladd [a, b, d]`, `lin [a, b]`, `assert0 [a, gate]`,
 `loadE [a₀, a₁, a₂]`, `fixmul [a, d]`, `readd [α]`, `e2 f h` (`f`'s `K` operands). -/
@@ -507,66 +496,13 @@ def twinsTpl : List Row → Bool
 /-- **The twin check of a program** (every block's template). -/
 def Program.twinsOk (Q : Program) : Bool := Q.blocks.all fun B => twinsTpl B.tpl
 
-/-- No `E2` row anywhere (roll 11's programs; the old typed path `LvmTyped.holds_of_wiring` needs it). -/
-def Program.noE2B (Q : Program) : Bool :=
-  Q.blocks.all fun B => B.tpl.all fun r => match r.op with
-    | .e2 .. => false
-    | _ => true
-
-/-! ## The interpreter -/
-
-/-- The interpreter's state: the cells so far, and the two flags. -/
-structure St where
-  /-- The `K` cells defined so far. -/
-  kc : Array FK
-  /-- The `E` cells defined so far. -/
-  ec : Array FE
-  /-- Every `assert0` so far holds. -/
-  ok : Bool
-  /-- Every `readd` so far found its cell. -/
-  inb : Bool
-
 namespace St
 
-/-- Cell `n` of memory `τ`, as an `E` value (`0` if undefined). -/
-def rd (s : St) : Ty → Nat → FE
-  | .K, n => FE.ofK (s.kc.getD n 0)
-  | .E, n => s.ec.getD n 0
-
-/-- Define the next cell of memory `τ` (a `K` cell keeps the constant coefficient). -/
-def put (s : St) : Ty → FE → St
-  | .K, v => { s with kc := s.kc.push v.c₀ }
-  | .E, v => { s with ec := s.ec.push v }
-
 end St
-
-/-- The exponent `e ∈ [lo, lo + 2^m)` with `g^e = α`, if any. -/
-def findExp (α : FK) (lo m : Nat) : Option Nat :=
-  ((List.range (2 ^ m)).find? fun i => FK.x ^ (lo + i) == α).map (lo + ·)
 
 namespace Program
 
 variable (Q : Program)
-
-/-- Run one instance. -/
-def step (s : St) (i : Inst) : St :=
-  let r := i.row
-  let rd (o : Nat) : FE := s.rd (r.args.getD o default).ty ((r.args.getD o default).at i.j)
-  match r.op with
-  | .muladd => s.put r.ty (rd 0 * rd 1 + rd 2)
-  | .lin k k' => s.put r.ty (rd 0 + FE.ofK k * rd 1 + FE.ofK k')
-  | .assert0 => { s with ok := s.ok && decide (rd 1 * rd 0 = 0) }
-  | .loadE => s.put r.ty (rd 0 + FE.y * rd 1 + FE.y * FE.y * rd 2)
-  | .fixmul => s.put r.ty (FE.ofK (Q.fixMat i.j) * rd 0 + rd 1)
-  | .readd lo m =>
-    match findExp (rd 0).c₀ lo m with
-    | some e => s.put r.ty (s.rd r.ty e)
-    | none => { s.put r.ty 0 with inb := false }
-  | .e2 f h => s.put r.ty (FE.ofK ((f.val fun o => (rd o).c₀).coord h))
-
-/-- **The interpreter**: run every instance in order from the inputs. -/
-def interp (inK : Array FK) (inE : Array FE) : St :=
-  Q.insts.foldl Q.step ⟨inK, inE, true, true⟩
 
 end Program
 
@@ -575,7 +511,6 @@ end Lvm.Loop
 end ScopeLvmLoopIR
 
 section ScopeLvmLoopTable
-
 
 /-!
 # LoopIR tables: columns, degree-2 constraints, bus messages, fixed-column closed forms
@@ -631,15 +566,6 @@ structure Mono where
 
 /-- A polynomial of degree at most two in a row's columns. -/
 abbrev Poly2 := List Mono
-
-/-- A product of field elements. -/
-def prodK : List FK → FK
-  | [] => 1
-  | a :: as => a * prodK as
-
-/-- The value of a polynomial at a row. -/
-def Poly2.ev (P : Poly2) (v : Var → FK) : FK :=
-  P.foldr (fun m acc => m.coef * prodK (m.vars.map v) + acc) 0
 
 /-- The one-term polynomial `c·u`. -/
 def Poly2.var (u : Var) : Poly2 := [⟨1, [u]⟩]
@@ -719,32 +645,6 @@ def sep : Ty → FK
   | .K => FK.x ^ 3
   | .E => FK.x ^ 4
 
-/-- A bus message `⟨sep, addr, cnt, value limbs⟩`. -/
-structure Msg where
-  /-- The domain separator. -/
-  sep : FK
-  /-- The address. -/
-  addr : FK
-  /-- The count. -/
-  cnt : FK
-  /-- The value, one coordinate per limb. -/
-  val : List FK
-  deriving DecidableEq, Repr
-
-/-- What the lookup argument matches: everything but the count. -/
-def Msg.key (m : Msg) : FK × FK × List FK := (m.sep, m.addr, m.val)
-
-/-- The limbs of an `E` value of memory `τ`. -/
-def limbsOf : Ty → FE → List FK
-  | .K, v => [v.c₀]
-  | .E, v => [v.c₀, v.c₁, v.c₂]
-
-/-- The value of `n` limbs read from columns `u` (`K`: the constant coefficient). -/
-def valOf (τ : Ty) (u : Nat → FK) : FE :=
-  match τ with
-  | .K => FE.ofK (u 0)
-  | .E => ⟨u 0, u 1, u 2⟩
-
 /-- A flush, symbolically: side (`true` = push), separator, then address, count and value
 coordinates as polynomials in the row's columns. -/
 structure Flush where
@@ -758,10 +658,6 @@ structure Flush where
   cnt : Poly2
   /-- The value coordinates. -/
   val : List Poly2
-
-/-- The message a flush sends at a row. -/
-def Flush.msg (f : Flush) (v : Var → FK) : Msg :=
-  ⟨f.sep, f.addr.ev v, f.cnt.ev v, f.val.map (·.ev v)⟩
 
 namespace Shape
 
@@ -780,61 +676,14 @@ def readFlushes : List Flush :=
   (if σ.kind = .readd then [⟨false, sep σ.ty, Poly2.var (.arg 0 0), Poly2.var .dcnt, σ.resVals⟩]
     else [])
 
-/-- A read pushed back: its count multiplied by `g`. -/
-def bumpFlush (f : Flush) : Flush := { f with push := true, cnt := f.cnt.map fun m => { m with coef := FK.x * m.coef } }
-
 /-- The result's seed (push, count `1`). -/
 def seedFlush : Flush := ⟨true, sep σ.ty, Poly2.var (.fix .res), Poly2.const 1, σ.resVals⟩
 
-/-- The result's finalize (pull, count `fin`). -/
-def finFlush : Flush := ⟨false, sep σ.ty, Poly2.var (.fix .res), Poly2.var .fin, σ.resVals⟩
-
-/-- Every flush of a row of the shape: the reads, their bumped pushes, and for a writer the seed and
-the finalize. -/
-def flushes : List Flush :=
-  σ.readFlushes ++ σ.readFlushes.map bumpFlush ++ (if σ.writes then [σ.seedFlush, σ.finFlush] else [])
-
 end Shape
-
-/-! ## A witness and its messages -/
-
-/-- The committed part of every piece: piece index (in `Program.pieces`), row, column. -/
-abbrev Witness := Nat → Nat → Var → FK
 
 namespace Program
 
 variable (Q : Program)
-
-/-- Every column of row `x` of piece number `n`. -/
-def rowVal (W : Witness) (n : Nat) (p : Piece) (x : Nat) : Var → FK
-  | .fix c => Q.fval p c x
-  | u => W n x u
-
-/-- The pieces with their indices. -/
-def ipieces : List (Nat × Piece) := Q.pieces.zipIdx.map fun (p, n) => (n, p)
-
-/-- The rows of every piece, with the piece index. -/
-def prows : List (Nat × Piece × Nat) :=
-  Q.ipieces.flatMap fun (n, p) => (List.range (2 ^ Q.height p)).map fun x => (n, p, x)
-
-/-- Every read the pieces make (their pull messages). -/
-def readMsgs (W : Witness) : List Msg :=
-  Q.prows.flatMap fun (n, p, x) => p.shape.readFlushes.map fun f => f.msg (Q.rowVal W n p x)
-
-/-- The seeds of the inputs. -/
-def inputSeeds (inK : Array FK) (inE : Array FE) : List Msg :=
-  (List.range Q.nInK).map (fun e => ⟨sep .K, FK.x ^ e, 1, [inK.getD e 0]⟩) ++
-    (List.range Q.nInE).map fun e => ⟨sep .E, FK.x ^ e, 1, limbsOf .E (inE.getD e 0)⟩
-
-/-- Every seed: the inputs', then every result's. -/
-def seedMsgs (W : Witness) (inK : Array FK) (inE : Array FE) : List Msg :=
-  Q.inputSeeds inK inE ++
-    Q.prows.flatMap fun (n, p, x) =>
-      if p.shape.writes then [p.shape.seedFlush.msg (Q.rowVal W n p x)] else []
-
-/-- Every constraint of every piece vanishes on every row. -/
-def ConstraintsHold (W : Witness) : Prop :=
-  ∀ npx ∈ Q.prows, ∀ C ∈ npx.2.1.shape.constraints, C.ev (Q.rowVal W npx.1 npx.2.1 npx.2.2) = 0
 
 end Program
 
@@ -910,7 +759,6 @@ section ScopeLvmQBuild
 -- a register IR with linear-form slots) and FR's node layout modules target a different circuit
 -- language; leanerVM has no LoopIR. Nothing fits WP-10's dense-allocation LoopIR, so this is new.
 
-
 /-!
 # A builder for LoopIR programs (`Lvm.Loop.Build`)
 
@@ -963,9 +811,6 @@ def Cell.addr (c : Cell) : Addr := ⟨c.ty, c.n, []⟩
 
 /-- A `K` cell. -/
 abbrev kc (n : Nat) : Cell := ⟨.K, n⟩
-/-- An `E` cell. -/
-abbrev ec (n : Nat) : Cell := ⟨.E, n⟩
-
 /-- The allocation pointer: the next free cell of each memory. -/
 structure Ptr where
   /-- The next free `K` cell. -/
@@ -1045,9 +890,6 @@ def emit (r : Row) : BM Unit := fun _ => ((), [.row r])
 /-- Emit a row writing memory `τ`; its result is the cell at the pointer. -/
 def rowRes (τ : Ty) (r : Row) : BM Cell := fun p => (⟨τ, p.at τ⟩, [.row r])
 
-/-- Emit a loop block as it is. -/
-def emitBlk (B : Block) : BM Unit := fun _ => ((), [.blk B])
-
 /-- Run a list of gadgets in order, collecting their outputs. -/
 def seqAll {α : Type} : List (BM α) → BM (List α)
   | [] => pure []
@@ -1075,16 +917,6 @@ def lin (τ : Ty) (k k' : FK) (a b : Cell) : BM Cell := rowRes τ ⟨.lin k k', 
 /-- Assert `gate · a = 0` (`gate` a `K` cell, normally the node flag). -/
 def assert0 (a gate : Cell) : BM Unit := emit ⟨.assert0, .K, [a.addr, gate.addr]⟩
 
-/-- `c = a₀ + y·a₁ + y²·a₂` (an `E` cell from three `K` cells). -/
-def loadE (a₀ a₁ a₂ : Cell) : BM Cell := rowRes .E ⟨.loadE, .E, [a₀.addr, a₁.addr, a₂.addr]⟩
-
-/-- `c = mem_τ[α]`: the cell of memory `τ` whose address `g^e` is the value of the `K` cell `α`,
-searched in `[lo, lo + 2^m)` by the interpreter. -/
-def readd (τ : Ty) (lo m : Nat) (α : Cell) : BM Cell := rowRes τ ⟨.readd lo m, τ, [α.addr]⟩
-
-/-- `c = F·a + d`, `F` the glue matrix at the (empty) loop index. -/
-def fixmul (τ : Ty) (a d : Cell) : BM Cell := rowRes τ ⟨.fixmul, τ, [a.addr, d.addr]⟩
-
 /-- `a·b + d`, the result's memory the join of the operands'. -/
 def mad (a b d : Cell) : BM Cell := mulAdd (jn (jn a.ty b.ty) d.ty) a b d
 
@@ -1094,14 +926,8 @@ def add (a b : Cell) : BM Cell := lin (jn a.ty b.ty) 1 0 a b
 /-- `a + k'` for a constant `k'`. -/
 def addK (a : Cell) (k' : FK) : BM Cell := lin a.ty 0 k' a a
 
-/-- `k · a` for a constant `k` (`a + (k + 1)·a`, characteristic 2). -/
-def scale (k : FK) (a : Cell) : BM Cell := lin a.ty (k + 1) 0 a a
-
 /-- The constant `k'` in memory `τ`, from any cell `x` of a memory `τ` may read (`x + x + k'`). -/
 def const (τ : Ty) (k' : FK) (x : Cell) : BM Cell := lin τ 1 k' x x
-
-/-- A copy of `a` (`a + 0·a + 0`). -/
-def copy (a : Cell) : BM Cell := lin a.ty 0 0 a a
 
 /-- Assert `gate · (a + b) = 0`: `a = b` when the gate is on. -/
 def assertEq (a b gate : Cell) : BM Unit := do
@@ -1117,24 +943,6 @@ def assertEqK (a : Cell) (k' : FK) (gate : Cell) : BM Unit := do
 
 /-- `g^e` as a `K` constant. -/
 def gpow (e : Nat) : FK := FK.x ^ e
-
-/-- The address `g^(lo + s · Σ_k β_k 2^k)` from bit cells `β_0, β_1, …` (low first; each `0` or
-`1`). One `lin` for the first bit (`g^lo + β₀·g^lo(g^s + 1)`), then per bit `u = (g^(s 2^k) + 1)·acc`
-and `acc' = β_k·u + acc`. With no bits: the constant `g^lo` from `x`. -/
-def gpowBits (lo s : Nat) (x : Cell) : List Cell → BM Cell
-  | [] => const .K (gpow lo) x
-  | β₀ :: bs => do
-    -- lin c = a + k·b + k' with a = b = β₀: (1 + k)·β₀ + k'
-    let a₀ ← lin .K (gpow lo * (gpow s + 1) + 1) (gpow lo) β₀ β₀
-    gpowBitsGo s 1 a₀ bs
-where
-  /-- The remaining bits, bit `k` weighing `2^k`. -/
-  gpowBitsGo (s k : Nat) (acc : Cell) : List Cell → BM Cell
-    | [] => pure acc
-    | β :: bs => do
-      let u ← lin .K (gpow (s * 2 ^ k)) 0 acc acc
-      let acc' ← mulAdd .K β u acc
-      gpowBitsGo s (k + 1) acc' bs
 
 /-! ## Loops -/
 
@@ -1208,33 +1016,9 @@ def LoopOut.cell (o : LoopOut) (t jf : Nat) : Cell :=
   let τ := (o.tpl.getD t default).ty
   ⟨τ, o.p.at τ + lrank τ o.tpl t + ltw τ o.tpl * jf⟩
 
-/-- Row `t`'s results as an affine operand (for a later loop over the same dimensions). -/
-def LoopOut.addr (o : LoopOut) (t : Nat) : Addr := curAddr o.p o.dims o.tpl t
-
 /-- **A loop block** of dimensions `dims` (log sizes, dimension 0 fastest). -/
 def loop (dims : List Nat) (tpl : List LRow) : BM LoopOut := fun p =>
   (⟨p, dims, tpl⟩, [.blk (mkLoop p dims tpl)])
-
-/-- The prologue's row for template row `t`: a copy of `init t` in its memory (none for `assert0`). -/
-def prologueRow (init : Nat → Cell) (t : Nat) (r : LRow) : List Seg :=
-  match r.op with
-  | .assert0 => []
-  | _ => [.row ⟨.lin 0 0, r.ty, [(init t).addr, (init t).addr]⟩]
-
-/-- The prologue's rows from template row `t` on. -/
-def prologueSegs (init : Nat → Cell) : Nat → List LRow → List Seg
-  | _, [] => []
-  | t, r :: rs => prologueRow init t r ++ prologueSegs init (t + 1) rs
-
-/-- The prologue of a loop: per writing template row `t` (in order), a copy of `init t` in row
-`t`'s memory: the cells the loop's `prev` operands read at iteration `0`. -/
-def prologue (tpl : List LRow) (init : Nat → Cell) : BM Unit := fun _ => ((), prologueSegs init 0 tpl)
-
-/-- **A loop with carried values**: the prologue (`init t` for row `t`'s iteration `−1`), then the
-loop. -/
-def loopP (dims : List Nat) (tpl : List LRow) (init : Nat → Cell) : BM LoopOut := do
-  prologue tpl init
-  loop dims tpl
 
 /-! ## Programs -/
 
@@ -1280,13 +1064,6 @@ def rowOkC (cl : Ty → Nat) (dims : List Nat) (tw : Ty → Nat) (r : Row) : Boo
 def blockOkAt (p : Ptr) (B : Block) : Bool :=
   (List.range B.tpl.length).all fun t =>
     rowOkC (fun τ => p.at τ + B.rank τ t) B.dims B.tw (B.tpl.getD t default)
-
-/-- **The program check, in one pass** over the segments with the running pointer
-(`segsOk_wf`: it implies `Program.wf`). -/
-def segsOk : Ptr → List Seg → Bool
-  | _, [] => true
-  | p, .row r :: δ => rowOkC p.at [] (fun _ => 0) r && segsOk (p.adv [.row r]) δ
-  | p, .blk B :: δ => blockOkAt p B && segsOk (p.adv [.blk B]) δ
 
 end Lvm.Loop.Build
 

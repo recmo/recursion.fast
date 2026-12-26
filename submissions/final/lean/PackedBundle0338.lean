@@ -10,7 +10,6 @@ import PackedBundle0307
 
 section ScopePackedBEEPEvaluate
 
-
 namespace Packed674.BEEP
 open Lvm Lvm6.Subfield32.Whir LeanVM.Parameters Polynomial Lvm6.Balanced
 set_option maxHeartbeats 450000
@@ -60,10 +59,7 @@ end Packed674.BEEP
 
 end ScopePackedBEEPEvaluate
 
-
 section ScopePackedFreeze
-
-
 
 open private Lvm6.UnifiedPot.digestBytes_eq_toQ from Lvm6UnifiedPot
 
@@ -120,7 +116,7 @@ namespace Packed674.Layer
 open RecursionFast
 
 def NodeRequest (l : Layer) (i : Nat) (q : ByteArray) :=
-  (∃ x y, q = l.pair i x y) ∨ ∃ row : ByteArray, row.size = 256 ∧ q = row ++ l.header i
+  (∃ x y, q = l.pair i x y) ∨ ∃ row : ByteArray, row.size = l.payloadSize ∧ q = row ++ l.header i
 
 def LateEdge (l : Layer) (root : Digest) (L : Log) (cutoff child : Nat) :=
   ∃ i a b d q, l.NodeRequest child q ∧ (l.pair i a b,d) ∈ L.take cutoff ∧ l.Linked root (L.take cutoff) i d ∧
@@ -157,7 +153,7 @@ theorem Opened.freeze {row : ByteArray} (op : l.Opened root L p row)
     l.Opened root (L.take cutoff) p row := by
   obtain ⟨hp,hr,d,hm,hl⟩ := op
   obtain ⟨h,e⟩ := hl.freeze early clean 0 (by simp)
-  exact ⟨hp,hr,d,e _ (.inr ⟨row,hr,rfl⟩) hm,h⟩
+  exact ⟨hp,hr,d,e _ (.inr ⟨_,l.payload_size hr.1,rfl⟩) hm,h⟩
 
 end Packed674.Layer
 
@@ -185,15 +181,6 @@ theorem frozen_seed {L : Log} {l : Layer} {initial : Digest × Array Sample}
   · rwa [hi]
   · rwa [hi]
 
-theorem LiveTranscript.first_root {book : Log → Ledger} {L : Log} {vk c : Digest} {pi : Proof}
-    (h : LiveTranscript book L vk c pi) :
-    ∃ front initial t i, Front.expand pi = some front ∧
-      (Front.afterSeed front t initial).runLog L = some true ∧
-      FrozenRoot .first L initial.1 i := by
-  obtain ⟨front,_,st,t,initial,he,_,_,_,_,anchor,seeded,rest⟩ := h.front.start
-  obtain ⟨i,frozen⟩ := frozen_seed seeded anchor h.clean (by change 0 + 72 ≤ queryCap; decide)
-  exact ⟨front,initial,t,i,he,rest,frozen⟩
-
 end Packed674.Machine
 
 namespace Packed674.Machine
@@ -202,25 +189,11 @@ open Lvm6.Balanced Layer Adaptive.DensePruning
 open Lvm6.Balanced.Rows (cursor)
 set_option maxRecDepth 5000
 
-theorem FrozenRoot.lookup {c : Digest} {π : Proof} {L : Log} {root : Digest} {k : Fin 3}
-    (r : Reader c π L) (atSeed : FrozenRoot (tree k) L root ⟨r.cutoff,r.hc⟩)
-    (s : St) (hs : X.Inv s.M) (st : Staged k r root s.M)
-    (j : Nat) (hj : rd s.M cursor = toWord j) (row : ByteArray)
-    (op : (tree k).Opened root L j row) (hc : (tree k).Clear r root j)
-    (early : ∀ shift i, (tree k).leaf j / 2^shift = i → 0 < i →
-      ¬ (tree k).LateEdge root L r.cutoff i) :
-    let v := semXIR (crTape c π L) (locate k) s
-    rd v.M crOk = 1 ∧ ∃ a, ∃ ha : a < L.length,
-      L[a].1 = row ++ (tree k).header ((tree k).leaf j) ∧
-      rd v.M crX = toWord (posE4 r.start L a) ∧ rd v.M crQn = toWord L[a].1.size :=
-  locate_sem s hs st j hj row (op.freeze atSeed.early early) hc
-
 end Packed674.Machine
 
 end ScopePackedFreeze
 
 section ScopePackedExtScanFrame
-
 
 open private Lvm6.Balanced.DomainLog.init_loop from PackedDomainLog
 open private Lvm6.Balanced.DomainLog.run_loop from PackedDomainLog
@@ -307,7 +280,6 @@ end ScopePackedExtScanFrame
 
 section ScopePackedBEEPKBasis
 
-
 namespace Packed674.BEEP
 open Lvm Lvm6.Subfield32.Whir LeanVM.Parameters Polynomial Lvm6.Balanced
 set_option maxHeartbeats 450000
@@ -375,8 +347,6 @@ end ScopePackedBEEPKBasis
 
 section ScopePackedBEEPTerminal
 
-
-
 namespace Packed674.BEEP
 open Lvm Lvm6.Subfield32.Whir LeanVM.Parameters Polynomial Lvm6.Balanced
 open Lvm6.Balanced.Adaptive
@@ -422,7 +392,6 @@ end ScopePackedBEEPTerminal
 
 section ScopePackedBEEPTerm
 
-
 namespace Packed674.BEEP
 open Lvm Lvm6.Subfield32.Whir LeanVM.Parameters Polynomial Lvm6.Balanced
 set_option maxHeartbeats 450000
@@ -465,7 +434,6 @@ end Packed674.BEEP
 end ScopePackedBEEPTerm
 
 section ScopePackedExtWalk
-
 
 -- Adapted from #901 CombinedCert by ext_transform.py.
 namespace Lvm6.Balanced.Basis
@@ -676,7 +644,6 @@ end ScopePackedExtWalk
 
 section ScopePackedExtFinish
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Nb Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
 open Lvm6.Tower32 Lvm6.NodeB LeanVM.Parameters Polynomial
@@ -687,33 +654,11 @@ set_option maxRecDepth 8000
 noncomputable section
 
 def normalization (k : Fin 3) : XIR := Basis.transform k 32
-def finish : XIR := .seq (normalization 0) (.seq install nodeOutIRBC)
-
 theorem normalization_static (k : Fin 3) (t : Nat) :
     WF (normalization k) ∧ NoLoopT (normalization k) ∧ hasOut (normalization k) = false ∧
     sizeIR (normalization k) = 69120 ∧ cost (normalization k) t = 57176+32*(Basis.conversionCost k+1) := by
   obtain ⟨wf,nl,no,sz,ct,_⟩ := Basis.transform_static k 32
   exact ⟨wf,nl,no,sz,ct t⟩
-
-theorem finish_static (t : Nat) :
-    SafeStage finish ∧ outs finish t ≤ outCap ∧ sizeIR finish ≤ 124908 ∧
-    cost finish t ≤ 832000000000 := by
-  obtain ⟨wf,nl,no,sz,ct⟩ := normalization_static 0 t
-  obtain ⟨a,b,c,d,e⟩ := install_static t
-  have fixed : NoLoopT finish := ⟨nl,b,noLoopT_nodeOutIRBC⟩
-  refine ⟨⟨⟨wf,a,wf_nodeOutIRBC⟩,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' fixed s⟩,?_,?_,?_⟩
-  · rw [finish,outs,outs,no_outputs _ _ no,no_outputs _ _ c,zero_add,zero_add]
-    exact (outs_nodeOutIRBC t).trans (by decide)
-  · have := sizeIR_nodeOutIRBC
-    rw [finish,sizeIR,sizeIR,sz]; omega
-  · have := cost_nodeOutIRBC t
-    have bd : 57176+32*(Basis.conversionCost 0+1) ≤ 831000000000 := by decide
-    rw [finish,cost,cost,ct]; omega
-
-structure OutputHeader (I : Array Word) (x : Hdr) : Prop where
-  count : x.n.toNat = 131072
-  child : (List.range 4).map (fun j => I.getD (10+j) 0) = packBytes x.c'.toList
-  leaf : ∀ i < 4, I.getD (6+i) 0 = (packBytes x.h.toList).getD i 0
 
 def gridValue (l : Fin 3) (P : Nat → K[X]) (k j : Nat) : K :=
   coeffsAt Lvm6.Subfield32.point 16 (Basis.bits l) 0
@@ -740,43 +685,13 @@ theorem normalization_sem (l : Fin 3) (T : Tup E2 4) (I : Array Word) (s : St)
   obtain ⟨a,_,b,_,fr⟩ := Basis.transform_sem l I s hs hz _ deg h 32 le_rfl
   exact ⟨a,fun i hi => b i hi hi,fr⟩
 
-def Children (T : Tup E2 4) (q : Stack) :=
-  ∀ i < 8, ∀ j < 8192, gridValue 0 (decoded 0 T) (20+i) (4*j+3) =
-    unpackStack32 q (29*32768 + i/2*16384 + 2*j + i%2)
-
 attribute [local irreducible] normalization install nodeOutIRBC decodeWit
-theorem finish_sem (I : Array Word) (s : St) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
-    (empty : s.o = #[]) (x : Hdr) (header : OutputHeader I x) (q : Stack) (T : Tup E2 4)
-    (hd : DegLE (Recovery.degree 0) T) (atMem : DecodedAt 0 T s.M) (children : Children T q) :
-    decodeWit (semXIR I finish s).o.toList = some (witOfB x q) := by
-  let a := semXIR I (normalization 0) s
-  let b := semXIR I install a
-  obtain ⟨ha,data,_⟩ := normalization_sem 0 T I s hs hz hd atMem
-  have size : XB.mem6B ≤ a.M.size := by unfold a; rw [size_sem]; exact hz
-  have child : ChildData q a.M := by
-    intro i hi j hj
-    exact (data _ (by omega : 20+i < 32) _ (by
-      change 4*j+3 < 32768
-      omega)).trans (children i hi j hj)
-  obtain ⟨hb,heap⟩ := install_sem q I a ha size child
-  have room : tB6 + XB.halfStrideB ≤ b.M.size := by
-    unfold b; rw [size_sem]; exact le_trans (by decide) size
-  have no : b.o.toList = [] := by
-    unfold b a
-    rw [sem_o _ _ _ (install_static 0).2.2.1,sem_o _ _ _ (normalization_static 0 0).2.2.1,empty]
-  have eq := nodeOutIRBC_sem I b hb room x.c' x.h header.child header.leaf
-  rw [no,List.nil_append,← header.count,XB.out_witOfB heap x,XB.witOfB,padded_wit] at eq
-  unfold b a at eq
-  rw [finish,semXIR_seq,semXIR_seq,eq]
-  exact XB.decodeWit_witOfB x q
-
 end
 end Packed674.Machine
 
 end ScopePackedExtFinish
 
 section ScopePackedExtChainAnswers
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -874,7 +789,6 @@ end ScopePackedExtChainAnswers
 
 section ScopePackedExtChainRoute
 
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 set_option autoImplicit false
@@ -961,7 +875,6 @@ end Packed674.Machine.Chain
 end ScopePackedExtChainRoute
 
 section ScopePackedExtChainExpand
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Packed674.Front
@@ -1055,7 +968,6 @@ end Packed674.Machine.Chain
 end ScopePackedExtChainExpand
 
 section ScopePackedDrive
-
 
 namespace Packed674.Front
 open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V Lvm6.CompactB
@@ -1175,7 +1087,6 @@ theorem after_seed {front : ByteArray} (h : (afterSeed front u initial).runLog L
       exact ⟨last,target,dot,sizes,eq,t,ha,hr,ok.1,ok.2,claim,hp,hf⟩
     next => cases hk
 
-
 theorem live_guard {α : Type} {b : Bool} {v : VF α} {pi : ByteArray} {tr : List NV}
     {out : α × List NV} (h : VF.guard b v pi tr = some out) : b = true := by
   cases b
@@ -1194,8 +1105,6 @@ end Packed674.Front
 end ScopePackedDrive
 
 section ScopePackedBEEPFastEval
-
-
 
 namespace Packed674.BEEP
 open Lvm Lvm6.Subfield32.Whir LeanVM.Parameters Polynomial Lvm6.Balanced
@@ -1236,7 +1145,6 @@ end Packed674.BEEP
 end ScopePackedBEEPFastEval
 
 section ScopePackedExtForward
-
 
 -- Adapted from #901 CombinedCert by ext_transform.py.
 namespace Lvm6.Balanced.Basis
@@ -1331,7 +1239,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 650000
 set_option maxRecDepth 10000
 
-
 theorem block_ok (v : Nat) (hv : v < 17) : BlockOk v (passes v (v+1)) := by
   obtain ⟨hw,hl,ho,_,_,hf⟩ := passes_static v (v+1) hv
   refine ⟨hw,hl,ho,hf,?_⟩
@@ -1378,7 +1285,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 650000
 set_option maxRecDepth 10000
 
-
 theorem forwardStage_ok (h : Nat) (hh : h ≤ 17) : LayerOk (forwardStage h) h := by
   intro v hv I s a hs hz read
   obtain ⟨ls,ld,bs,bd,sep⟩ := bank_windows h v hh
@@ -1421,8 +1327,6 @@ end Lvm6.Balanced.Basis
 end ScopePackedExtForward
 
 section ScopePackedExtStack
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Nb Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
@@ -1470,26 +1374,12 @@ theorem stackOf_word (z : Idx → E2) (i : Idx) (k : Nat) (hk : k < 2) :
   · exact (eq_lo32K_add_hi32K (z i).re).symm
   · exact (eq_lo32K_add_hi32K (z i).im).symm
 
-theorem children_of_packed (T : Tup E2 4) : Children T (stackOf (stackPacked T)) := by
-  intro i hi j hj
-  let u : Idx := ⟨16*(4*j+3)+10+i/2,by omega⟩
-  have e := stackOf_word (stackPacked T) u (i%2) (by omega)
-  have a : u.val%64 = 58+i/2 := by unfold u; simp only; omega
-  have b : u.val/64 = j := by unfold u; simp only; omega
-  have c : u.val%16 = 10+i/2 := by unfold u; simp only; omega
-  have d : u.val/16 = 4*j+3 := by unfold u; simp only; omega
-  rw [a,b,show 2*(8192*(58+i/2)+j)+i%2 = 29*32768+i/2*16384+2*j+i%2 by omega] at e
-  rw [e]
-  simp only [stackPacked,interleaved,c,d]
-  split <;> congr 1 <;> omega
-
 end
 end Packed674.Machine
 
 end ScopePackedExtStack
 
 section ScopePackedExtChainPatch
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -1547,11 +1437,7 @@ theorem patchAt_sem (word : Nat) (hw : word + 6 < 2^64) (I : Array Word) (s : St
     ((hframeK I crossMix d (by simp [crossMix,LoK,Prim.dst,rE,regs]) z hr).trans
       ((fd z (by unfold regs at hr; omega)).trans (frameB z hr)))
 
-
 def patch := patchAt 709
-theorem patch_static : WF patch ∧ NoLoopT patch ∧ hasOut patch = false ∧
-    sizeIR patch ≤ 80 ∧ ∀ t, cost patch t ≤ 80 := patchAt_static 709
-
 theorem patch_sem (I : Array Word) (s : St) (hs : Inv s.M) (hz : crossAddr < s.M.size) :
     let t := semXIR I patch s
     rd t.M crossAddr = rd s.M crossAddr + 4 * restoredValue I (8*5672) 5 ∧
@@ -1563,7 +1449,6 @@ end Packed674.Machine.Chain
 end ScopePackedExtChainPatch
 
 section ScopePackedSeedRun
-
 
 namespace Packed674.Wire
 open RecursionFast Lvm Packed674.Machine

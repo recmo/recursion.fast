@@ -1,4 +1,4 @@
-import SparseDot
+import SparseProjection
 
 namespace Packed674.Unified.Terminal.Grid
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Tower32 Lvm6.Subfield32.Fast Finset Placement

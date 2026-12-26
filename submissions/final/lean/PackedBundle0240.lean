@@ -5,7 +5,6 @@ import PackedBundle0169
 section ScopeLvm6VPhiChk
 -- New for lvm6 (ST-4, STARTUP2 route (b)): `cancelChk`, a cancellation check of entry lists, and its soundness.
 
-
 /-!
 # The cancellation check
 
@@ -263,15 +262,11 @@ end ScopeLvm6VPhiChk
 section ScopeLvm6VPhiRowsQ
 -- The row instances and their contribution to the terminal polynomial.
 
-
-
-
 set_option autoImplicit false
 
 namespace Lvm6.V
 
 open LeanVM.Parameters Lvm Lvm.E2V Lvm.Typed Lvm.Loop
-
 
 /-- The row instances: template rows (then auxiliary rows) in `rowsOf`'s order, each at every iteration. -/
 def rowIs (Q : Program) (lay : Lay) : List (TSrc × ℕ) :=

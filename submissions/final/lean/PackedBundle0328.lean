@@ -7,7 +7,6 @@ import Batteries.Tactic.OpenPrivate
 
 section ScopePackedCredit
 
-
 namespace Packed674.Wire
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary
 open Lvm6.Inner4Ary.Whir4Ext LeanVM.Parameters Finset Packed674.Machine
@@ -47,30 +46,12 @@ theorem first_charge (price : Nat) (bad : Finset (E2 × E2))
   rw [credit_total]
   exact credit_nn _ (pair_budget price bad h)
 
-theorem second_charge (S : Finset (Digest × Digest)) (a : Digest) :
-    (∑ b : Digest, if (a,b) ∈ S then (1 : ℝ≥0) else 0) = credit S a * 2^256 := by
-  rw [credit,div_mul_cancel₀ _ (by norm_num : (2 : ℝ≥0)^256 ≠ 0)]
-
-theorem charge_step (f : Log → ℝ≥0) (L : Log) (q : ByteArray)
-    (prior next : Digest → ℝ≥0)
-    (rise : ∀ a, clean f (L ++ [(q,a)]) + prior a ≤ f L + next a)
-    (cost : ∑ a, next a ≤ (∑ a, prior a) + (if Quiet L q then ε4_nn else 0) * 2^256) :
-    ∑ a : Digest, clean f (L ++ [(q,a)]) ≤
-      (f L + if Quiet L q then ε4_nn else 0) * 2^256 := by
-  have hs := sum_le_sum (s := univ) (fun a _ => rise a)
-  rw [sum_add_distrib,sum_add_distrib,sum_const,card_univ,fintype_card_digest,
-    nsmul_eq_mul,Nat.cast_pow,Nat.cast_ofNat,mul_comm _ (f L)] at hs
-  rw [add_mul]
-  exact le_of_add_le_add_right ((hs.trans (add_le_add le_rfl cost)).trans
-    (by rw [add_comm (∑ a, prior a),← add_assoc]))
-
 end
 end Packed674.Wire
 
 end ScopePackedCredit
 
 section ScopePackedBucket
-
 
 namespace Packed674.Layer
 open RecursionFast Finset
@@ -134,7 +115,6 @@ end Packed674.Layer
 end ScopePackedBucket
 
 section ScopePackedExtTransform
-
 
 -- Adapted from #901 CombinedCert by ext_transform.py.
 namespace Lvm6.Balanced.Basis
@@ -296,10 +276,6 @@ end ScopePackedExtTransform
 
 section ScopePackedDrift
 
-
-
-
-
 open private Lvm6.UnifiedPot.isNode4_parent_of_ne_seed from Lvm6UnifiedPot
 
 namespace Packed674.Machine
@@ -319,69 +295,12 @@ theorem quiet_first (q : ByteArray) : Quiet [] q := by
   intro a I h
   rcases Lvm6.UnifiedPot.isNode4_parent_of_ne_seed h with ⟨i,hi,_⟩ | ⟨i,hi,_⟩ <;> cases hi
 
-theorem initial_fits : risk [] ≤ ε4_nn := by
-  refine risk_initial.trans ?_
-  rw [← NNReal.coe_le_coe]
-  unfold ε4_nn
-  norm_num [Inner4Ary.epsIBNum4_120]
-
-structure RemainingLaw (risk f : Log → ℝ≥0) : Prop where
-  empty : f [] = 0
-  first : ∀ q, ∑ a : Digest, clean f [(q,a)] ≤ (ε4_nn - risk []) * 2^256
-  step : ∀ L q, L ≠ [] → L.length < logCap → ¬ FullBad L → f L + risk L < 1 →
-    q ∉ L.map Prod.fst →
-    ∑ a : Digest, clean f (L ++ [(q,a)]) ≤
-      (f L + if Quiet L q then ε4_nn else 0) * 2^256
-
-theorem domain_law_aux (risk : Log → ℝ≥0) (initial_fits : risk [] ≤ ε4_nn)
-    (risk_step : ∀ L q, q ∉ L.map Prod.fst → (2^256 : ℝ≥0)⁻¹ * ∑ d : Digest, risk (L ++ [(q,d)]) = risk L)
-    {f : Log → ℝ≥0} (h : RemainingLaw risk f) : TerminalLaw (withDomain risk f) where
-  empty := by simp [withDomain,h.empty]
-  step := by
-    intro L q hl hb hs hf
-    have hr : ∑ d : Digest, risk (L ++ [(q,d)]) = risk L * 2^256 := by
-      rw [← risk_step L q hf,mul_comm _ ((2:ℝ≥0)^256),mul_inv_cancel_left₀ (by positivity)]
-    apply le_trans (b := ∑ d : Digest, (clean f (L ++ [(q,d)]) + risk (L ++ [(q,d)])))
-    · apply Finset.sum_le_sum
-      intro d _
-      unfold clean
-      split
-      · exact zero_le
-      · simp [withDomain]
-    rw [Finset.sum_add_distrib,hr]
-    by_cases hn : L = []
-    · subst L
-      simp only [List.nil_append,withDomain,h.empty,ite_true,quiet_first,zero_add]
-      exact (add_le_add (h.first q) (le_refl _)).trans (by rw [← add_mul,tsub_add_cancel_of_le initial_fits])
-    · unfold withDomain at hs ⊢
-      rw [ite_eq_right hn] at hs ⊢
-      have hbnd := h.step L q hn hl hb
-      specialize hbnd hs hf
-      apply le_trans (add_le_add hbnd (le_refl (risk L * 2^256)))
-      rw [← add_mul,add_right_comm]
-
-theorem domain_law {f : Log → ℝ≥0} (h : RemainingLaw risk f) : TerminalLaw (withDomain risk f) :=
-  domain_law_aux risk initial_fits risk_step h
-
-theorem certificate_with_domain (loadRows : Fin 3 → XIR) (finish : XIR)
-    (hi : ∀ i, SafeStage (loadRows i)) (hf : SafeStage finish)
-    (ho : ∀ i, hasOut (loadRows i) = false) (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (loadRows 0) + sizeIR (loadRows 1) + sizeIR (loadRows 2) + sizeIR finish ≤ 753292)
-    (hc : ∀ t, cost (loadRows 0) t + cost (loadRows 1) t + cost (loadRows 2) t + cost finish t ≤
-      272981392768776 + 309*t)
-    (pot : Digest → Log → ℝ≥0) (law : ∀ vk, RemainingLaw risk (pot vk))
-    (extract : ∀ vk, TerminalExtraction (indexed loadRows finish) (withDomain risk (pot vk)) vk) :
-    CertificateR XB.declared6B (candidate (indexed loadRows finish)) := by
-  exact certificate_of_indexed loadRows finish hi hf ho hout hz hc
-    (fun vk => withDomain risk (pot vk)) (fun vk => domain_law (law vk)) extract
-
 end
 end Packed674.Machine
 
 end ScopePackedDrift
 
 section ScopePackedDrawHead
-
 
 namespace Packed674.Layer
 open RecursionFast Finset

@@ -54,9 +54,7 @@ theorem terminal_separate (extra : Chain.Extras) {retro : Log → Prop} (hr : Re
     have noChain : ¬ Chain L q := fun h => active (FiatShamir.quiet_terminal hb h)
     have none : classify q = none := by
       by_contra h
-      apply active
-      apply FiatShamir.quiet_odd
-      rcases merkle_size h with e|e <;> rw [e]
+      exact active (FiatShamir.quiet_odd L q (merkle_size h).odd)
     let r := packedPolicies extra
     have hc : bindingCost retro L < 1 := lt_of_le_of_lt le_add_self hs
     have mean : ∑ d : Digest, risk (L ++ [(q,d)]) = risk L * 2^256 := by
@@ -94,11 +92,6 @@ open Lvm6.Inner4Ary.Whir4Ext
 open scoped NNReal Classical
 set_option autoImplicit false
 set_option maxRecDepth 9000
-
-theorem recursive_complete (S : Submission) (hV : S.V = Vwith dispatch) (hq : S.qV = qVlvm)
-    (hP : S.P = fun _ _ w => .ret (WitnessSending.encodeF w)) (vk : Digest) :
-    CompleteWithError (Rel (S.acc vk)) (S.P vk) (S.V vk) 0 :=
-  Lvm.T.complete dispatch S hV hq hP vk
 
 theorem query_bound (vk : Digest) (H : ByteArray → Digest) (c : Digest) (π : Proof) :
     ((Vwith dispatch vk c π).queries H).length ≤ qVlvm := by
@@ -202,7 +195,8 @@ theorem legacy_den {vk c : Digest} {π : Proof} {L : Log} (hd : InDomFinal c π 
   obtain ⟨ne,w,hw,hr⟩ := accept z (inv_sem _ check_wf inv) empty mem.symm.le
   have zero := not_ne_iff.mp (mt (check_sem c π L s inv small).mp ne)
   refine ⟨w,?_,hr⟩
-  rw [inner_den terminal combined hs hb pos small,combined,semXIR_seq,semXIR_ite,ite_eq_left zero]
+  rw [branch_den terminal combined hs hb pos small, ite_eq_right Bool.false_ne_true,
+    combined, semXIR_seq, semXIR_ite, ite_eq_left zero]
   unfold z s inp at hw
   exact hw
 
@@ -309,7 +303,7 @@ theorem sound (S : Submission) (hv : S.V = Vwith dispatch) (hq : S.qV = qVlvm)
       obtain ⟨w,hw,hm⟩ := finish L c π hl ho hf ht (sparse_checked_fast π check) magic mode flag guarded (limit_accept L _ _ hacc)
       by_cases d : InDomFinal c π L
       · refine ⟨w,?_,hw⟩
-        rw [ite_eq_left d,terminal_den _ _ hs hb pos (small d)]
+        rw [ite_eq_left d,branch_den _ _ hs hb pos (small d), ite_eq_left rfl]
         exact hm d
       · rw [ite_eq_right d,legacy,ite_eq_left hs,ite_eq_right eq,ite_eq_left hb,hdrKeyFinal,ite_eq_left hb,key]
         exact search_spec_acc (fun _ _ hp => fits hp) ⟨w,hw⟩

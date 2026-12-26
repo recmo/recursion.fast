@@ -73,157 +73,7 @@ def fpGenHorner10_5 (sc : List C2) (ps : List Cell) (gate : Cell) : BM (List C2)
   fpPre10 gate >>= fun e ↦
     mapB (fun k ↦ fpAtHorner10_5 e.1 e.2.1 e.2.2 sc (ps.getD k gate)) (List.range ps.length)
 
-def fpAtHorner9_6 (z one : C2) (k : List C2 × List C2) (sc : List C2) (pc : Cell) : BM C2 := do
-  let ws ← vChain z k.1 8 0 ⟨pc, z.re⟩
-  let factors ← mapB (fun i ↦ nStep z (k.2.getD i z) (ws.getD i z)) (List.range 9)
-  let lo ← novelFoldG z factors sc 8 0
-  let novs ← mapB (novG z one factors) (List.range 6)
-  let hi ← g2Dot z ((List.range 6).map fun j ↦ (sc.getD (256 + j) z, novs.getD j z))
-  g2Mul (factors.getD 8 z) hi lo
-
-set_option maxRecDepth 16000 in
-set_option maxHeartbeats 1000000 in
-theorem hs_fpAtHorner9_6 {c : Ctx} {M : Mem} {z one : C2} (hz : ev2 M z = 0) (hone : ev2 M one = 1)
-    (k : List C2 × List C2) (hk : ConstsOK M z 9 k) (sc : List C2) (pc : Cell) :
-    Hs c M (fpAtHorner9_6 z one k sc pc) fun o ↦ ev2 M o = fpV 8 6 (sc.map (ev2 M)) (kv M pc) := by
-  have hzk := kv_re_zero hz
-  have hx0 : ev2 M ⟨pc, z.re⟩ = algebraMap K E2 (LeanVM.Protocol.Whir.vanishingAt 0 (kv M pc)) := by
-    rw [ev2_mk, hzk, vanishingAt_zero_idx]; rfl
-  unfold fpAtHorner9_6
-  refine hs_bind (hs_vChain hz k.1 _ (fun i hi ↦ (hk i hi).1) (kv M pc) _ 0 _ (by decide) hx0) fun ws hws ↦
-    hs_bind (hs2_mapB _ (fun i ↦ algebraMap K E2 (LeanVM.Protocol.Whir.normVanishingAt i (kv M pc))) _ fun i hi ↦
-      hs_nStep hz i _ _ _ (hk i (List.mem_range.mp hi)).2 (by
-        have := List.mem_range.mp hi
-        rw [hws i (by omega), zero_add])) fun factors hfs ↦ ?_
-  have hf : ∀ i < 9, ev2 M (factors.getD i z) =
-      algebraMap K E2 (LeanVM.Protocol.Whir.normVanishingAt i (kv M pc)) := fun i hi ↦ by
-    rw [ev2_getDz hfs hz, getD_range_map _ _ hi]
-  refine hs_bind (hs_novelFoldG hz (kv M pc) factors sc 8 0 (by decide) (fun i h ↦ hf i (by omega))) fun lo hlo ↦
-    hs_bind (hs2_mapB _ (fun j ↦ algebraMap K E2 (LeanVM.Protocol.Whir.novelAt j (kv M pc))) _
-      fun j hj ↦ hs_novG_bounded hz hone _ factors hf j (by have := List.mem_range.mp hj; norm_num; omega))
-      fun novs hn ↦ hs_bind (hs2_dot z _) fun hi hhi ↦ hs_mono (hs2_mul _ _ _) fun out ho ↦ ?_
-  have hnv : ∀ j < 6, ev2 M (novs.getD j z) = algebraMap K E2 (LeanVM.Protocol.Whir.novelAt j (kv M pc)) := by
-    intro j hj; rw [ev2_getDz hn hz, getD_range_map _ _ hj]
-  have hsc : ∀ j, ev2 M (sc.getD j z) = (sc.map (ev2 M)).getD j 0 := ev2_getDz (l := sc) rfl hz
-  have parts : (((List.range 6).map fun j ↦ (sc.getD (256 + j) z, novs.getD j z)).map
-      fun e ↦ ev2 M e.1 * ev2 M e.2) = (List.range 6).map fun j ↦
-        (sc.map (ev2 M)).getD (256 + j) 0 * algebraMap K E2 (LeanVM.Protocol.Whir.novelAt j (kv M pc)) := by
-    rw [List.map_map]
-    refine List.map_congr_left fun j hj ↦ ?_
-    simp only [Function.comp_apply]; rw [hsc, hnv j (List.mem_range.mp hj)]
-  rw [ho, hlo, hhi, hf 8 (by decide), parts, hz, zero_add, fpV, sum_range_list]
-  simp only [zero_add, Nat.reducePow]; ac_rfl
-
-def fpGenHorner9_6 (sc : List C2) (ps : List Cell) (gate : Cell) : BM (List C2) :=
-  fpPre9 gate >>= fun e ↦
-    mapB (fun k ↦ fpAtHorner9_6 e.1 e.2.1 e.2.2 sc (ps.getD k gate)) (List.range ps.length)
-
-def fpPre8 (gate : Cell) : BM (C2 × C2 × (List C2 × List C2)) :=
-  g2Zero ⟨gate, gate⟩ >>= fun z ↦ g2Const 1 z >>= fun one ↦ wConsts z 8 >>= fun k ↦
-    pure (z, one, k)
-
-theorem hs_fpPre8 {c : Ctx} {M : Mem} (gate : Cell) :
-    Hs c M (fpPre8 gate) fun e ↦ ev2 M e.1 = 0 ∧ ev2 M e.2.1 = 1 ∧ ConstsOK M e.1 8 e.2.2 :=
-  hs_bind (hs_g2Zero _) fun z hz0 ↦ hs_bind (hs_g2Const 1 z) fun _ hone ↦
-    hs_bind (hs_wConsts (ev2_zero hz0) _) fun _ hk ↦ hs_pure ⟨ev2_zero hz0, ev2_one' hone, hk⟩
-
-def fpAtHorner8_6 (z one : C2) (k : List C2 × List C2) (sc : List C2) (pc : Cell) : BM C2 := do
-  let ws ← vChain z k.1 7 0 ⟨pc, z.re⟩
-  let factors ← mapB (fun i ↦ nStep z (k.2.getD i z) (ws.getD i z)) (List.range 8)
-  let lo ← novelFoldG z factors sc 7 0
-  let novs ← mapB (novG z one factors) (List.range 6)
-  let hi ← g2Dot z ((List.range 6).map fun j ↦ (sc.getD (128 + j) z, novs.getD j z))
-  g2Mul (factors.getD 7 z) hi lo
-
-set_option maxRecDepth 16000 in
-set_option maxHeartbeats 1000000 in
-theorem hs_fpAtHorner8_6 {c : Ctx} {M : Mem} {z one : C2} (hz : ev2 M z = 0) (hone : ev2 M one = 1)
-    (k : List C2 × List C2) (hk : ConstsOK M z 8 k) (sc : List C2) (pc : Cell) :
-    Hs c M (fpAtHorner8_6 z one k sc pc) fun o ↦ ev2 M o = fpV 7 6 (sc.map (ev2 M)) (kv M pc) := by
-  have hzk := kv_re_zero hz
-  have hx0 : ev2 M ⟨pc, z.re⟩ = algebraMap K E2 (LeanVM.Protocol.Whir.vanishingAt 0 (kv M pc)) := by
-    rw [ev2_mk, hzk, vanishingAt_zero_idx]; rfl
-  unfold fpAtHorner8_6
-  refine hs_bind (hs_vChain hz k.1 _ (fun i hi ↦ (hk i hi).1) (kv M pc) _ 0 _ (by decide) hx0) fun ws hws ↦
-    hs_bind (hs2_mapB _ (fun i ↦ algebraMap K E2 (LeanVM.Protocol.Whir.normVanishingAt i (kv M pc))) _ fun i hi ↦
-      hs_nStep hz i _ _ _ (hk i (List.mem_range.mp hi)).2 (by
-        have := List.mem_range.mp hi
-        rw [hws i (by omega), zero_add])) fun factors hfs ↦ ?_
-  have hf : ∀ i < 8, ev2 M (factors.getD i z) =
-      algebraMap K E2 (LeanVM.Protocol.Whir.normVanishingAt i (kv M pc)) := fun i hi ↦ by
-    rw [ev2_getDz hfs hz, getD_range_map _ _ hi]
-  refine hs_bind (hs_novelFoldG hz (kv M pc) factors sc 7 0 (by decide) (fun i h ↦ hf i (by omega))) fun lo hlo ↦
-    hs_bind (hs2_mapB _ (fun j ↦ algebraMap K E2 (LeanVM.Protocol.Whir.novelAt j (kv M pc))) _
-      fun j hj ↦ hs_novG_bounded hz hone _ factors hf j (by have := List.mem_range.mp hj; norm_num; omega))
-      fun novs hn ↦ hs_bind (hs2_dot z _) fun hi hhi ↦ hs_mono (hs2_mul _ _ _) fun out ho ↦ ?_
-  have hnv : ∀ j < 6, ev2 M (novs.getD j z) = algebraMap K E2 (LeanVM.Protocol.Whir.novelAt j (kv M pc)) := by
-    intro j hj; rw [ev2_getDz hn hz, getD_range_map _ _ hj]
-  have hsc : ∀ j, ev2 M (sc.getD j z) = (sc.map (ev2 M)).getD j 0 := ev2_getDz (l := sc) rfl hz
-  have parts : (((List.range 6).map fun j ↦ (sc.getD (128 + j) z, novs.getD j z)).map
-      fun e ↦ ev2 M e.1 * ev2 M e.2) = (List.range 6).map fun j ↦
-        (sc.map (ev2 M)).getD (128 + j) 0 * algebraMap K E2 (LeanVM.Protocol.Whir.novelAt j (kv M pc)) := by
-    rw [List.map_map]
-    refine List.map_congr_left fun j hj ↦ ?_
-    simp only [Function.comp_apply]; rw [hsc, hnv j (List.mem_range.mp hj)]
-  rw [ho, hlo, hhi, hf 7 (by decide), parts, hz, zero_add, fpV, sum_range_list]
-  simp only [zero_add, Nat.reducePow]; ac_rfl
-
-def fpGenHorner8_6 (sc : List C2) (ps : List Cell) (gate : Cell) : BM (List C2) :=
-  fpPre8 gate >>= fun e ↦
-    mapB (fun k ↦ fpAtHorner8_6 e.1 e.2.1 e.2.2 sc (ps.getD k gate)) (List.range ps.length)
-
 /-! ## 2. 128-Lane Level-0 Reader (`valsGenW128`) for `fold_0 = 7` -/
-
-/-- 128-lane level-0 / `E2`-lane level-`>=1` cell reader (`127 - s` on level 0). -/
-def laneC128 (zz : Bool) (zk : Cell) (r : List (Option ℕ)) (s : ℕ) : C2 :=
-  if zz then ⟨entC zk (r.getD (127 - s) none), zk⟩
-  else ⟨entC zk (r.getD (2 * s) none), entC zk (r.getD (2 * s + 1) none)⟩
-
-def lanesC128 (zz : Bool) (zk : Cell) (ℓ : ℕ) (r : List (Option ℕ)) : List C2 :=
-  (List.range (2 ^ ℓ)).map (laneC128 zz zk r)
-
-def valAtW128 (z one : C2) (k : List C2 × List C2) (zz : Bool) (ℓ κ : ℕ) (rc : List RndC)
-    (hi : List C2) (pc : Cell) (r : List (Option ℕ)) : BM (C2 × List C2) :=
-  vChain z k.1 (max (κ + 1) ℓ - 1) 0 ⟨pc, z.re⟩ >>= fun ws ↦
-  mapB (fun i ↦ nStep z (k.2.getD i z) (ws.getD i z)) (List.range (max (κ + 1) ℓ)) >>= fun nws ↦
-  mapB (novG z one nws) (List.range ℓ) >>= fun novs ↦
-  g2Dot z ((List.range ℓ).map fun s ↦ (hi.getD s z, novs.getD s z)) >>= fun d ↦
-  g2Mul (nws.getD κ z) d z >>= fun hv ↦
-  foldG z ⟨pc, z.re⟩ ℓ rc (lanesC128 zz z.re ℓ r) >>= fun fv ↦
-  g2Add fv hv >>= fun o ↦ pure (o, nws)
-
-def valsGenW128 (zz : Bool) (_h ℓ κ : ℕ) (rc : List RndC) (hi : List C2) (ps : List Cell)
-    (rows : List (List (Option ℕ))) (gate : Cell) : BM (List C2 × List (List C2)) :=
-  valsPre κ ℓ gate >>= fun e ↦
-    mapB (fun k ↦ valAtW128 e.1 e.2.1 e.2.2 zz ℓ κ rc hi (ps.getD k gate) (rows.getD k []))
-      (List.range ps.length) >>= fun prs ↦ pure (prs.map Prod.fst, prs.map Prod.snd)
-
-/-- Half-zero 7-round fold (`ls[64..127] = 0`): folds the active 64 lanes in 6 rounds, then applies the 7th round
-scalar `β_6·x + α_6` once — saves `63` `E2` multiplications per L0 opening (`-4,900 u64` in `Pure4`)! -/
-def foldGHalf (z x : C2) (j : ℕ) (rc : List RndC) (ls : List C2) : BM C2 :=
-  foldG z x j rc ls >>= fun v ↦
-    g2Mul ((rc.drop j).headD (zR z)).β x ((rc.drop j).headD (zR z)).α >>= fun cc ↦
-      g2Mul cc v z
-
-theorem foldN_half_zero (x : E2) : ∀ (j : ℕ) (rs : List (Whir.Rnd E2)) (F : ℕ → E2),
-    (∀ n, 2 ^ j ≤ n → F n = 0) →
-    foldN x (j + 1) rs F 0 =
-      (((rs.drop j).headD default).β * x + ((rs.drop j).headD default).α) * foldN x j rs F 0
-  | 0, rs, F, hF => by
-    simp only [foldN, List.drop_zero, mul_zero]
-    rw [hF 1 (by omega)]; ring
-  | j + 1, rs, F, hF => by
-    have hF' : ∀ u, 2 ^ j ≤ u →
-        F (2 * u + 1) + ((rs.headD default).α + (rs.headD default).β * x) * F (2 * u) = 0 := by
-      intro u hu
-      have h1 : 2 ^ (j + 1) ≤ 2 * u := by rw [pow_succ']; omega
-      have h2 : 2 ^ (j + 1) ≤ 2 * u + 1 := by omega
-      rw [hF (2 * u) h1, hF (2 * u + 1) h2]; ring
-    have ih := foldN_half_zero x j rs.tail
-      (fun u ↦ F (2 * u + 1) + ((rs.headD default).α + (rs.headD default).β * x) * F (2 * u)) hF'
-    have hdrop : rs.tail.drop j = rs.drop (j + 1) := by cases rs <;> simp
-    rw [hdrop] at ih
-    exact ih
 
 theorem rnds_drop {M : Mem} {rc : List RndC} {rs : List (Whir.Rnd E2)} (h : RndsRep M rc rs) :
     ∀ k, RndsRep M (rc.drop k) (rs.drop k)
@@ -232,49 +82,6 @@ theorem rnds_drop {M : Mem} {rc : List RndC} {rs : List (Whir.Rnd E2)} (h : Rnds
     cases h with
     | nil => exact List.Forall₂.nil
     | cons _ ht => simpa using rnds_drop ht k
-
-theorem hs_foldGHalf {c : Ctx} {M : Mem} {z : C2} (hz : ev2 M z = 0) (x : C2) (j : ℕ)
-    (rc : List RndC) (rs : List (Whir.Rnd E2)) (hrep : RndsRep M rc rs)
-    (ls : List C2) (F : ℕ → E2) (hF : ∀ n < 2 ^ j, ev2 M (ls.getD n z) = F n)
-    (hZero : ∀ n, 2 ^ j ≤ n → F n = 0) :
-    Hs c M (foldGHalf z x j rc ls) fun r ↦ ev2 M r = foldN (ev2 M x) (j + 1) rs F 0 := by
-  unfold foldGHalf
-  obtain ⟨ha, hb, _⟩ := rnds_head hz (rnds_drop hrep j)
-  refine hs_bind (hs_foldG hz x j rc rs hrep ls F hF) fun v hv ↦
-    hs_bind (hs2_mul _ x _) fun cc hcc ↦ hs_mono (hs2_mul cc v z) fun r hr ↦ ?_
-  rw [hr, hz, add_zero, hcc, ha, hb, hv, foldN_half_zero (ev2 M x) j rs F hZero]
-
-def valAtW128Half (z one : C2) (k : List C2 × List C2) (κ : ℕ) (rc : List RndC)
-    (hi : List C2) (pc : Cell) (r : List (Option ℕ)) : BM (C2 × List C2) :=
-  vChain z k.1 (max (κ + 1) 7 - 1) 0 ⟨pc, z.re⟩ >>= fun ws ↦
-  mapB (fun i ↦ nStep z (k.2.getD i z) (ws.getD i z)) (List.range (max (κ + 1) 7)) >>= fun nws ↦
-  mapB (novG z one nws) (List.range 7) >>= fun novs ↦
-  g2Dot z ((List.range 7).map fun s ↦ (hi.getD s z, novs.getD s z)) >>= fun d ↦
-  g2Mul (nws.getD κ z) d z >>= fun hv ↦
-  foldGHalf z ⟨pc, z.re⟩ 6 rc ((List.range 64).map (laneC128 true z.re r)) >>= fun fv ↦
-  g2Add fv hv >>= fun o ↦ pure (o, nws)
-
-def valsGenW128Half (_h κ : ℕ) (rc : List RndC) (hi : List C2) (ps : List Cell)
-    (rows : List (List (Option ℕ))) (gate : Cell) : BM (List C2 × List (List C2)) :=
-  valsPre κ 7 gate >>= fun e ↦
-    mapB (fun k ↦ valAtW128Half e.1 e.2.1 e.2.2 κ rc hi (ps.getD k gate) (rows.getD k []))
-      (List.range ps.length) >>= fun prs ↦ pure (prs.map Prod.fst, prs.map Prod.snd)
-
-/-- Three-quarter 7-round fold (`ls[96..127] = 0`, `Mask96` `768 B` L0 leaf): folds `ls[0..63]` in 6 rounds,
-folds `ls[64..95]` in 5 rounds and scales once by `β_5·x + α_5`, then combines with round 6 (`β_6·x + α_6`).
-Saves `31` `E2` multiplications per L0 opening (`-3,300+ u64` = `-6,600+ u32` in `Leaf4` `com0`)! -/
-def foldGThreeQuarter (z x : C2) (rc : List RndC) (ls : List C2) : BM C2 := do
-  let v0 ← foldG z x 6 rc (ls.take 64)
-  let v2 ← foldG z x 5 rc (ls.drop 64)
-  let c5 ← g2Mul ((rc.drop 5).headD (zR z)).β x ((rc.drop 5).headD (zR z)).α
-  let v1 ← g2Mul c5 v2 z
-  let c6 ← g2Mul ((rc.drop 6).headD (zR z)).β x ((rc.drop 6).headD (zR z)).α
-  g2Mul c6 v0 v1
-
-private theorem foldN_step_shift (x : E2) : ∀ (j : ℕ) (rs : List (Whir.Rnd E2)) (F : ℕ → E2) (u : ℕ),
-    foldN x (j + 1) rs F u =
-      foldN x j rs.tail (fun v ↦ F (2 * v + 1) + ((rs.headD default).α + (rs.headD default).β * x) * F (2 * v)) u :=
-  fun _ _ _ _ => rfl
 
 private theorem foldN_split_top (x : E2) : ∀ (j : ℕ) (rs : List (Whir.Rnd E2)) (F : ℕ → E2) (u : ℕ),
     foldN x (j + 1) rs F u =
@@ -317,69 +124,6 @@ private theorem foldN_shift_base (x : E2) : ∀ (j : ℕ) (rs : List (Whir.Rnd E
     change foldN x j rs.tail _ u = foldN x j rs.tail F' (k + u)
     rw [hfn]
     exact foldN_shift_base x j rs.tail F' k u
-
-theorem foldN_three_quarter (x : E2) (rs : List (Whir.Rnd E2)) (F : ℕ → E2)
-    (hZero : ∀ n, 96 ≤ n → F n = 0) :
-    foldN x 7 rs F 0 =
-      (((rs.drop 6).headD default).β * x + ((rs.drop 6).headD default).α) * foldN x 6 rs F 0 +
-      (((rs.drop 5).headD default).β * x + ((rs.drop 5).headD default).α) * foldN x 5 rs (fun n ↦ F (64 + n)) 0 := by
-  have h7 := foldN_split_top x 6 rs F 0
-  have h6 := foldN_split_top x 5 rs F 1
-  have hz3 : foldN x 5 rs F 3 = 0 := foldN_zero_range x 5 rs F 3 (fun n hn _ => hZero n (by omega))
-  have hsh : foldN x 5 rs (fun n ↦ F (64 + n)) 0 = foldN x 5 rs F 2 := by
-    simpa using foldN_shift_base x 5 rs F 2 0
-  rw [h7, h6, hz3, hsh]; ring
-
-theorem hs_foldGThreeQuarter {c : Ctx} {M : Mem} {z : C2} (hz : ev2 M z = 0) (x : C2)
-    (rc : List RndC) (rs : List (Whir.Rnd E2)) (hrep : RndsRep M rc rs)
-    (ls : List C2) (F : ℕ → E2) (hF : ∀ n < 96, ev2 M (ls.getD n z) = F n)
-    (hZero : ∀ n, 96 ≤ n → F n = 0) :
-    Hs c M (foldGThreeQuarter z x rc ls) fun r ↦ ev2 M r = foldN (ev2 M x) 7 rs F 0 := by
-  unfold foldGThreeQuarter
-  obtain ⟨ha5, hb5, _⟩ := rnds_head hz (rnds_drop hrep 5)
-  obtain ⟨ha6, hb6, _⟩ := rnds_head hz (rnds_drop hrep 6)
-  have hF0 : ∀ n < 2 ^ 6, ev2 M ((ls.take 64).getD n z) = F n := by
-    intro n hn
-    have hlt : n < 64 := by omega
-    by_cases hlen : n < ls.length
-    · rw [List.getD_eq_getElem _ _ (by simp; omega), List.getElem_take,
-        ← List.getD_eq_getElem _ _ hlen]
-      exact hF n (by omega)
-    · rw [List.getD_eq_default (ls.take 64) z (by simp; omega),
-        ← hF n (by omega), List.getD_eq_default ls z (by omega)]
-  have hF2 : ∀ n < 2 ^ 5, ev2 M ((ls.drop 64).getD n z) = F (64 + n) := by
-    intro n hn
-    have hlt : 64 + n < 96 := by omega
-    by_cases hlen : 64 + n < ls.length
-    · rw [List.getD_eq_getElem _ _ (by simp; omega), List.getElem_drop,
-        ← List.getD_eq_getElem _ _ hlen]
-      exact hF (64 + n) hlt
-    · rw [List.getD_eq_default (ls.drop 64) z (by simp; omega),
-        ← hF (64 + n) hlt, List.getD_eq_default ls z (by omega)]
-  refine hs_bind (hs_foldG hz x 6 rc rs hrep (ls.take 64) F hF0) fun v0 hv0 ↦
-    hs_bind (hs_foldG hz x 5 rc rs hrep (ls.drop 64) (fun n ↦ F (64 + n)) hF2) fun v2 hv2 ↦
-    hs_bind (hs2_mul _ x _) fun c5 hc5 ↦
-    hs_bind (hs2_mul c5 v2 z) fun v1 hv1 ↦
-    hs_bind (hs2_mul _ x _) fun c6 hc6 ↦
-    hs_mono (hs2_mul c6 v0 v1) fun r hr ↦ ?_
-  rw [hr, hv1, hz, add_zero, hc5, hc6, ha5, hb5, ha6, hb6, hv0, hv2,
-    foldN_three_quarter (ev2 M x) rs F hZero]
-
-def valAtW128ThreeQuarter (z one : C2) (k : List C2 × List C2) (κ : ℕ) (rc : List RndC)
-    (hi : List C2) (pc : Cell) (r : List (Option ℕ)) : BM (C2 × List C2) :=
-  vChain z k.1 (max (κ + 1) 7 - 1) 0 ⟨pc, z.re⟩ >>= fun ws ↦
-  mapB (fun i ↦ nStep z (k.2.getD i z) (ws.getD i z)) (List.range (max (κ + 1) 7)) >>= fun nws ↦
-  mapB (novG z one nws) (List.range 7) >>= fun novs ↦
-  g2Dot z ((List.range 7).map fun s ↦ (hi.getD s z, novs.getD s z)) >>= fun d ↦
-  g2Mul (nws.getD κ z) d z >>= fun hv ↦
-  foldGThreeQuarter z ⟨pc, z.re⟩ rc ((List.range 96).map (laneC128 true z.re r)) >>= fun fv ↦
-  g2Add fv hv >>= fun o ↦ pure (o, nws)
-
-def valsGenW128ThreeQuarter (_h κ : ℕ) (rc : List RndC) (hi : List C2) (ps : List Cell)
-    (rows : List (List (Option ℕ))) (gate : Cell) : BM (List C2 × List (List C2)) :=
-  valsPre κ 7 gate >>= fun e ↦
-    mapB (fun k ↦ valAtW128ThreeQuarter e.1 e.2.1 e.2.2 κ rc hi (ps.getD k gate) (rows.getD k []))
-      (List.range ps.length) >>= fun prs ↦ pure (prs.map Prod.fst, prs.map Prod.snd)
 
 /-- Compact `N`-word level-0 cell reader (`N - 1 - s`, matching `lane4KTree96` for `N = 96` and
 `lane4KContig 98` for `N = 98` with zero dummy padding `none`s). -/
@@ -721,49 +465,6 @@ theorem qsigLeaf4_sound {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {sb : ℕ} {so
   obtain ⟨hsig, hchild⟩ := qsigNoSl_sound hln hS hg hks hbits hinj
   exact ⟨hsig, hchild, hdrCopyLeaf4_spec hc hg⟩
 
-/-- `K9`-safe header & binding soundness of honest 2-child `qsigPure4` (`b ∈ {1, 2}`, `n = 0`, `vk' = vk`,
-`cL = y_447`, and `qsigW` walk holds): zero bare tuple projections in theorem type. -/
-theorem qsigPure4_sound {c : Ctx} {M : Mem} {p : Ptr} {I : SigIn} {sb : ℕ} {so : SigOut}
-    (h : Ok c M (qsigPure4 I sb) p) (hg : M.k I.flag = 1) (hso : (qsigPure4 I sb p).1 = so) :
-    (∀ pr ∈ Lvm6.Q.hdrPairs6 I.hd sb, M.k pr.1 = M.k pr.2) ∧
-      M.k (sb + Lvm6.Q.hdrW 0) = magicInner4K ∧
-      (M.k (sb + Lvm6.Q.hdrW 1) = w64 1 ∨ M.k (sb + Lvm6.Q.hdrW 1) = w64 2) ∧
-      M.k (I.hd + 13) = 0 ∧
-      (∀ l < 4, M.k (I.hd + 1 + l) = M.k (I.vk + l)) ∧
-      (∀ l < 4, M.k (I.cL + l) = M.k (I.ys + 4 * 447 + l)) ∧
-      (∃ qW, Ok c M (qsigW I so.pre) qW ∧ (qsigW I so.pre qW).1 = so) := by
-  subst hso
-  unfold qsigPure4 at h
-  obtain ⟨h1, h, e1⟩ := Lvm.QSig.ok_bind' h
-  obtain ⟨h2, h, e2⟩ := Lvm.QSig.ok_bind' h
-  obtain ⟨h3, h, e3⟩ := Lvm.QSig.ok_bind' h
-  obtain ⟨q4, h4, h⟩ := ok_bind h
-  obtain ⟨q5, h5, h⟩ := ok_bind h
-  obtain ⟨q6, h6, h⟩ := ok_bind h
-  obtain ⟨q7, h7, h⟩ := ok_bind h
-  obtain ⟨q8, h8, -⟩ := ok_bind h
-  have hhdr := hdrCopyPure4_spec h1 hg
-  have hvk : ∀ l < 4, M.k (I.hd + 1 + l) = M.k (I.vk + l) := fun l hl => by
-    obtain ⟨q, hq⟩ := ok_seqAll _ _ h7 _ (List.mem_map.mpr ⟨l, List.mem_range.mpr hl, rfl⟩)
-    exact assertEqKK_spec hq.1 hq.2 hg
-  have hcL : ∀ l < 4, M.k (I.cL + l) = M.k (I.ys + 4 * 447 + l) := fun l hl => by
-    obtain ⟨q, hq⟩ := ok_seqAll _ _ h8 _ (List.mem_map.mpr ⟨l, List.mem_range.mpr hl, rfl⟩)
-    exact assertEqKK_spec hq.1 hq.2 hg
-  have hE : (qsigPure4 I sb p).1 =
-      (qsigW I (gPre I (p.adv (hdrCopyPure4 I.hd sb I.flag p).2)).1
-        ((p.adv (hdrCopyPure4 I.hd sb I.flag p).2).adv
-          (gPre I (p.adv (hdrCopyPure4 I.hd sb I.flag p).2)).2)).1 := by
-    rw [qsigPure4]
-    exact e1.trans (e2.trans (e3.trans (by simp only [out_bind_eq, pure_apply_eq])))
-  have hpre : (qsigW I (gPre I (p.adv (hdrCopyPure4 I.hd sb I.flag p).2)).1
-      ((p.adv (hdrCopyPure4 I.hd sb I.flag p).2).adv
-        (gPre I (p.adv (hdrCopyPure4 I.hd sb I.flag p).2)).2)).1.pre =
-      (gPre I (p.adv (hdrCopyPure4 I.hd sb I.flag p).2)).1 := by
-    unfold qsigW
-    simp only [out_bind_eq, pure_apply_eq]
-  rw [hE, hpre]
-  exact ⟨hhdr.1, hhdr.2.1, hhdr.2.2.1, hhdr.2.2.2, hvk, hcL, _, h3, rfl⟩
-
 /-! ## 4. Exact 4-ary Stream Lane Walk (`Geo4`) & Opening Row Readers (`canonOpenRows4`) -/
 
 /-- Exact stream lane step of one `Item4` (with `cap4` emitting 4 chunks of `73` words = `292` words). -/
@@ -829,20 +530,6 @@ def canonOpenRow4 (o : Open4Q) (wd b k : ℕ) : List (Option ℕ) :=
 
 def canonOpenRows4 (o : Open4Q) (wd b : ℕ) : List (List (Option ℕ)) :=
   (List.range o.t).map (canonOpenRow4 o wd b)
-
-/-- 4-ary `lv = 6` mid-level WHIR check reading directly from exact `Geo4` item lanes & `Open4Q` rows. -/
-def levelGenW4 {kq : ℕ} (ℓ ko _t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → BM (List Cell))
-    (valsGW : List RndC → List C2 → List Cell → List (List (Option ℕ)) → Cell →
-      BM (List C2 × List (List C2)))
-    (aRnd aHi aOod aPos aLam : ℕ) (o : Open4Q) (eOpen wdI : ℕ) (gate : Cell) :
-    BM (List RndC × TailOutC × List (List C2)) :=
-  roundsGen 16 ℓ aRnd gate >>= fun rc ↦
-  posG (fun j ↦ ansAt aPos j) gate >>= fun ps ↦
-  valsGW rc ((List.range ℓ).map fun j ↦ ld2 (aHi + 2 * j)) ps
-    (canonOpenRows4 o wdI (eOpen + 1)) gate >>= fun r ↦
-  pure (rc, ⟨(List.range ℓ).map fun j ↦ ld2 (aHi + 2 * j),
-    List.ofFn (fun j : Fin (ko + 1) ↦ ansAt aOod j),
-    ld2 (aOod + 9 * ko), ps, ansAt aLam 0, r.1⟩, r.2)
 
 /-- 4-ary `lv = 6` final-level WHIR check reading directly from exact `Geo4` item lanes & `Open4Q` rows. -/
 def finGen4 {kq : ℕ} (nf κ ℓ : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → BM (List Cell))
@@ -946,10 +633,6 @@ def ksCDInner4 : Lvm6.KSP.KSCells :=
 
 def ksPInner4 (copy : ℕ) (isB2 : Bool) : Lvm6.KSP.KSParams :=
   (ksTInner4 copy isB2).params ksCDInner4
-
-theorem ksPInner4_ok :
-    (ksPInner4 0 false).Ok ∧ (ksPInner4 0 true).Ok ∧ (ksPInner4 1 false).Ok := by
-  decide
 
 def ksWOf4 (copy : ℕ) (isB2 : Bool) (lay : Lay) : ℕ → ℕ :=
   Lvm6.KSP.ksWOf (ksPInner4 copy isB2) lay
@@ -1493,10 +1176,6 @@ def sig2ClaimG (ry : List C2) (ty isB2 : C2) (bgL bgP : ℕ) (x : List C2) (gate
   let w01 ← g2Mul ty c1 w0
   g2Mul eLo w01 z
 
-/-- Shift region targets by `δ` for Copy 1 placement on `Pure4`'s `M = 21` stack. -/
-def shiftQs (δ : ℕ) (qs : List (ℕ × ℕ × ℕ)) : List (ℕ × ℕ × ℕ) :=
-  qs.map fun q ↦ (q.1, q.2.1, q.2.2 + δ)
-
 /-- 2-copy region claim (`.com` or `.ks`), switching `Copy 0` between `qsL` (`b = 1`) and `qsP` (`b = 2`)
 via `isB2`, with `Copy 1` using `qs1` and weighted by `(1 + ty) * w0 + ty * w1`! -/
 def reg2ClaimG (ry : List C2) (ty isB2 : C2) (qsL qsP qs1 : List (ℕ × ℕ × ℕ))
@@ -1579,20 +1258,6 @@ def ccGoPure4 (o : PureOutE) (layL layP : Lay) (B : ℕ) (gate : Cell) : BM Unit
     (geoPure4.laneAt i1Rnd) (geoPure4.laneAt i1Sc) (geoPure4.laneAt i1Pos)
     (geoPure4.laneAt i1Sum) o1 (eLane6 planPure4_t7 o1.i0) 64 s1 gate
   pure ()
-
-/-- **Kernel-verified stream lane alignment of 2-child `Pure4` & `Leaf4`** (`spItemsD8`, `ksLinkG6_2`,
-`ty6_2`, `ring`, 2-OOD `D 28 -> E 2`, and terminal 9-round sumcheck `i1Sum`):
-guarantees ZERO lane offset bugs between `Geo4` and `ccGoLeaf4` / `ccGoPure4`! -/
-theorem pure4_lanes_aligned :
-    aLinkPure4 + 350 = aTyPure4 ∧
-    aA2 aTyPure4 + 130 = geoPure4.laneAt iR_P4 ∧
-    geoLeaf4.itAt (iO_L4 + 24) = .D 28 ∧
-    geoLeaf4.itAt (iO_L4 + 25) = .E 2 ∧
-    geoLeaf4.itAt (iO_L4 + 48) = .E 2 ∧
-    geoPure4.itAt (iO_P4 + 24) = .D 28 ∧
-    geoPure4.itAt (iO_P4 + 25) = .E 2 ∧
-    geoPure4.itAt (iO_P4 + 48) = .E 2 := by
-  decide +kernel
 
 /-- **Complete deployed honest 2-child `Pure4` (`b ∈ {1, 2}`) circuit (`famPure4`)**:
 ZERO `treeG6 18`, `pure4E` (`spG6MultiD8 12` `S = 3, D = 8` explicit `Y` + 2-half `ksLinkG6_2` + 2-child
@@ -1698,43 +1363,5 @@ def inKInner4 : List (ℕ × ℕ × YSrc) :=
    (ccbC, ccbC + 2 ^ 13, .com)]
 
 def inLanesInner4 : List ℕ := [1, 1, 1, 17, 4, 4, 1, 1, 1, 1]
-
-/-- Static QLT alias finder for `qltLoop`: aliases the 9 `.readd sbC 16` rows (`t = 7..15`) to
-their exact stream targets `e₁ + 0..4` and `e₂ + 0..3` from `qltEntries6F P lay` (padded to `2^lay.aQ`). -/
-def qltAliasOf (Q : Program) (P : List PE6) (lay : Layout6) (b t : ℕ) : Option (List ℕ) :=
-  match Q.blocks[b]? with
-  | none => none
-  | some B =>
-    match B.tpl[t]? with
-    | some ⟨.readd lo m, .K, _⟩ =>
-      if lo == lay.sb && m == lay.m && B.dims == [lay.aQ] then
-        let E := Lvm6.Q.qltEntries6F P lay
-        let pad := E ++ List.replicate (2 ^ lay.aQ - E.length) (lay.sb, lay.sb + 1, 0)
-        if 7 ≤ t && t ≤ 11 then
-          some (pad.map fun e ↦ e.1 + (t - 7))
-        else if 12 ≤ t && t ≤ 15 then
-          some (pad.map fun e ↦ e.2.1 + (t - 12))
-        else none
-      else none
-    | _ => none
-
-/-- Full `LSpec` of `Leaf4_t8` (`b = 0`) for `Lvm6.LayI.mkLayI`. -/
-def specLeaf4 : LSpec where
-  inK      := inKInner4
-  aliasOf  := qltAliasOf progLeaf4 planLeaf4_t8 lay6Leaf4
-  auxWords := auxWordsOfInner4 powAnsLeaf4 (bitsSpecsLeaf4 soRLeaf4)
-  auxOf    := auxOfInner4 powAnsLeaf4 (bitsSpecsLeaf4 soRLeaf4)
-  cst      := cstOfLeaf4
-  inLanes  := inLanesInner4
-
-/-- Full `LSpec` of honest 2-child `Pure4` (`b ∈ {1, 2}`) for `Lvm6.LayI.mkLayI`
-(parameterized by fixed `Leaf4` layout `layL` and seed `Pure4` layout `layP`). -/
-def specPure4 (layL layP : Lay) : LSpec where
-  inK      := inKInner4
-  aliasOf  := qltAliasOf (progPure4 layL layP) planPure4_t7 lay6Pure4
-  auxWords := auxWordsOfInner4 powAnsPure4 (bitsSpecsPure4 (soRPure4 layL layP))
-  auxOf    := auxOfInner4 powAnsPure4 (bitsSpecsPure4 (soRPure4 layL layP))
-  cst      := cstOfPure4
-  inLanes  := inLanesInner4
 
 end Lvm6.Inner4Ary

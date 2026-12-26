@@ -7,8 +7,6 @@ import PackedBundle0304
 
 section ScopePackedBEEPPureLayer
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Adaptive.DensePruning Finset Polynomial LeanVM.Parameters Recovery Chain
@@ -52,8 +50,6 @@ end ScopePackedBEEPPureLayer
 
 section ScopePackedLatePool
 
-
-
 namespace Packed674.Late
 open RecursionFast Lvm.Bip Lvm.FS Finset Machine Machine.Chain
 open scoped Classical
@@ -95,7 +91,6 @@ theorem ordinary_mem (cap : L.length ≤ logCap) (hi : i < L.length) (ha : h L[i
   apply lt_of_lt_of_le (active_lt hi (show always (L.take i) L[i].1 from trivial))
   exact (card_filter_le _ _).trans ((card_range _).le.trans cap)
 
-
 def charges (l : Layer) (L : Log) := indices always (paid l) logCap L
 
 def obligation (k : Fin 3) (target : Target) (L : Log) (i j : Nat) : Option Digest :=
@@ -114,9 +109,6 @@ theorem charge_bound (safe : ¬Bad L) (l : Layer) :
     (charges l L).card ≤ passing l :=
   le_of_not_gt fun h => safe ⟨l,layer_mem l,h⟩
 
-@[simp] theorem pool_nil (k : Fin 3) (target : Target) (i : Nat) : pool k target [] i = ∅ := by
-  simp [pool,charges,indices]
-
 theorem pool_bound (target : Target) (hi : i ∈ band (tree k)) :
     (pool k target L i).card ≤ load (tree k) i.log2 := by
   unfold pool
@@ -127,10 +119,6 @@ theorem pool_bound (target : Target) (hi : i ∈ band (tree k)) :
     have one (j : Nat) : (obligation k target L i j).toFinset.card ≤ 1 := by
       cases obligation k target L i j <;> simp
     simpa using sum_le_sum (s := charges (tree k) L) (fun j _ => one j)
-
-theorem pool_price (target : Target) (hi : i ∈ band (tree k)) :
-    (pool k target L i).card * 2^139 ≤ 10 * 2^(8 * (tree k).width i) :=
-  (Nat.mul_le_mul_right _ (pool_bound target hi)).trans (load_price hi)
 
 open Lvm.Bip Multiproof.TruncatedMerkle
 open scoped NNReal
@@ -145,9 +133,6 @@ end Packed674.Late
 end ScopePackedLatePool
 
 section ScopePackedHistoryPost
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -223,11 +208,9 @@ theorem post_layer {seedCur endSeed cur last : Wire.Cursor} {b : Block}
 end
 end Packed674.Machine
 
-
 end ScopePackedHistoryPost
 
 section ScopePackedBEEPGridTrace
-
 
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.V
@@ -326,7 +309,6 @@ end ScopePackedBEEPGridTrace
 
 section ScopePackedBEEPGridLayout
 
-
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.V
 open Machine
@@ -356,8 +338,6 @@ end Packed674.BEEP.Grid
 end ScopePackedBEEPGridLayout
 
 section ScopePackedBEEPFourAt
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -392,8 +372,6 @@ end Packed674.Machine.Chain
 end ScopePackedBEEPFourAt
 
 section ScopePackedBEEPDrawPoly
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -443,8 +421,6 @@ end ScopePackedBEEPDrawPoly
 
 section ScopePackedChronology
 
-
-
 namespace Packed674.Binding
 open RecursionFast Lvm Lvm.FS Lvm.Bip Multiproof.TruncatedMerkle Machine Machine.Chain BEEP Layer Finset
 open scoped NNReal Classical
@@ -456,20 +432,20 @@ variable {L pre tail t : Log} {q : ByteArray} {a root : Digest} {k : Fin 3} {i :
     {req : Request} {v : Proof} {initial : Digest × Array Packed674.Sample} {c w : Wire.Cursor}
     {j : Fin L.length}
 
-
 theorem request_ne (l : Layer) (req : Request) (node : l.NodeRequest i q) : q ≠ req.query := by
   have sm : req.query.size ≤ 40 := by
     rw [Request.query,ByteArray.size_append,
       show (digestBytes req.state).size = 32 from req.state.size_toArray,Request.nonce,ByteArray.size_extract]
     omega
-  have len : q.size = 69 ∨ q.size = 261 := by
+  have len : IsMerkleSize q.size := by
     rcases node with ⟨x,y,rfl⟩|⟨row,len,rfl⟩
     · exact .inl (pair_length l i x y)
     · right
       rw [ByteArray.size_append,len,show (l.header i).size = 5 by simp [Layer.header,ByteArray.size]]
+      cases l <;> decide
   intro eq
   rw [eq] at len
-  omega
+  exact (Nat.not_lt_of_ge sm) len.gt_request
 
 theorem paid_draw {ps : List Nat} {last : Digest}
     (draw : ((tree k).draw req.state req.nonce).runLog L = some (some (ps,last))) :
@@ -512,7 +488,6 @@ end ScopePackedChronology
 
 section ScopePackedLateAdmission
 
-
 namespace Packed674.Late
 open RecursionFast Lvm.FS Finset Machine Machine.Chain
 open scoped Classical
@@ -545,8 +520,6 @@ end Packed674.Late
 end ScopePackedLateAdmission
 
 section ScopePackedRetro
-
-
 
 namespace Packed674.Binding
 open RecursionFast Lvm.Bip Multiproof.TruncatedMerkle Machine Finset
@@ -598,11 +571,9 @@ theorem retro_bound (safe : ¬retro L) :
 end
 end Packed674.Binding
 
-
 end ScopePackedRetro
 
 section ScopePackedHistoryLayers
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -689,7 +660,6 @@ end ScopePackedHistoryLayers
 
 section ScopePackedBEEPEarlyDraw
 
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery Layer Polynomial Finset
@@ -734,9 +704,6 @@ end ScopePackedBEEPEarlyDraw
 
 section ScopePackedAdmit
 
-
-
-
 namespace Packed674.Binding
 open RecursionFast Lvm Lvm.FS Lvm.Bip Multiproof.TruncatedMerkle Machine Machine.Chain BEEP Layer Finset
 open scoped NNReal Classical
@@ -747,7 +714,6 @@ set_option maxRecDepth 7000
 variable {L pre tail t : Log} {q : ByteArray} {a root : Digest} {k : Fin 3} {i : Nat}
     {req : Request} {v : Proof} {initial : Digest × Array Packed674.Sample} {c w : Wire.Cursor}
     {j : Fin L.length}
-
 
 theorem charged (pos : 0 < i) (hi : i < 2*(tree k).count)
     (node : (tree k).NodeRequest i q) (short : (tree k).width i < 31)
@@ -803,8 +769,6 @@ end ScopePackedAdmit
 
 section ScopePackedRetroLaw
 
-
-
 namespace Packed674.Binding
 open RecursionFast Lvm Lvm.FS Lvm.Bip Multiproof.TruncatedMerkle Machine Machine.Chain BEEP Layer Finset
 open scoped NNReal Classical
@@ -812,7 +776,6 @@ noncomputable section
 set_option autoImplicit false
 set_option maxHeartbeats 650000
 set_option maxRecDepth 7000
-
 
 theorem retro_law : RetroLaw retro where
   empty := by rintro ⟨t,h,_⟩; simp at h
@@ -845,8 +808,6 @@ end Packed674.Binding
 end ScopePackedRetroLaw
 
 section ScopePackedHistoryStack
-
-
 
 namespace Packed674.Machine.Packet
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -886,7 +847,6 @@ end Packed674.Machine.Packet
 end ScopePackedHistoryStack
 
 section ScopePackedBEEPPacketDraw
-
 
 namespace Packed674.Machine.Packet
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -948,9 +908,6 @@ end Packed674.Machine.Packet
 end ScopePackedBEEPPacketDraw
 
 section ScopePackedBEEPLaterMix
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -1023,7 +980,6 @@ end Packed674.Machine
 end ScopePackedBEEPLaterMix
 
 section ScopePackedBEEPMixInput
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced

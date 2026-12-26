@@ -2,7 +2,6 @@ import Lvm6FormatInner4Ary
 import LvmWhirWeights
 import PackedBundle0049
 import RecursionFast.Library.PaperTheorem
-import MultiproofStrides
 import PackedBundle0154
 
 section BroadLvm6WhirInner4Ary
@@ -11,10 +10,6 @@ section BroadLvm6WhirInner4Ary
 -- executable 3-mode 4-ary `lv = 6` verifier `VInner4Fast` (`b = 0` leaf `1,213` queries, `b = 1` comb node `1,440`
 -- queries, `b = 2` tree-free pure node `907` queries; query bound `<= 1,440 <= qVlvm = 16,384`), and
 -- knowledge-soundness theorems `ks_inner4_96`, `ks_inner4_120`, `ks_inner4_active` via `RecursionFast.KState.ks`.
-
-
-
-
 
 set_option autoImplicit false
 
@@ -33,148 +28,6 @@ open scoped NNReal ENNReal
 
 /-- Exact fold budget at `gFold = 16` for `VInner4` (`epsIBNum4_120 = 1895`, valid for BOTH `2^120` and `2^96`). -/
 def foldNeedInner4 : ℕ := 60640
-
-/-- Level-0 mid ladder for `VInner4_2220` (`b ∈ {0, 1}`, `M = 22`, `κ = [15, 9]`, `fold = [7, 6]`,
-`ht = [22, 20]`, `q = [30, 20]`, `c = [5, 6]`, `kq = [5, 3]`, `gFold = 16`, `gQuery = [24, 20]`, `gLam = 15`). -/
-noncomputable def midInner4_2220 : MidLvS E2 WtE (2 ^ 22) 7 (2 ^ 20) 6 :=
-  midE2L 112 112 (2 ^ 48) (2 ^ 64) (2 ^ 40) (2 ^ 49) foldNeedInner4 128
-    whir4_2220.levels 14 7 22 9 6 20 5 30 5 (24174 - 6)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-
-/-- Level-1 final ladder for `VInner4_2220` (`b ∈ {0, 1}`, `κ₁ = 9`, `fold₁ = 6`, `ht₁ = 20`, `q₁ = 20`). -/
-noncomputable def finInner4_2220 : FinLvS E2 WtE (2 ^ 20) 6 :=
-  finE2L 112 (2 ^ 48) (2 ^ 44) foldNeedInner4
-    whir4_2220.levels 9 6 20 3 20 6
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num)
-
-/-- Complete 2-level WHIR ladder for `VInner4_2220` (`b ∈ {0, 1}`, `M = 22`). -/
-noncomputable def ladInner4_2220 : LadS E2 WtE (2 ^ 22) 7 :=
-  .mid midInner4_2220 (.fin finInner4_2220)
-
-private theorem ladInner4_2220_ok_of {p : LogCapProfile} (hpL : p.ledgerOK = true)
-    (h1895 : 1895 ≤ p.epsIBNum) :
-    LadOKS p.εIB_enn ladInner4_2220 (372940 - 7) := by
-  have hcheck0 : levelCheckB whir4_2220.levels 0 foldNeedInner4 = true := by decide +kernel
-  have hcheck1 : levelCheckB whir4_2220.levels 1 foldNeedInner4 = true := by decide +kernel
-  have hadmF : 2048 * foldNeedInner4 * 2 ^ 48 ≤ p.epsIBNum * 2 ^ 64 := by
-    have h0 : 2048 * foldNeedInner4 * 2 ^ 48 ≤ 1895 * 2 ^ 64 := by decide
-    exact h0.trans (Nat.mul_le_mul_right _ h1895)
-  have hgap1 : 2 ^ 20 * (2 ^ 9 - 1 + 6) < (24174 - 6) * (24174 - 6) := by decide
-  have hood0 : 2048 * (jl (2 ^ 20) (24174 - 6) (2 ^ 9 - 1 + 6) *
-      (jl (2 ^ 20) (24174 - 6) (2 ^ 9 - 1 + 6) - 1) / 2) * (14 + 1) ^ 2 * (2 ^ 64) ≤
-      p.epsIBNum * 2 ^ 192 := by
-    have h0 : 2048 * (jl (2 ^ 20) (24174 - 6) (2 ^ 9 - 1 + 6) *
-        (jl (2 ^ 20) (24174 - 6) (2 ^ 9 - 1 + 6) - 1) / 2) * (14 + 1) ^ 2 * (2 ^ 64) ≤
-        1895 * 2 ^ 192 := by decide +kernel
-    exact h0.trans (Nat.mul_le_mul_right _ h1895)
-  have hq0 : 2048 * 2 ^ 40 * (((lvOf whir4_2220.levels 0).2.2.2.1 - 1) ^ 30 * 2 ^ 128) ≤
-      p.epsIBNum * 2 ^ 64 * (2 ^ 22) ^ 30 := by
-    have h0 : 2048 * 2 ^ 40 * (((lvOf whir4_2220.levels 0).2.2.2.1 - 1) ^ 30 * 2 ^ 128) ≤
-        1895 * 2 ^ 64 * (2 ^ 22) ^ 30 := by decide +kernel
-    exact h0.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h1895))
-  have hq1 : 2048 * 2 ^ 44 * (((lvOf whir4_2220.levels 1).2.2.2.1 - 1) ^ 20 * 2 ^ 128) ≤
-      p.epsIBNum * 2 ^ 64 * (2 ^ 20) ^ 20 := by
-    have h0 : 2048 * 2 ^ 44 * (((lvOf whir4_2220.levels 1).2.2.2.1 - 1) ^ 20 * 2 ^ 128) ≤
-        1895 * 2 ^ 64 * (2 ^ 20) ^ 20 := by decide +kernel
-    exact h0.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h1895))
-  have hlam0 : 2048 * ((30 + 2) * jl (2 ^ 20) (24174 - 6) (2 ^ 9 - 1 + 6)) * 2 ^ 49 ≤
-      p.epsIBNum * 2 ^ 64 := by
-    have h0 : 2048 * ((30 + 2) * jl (2 ^ 20) (24174 - 6) (2 ^ 9 - 1 + 6)) * 2 ^ 49 ≤
-        1895 * 2 ^ 64 := by decide +kernel
-    exact h0.trans (Nat.mul_le_mul_right _ h1895)
-  have hm0 : MidOKS p.εIB_enn midInner4_2220 (372940 - 7) 1 (domE 20 (by norm_num))
-      (2 ^ 9 - 1 + 6) (wokE 9 6) :=
-    midOKS_2L hpL (by decide) le_rfl (by decide) (by decide) 14 7 22 9 6 20 5 30 5 (24174 - 6)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      hcheck0 hadmF (by decide) (by decide) (by decide) hgap1 hood0 hq0 hlam0
-  have hf1 : FinOKS p.εIB_enn finInner4_2220 (24174 - 6) :=
-    finOKS_2L hpL (by decide) (by decide) 9 6 20 3 20 6
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num)
-      hcheck1 hadmF (by decide) (by decide) (by decide) hq1
-  exact ⟨hm0, hf1⟩
-
-/-- `VInner4_2220` (`b ∈ {0, 1}`, `M = 22`) 2-level WHIR ladder soundness at `logCap = 2^96` (`2046·2^-139`). -/
-theorem ladInner4_2220_ok_96 : LadOKS profile4_96.εIB_enn ladInner4_2220 (372940 - 7) :=
-  ladInner4_2220_ok_of profile4_96_ledger_ok (by decide)
-
-/-- `VInner4_2220` (`b ∈ {0, 1}`, `M = 22`) 2-level WHIR ladder soundness at `logCap = 2^120` (`1895·2^-139`). -/
-theorem ladInner4_2220_ok_120 : LadOKS profile4_120.εIB_enn ladInner4_2220 (372940 - 7) :=
-  ladInner4_2220_ok_of profile4_120_ledger_ok (by decide)
-
-/-- Level-0 mid ladder for `b = 2` tree-free pure-node Step 15 (`M = 20`, `κ = [14, 9]`, `fold = [6, 5]`,
-`ht = [22, 20]`, `q = [27, 20]`, `c = [5, 6]`, `kq = [5, 3]`, `L0 = 64 u64 = 512 B`, `L1 = 32 E2 = 512 B`). -/
-noncomputable def midInner4_2220_pure : MidLvS E2 WtE (2 ^ 22) 6 (2 ^ 20) 5 :=
-  midE2L 64 64 (2 ^ 48) (2 ^ 64) (2 ^ 40) (2 ^ 49) foldNeedInner4 64
-    whir4_2220_pure.levels 13 6 22 9 5 20 5 27 5 (24151 - 5)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-
-/-- Level-1 final ladder for `b = 2` pure-node Step 15 (`κ₁ = 9`, `fold₁ = 5`, `ht₁ = 20`, `q₁ = 20`). -/
-noncomputable def finInner4_2220_pure : FinLvS E2 WtE (2 ^ 20) 5 :=
-  finE2L 64 (2 ^ 48) (2 ^ 44) foldNeedInner4
-    whir4_2220_pure.levels 9 5 20 3 20 6
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num)
-
-/-- Complete 2-level WHIR ladder for `b = 2` tree-free pure-node Step 15 (`M = 20`). -/
-noncomputable def ladInner4_2220_pure : LadS E2 WtE (2 ^ 22) 6 :=
-  .mid midInner4_2220_pure (.fin finInner4_2220_pure)
-
-private theorem ladInner4_2220_pure_ok_of {p : LogCapProfile} (hpL : p.ledgerOK = true)
-    (h1895 : 1895 ≤ p.epsIBNum) :
-    LadOKS p.εIB_enn ladInner4_2220_pure (264227 - 6) := by
-  have hcheck0 : levelCheckB whir4_2220_pure.levels 0 foldNeedInner4 = true := by decide +kernel
-  have hcheck1 : levelCheckB whir4_2220_pure.levels 1 foldNeedInner4 = true := by decide +kernel
-  have hadmF : 2048 * foldNeedInner4 * 2 ^ 48 ≤ p.epsIBNum * 2 ^ 64 := by
-    have h0 : 2048 * foldNeedInner4 * 2 ^ 48 ≤ 1895 * 2 ^ 64 := by decide
-    exact h0.trans (Nat.mul_le_mul_right _ h1895)
-  have hgap1 : 2 ^ 20 * (2 ^ 9 - 1 + 5) < (24151 - 5) * (24151 - 5) := by decide
-  have hood0 : 2048 * (jl (2 ^ 20) (24151 - 5) (2 ^ 9 - 1 + 5) *
-      (jl (2 ^ 20) (24151 - 5) (2 ^ 9 - 1 + 5) - 1) / 2) * (13 + 1) ^ 2 * (2 ^ 64) ≤
-      p.epsIBNum * 2 ^ 192 := by
-    have h0 : 2048 * (jl (2 ^ 20) (24151 - 5) (2 ^ 9 - 1 + 5) *
-        (jl (2 ^ 20) (24151 - 5) (2 ^ 9 - 1 + 5) - 1) / 2) * (13 + 1) ^ 2 * (2 ^ 64) ≤
-        1895 * 2 ^ 192 := by decide +kernel
-    exact h0.trans (Nat.mul_le_mul_right _ h1895)
-  have hq0 : 2048 * 2 ^ 40 * (((lvOf whir4_2220_pure.levels 0).2.2.2.1 - 1) ^ 27 * 2 ^ 128) ≤
-      p.epsIBNum * 2 ^ 64 * (2 ^ 22) ^ 27 := by
-    have h0 : 2048 * 2 ^ 40 * (((lvOf whir4_2220_pure.levels 0).2.2.2.1 - 1) ^ 27 * 2 ^ 128) ≤
-        1895 * 2 ^ 64 * (2 ^ 22) ^ 27 := by decide +kernel
-    exact h0.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h1895))
-  have hq1 : 2048 * 2 ^ 44 * (((lvOf whir4_2220_pure.levels 1).2.2.2.1 - 1) ^ 20 * 2 ^ 128) ≤
-      p.epsIBNum * 2 ^ 64 * (2 ^ 20) ^ 20 := by
-    have h0 : 2048 * 2 ^ 44 * (((lvOf whir4_2220_pure.levels 1).2.2.2.1 - 1) ^ 20 * 2 ^ 128) ≤
-        1895 * 2 ^ 64 * (2 ^ 20) ^ 20 := by decide +kernel
-    exact h0.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h1895))
-  have hlam0 : 2048 * ((27 + 2) * jl (2 ^ 20) (24151 - 5) (2 ^ 9 - 1 + 5)) * 2 ^ 49 ≤
-      p.epsIBNum * 2 ^ 64 := by
-    have h0 : 2048 * ((27 + 2) * jl (2 ^ 20) (24151 - 5) (2 ^ 9 - 1 + 5)) * 2 ^ 49 ≤
-        1895 * 2 ^ 64 := by decide +kernel
-    exact h0.trans (Nat.mul_le_mul_right _ h1895)
-  have hm0 : MidOKS p.εIB_enn midInner4_2220_pure (264227 - 6) 1 (domE 20 (by norm_num))
-      (2 ^ 9 - 1 + 5) (wokE 9 5) :=
-    midOKS_2L hpL (by decide) le_rfl (by decide) (by decide) 13 6 22 9 5 20 5 27 5 (24151 - 5)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      hcheck0 hadmF (by decide) (by decide) (by decide) hgap1 hood0 hq0 hlam0
-  have hf1 : FinOKS p.εIB_enn finInner4_2220_pure (24151 - 5) :=
-    finOKS_2L hpL (by decide) (by decide) 9 5 20 3 20 6
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num) (by norm_num)
-      hcheck1 hadmF (by decide) (by decide) (by decide) hq1
-  exact ⟨hm0, hf1⟩
-
-/-- `b = 2` pure-node Step-15 (`M = 20`) 2-level WHIR ladder soundness at `logCap = 2^96`. -/
-theorem ladInner4_2220_pure_ok_96 : LadOKS profile4_96.εIB_enn ladInner4_2220_pure (264227 - 6) :=
-  ladInner4_2220_pure_ok_of profile4_96_ledger_ok (by decide)
-
-/-- `b = 2` pure-node Step-15 (`M = 20`) 2-level WHIR ladder soundness at `logCap = 2^120`. -/
-theorem ladInner4_2220_pure_ok_120 : LadOKS profile4_120.εIB_enn ladInner4_2220_pure (264227 - 6) :=
-  ladInner4_2220_pure_ok_of profile4_120_ledger_ok (by decide)
 
 /-! ### 1b. Honest 64-bit `K = GF(2^64)` 4-ary Lane Readers (`word4K`, `vals4K`, `fv4K`), `tailP2_4ary`, & `lad4P` -/
 
@@ -629,60 +482,6 @@ noncomputable def tailSpecU2_4ary {n n' m' : ℕ} {εmax : ℝ≥0∞}
     rw [ite_eq_left hpost]
   · exact le_rfl
 
-/-- **Exact 2-level 4-ary WHIR opening verifier program (`lad4P`)**:
-matches `Shape4.openPart2` 100% event-for-event (`tailP2_4ary` at L0, `finPS` + `chkE 2 9` at L1)! -/
-noncomputable def lad4P {n ℓ n' ℓ' : ℕ} (M : MidLvS E2 WtE n ℓ n' ℓ') (V : FinLvS E2 WtE n' ℓ')
-    (w : WtE.Wt (0 + ℓ)) (σ : E2) : VerifierProgram Bool :=
-  roundsPT chalE2T M.Tf ℓ >>= fun rs =>
-  tailP2_4ary M.L chalE2T M.ht M.wd M.i M.TQ M.TLam (M.vals rs) >>= fun o =>
-  finPS WtE chalE2T V.Fv V.Tf V.Tq V.i ℓ' V.fv V.chk
-    (M.wGlue (wFolds WtE ℓ rs w) o) (gluedCSum (foldsC ℓ rs σ) o.y o.y' o.lam o.cSum)
-
-/-- **Doom-calculus soundness of 2-level 4-ary `lad4P`**:
-from level-0 descent invariant (`TViol`) at threshold `a`, `lad4P` rejects with per-group escape `≤ εmax`! -/
-noncomputable def lad4Spec {n ℓ n' ℓ' : ℕ} {εmax : ℝ≥0∞}
-    (M : MidLvS E2 WtE n ℓ n' ℓ') (V : FinLvS E2 WtE n' ℓ') (a : ℕ)
-    (hM : MidOKS εmax M a V.i V.Fv.dom V.Fv.d V.WOK) (hV : FinOKS εmax V M.A')
-    (hTO : M.TO = 2 ^ 64)
-    (w : WtE.Wt (0 + ℓ)) (hw : M.WOK w) (σ : E2) :
-    Spec (lad4P M V w σ)
-      (fun h => (commits h).length = M.i + 1 ∧
-        TViol M.L.dom (M.word (commits h)) (WtE.den w) σ a M.L.d (fun _ => True))
-      (fun b _ => b = false) εmax 0 0 := by
-  unfold lad4P
-  refine ((roundsSpecJT (I := chalE2T) (dom := M.L.dom) (fun cs => cs.length = M.i + 1) M.Tf hM.hTf
-    M.par ℓ M.t₀
-    (fun s h1 h2 => hM.hpar s h1 h2) (fun s h1 h2 => hM.he s h1 h2) (fun s h1 h2 => hM.heT s h1 h2)
-    (fun s h1 h2 => hM.hchain s h1 h2)
-    M.word (WtE.den w) σ a hM.ha (fun _ _ => True)).mono (fun _ hp => hp) (fun _ _ hp => hp)
-    le_rfl le_rfl le_rfl).bind' fun rs => ?_
-  have heO : eOod2T M.L (2 ^ 64) (jl n' M.A' M.L.d') < 1 := hTO ▸ hM.heO
-  have heOT : eOod2T M.L (2 ^ 64) (jl n' M.A' M.L.d') ≤ εmax := hTO ▸ hM.heOT
-  refine ((tailSpecJ2_4ary M.L M.ht M.wd M.i M.TQ M.TLam hM.hTQ hM.hTLam (M.vals rs)
-    (fun _ => True)
-    (fun cs => foldsQ M.L.dom ℓ rs (M.word cs)) V.word
-    (WtE.den (wFolds WtE ℓ rs w)) (fun hi => hM.hWH w hw rs hi)
-    (foldsC ℓ rs σ) (aOut (fun s => (M.par s).A) a M.t₀ ℓ) M.A'
-    (fun _ _ => True)
-    (fun cs c hl _ => ⟨by rw [hM.hstab cs c hl], rfl, trivial⟩)
-    (fun h hl _ ps rows hans hi => hM.hread rs h hl ps rows hans hi)
-    hM.hgap heO heOT hM.heP hM.hePT hM.heL hM.heLT).mono
-    (fun _ hp => ⟨hp.1, trivial, by
-      rw [den_wFolds]
-      exact hp.2.mono le_rfl le_rfl fun U _ => pulls_true M.L.dom _ _ _ _ _ _ _ (fun _ => trivial) U⟩)
-    (fun _ _ h => h) le_rfl le_rfl le_rfl).bind' fun o => ?_
-  have hw' := hM.hglue w hw rs o
-  refine (finSpecS (I := chalE2T) (WI := WtE) V.Fv V.Tf V.Tq V.i ℓ' V.t₀ hV.hTf hV.hTq
-    V.par hV.hpar hV.he hV.heT hV.hchain V.fv V.chk V.word hV.hread
-    (M.wGlue (wFolds WtE ℓ rs w) o) (gluedCSum (foldsC ℓ rs σ) o.y o.y' o.lam o.cSum) M.A' hV.ha
-    (fun rs' s => hV.hchk _ _ hw' rs' s) hV.heF hV.heFT).mono
-    (fun _ hp => by
-      obtain ⟨⟨hl, -⟩, hT⟩ := hp
-      refine ⟨by rw [hl, hM.hi'], ?_⟩
-      rw [hM.den_wGlue w hw rs o, hM.hdom', hM.hd']
-      exact hT.mono le_rfl le_rfl fun _ _ _ => trivial)
-    (fun _ _ h => h) le_rfl le_rfl le_rfl
-
 /-! ### 1d. Deployed `Static-449` `Leaf4` (`L0 = 768 B Tree96`) & `Pure4` (`L0 = 784 B 98-lane`) 64-bit `K` Ladders -/
 
 /-- Level-0 mid ladder for `Static-449` `Leaf4` (`M = 21, ht = [22, 20], q = [27, 20], gQ = [21, 20]`,
@@ -743,8 +542,6 @@ private theorem ladLeaf4_t8_ok_of {p : LogCapProfile} (hpL : p.ledgerOK = true)
       hcheck1 hadmF (by decide) (by decide) (by decide) hq1
   exact ⟨hm0, hf1⟩
 
-theorem ladLeaf4_t8_ok_96  : LadOKS profile4_96.εIB_enn  ladLeaf4_t8 (264080 - 7) :=
-  ladLeaf4_t8_ok_of profile4_96_ledger_ok (by decide)
 theorem ladLeaf4_t8_ok_120 : LadOKS profile4_120.εIB_enn ladLeaf4_t8 (264080 - 7) :=
   ladLeaf4_t8_ok_of profile4_120_ledger_ok (by decide)
 
@@ -798,58 +595,8 @@ private theorem ladPure4_t7_ok_of {p : LogCapProfile} (hpL : p.ledgerOK = true)
       hcheck1 hadmF (by decide) (by decide) (by decide) hq1
   exact ⟨hm0, hf1⟩
 
-theorem ladPure4_t7_ok_96  : LadOKS profile4_96.εIB_enn  ladPure4_t7 (264080 - 7) :=
-  ladPure4_t7_ok_of profile4_96_ledger_ok (by decide)
 theorem ladPure4_t7_ok_120 : LadOKS profile4_120.εIB_enn ladPure4_t7 (264080 - 7) :=
   ladPure4_t7_ok_of profile4_120_ledger_ok (by decide)
-
-/-- Deployed 4-ary 2-level WHIR doom soundness (`lad4Spec`) for BOTH `Leaf4` (`Tree96`) and `Pure4` (`98`-lane)
-at BOTH `logCap = 2^96` and `logCap = 2^120`! -/
-theorem lad4Spec_deployed_all :
-    (∀ w, midLeaf4_t8.WOK w → ∀ σ, Nonempty (Spec (lad4P midLeaf4_t8 finLeaf4_t8 w σ)
-      (fun h => (commits h).length = 1 ∧
-        TViol midLeaf4_t8.L.dom (midLeaf4_t8.word (commits h)) (WtE.den w) σ (264080 - 7) midLeaf4_t8.L.d (fun _ => True))
-      (fun b _ => b = false) profile4_96.εIB_enn 0 0)) ∧
-    (∀ w, midLeaf4_t8.WOK w → ∀ σ, Nonempty (Spec (lad4P midLeaf4_t8 finLeaf4_t8 w σ)
-      (fun h => (commits h).length = 1 ∧
-        TViol midLeaf4_t8.L.dom (midLeaf4_t8.word (commits h)) (WtE.den w) σ (264080 - 7) midLeaf4_t8.L.d (fun _ => True))
-      (fun b _ => b = false) profile4_120.εIB_enn 0 0)) ∧
-    (∀ w, midPure4_t7.WOK w → ∀ σ, Nonempty (Spec (lad4P midPure4_t7 finLeaf4_t8 w σ)
-      (fun h => (commits h).length = 1 ∧
-        TViol midPure4_t7.L.dom (midPure4_t7.word (commits h)) (WtE.den w) σ (264080 - 7) midPure4_t7.L.d (fun _ => True))
-      (fun b _ => b = false) profile4_96.εIB_enn 0 0)) ∧
-    (∀ w, midPure4_t7.WOK w → ∀ σ, Nonempty (Spec (lad4P midPure4_t7 finLeaf4_t8 w σ)
-      (fun h => (commits h).length = 1 ∧
-        TViol midPure4_t7.L.dom (midPure4_t7.word (commits h)) (WtE.den w) σ (264080 - 7) midPure4_t7.L.d (fun _ => True))
-      (fun b _ => b = false) profile4_120.εIB_enn 0 0)) :=
-  ⟨fun w hw σ => ⟨lad4Spec midLeaf4_t8 finLeaf4_t8 (264080 - 7) ladLeaf4_t8_ok_96.1 ladLeaf4_t8_ok_96.2 rfl w hw σ⟩,
-   fun w hw σ => ⟨lad4Spec midLeaf4_t8 finLeaf4_t8 (264080 - 7) ladLeaf4_t8_ok_120.1 ladLeaf4_t8_ok_120.2 rfl w hw σ⟩,
-   fun w hw σ => ⟨lad4Spec midPure4_t7 finLeaf4_t8 (264080 - 7) ladPure4_t7_ok_96.1 ladPure4_t7_ok_96.2 rfl w hw σ⟩,
-   fun w hw σ => ⟨lad4Spec midPure4_t7 finLeaf4_t8 (264080 - 7) ladPure4_t7_ok_120.1 ladPure4_t7_ok_120.2 rfl w hw σ⟩⟩
-
-/-- Unconditional 2-level WHIR opening specifications (`ladSpecUS`) for BOTH `b ∈ {0, 1}` and `b = 2`
-at BOTH `logCap = 2^96` and `logCap = 2^120`. -/
-theorem uncondSpec_inner4_all :
-    (∀ w σ N, Nonempty (Spec (ladPS WtE chalE2T ladInner4_2220 w σ)
-      (fun h => (commits h).length = ladInner4_2220.i + 1 ∧ h.length = N)
-      (fun b h => b = true → OpenSemS WtE chalE2T ladInner4_2220 w σ (372940 - 7) (commits h) (List.drop N h))
-      profile4_96.εIB_enn 0 0)) ∧
-    (∀ w σ N, Nonempty (Spec (ladPS WtE chalE2T ladInner4_2220 w σ)
-      (fun h => (commits h).length = ladInner4_2220.i + 1 ∧ h.length = N)
-      (fun b h => b = true → OpenSemS WtE chalE2T ladInner4_2220 w σ (372940 - 7) (commits h) (List.drop N h))
-      profile4_120.εIB_enn 0 0)) ∧
-    (∀ w σ N, Nonempty (Spec (ladPS WtE chalE2T ladInner4_2220_pure w σ)
-      (fun h => (commits h).length = ladInner4_2220_pure.i + 1 ∧ h.length = N)
-      (fun b h => b = true → OpenSemS WtE chalE2T ladInner4_2220_pure w σ (264227 - 6) (commits h) (List.drop N h))
-      profile4_96.εIB_enn 0 0)) ∧
-    (∀ w σ N, Nonempty (Spec (ladPS WtE chalE2T ladInner4_2220_pure w σ)
-      (fun h => (commits h).length = ladInner4_2220_pure.i + 1 ∧ h.length = N)
-      (fun b h => b = true → OpenSemS WtE chalE2T ladInner4_2220_pure w σ (264227 - 6) (commits h) (List.drop N h))
-      profile4_120.εIB_enn 0 0)) :=
-  ⟨fun w σ N => ⟨ladSpecUS (I := chalE2T) ladInner4_2220 (372940 - 7) ladInner4_2220_ok_96 w σ N⟩,
-   fun w σ N => ⟨ladSpecUS (I := chalE2T) ladInner4_2220 (372940 - 7) ladInner4_2220_ok_120 w σ N⟩,
-   fun w σ N => ⟨ladSpecUS (I := chalE2T) ladInner4_2220_pure (264227 - 6) ladInner4_2220_pure_ok_96 w σ N⟩,
-   fun w σ N => ⟨ladSpecUS (I := chalE2T) ladInner4_2220_pure (264227 - 6) ladInner4_2220_pure_ok_120 w σ N⟩⟩
 
 /-! ## 2. Executable 3-Mode 4-ary `lv = 6` Verifier `VInner4Fast` & Exact Query Bound (`<= 1,440 <= qVlvm`) -/
 
@@ -1151,141 +898,6 @@ theorem VInner4Fast_queries_le_qVlvm (F : ByteArray → List NV4 → Bool) (H : 
     ((VInner4Fast F vk c π).queries H).length ≤ Lvm.T.qVlvm :=
   (VInner4Fast_queries_le F H vk c π).trans (by unfold Lvm.T.qVlvm; decide)
 
-/-! ## 3. Knowledge soundness `ks_inner4` (`2^96` & `2^120`) via `FullBad4` + `RecursionFast.KState.ks` -/
-
-/-- Interactive-soundness interface for `VInner4Fast` on collision-free 4-ary `lv = 6` logs (`¬ FullBad4 L`):
-an interactive potential `μI` (supplied by `ladInner4_2220_ok`, `ladInner4_2220_pure_ok`, GKR/typed phases,
-and `climbN4_runLog_binds`) with per-query drift `εI` whose sub-1 logs make every accepted proof extractable. -/
-structure Inner4InteractiveBound (R : Digest → Wit → Prop) (F : ByteArray → List NV4 → Bool)
-    (E : Digest → Proof → Log → Option Wit) (vk : Digest) (εI : ℝ≥0) where
-  μI    : Log → ℝ≥0
-  empty : μI [] = 0
-  step  : ∀ L q, L.length < logCap → ¬ FullBad4 L → μI L < 1 → q ∉ L.map Prod.fst →
-    ∑ a : Digest, μI (L ++ [(q, a)]) ≤ (μI L + εI) * 2 ^ 256
-  final : ∀ L c π, L.length ≤ logCap → ¬ FullBad4 L → μI L < 1 →
-    (VInner4Fast F vk c π).runLog L = some true → ∃ w, E c π L = some w ∧ R c w
-
-open Classical in
-/-- Combined knowledge state merging interactive escape `μI` and 4-ary `lv = 6` `FullBad4` hash collisions. -/
-noncomputable def kstateInner4 {R : Digest → Wit → Prop} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (B : Inner4InteractiveBound R F E vk εI) :
-    KState R (VInner4Fast F vk) E (εI + (fullBadCount4 logCap : ℝ≥0) / 2 ^ 256) where
-  μ L := if FullBad4 L then 1 else B.μI L
-  empty := by simp [not_fullBad4_nil, B.empty]
-  step L q hlen hlt hfresh := by
-    have hnb : ¬ FullBad4 L := fun hb => by simp [hb] at hlt
-    have hμ : B.μI L < 1 := by simpa [hnb] using hlt
-    have hsplit : ∑ a : Digest, (if FullBad4 (L ++ [(q, a)]) then (1 : ℝ≥0) else B.μI (L ++ [(q, a)])) ≤
-        ∑ a : Digest, ((if FullBad4 (L ++ [(q, a)]) then (1 : ℝ≥0) else 0) + B.μI (L ++ [(q, a)])) :=
-      Finset.sum_le_sum fun a _ => by split_ifs <;> simp
-    have hbadSum : (∑ a : Digest, if FullBad4 (L ++ [(q, a)]) then (1 : ℝ≥0) else 0) ≤
-        (fullBadCount4 logCap : ℝ≥0) := by
-      rw [Finset.sum_boole]
-      exact_mod_cast full_bad4_step_frac hnb hfresh hlen
-    have hI := B.step L q hlen hnb hμ hfresh
-    have h256 : ((2 : ℝ≥0) ^ 256) ≠ 0 := by positivity
-    calc ∑ a : Digest, (if FullBad4 (L ++ [(q, a)]) then (1 : ℝ≥0) else B.μI (L ++ [(q, a)]))
-        ≤ (∑ a : Digest, if FullBad4 (L ++ [(q, a)]) then (1 : ℝ≥0) else 0) +
-            ∑ a : Digest, B.μI (L ++ [(q, a)]) := by
-              rw [← Finset.sum_add_distrib]; exact hsplit
-      _ ≤ (fullBadCount4 logCap : ℝ≥0) + (B.μI L + εI) * 2 ^ 256 := add_le_add hbadSum hI
-      _ = ((if FullBad4 L then 1 else B.μI L) + (εI + (fullBadCount4 logCap : ℝ≥0) / 2 ^ 256)) * 2 ^ 256 := by
-            simp only [hnb, ↓reduceIte]
-            rw [add_mul, add_mul, add_mul, div_mul_cancel₀ _ h256]
-            ring
-  final L c π hlen hlt hacc := by
-    have hnb : ¬ FullBad4 L := fun hb => by simp [hb] at hlt
-    have hμ : B.μI L < 1 := by simpa [hnb] using hlt
-    exact B.final L c π hlen hnb hμ hacc
-
-/-- **Knowledge soundness of `VInner4Fast` at `logCap <= 2^96`**: any interactive bound
-`εI <= (2046 + 1) * 2^-139` yields `KS R (VInner4Fast F vk) E errorCap 1440` (`errorCap = 2^-128`). -/
-theorem ks_inner4_96 {R : Digest → Wit → Prop} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (hcap : logCap ≤ 2 ^ 96)
-    (hε : εI ≤ ((epsIBNum4_96 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139)
-    (B : Inner4InteractiveBound R F E vk εI) :
-    KS R (VInner4Fast F vk) E errorCap 1440 := by
-  have hbad : (fullBadCount4 logCap : ℝ≥0) / 2 ^ 256 ≤ (fullBadUnits4_96 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
-    have h1 : (fullBadCount4 logCap : ℝ≥0) ≤ fullBadCount4 (2 ^ 96) := by
-      unfold fullBadCount4; exact_mod_cast Nat.mul_le_mul_left _ hcap
-    exact (div_le_div_of_nonneg_right h1 (by positivity)).trans full_bad4_div_le_96
-  have htot : εI + (fullBadCount4 logCap : ℝ≥0) / 2 ^ 256 ≤ errorCap := by
-    unfold errorCap
-    calc εI + (fullBadCount4 logCap : ℝ≥0) / 2 ^ 256
-        ≤ ((epsIBNum4_96 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 +
-            (fullBadUnits4_96 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := add_le_add hε hbad
-      _ = (epsIBNum4_96 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 +
-            (fullBadUnits4_96 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 +
-            (1 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by push_cast; ring
-      _ ≤ (2 : ℝ≥0)⁻¹ ^ 128 := ledger_total4_96
-  exact ((kstateInner4 B).mono htot).ks (VInner4Fast_queries_le F · vk)
-
-/-- **Knowledge soundness of `VInner4Fast` at `logCap <= 2^120`**: any interactive bound
-`εI <= (1895 + 1) * 2^-139` yields `KS R (VInner4Fast F vk) E errorCap 1440` (`errorCap = 2^-128`). -/
-theorem ks_inner4_120 {R : Digest → Wit → Prop} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (hcap : logCap ≤ 2 ^ 120)
-    (hε : εI ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139)
-    (B : Inner4InteractiveBound R F E vk εI) :
-    KS R (VInner4Fast F vk) E errorCap 1440 := by
-  have hbad : (fullBadCount4 logCap : ℝ≥0) / 2 ^ 256 ≤ (fullBadUnits4_120 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
-    have h1 : (fullBadCount4 logCap : ℝ≥0) ≤ fullBadCount4 (2 ^ 120) := by
-      unfold fullBadCount4; exact_mod_cast Nat.mul_le_mul_left _ hcap
-    exact (div_le_div_of_nonneg_right h1 (by positivity)).trans full_bad4_div_le_120
-  have htot : εI + (fullBadCount4 logCap : ℝ≥0) / 2 ^ 256 ≤ errorCap := by
-    unfold errorCap
-    calc εI + (fullBadCount4 logCap : ℝ≥0) / 2 ^ 256
-        ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 +
-            (fullBadUnits4_120 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := add_le_add hε hbad
-      _ = (epsIBNum4_120 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 +
-            (fullBadUnits4_120 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 +
-            (1 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by push_cast; ring
-      _ ≤ (2 : ℝ≥0)⁻¹ ^ 128 := ledger_total4_120
-  exact ((kstateInner4 B).mono htot).ks (VInner4Fast_queries_le F · vk)
-
-/-- **Unconditional knowledge soundness `ks_inner4`** at the contract's active `logCap` (`2^96` or `2^120`)
-and contract query cap `qVlvm = 16,384` (using `εI <= 1896 * 2^-139`, simultaneously valid at `2^96` & `2^120`). -/
-theorem ks_inner4 {R : Digest → Wit → Prop} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (hε : εI ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139)
-    (B : Inner4InteractiveBound R F E vk εI) :
-    KS R (VInner4Fast F vk) E errorCap Lvm.T.qVlvm := by
-  have hcap : logCap ≤ 2 ^ 120 := by unfold logCap; decide
-  have h1440 := ks_inner4_120 hcap hε B
-  exact ⟨fun H c π => VInner4Fast_queries_le_qVlvm F H vk c π, fun A Q hA hQ => by
-    have hle : Q + 1440 ≤ logCap := by unfold Lvm.T.qVlvm at hQ; omega
-    have h1 := h1440.2 A Q hA hle
-    refine h1.trans ?_
-    gcongr
-    unfold Lvm.T.qVlvm; decide⟩
-
-/-- Top-level Milestone B2 gate target bundling B1 (`inner4ary_b1_all_verified`), B2.1 (`M20-[7,5]` `TwoLevelCert`s),
-4-ary `lv = 6` `FullBad4` + `climbN4_runLog_binds`, 3-mode `VInner4_2220` closure (`3,848 <= 4,096` Step-16 rows!),
-2-level WHIR ladder soundness (`b ∈ {0, 1}` & `b = 2`, both `2^96` & `2^120`), `VInner4Fast` query bound `<= 1,440 <= qVlvm`,
-and `ks_inner4` knowledge soundness at both `2^96` and `2^120`. -/
-theorem inner4ary_b2_all_verified :
-    (whirOK4 whir4_2220_pure epsIBNum4_120 = true ∧ whirOK4 whir4_2220_pure epsIBNum4_96 = true ∧
-     (nBlkPure2220 + sigRowsStatic) + (PInner4_2220.nBlk false + sigRowsStatic) ≤ 4096) ∧
-    (LadOKS profile4_96.εIB_enn ladInner4_2220 (372940 - 7) ∧
-     LadOKS profile4_120.εIB_enn ladInner4_2220 (372940 - 7) ∧
-     LadOKS profile4_96.εIB_enn ladInner4_2220_pure (264227 - 6) ∧
-     LadOKS profile4_120.εIB_enn ladInner4_2220_pure (264227 - 6)) ∧
-    (∀ F H vk c π, ((VInner4Fast F vk c π).queries H).length ≤ 1440) ∧
-    (∀ F H vk c π, ((VInner4Fast F vk c π).queries H).length ≤ Lvm.T.qVlvm) ∧
-    (∀ (R : Digest → Wit → Prop) F E vk εI,
-      εI ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 →
-      Inner4InteractiveBound R F E vk εI →
-      KS R (VInner4Fast F vk) E errorCap Lvm.T.qVlvm) ∧
-    Nonempty (TwoLevelCert iface1SP_M20_Mask126 sched_M20_75_2624_Mask126_96 26 24) ∧
-    Nonempty (TwoLevelCert iface1SP_M20_Mask126 sched_M20_75_2624_Mask126_120 26 24) :=
-  ⟨⟨whir_ok_2220_pure_120, whir_ok_2220_pure_96, inner4_2220_3mode_closure.2.2.2.2.2.2.2.2.2.2.2.1⟩,
-   ⟨ladInner4_2220_ok_96, ladInner4_2220_ok_120, ladInner4_2220_pure_ok_96, ladInner4_2220_pure_ok_120⟩,
-   VInner4Fast_queries_le, VInner4Fast_queries_le_qVlvm,
-   fun _ _ _ _ _ hε B => ks_inner4 hε B,
-   cert_1SP_M20_75_2624_Mask126_96, cert_1SP_M20_75_2624_Mask126_120⟩
-
 end Lvm6.Inner4Ary
 end BroadLvm6WhirInner4Ary
 
@@ -1295,10 +907,6 @@ section BroadLvm6Inner4Link
 -- `4 x 544 B` chunked `lv = 6` `64`-root cap lookup (`capLoop4`, ZERO-`.readd` 16x4 factored 64-way
 -- inline MUX, `306` cells, exact 73-word chunk stride `lo + 4*(idx%16) + 73*(idx/16)`),
 -- soundness proofs (`nodeLoop4_spec`, `capLoop4_spec`), and `linkProgram4` for `Leaf4_t8` & `Pure4_t7`.
-
-
-
-
 
 set_option autoImplicit false
 
@@ -1898,15 +1506,6 @@ def nodeStride4 : ℕ := 21
 
 /-- Word stride of one full opened position: `(5 + row / 8)` leaf words + `21 * path4` node words. -/
 def posStride4 (o : Open4Q) : ℕ := (5 + o.row / 8) + nodeStride4 * o.path4
-
-/-- Stream word start of `(row, slot)` (`slot = 0` leaf, `1..path4` 4-ary nodes). -/
-def entryStart4 (base : ℕ) (o : Open4Q) (row slot : ℕ) : ℕ :=
-  let rowBase := base + row * posStride4 o
-  if slot = 0 then rowBase else rowBase + (5 + o.row / 8) + nodeStride4 * (slot - 1)
-
-/-- Stream word start of the 4-word answer of `(row, slot)`. -/
-def entryAnswer4 (base : ℕ) (o : Open4Q) (row slot : ℕ) : ℕ :=
-  entryStart4 base o row slot + if slot = 0 then 1 + o.row / 8 else 17
 
 /-- Canonical 4-ary `lv = 6` opening loops for one batch `o : Open4Q` using exact power-of-2
 `Lvm.Loop.Build.chunks o.t` (ZERO wasted padding iterations!), ZERO-`.readd` `capLoop4` (16x4 factored

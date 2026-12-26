@@ -85,7 +85,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 600000
 set_option maxRecDepth 8000
 
-
 def physicalDot (top : Bool) (claim : KClaimF) (k : Fin 32) : Projection :=
   if claim.point.length = 15 then
     let r := coeffRow claim k
@@ -148,19 +147,6 @@ theorem partDot_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (t
     (k : Fin 32) (lo hi : List FE2) (vs : Array FE2) (hlo : lo.length = 8) (hhi : hi.length = 6) :
     partDot sp o μ k lo hi vs = dot7 ((bundleOpt sp o μ ts).claims k).f lo hi vs.toList := by
   simp only [partDot,bundleOpt,dot7_add,dot7_scale,physicalDot_eq _ _ _ _ _ _ hlo hhi,planeDot_eq _ _ _ _ _ hlo]
-
-def dotFast (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (_ts : List FE2) (ds : List Digest) : Dot7 :=
-  batchDot (projectDot (scalarOpt x o).f) (partDot sp o μ) (ringOutB1F ds)
-
-theorem dotFast_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (lo hi : List FE2) (vs : Array FE2)
-    (hlo : lo.length = 8) (hhi : hi.length = 6) :
-    dotFast x sp o μ ts ds lo hi vs.toList vs =
-      dot7 (claimOfBHF (bundleOpt sp o μ ts) [scalarOpt x o] (ringOutB1F ds)).f lo hi vs.toList :=
-  batchDot_eq (scalarOpt x o) (bundleOpt sp o μ ts) (ringOutB1F ds)
-    (projectDot (scalarOpt x o).f) (partDot sp o μ)
-    lo hi vs (projectDot_eq _ lo hi vs) (fun k => partDot_eq sp o μ ts k lo hi vs hlo hhi)
 
 end Packed674.Unified.Terminal.Grid
 end ScopeUnifiedDotFast
@@ -236,20 +222,11 @@ def strideCache (u v : Nat → FE2) (ctx : DotContext) (step base : Nat) : Nat �
     let w := a+step*i
     u i * ctx.low (w%128) * carries.getD (w/128-base) 0
 
-theorem strideCache_eq (r lo hi : List FE2) (vs : Array FE2) (a step : Nat) :
-    strideCache (cacheEq (r.take 7)) (cacheEq (r.drop 7)) (dotContext lo hi vs) step (a/128) a =
-      strideDot r lo hi vs a step := by
-  simp only [strideCache,cacheEq_eq,dotContext_eq,strideDot]
-
 def sigCache (w : Nat → FE2) (ctx : DotContext) : Nat → FE2 :=
   let cache := Array.ofFn fun q : Fin 4 =>
     sumRangeFE2 449 fun i => if (60+i)/128 = q.val then
       w (2052+i) * ctx.low ((60+i)%128) else 0
   fun l => ∑ q : Fin 4, cache[q.val]'(by simp [cache]) * ctx.page (7936+4*l+q.val)
-
-theorem sigCache_eq (r lo hi : List FE2) (vs : Array FE2) :
-    sigCache (splitEq r) (dotContext lo hi vs) = sigDot r lo hi vs := by
-  simp only [sigCache,splitEq_eq,dotContext_eq,sigDot]
 
 def inputCache (r lo hi : List FE2) (vs : Array FE2) (ctx : DotContext) : Nat → FE2 :=
   let u := cacheEq (r.take 7)
@@ -309,26 +286,6 @@ theorem partCache_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) 
     (lo hi : List FE2) (vs : Array FE2) :
     partCache sp o μ k (dotContext lo.tail hi vs) lo hi vs = partDot sp o μ k lo hi vs := by
   simp only [partCache,partDot,physicalCache_eq]
-
-def dotCached (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (_ts : List FE2) (ds : List Digest) : Dot7 :=
-  let scalar := projectDot (scalarOpt x o).f
-  let out := ringOutB1F ds
-  let cache := Array.ofFn fun k : Fin 32 =>
-    (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, partCache sp o μ k)
-  fun lo hi _ vs =>
-    let ctx := dotContext lo.tail hi vs
-    scalar lo hi vs + out.2 * (∑ i : Fin 4, ∑ j : Fin 8,
-      let term := cache[8*i.val+j.val]'(by simp only [cache,Array.size_ofFn]; omega)
-      term.1 * term.2 ctx lo hi vs)
-
-theorem dotCached_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (lo hi : List FE2) (vs : Array FE2)
-    (hlo : lo.length = 8) (hhi : hi.length = 6) :
-    dotCached x sp o μ ts ds lo hi vs.toList vs =
-      dot7 (claimOfBHF (bundleOpt sp o μ ts) [scalarOpt x o] (ringOutB1F ds)).f lo hi vs.toList := by
-  rw [← dotFast_eq x sp o μ ts ds lo hi vs hlo hhi]
-  simp only [dotCached,dotFast,batchDot,Array.getElem_ofFn,partCache_eq]
 
 end Packed674.Unified.Terminal.Grid
 end ScopeUnifiedDotCache
@@ -443,25 +400,6 @@ theorem scalarCache_eq (x : Hdr) (o : Wire.FastResult) (lo hi : List FE2) (vs : 
     | cons a t =>
       refine sum_congr rfl fun j _ => ?_
       exact (mul_assoc _ _ _).symm
-
-def dotShared (_x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (_ts : List FE2) (ds : List Digest) : Dot7 :=
-  let out := ringOutB1F ds
-  let cache := Array.ofFn fun k : Fin 32 =>
-    (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, partCache sp o μ k)
-  fun lo hi _ vs =>
-    let ctx := dotContext lo.tail hi vs
-    scalarCache o ctx lo + out.2 * (∑ i : Fin 4, ∑ j : Fin 8,
-      let term := cache[8*i.val+j.val]'(by simp only [cache,Array.size_ofFn]; omega)
-      term.1 * term.2 ctx lo hi vs)
-
-theorem dotShared_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (lo hi : List FE2) (vs : Array FE2)
-    (hlo : lo.length = 8) (hhi : hi.length = 6) :
-    dotShared x sp o μ ts ds lo hi vs.toList vs =
-      dot7 (claimOfBHF (bundleOpt sp o μ ts) [scalarOpt x o] (ringOutB1F ds)).f lo hi vs.toList := by
-  rw [← dotCached_eq x sp o μ ts ds lo hi vs hlo hhi]
-  simp only [dotShared,dotCached,scalarCache_eq x o lo hi vs hlo]
 
 end Packed674.Unified.Terminal.Grid
 end ScopeUnifiedDotScalar
@@ -648,32 +586,6 @@ theorem scaleRuns_eq (col : ColFn) (lo : List FE2) : scaleRuns col lo = laneScal
   funext l
   simp only [scaleRuns,laneScale,m2B_mul]
 
-def bankWeight (col : ColFn) (top : Bool) (claim : KClaimF) (k : Fin 32) : List FE2 → FE2 :=
-  if claim.point.length = 15 then
-    let r := coeffRow claim k
-    fun p =>
-      let eval := laneFn inputOpt top r ((p.take 21).drop 1)
-      let scale := scaleRuns col p
-      sumRangeFE2 150 fun l => m2B (scale l) (eval l)
-  else physicalF top claim k
-
-def bundleBank (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (ts : List FE2) (cols : Columns) : FrobBundleF32 :=
-  let tK : Fin 32 → FE2 := fun k =>
-    if k.1 = 0 then
-      adjustedOpt false sp.1 + μ * adjustedOpt true sp.2 + (μ * μ) * o.wEval +
-        ∑ j : Fin 31, frobFE2 (j.1 + 1) (ts.getD j.1 0)
-    else ts.getD (k.1 - 1) 0
-  ⟨fun k =>
-    let bot := bankWeight (cols k).1 false sp.1 k
-    let top := bankWeight (cols k).2 true sp.2 k
-    let a := invFrobFE2 k.1 μ
-    let b := invFrobFE2 k.1 (μ * μ)
-    ⟨fun pt => bot pt + a * top pt + b * planeOpt o.ry k pt, tK k⟩⟩
-
-theorem bundleBank_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (ts : List FE2) :
-    bundleBank sp o μ ts (bank sp) = bundleOpt sp o μ ts := by
-  simp only [bundleBank,bankWeight,bank_eq,bundleOpt,physicalOpt,scaleRuns_eq,m2B_mul]
-
 def bankPhysical (col : ColFn) (top : Bool) (claim : KClaimF) (k : Fin 32) : DotContext → Projection :=
   if claim.point.length = 15 then
     let r := coeffRow claim k
@@ -699,25 +611,6 @@ theorem partBank_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) (
     partBank (bank sp) sp o μ k = partCache sp o μ k := by
   simp only [partBank,bankPhysical,bank_eq,partCache,physicalCache,
     stateRuns_eq,inputRuns_eq,scaleRuns_eq,m2B_mul]
-
-def dotBank (_x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (_ts : List FE2) (ds : List Digest) (cols : Columns) : Dot7 :=
-  let out := ringOutB1F ds
-  let cache := Array.ofFn fun k : Fin 32 =>
-    (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, partBank cols sp o μ k)
-  fun lo hi _ vs =>
-    let ctx := dotRunsContext lo.tail hi vs
-    scalarCache o ctx lo + out.2 * (∑ i : Fin 4, ∑ j : Fin 8,
-      let term := cache[8*i.val+j.val]'(by simp only [cache,Array.size_ofFn]; omega)
-      term.1 * term.2 ctx lo hi vs)
-
-theorem dotBank_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (lo hi : List FE2) (vs : Array FE2)
-    (hlo : lo.length = 8) (hhi : hi.length = 6) :
-    dotBank x sp o μ ts ds (bank sp) lo hi vs.toList vs =
-      dot7 (claimOfBHF (bundleBank sp o μ ts (bank sp)) [scalarOpt x o] (ringOutB1F ds)).f lo hi vs.toList := by
-  rw [bundleBank_eq,← dotShared_eq x sp o μ ts ds lo hi vs hlo hhi]
-  simp only [dotBank,dotShared,partBank_eq,dotRunsContext_eq]
 
 end Packed674.Unified.Terminal.Grid
 end ScopeUnifiedDotBank

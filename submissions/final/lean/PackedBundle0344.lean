@@ -72,8 +72,6 @@ end ScopePackedRecoverSites
 
 section ScopePackedHiddenExchange
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.Balanced
 open Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
@@ -148,8 +146,6 @@ end ScopePackedHiddenExchange
 
 section ScopePackedHiddenRow
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.Balanced
 open Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
@@ -212,7 +208,6 @@ end ScopePackedHiddenRow
 
 section ScopePackedBinding
 
-
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle Lvm6.Params17BS
 set_option maxRecDepth 5000
@@ -222,7 +217,7 @@ variable {l : Layer} {pre : Log} {root : Digest} {p i : Nat}
 def Unambiguous (l : Layer) (pre : Log) (root : Digest) (p : Nat) : Prop :=
   ∀ shift i, l.leaf p / 2^shift = i → 0 < i →
     ∀ q a, l.Linked root pre i a → (q ++ l.header i,a) ∈ pre →
-      q.size = (if i < l.count then 64 else 256) →
+      q.size = (if i < l.count then 64 else l.payloadSize) →
       ¬ l.Competing i pre (q ++ l.header i) a
 
 theorem Unambiguous.clear {c : Digest} {π : Proof} {L : Log} {r : Reader c π L}
@@ -239,12 +234,12 @@ theorem Unambiguous.key (h : l.Unambiguous pre root p)
     (shift : Nat) (hid : l.leaf p / 2^shift = i) (pos : 0 < i) (hi : i < 2*l.count)
     (q : ByteArray) (a : Digest) (link : l.Linked root pre i a)
     (mem : (q ++ l.header i,a) ∈ pre)
-    (len : q.size = (if i < l.count then 64 else 256)) :
+    (len : q.size = (if i < l.count then 64 else l.payloadSize)) :
     ∃ b, l.firstKey pre i (trimMchg (l.width i) a) = some (q ++ l.header i,b) := by
   have hdr := (index_keys l i hi q).1
-  have size : (q ++ l.header i).size = (if i < l.count then 69 else 261) := by
+  have size : (q ++ l.header i).size = (if i < l.count then 69 else l.payloadSize + 5) := by
     rw [ByteArray.size_append,len,show (l.header i).size = 5 by simp [header,ByteArray.size]]
-    split <;> decide
+    split <;> cases l <;> decide
   unfold firstKey
   cases he : pre.find? _ with
   | none =>
@@ -262,11 +257,9 @@ theorem Unambiguous.key (h : l.Unambiguous pre root p)
     exact ⟨b,by rw [eq]⟩
 end Packed674.Layer
 
-
 end ScopePackedBinding
 
 section ScopePackedVectorRun
-
 
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset Lvm6.Balanced
@@ -318,7 +311,6 @@ end ScopePackedVectorRun
 
 section ScopePackedMaskBook
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary.Whir4Ext
 open Lvm6.Balanced.PackedTable Lvm6.Balanced.Table Finset
@@ -360,13 +352,6 @@ theorem funds_step_with (p : Plans) (u : Assignment keys) {L : Log} {q : ByteArr
     exact add_le_add le_rfl hE
   · simp [ite_eq_right hq]
 
-theorem funds_step (p : Plans) (hz : ∀ u i L q, (p u i).excess L q = 0)
-    (u : Assignment keys) {L : Log} {q : ByteArray}
-    (ne : L ≠ []) (cleanL : ¬FullBad L) :
-    ∑ d : Digest, funds p u (L ++ [(q,d)]) ≤
-      (funds p u L + if Quiet L q then (maskLimit u : ℝ≥0) * ε4_nn else 0) * 2^256 := by
-  simpa only [add_zero] using funds_step_with p u (E := 0) (by simp [hz]) ne cleanL
-
 theorem reveal (p : Plans) (sep : ∀ u i, Future.Separate (p u i)) (L : Log) (q : ByteArray)
     (fresh : q ∉ L.map Prod.fst) (hq : q ∈ keys) :
     ∑ d : Digest, value p (L ++ [(q,d)]) ≤ value p L * 2^256 := by
@@ -405,12 +390,6 @@ theorem outside_with (p : Plans) {L : Log} {q : ByteArray} {E : ℝ≥0}
       add_div, mul_div_cancel_left₀ _ hn', maskRate, le_refl]
   · simp only [ite_eq_right h,sum_const_zero,zero_div,le_refl]
 
-theorem outside (p : Plans) (hz : ∀ u i L q, (p u i).excess L q = 0) {L : Log} {q : ByteArray} (ne : L ≠ [])
-    (valid : ¬FullBad L) (hq : q ∉ keys) :
-    ∑ d : Digest, value p (L ++ [(q,d)]) ≤
-      (value p L + if Quiet L q then maskRate L else 0) * 2^256 := by
-  simpa only [add_zero] using outside_with p (E := 0) (fun _ => by simp [hz]) ne valid hq
-
 end Plans
 end
 end Packed674.Machine
@@ -418,7 +397,6 @@ end Packed674.Machine
 end ScopePackedMaskBook
 
 section ScopePackedBEEPSampled
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -469,8 +447,6 @@ end Packed674.Machine
 end ScopePackedBEEPSampled
 
 section ScopePackedHiddenTail
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.Balanced
@@ -538,7 +514,6 @@ end ScopePackedHiddenTail
 
 section ScopePackedBindingRow
 
-
 namespace Packed674.Layer
 open Lvm6.CompactB RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle Lvm6.Params17BS
 set_option maxRecDepth 5000
@@ -559,7 +534,7 @@ theorem Unambiguous.walk (h : l.Unambiguous pre root p)
     let x := trimMchg (l.width (2*i)) a
     let y := trimMchg (l.width (2*i)) b
     let q := ByteArray.mk x.toArray ++ ByteArray.mk y.toArray
-    have len : q.size = (if i < l.count then 64 else 256) := by
+    have len : q.size = (if i < l.count then 64 else l.payloadSize) := by
       rw [ite_eq_left (by omega)]
       unfold q
       rw [ByteArray.size_append]
@@ -580,7 +555,7 @@ theorem Unambiguous.walk (h : l.Unambiguous pre root p)
     let x := trimMchg (l.width (2*i)) a
     let y := trimMchg (l.width (2*i)) b
     let q := ByteArray.mk x.toArray ++ ByteArray.mk y.toArray
-    have len : q.size = (if i < l.count then 64 else 256) := by
+    have len : q.size = (if i < l.count then 64 else l.payloadSize) := by
       rw [ite_eq_left (by omega)]
       unfold q
       rw [ByteArray.size_append]
@@ -598,17 +573,16 @@ theorem Unambiguous.row (h : l.Unambiguous pre root p) {row : ByteArray}
     (op : l.Opened root pre p row) : l.prefixRow pre root p = some row := by
   obtain ⟨hp,sz,d,mem,link⟩ := op
   obtain ⟨lo,hi⟩ := l.leaf_range p hp
-  obtain ⟨z,key⟩ := h.key 0 (by simp) link.positive hi row d link mem (by rwa [ite_eq_right (not_lt.mpr lo)])
+  obtain ⟨z,key⟩ := h.key 0 (by simp) link.positive hi (l.payload row) d link mem (by rw [ite_eq_right (not_lt.mpr lo),l.payload_size sz.1])
   rw [prefixRow,h.walk link 0 (by simp) hi]
   simp only [bind,Option.bind_some,key,pure]
-  rw [ByteArray.extract_append_left_exact _ _ _ _ sz.ge,← sz,ByteArray.extract_zero_size]
+  rw [ByteArray.extract_append_eq_left (l.payload_size sz.1).symm,sz.2]
 
 end Packed674.Layer
 
 end ScopePackedBindingRow
 
 section ScopePackedFieldEvent
-
 
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset Lvm6.Balanced Wire
@@ -678,7 +652,6 @@ end ScopePackedFieldEvent
 
 section ScopePackedMaskLaw
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary.Whir4Ext
 open Lvm6.Balanced.PackedTable Lvm6.Balanced.Table Finset
@@ -702,41 +675,12 @@ theorem Plans.zero (p : Plans) (L : Log) (short : L.length ≤ 1) : Plans.value 
   unfold Plans.funds
   exact sum_eq_zero fun i _ => by simp only [Future.capital,empty,Future.totalRisk,List.map_nil,List.sum_nil]
 
-theorem Plans.law (p : Plans) (sep : ∀ u i, Future.Separate (p u i))
-    (hz : ∀ u i L q, (p u i).excess L q = 0) :
-    MaskLaw (withDomain risk (Plans.value p)) where
-  empty := by rw [withDomain,ite_eq_left rfl,Plans.zero p _ (by simp),zero_add]
-  step := by
-    intro L q hl hb hs hf
-    have hr : ∑ d : Digest, risk (L ++ [(q,d)]) = risk L * 2^256 := by
-      rw [← risk_step L q hf,mul_comm _ ((2:ℝ≥0)^256),mul_inv_cancel_left₀ (by positivity)]
-    apply le_trans (b := ∑ d : Digest, (Plans.value p (L ++ [(q,d)]) + risk (L ++ [(q,d)])))
-    · apply sum_le_sum
-      intro d _
-      unfold clean
-      split
-      · exact zero_le
-      · simp [withDomain]
-    rw [sum_add_distrib,hr]
-    by_cases hn : L = []
-    · subst L
-      simp only [List.nil_append,withDomain,Plans.zero p [] (by simp),ite_true,quiet_first,zero_add,
-        Plans.zero p [(q,_)] (by simp),sum_const_zero]
-      exact mul_le_mul_of_nonneg_right (initial_fits.trans (mask_min [])) zero_le
-    · rw [withDomain,ite_eq_right hn,add_right_comm,add_mul _ (risk L)]
-      refine add_le_add ?_ le_rfl
-      by_cases hq : q ∈ keys
-      · exact (Plans.reveal p sep L q hf hq).trans (mul_le_mul_of_nonneg_right le_self_add zero_le)
-      · exact Plans.outside p hz hn hb hq
-
 end
 end Packed674.Machine
 
 end ScopePackedMaskLaw
 
 section ScopePackedBEEPPoints
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -779,8 +723,6 @@ end Packed674.Machine
 end ScopePackedBEEPPoints
 
 section ScopePackedHiddenAdaptive
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.Balanced
@@ -828,9 +770,6 @@ end ScopePackedHiddenAdaptive
 
 section ScopePackedRaggedKey
 
-
-
-
 namespace Packed674.Binding
 open RecursionFast Lvm.Bip Lvm6.Params17BS Layer Finset
 open scoped Classical
@@ -872,10 +811,10 @@ theorem parts_bound {tag : UInt8} {n : Nat} (h : mchgHdr5Parts q = some (tag,n))
   · cases h
 
 theorem classify_key (pos : 0 < i) (hi : i < 2*l.count)
-    (len : q.size = 69 ∨ q.size = 261)
+    (len : IsMerkleSize q.size)
     (key : mchgHdr5OfQuery q = hdr5Word (l.nodeTag i) (l.idx * 2^29+i)) :
     classify q = some (decide (q.size = 69), l.idx, i.log2, offset i, bytes l.idx i.log2) := by
-  have sz : 5 ≤ q.size := by omega
+  have sz : 5 ≤ q.size := by have := len.gt_request; omega
   obtain ⟨tag,n,h⟩ : ∃ t n, mchgHdr5Parts q = some (t,n) := by
     rw [mchgHdr5Parts,dite_eq_left sz]
     exact ⟨_,_,rfl⟩
@@ -901,7 +840,6 @@ end Packed674.Binding
 end ScopePackedRaggedKey
 
 section ScopePackedFieldPrice
-
 
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset Lvm6 Lvm6.Balanced
@@ -930,17 +868,6 @@ theorem vector_cost {L : Log} {q : ByteArray} (quiet : Quiet L q)
   apply Issued.bounded quiet
   simpa only [Nat.cast_one,one_mul] using vector_price (fieldEvent price bad) 1
     (by rw [one_mul]; exact field_budget price bad bound)
-
-theorem union_price {ι : Type} (C : Finset ι) (price : Nat)
-    (bad : ι → Finset (Fin (n+1) → E2))
-    (bound : ∀ i ∈ C, (bad i).card * 2^128 ≤ price * (2^128)^(n+1)) :
-    ∑ a, (vector (C.biUnion fun i => fieldEvent price (bad i)) a).risk ≤
-      (C.card : ℝ≥0) * ε4_nn * 2^256 := by
-  apply vector_price
-  apply (Nat.mul_le_mul_right _ card_biUnion_le).trans
-  rw [sum_mul]
-  exact (sum_le_sum (fun i hi => field_budget price (bad i) (bound i hi))).trans
-    (by rw [sum_const,smul_eq_mul])
 
 theorem fields_escape {price : Nat} {bad : Finset (Fin (n+1) → E2)} {x : Draw (n+1)}
     {p : Plan} {L tail : Log} {q : ByteArray}
@@ -995,36 +922,6 @@ theorem all_plans (p : Plans) (L : Log)
     exact ⟨u,Plans.funds_live p _ _ hf,unmarked_table (PackedTable.projected [] (Table.complete L u)) hu⟩
 
 attribute [local irreducible] risk
-def MaskRecovery (off : Log → Prop) (terminal : XIR) (p : Plans) (vk : Digest) : Prop :=
-  ∀ L c pi (u : Assignment keys),
-    ¬off L → (∀ i, LiveTranscript (Future.book (p (Table.complete L u) i)) L vk c pi) →
-    (∀ k, ¬ MarkedFamily (coordinates (Table.complete L u) k) ∧
-      ¬ Repeats 16 (coordinates (Table.complete L u) k)) →
-    ∃ w, Rel (accV succinct vk) c w ∧
-      (InDomFinal c pi L →
-        decodeWit (semXIR (extractorInput c pi L).toArray terminal
-          (initStFinal (extractorInput c pi L))).o.toList = some w)
-
-theorem MaskRecovery.extract {off : Log → Prop} {terminal : XIR} {p : Plans} {vk : Digest}
-    (h : MaskRecovery off terminal p vk) :
-    MaskExtraction (fun L => BadOff L ∨ off L) terminal (withDomain risk (Plans.value p)) vk := by
-  intro L c pi hl hb hf hs hS hB flag _guard hv
-  have front := Front.accepted hv
-  have ne : L ≠ [] := by
-    obtain ⟨_,_,_,_,_,_,_,_,hm,_⟩ := front.start
-    intro he
-    rw [he] at hm
-    cases hm
-  rw [withDomain,ite_eq_right ne] at hs
-  refine Exists.elim (all_plans p L hs) ?_
-  rintro u ⟨live,good⟩
-  have hu : (L.map Prod.fst).Nodup := by
-    by_contra e
-    exact hf (.inl e)
-  exact h L c pi u (fun bad => hb (.inr bad)) (fun i => ⟨hl,(fun bad => hb (.inl bad)),hf,hu,live i,front,⟨hS,hB,flag⟩,
-    coordinates (Table.complete L u),fun k => (good k).2,fun k => (good k).1,
-    fun l k hk => logged_coordinate l k hk L u,
-    fun k => packed_list (good k).1 (good k).2⟩) good
 
 theorem load_budget {off : Log → Prop}
     (small : ∀ (G : OProg (Digest × Proof)) (n : Nat), (∀ H, (G.queries H).length ≤ n) → n ≤ logCap →
@@ -1043,10 +940,6 @@ end Packed674.Machine
 end ScopePackedMaskJoint
 
 section ScopePackedBEEPBridge
-
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -1082,35 +975,12 @@ theorem polynomial_early (l : Fin 3) (hn : l ≠ 2) (lo : Nat → E2) (p : Array
   · intro i hi
     simp [messageInput,lowCount,hn,Basis.dim,highE]
 
-theorem sampled_last {root : Digest} {L : Log} {cs : Array (FE2 × FE2)} {poly : Array FE2}
-    {ps : List Nat} {u : Wire.Cursor} {rows out : Array Sample}
-    (x : Position 2 → Word) (lo : Nat → E2)
-    (consistent : ∀ j : Position 2, ∀ z, ((tree 2).point j.val).runLog L = some z → z = (x j).toNat)
-    (ev : Wire.Evidence (tree 2) root L cs poly ps u rows out) (hp : poly.size = 132) :
-    ∀ j : Position 2, j.val ∈ ps → ∃ row,
-      (tree 2).Opened root L j.val row ∧ RowFold.result (x j) cs row =
-        (polynomial 2 lo (highE poly)).eval (embed (x j)) := by
-  rw [polynomial_last]
-  exact sampled x _ consistent ev (fun h => False.elim (h rfl)) (fun _ z => BEEP.eval132_spec z poly hp)
-
-theorem early_clear (k : Fin 3) (hk : k ≠ 2) (lo : Nat → E2) (p : Array FE2)
-    (ss rows : Array Sample)
-    (clear : ∀ s ∈ (ss ++ rows).toList, s.target.toE2 + (overflow (factors s.z) (Basis.bits k) p).toE2 =
-      (Basis.message (2^Basis.bits k) lo).eval s.z.toE2) :
-    Adaptive.passes ss.toList (m := 0) (fun _ => polynomial k lo (highE p)) ∧
-    ∀ s ∈ rows.toList, s.target.toE2 = (polynomial k lo (highE p)).eval s.z.toE2 := by
-  have hold (s : Sample) (hs : s ∈ (ss ++ rows).toList) :
-      s.target.toE2 = (polynomial k lo (highE p)).eval s.z.toE2 := by
-    rw [polynomial_early k hk,← clear s hs,add_assoc,CharTwo.add_self_eq_zero,add_zero]
-  exact ⟨fun s hs => (hold s (by simp [hs])).symm,fun s hs => hold s (by simp [hs])⟩
-
 end
 end Packed674.Machine
 
 end ScopePackedBEEPBridge
 
 section ScopePackedRaggedHit
-
 
 namespace Packed674.Binding
 open RecursionFast Lvm.Bip Lvm6.Params17BS Layer Finset
@@ -1122,14 +992,13 @@ set_option maxRecDepth 7000
 
 variable {l : Layer} {i p : Nat} {q : ByteArray} {L : Log} {a root : Digest}
 
-
 def Hit (l : Layer) (L : Log) (i : Nat) :=
   offset i ∈ ragMchgHitNodes l.idx i.log2 L
 
 theorem hit_of_earlier {q' : ByteArray} {b : Digest} {t s : Nat}
     (pos : 0 < i) (hi : i < 2*l.count) (earlier : s < t)
     (first : L[s]? = some (q',b)) (last : L[t]? = some (q,a))
-    (len : q.size = 69 ∨ q.size = 261)
+    (len : IsMerkleSize q.size)
     (key : mchgHdr5OfQuery q = hdr5Word (l.nodeTag i) (l.idx * 2^29+i))
     (size : q'.size = q.size) (hdr : mchgHdr5OfQuery q' = mchgHdr5OfQuery q)
     (ans : trimMchg (l.width i) b = trimMchg (l.width i) a) : Hit l L i := by
@@ -1146,13 +1015,13 @@ theorem hit_of_earlier {q' : ByteArray} {b : Digest} {t s : Nat}
   · rw [node_width]; exact ans
 
 theorem hit_of_competing (pos : 0 < i) (hi : i < 2*l.count)
-    (len : q.size = (if i < l.count then 64 else 256))
+    (len : q.size = (if i < l.count then 64 else l.payloadSize))
     (mem : (q ++ l.header i,a) ∈ L) (clash : l.Competing i L (q ++ l.header i) a) :
     Hit l L i := by
   obtain ⟨z,b,other,ne,size,hdr,ans⟩ := clash
-  have sz : (q ++ l.header i).size = 69 ∨ (q ++ l.header i).size = 261 := by
+  have sz : IsMerkleSize (q ++ l.header i).size := by
     rw [ByteArray.size_append,len,show (l.header i).size = 5 by simp [Layer.header,ByteArray.size]]
-    split <;> decide
+    exact l.merkleSize i
   have key := (index_keys l i hi q).1
   obtain ⟨j,hj⟩ := List.mem_iff_getElem?.mp mem
   obtain ⟨k,hk⟩ := List.mem_iff_getElem?.mp other

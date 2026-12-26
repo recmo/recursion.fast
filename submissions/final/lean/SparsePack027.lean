@@ -1,7 +1,6 @@
 import SparsePack025
 import UnifiedFast
 import UnifiedNodeOut
-import UnifiedResources
 
 section ScopeUnifiedDispatch
 namespace Packed674.Unified
@@ -45,7 +44,6 @@ private theorem vInner4_runSeq_accept_hdr {F : ByteArray → List NV4 → Bool} 
       cases hhdr : hdrOkWith4 leafStmt nodeStmt (2 ^ 17) vk c (π.extract 0 (modeHdrLen4 π))
       · rw [hhdr] at h; simp only [Bool.not_false, ↓reduceIte] at h; exact absurd h hretF
       · exact ⟨Nat.le_of_not_lt hsz, rfl⟩
-
 
 theorem legacy_tag {vk c : Digest} {π : Proof} {tr : Trace}
     (ok : (sparseV vk c π).runSeq tr = some true) : tag π = false := by
@@ -190,21 +188,6 @@ theorem binding (m : Mem) (tB sB : Nat) (h : Header)
   unfold witness
   simp only [Nat.reduceMul, Nat.add_assoc, Nat.reduceAdd] at a b
   rw [a,b]
-
-/-- This bridge consumes the private ordered replay only. The hypotheses
-    about the terminal stack must be supplied by the terminal circuit. -/
-theorem witness_rel (S : Submission) (hv : S.V = Vwith dispatch)
-    (m : Mem) (tB sB : Nat) (h : Header) (F : Digest)
-    (statement : F = nodeStmt h.A h.B)
-    (read : parse (child m tB sB).π = some h)
-    (sz : (child m tB sB).π.size < 2^64)
-    (n : (child m tB sB).tr.length ≤ S.qV)
-    (cap : ∀ e ∈ (child m tB sB).tr, e.1.size ≤ queryCap)
-    (sig : SigOk h.vk (traceDigest (child m tB sB).tr) (child m tB sB).σ = true)
-    (run : (replay decision h).runSeq (child m tB sB).tr = some true) :
-    RecursionFast.Rel (S.acc h.vk) F (witness m tB sB) := by
-  rw [statement,binding m tB sB h read]
-  exact (single_replay S hv h _ read).mpr ⟨sz,n,cap,sig,run⟩
 
 end Packed674.Unified.Emit
 end ScopeUnifiedBinding

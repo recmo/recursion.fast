@@ -29,25 +29,10 @@ def SizeBC (n : Nat) : Prop := logicalFrontB ≤ n ∧ n ≤ pzBC
 /-- Decidable check for `SizeBC`. -/
 def isSizeBC (n : Nat) : Bool := decide (logicalFrontB ≤ n ∧ n ≤ pzBC)
 
-/-- Every legal final wire length is at most 64.8 KiB (`59,008 B < 66,355.2 B`), compared without rounding. -/
-theorem hardCap648 : ∀ size, isSizeBC size = true → size * 10 ≤ 648 * 1024 := by
-  intro size hs
-  unfold isSizeBC at hs
-  have h := of_decide_eq_true hs
-  have hpz : pzBC = 56622 := by decide
-  omega
-
 /-- Exact byte-tightness (`tightExact`): the payload holds the exact byte count read (`(r.next + 7) / 8`),
 with zero bucket quantization waste and bounded by `payloadBytes`. -/
 def tightExact (r : Reader) : Bool :=
   decide (r.input.size = (r.next + 7) / 8) && decide (r.input.size ≤ payloadBytes)
-
-/-- Two payloads both `tightExact` for the same cursor have equal size. -/
-theorem tightExact_unique {r₁ r₂ : Reader} (hn : r₁.next = r₂.next)
-    (t₁ : tightExact r₁ = true) (t₂ : tightExact r₂ = true) : r₁.input.size = r₂.input.size := by
-  unfold tightExact at t₁ t₂
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at t₁ t₂
-  rw [t₁.1, t₂.1, hn]
 
 /-- The 4 non-opening segments `(rawStart, rawStop, frontDest)` of `P17B` (empty 4th segment at `tail = 0`). -/
 def regions : List (Nat × Nat × Nat) :=
@@ -61,9 +46,6 @@ def frames : Array (Nat × Nat) :=
   #[(7936, 23232), (37240, 17408), (61416, 13312)]
 
 def frameSizes : List Nat := [23232, 17408, 13312]
-
-/-- Start-up flag for the deployed Shape-B verifier (`guard6`, `guardLeaf`, and two-circuit `regChkB`). -/
-def flagB : Bool := V.flagB
 
 /-- Read `[off, off + size)` of the virtual raw proof from `front`. -/
 def readField (front : ByteArray) (off size : Nat) : Option ByteArray :=
@@ -82,35 +64,9 @@ def capHitFront (front : ByteArray) (co ht lv p : Nat) (top : Digest) : Bool :=
     | some bytes => decide (bytes = Lvm.digestBytes top)
   else false
 
-/-- Re-encode one opening (`row ++ siblings` in leaf-to-cap order). -/
-def encodeOpening (p : Prefix) : ByteArray :=
-  p.siblingsRev.reverse.foldl (fun acc d => acc ++ Lvm.digestBytes d) p.row
-
-/-- Re-encode a batch of openings back-to-back. -/
-def encodeOpenings (ps : List Prefix) : ByteArray :=
-  ps.foldl (fun acc p => acc ++ encodeOpening p) ByteArray.empty
-
 /-- Append a 32-byte digest into `buf` without allocating an intermediate `ByteArray`. -/
 @[inline] def pushDigest (buf : ByteArray) (d : Digest) : ByteArray :=
   d.toArray.foldl ByteArray.push buf
-
-private theorem foldl_push_list (l : List UInt8) (buf : ByteArray) :
-    l.foldl ByteArray.push buf = buf ++ ⟨⟨l⟩⟩ := by
-  induction l generalizing buf with
-  | nil =>
-    change buf = buf ++ ByteArray.empty
-    rw [ByteArray.append_empty]
-  | cons x xs ih =>
-    rw [List.foldl_cons, ih]
-    apply ByteArray.ext
-    rw [← Array.toList_inj]
-    simp [ByteArray.data_append, ByteArray.data_push]
-
-theorem pushDigest_eq (buf : ByteArray) (d : Digest) :
-    pushDigest buf d = buf ++ Lvm.digestBytes d := by
-  unfold pushDigest Lvm.digestBytes
-  rw [← Array.foldl_toList]
-  exact foldl_push_list d.toArray.toList buf
 
 /-- Single-buffer encoding of one opening into `buf`. -/
 def encodeOpeningInto (buf : ByteArray) (p : Prefix) : ByteArray :=
@@ -120,38 +76,6 @@ def encodeOpeningInto (buf : ByteArray) (p : Prefix) : ByteArray :=
 /-- Pre-allocated single-buffer encoding of a batch of openings. -/
 def encodeOpeningsFast (cap : Nat) (ps : List Prefix) : ByteArray :=
   ps.foldl encodeOpeningInto (ByteArray.emptyWithCapacity cap)
-
-private theorem foldl_append_shift {α : Type} (f : α → ByteArray) (xs : List α) (a b : ByteArray) :
-    xs.foldl (fun acc x => acc ++ f x) (a ++ b) = a ++ xs.foldl (fun acc x => acc ++ f x) b := by
-  induction xs generalizing b with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.foldl_cons, ByteArray.append_assoc]
-    exact ih (b ++ f x)
-
-theorem encodeOpeningInto_eq (buf : ByteArray) (p : Prefix) :
-    encodeOpeningInto buf p = buf ++ encodeOpening p := by
-  unfold encodeOpeningInto encodeOpening
-  rw [copySlice_append_end, Nat.zero_add, ByteArray.extract_zero_size]
-  have hfn : pushDigest = fun acc d => acc ++ Lvm.digestBytes d :=
-    funext fun a => funext fun d => pushDigest_eq a d
-  rw [hfn]
-  exact foldl_append_shift Lvm.digestBytes p.siblingsRev.reverse buf p.row
-
-theorem encodeOpeningsFast_eq (cap : Nat) (ps : List Prefix) :
-    encodeOpeningsFast cap ps = encodeOpenings ps := by
-  unfold encodeOpeningsFast encodeOpenings
-  have hfn : encodeOpeningInto = fun acc p => acc ++ encodeOpening p :=
-    funext fun a => funext fun p => encodeOpeningInto_eq a p
-  rw [hfn]
-  rfl
-
-/-- Weave `front` and the 3 reconstructed opening blobs into the canonical `pzB`-byte `raw` proof. -/
-def weave (front : ByteArray) (op : Array ByteArray) : ByteArray :=
-  front.extract 0 7936 ++ op.getD 0 ByteArray.empty ++
-  front.extract 7936 14008 ++ op.getD 1 ByteArray.empty ++
-  front.extract 14008 20776 ++ op.getD 2 ByteArray.empty ++
-  front.extract 20776 20776
 
 /-- Single-buffer pre-allocated `weave` via `copySlice`. -/
 def weaveFast (front : ByteArray) (op : Array ByteArray) : ByteArray :=
@@ -166,13 +90,6 @@ def weaveFast (front : ByteArray) (op : Array ByteArray) : ByteArray :=
   let out := front.copySlice 14008 out out.size 6768 false
   let out := b2.copySlice 0 out out.size b2.size false
   front.copySlice 20776 out out.size 0 false
-
-theorem weaveFast_eq (front : ByteArray) (op : Array ByteArray) :
-    weaveFast front op = weave front op := by
-  unfold weaveFast weave
-  dsimp only
-  have hemp : ∀ n, ByteArray.emptyWithCapacity n = ByteArray.empty := fun _ => rfl
-  simp only [copySlice_append_end, Nat.zero_add, ByteArray.extract_zero_size, hemp, ByteArray.empty_append]
 
 /-! ## L2 additive last-lane recovery (`240 B -> 256 B`, fold = 4, `finalLen = 260`) -/
 
@@ -262,9 +179,6 @@ def takeRound (xs : List NV) : Option (Rnd2 × List NV) :=
     let bb := Lvm.digestBytes dBeta
     some (⟨le64At ab 0, le64At ab 8, le64At bb 0, le64At bb 8⟩, rest.drop 5)
   | _ => none
-
-/-- Raw proof offset of the final level's first coefficient (`rd 59296 16` in `acc`). -/
-def coeffRawOff : Nat := 59296
 
 /-- Front offset of the final level's first coefficient: raw `59,464` lies in region 2 (`54,816 → 14,016`), so
 it is front `14,016 + 4,648 = 18,664`. -/

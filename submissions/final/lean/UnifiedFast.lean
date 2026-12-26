@@ -96,8 +96,4 @@ theorem queries (vk c : Digest) (π : Proof) (H : ByteArray → Digest) :
     ((verifier vk c π).queries H).length ≤ 1585 :=
   verify_queries decision vk c π H
 
-theorem same_replay (π : Proof) (h : Header) (read : parse π = some h) :
-    verifier h.vk h.A π = verifier h.vk h.B π :=
-  (same_program (replay decision) π h read).1.trans (same_program (replay decision) π h read).2.symm
-
 end Packed674.Unified

@@ -6,7 +6,6 @@ import Batteries.Tactic.OpenPrivate
 
 section ScopePackedDrawRun
 
-
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset
 open scoped NNReal Classical
@@ -94,7 +93,6 @@ end ScopePackedDrawRun
 
 section ScopePackedFutureTotal
 
-
 namespace Packed674.Machine.Future
 open RecursionFast Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary.Whir4Ext
 open Lvm6.Balanced.PackedTable Finset
@@ -161,8 +159,6 @@ end Packed674.Machine.Future
 end ScopePackedFutureTotal
 
 section ScopePackedDrawMass
-
-
 
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset Layer
@@ -234,91 +230,7 @@ end Packed674.Machine.Future
 
 end ScopePackedDrawMass
 
-section ScopePackedAverage
-
-
-namespace Packed674.Machine.Future
-open RecursionFast Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary.Whir4Ext
-open Lvm6.Balanced.PackedTable Lvm6.Balanced.Table Finset
-open scoped NNReal Classical
-noncomputable section
-set_option maxRecDepth 8000
-set_option maxHeartbeats 600000
-
--- The assignment drawn here is shared by the tests and the list bound.
-abbrev Family := Assignment keys → Plan
-
-def average (p : Family) (L : Log) : ℝ≥0 :=
-  (∑ u : Assignment keys, capital (p (complete L u)) L) / Fintype.card (Assignment keys)
-
-theorem reveal (p : Family) (sep : ∀ u, Separate (p u)) (L : Log) (q : ByteArray)
-    (fresh : q ∉ L.map Prod.fst) (hq : q ∈ keys) :
-    ∑ d : Digest, average p (L ++ [(q,d)]) ≤ average p L * 2^256 := by
-  have none : answer L q = none := by
-    apply List.find?_eq_none.mpr
-    intro e he hm
-    exact fresh (List.mem_map.mpr ⟨e,he,of_decide_eq_true hm⟩)
-  let f := fun u : Assignment keys => capital (p (complete L u)) L
-  have swap : (∑ d : Digest, ∑ u, f (Function.update u ⟨q,hq⟩ d)) =
-      (∑ u, f u) * 2^256 := by
-    rw [← swap_average ⟨q,hq⟩ f,mul_comm _ ((2:ℝ≥0)^256),mul_inv_cancel_left₀ (by positivity)]
-  unfold average
-  rw [← sum_div,div_mul_eq_mul_div,← swap]
-  refine div_le_div_of_nonneg_right ?_ zero_le
-  refine sum_le_sum fun d _ => sum_le_sum fun u _ => ?_
-  rw [show complete (L ++ [(q,d)]) u = complete L (Function.update u ⟨q,hq⟩ d) from
-    complete_fresh L u ⟨q,hq⟩ d none]
-  exact sep _ L q d hq
-
-theorem outside (p : Family) (hz : ∀ u L q, (p u).excess L q = 0) {L : Log} {q : ByteArray} (ne : L ≠ [])
-    (valid : ¬FullBad L) (hq : q ∉ keys) :
-    ∑ d : Digest, average p (L ++ [(q,d)]) ≤
-      (average p L + if Quiet L q then ε4_nn else 0) * 2^256 := by
-  let N := Fintype.card (Assignment keys)
-  have hn : (N : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  unfold average
-  simp only [complete_other L _ _ hq]
-  rw [← sum_div,sum_comm]
-  have hstep (u : Assignment keys) :
-      ∑ d : Digest, capital (p (complete L u)) (L ++ [(q,d)]) ≤
-        (capital (p (complete L u)) L + if Quiet L q then ε4_nn else 0) * 2^256 := by
-    simpa only [hz, add_zero] using capital_step (p (complete L u)) q ne valid
-  apply le_trans (div_le_div_of_nonneg_right (sum_le_sum (fun u _ => hstep u)) zero_le)
-  rw [← sum_mul,sum_add_distrib,sum_const,card_univ,nsmul_eq_mul,mul_div_right_comm,
-    add_div,mul_div_cancel_left₀ _ hn]
-
-attribute [local irreducible] Lvm6.Balanced.PackedTable.risk
-theorem averaged_law (p : Family) (sep : ∀ u, Separate (p u))
-    (hz : ∀ u L q, (p u).excess L q = 0) :
-    RemainingLaw Lvm6.Balanced.PackedTable.risk (average p) where
-  empty := by
-    unfold average
-    rw [sum_eq_zero (fun u _ => show capital _ [] = 0 from by simp [capital,totalRisk,track,List.reverseRecOn]),zero_div]
-  first := by
-    intro q
-    have single (d : Digest) : average p [(q,d)] = 0 := by
-      have e (b : Plan) : track b [(q,d)] = [] := by simpa using track_add b [] q d
-      unfold average
-      rw [sum_eq_zero (fun u _ => show capital _ [(q,d)] = 0 from by simp only [capital,e,totalRisk,List.map_nil,List.sum_nil]),zero_div]
-    simp [clean,single]
-  step := by
-    intro L q ne _ valid _ fresh
-    apply le_trans (b := ∑ d : Digest, average p (L ++ [(q,d)]))
-    · apply sum_le_sum
-      intro d _
-      unfold clean
-      split <;> simp
-    by_cases hq : q ∈ keys
-    · exact (reveal p sep L q fresh hq).trans (mul_le_mul_of_nonneg_right le_self_add zero_le)
-    · exact outside p hz ne valid hq
-
-end
-end Packed674.Machine.Future
-
-end ScopePackedAverage
-
 section ScopePackedDrawPrice
-
 
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset Layer Lvm6 Lvm6.Inner4Ary Lvm6.Inner4Ary.Whir4Ext
@@ -426,9 +338,6 @@ end ScopePackedDrawPrice
 
 section ScopePackedJointPlan
 
-
-
-
 open private Lvm6.Balanced.PackedTable.outside from PackedCompletion
 
 namespace Lvm6.Balanced.PackedTable
@@ -461,81 +370,8 @@ noncomputable section
 set_option maxRecDepth 8000
 set_option maxHeartbeats 600000
 set_option linter.constructorNameAsVariable false
-attribute [local irreducible] keys PackedTable.projected Table.complete Future.average
-
 def coordinates (u : Assignment keys) (k : Fin 3) : Position k → Word :=
   iid k (block k (PackedTable.projected [] u))
-
-set_option linter.constructorNameAsVariable false in
-theorem common_table (p : Future.Family) (L : Log)
-    (h : Future.average p L + risk L < 1) :
-    ∃ u : Assignment keys, (Future.book (p (Table.complete L u)) L).failed = false ∧
-      ∀ k, ¬ MarkedFamily (coordinates (Table.complete L u) k) ∧
-        ¬ Repeats 16 (coordinates (Table.complete L u) k) := by
-  unfold Future.average risk at h
-  by_contra fail
-  have pos : (0 : ℝ≥0) < Fintype.card (Assignment keys) := by exact_mod_cast Fintype.card_pos
-  rw [← add_div,← sum_add_distrib,div_lt_iff₀ pos,one_mul] at h
-  apply (not_le_of_gt h)
-  have e : (∑ _ : Assignment keys, (1:ℝ≥0)) = Fintype.card (Assignment keys) := by
-    rw [sum_const,card_univ,nsmul_eq_mul,mul_one]
-  refine e.ge.trans (sum_le_sum ?_)
-  intro u _
-  split
-  · exact le_add_self
-  next hu =>
-    rw [add_zero]
-    apply le_of_not_gt
-    intro hf
-    apply fail
-    exact ⟨u,Future.total_live _ hf,unmarked_table (PackedTable.projected [] (Table.complete L u)) hu⟩
-
-attribute [local irreducible] risk
-def JointRecovery (terminal : XIR) (p : Future.Family) (vk : Digest) : Prop :=
-  ∀ L c pi (u : Assignment keys),
-    LiveTranscript (Future.book (p (Table.complete L u))) L vk c pi →
-    (∀ k, ¬ MarkedFamily (coordinates (Table.complete L u) k) ∧
-      ¬ Repeats 16 (coordinates (Table.complete L u) k)) →
-    ∃ w, Rel (accV succinct vk) c w ∧
-      (InDomFinal c pi L →
-        decodeWit (semXIR (extractorInput c pi L).toArray terminal
-          (initStFinal (extractorInput c pi L))).o.toList = some w)
-
-theorem JointRecovery.extract {terminal : XIR} {p : Future.Family} {vk : Digest}
-    (h : JointRecovery terminal p vk) :
-    TerminalExtraction terminal (withDomain risk (Future.average p)) vk := by
-  intro L c pi hl hb hf hs hS hB flag hv
-  have front := Front.accepted hv
-  have ne : L ≠ [] := by
-    obtain ⟨_,_,_,_,_,_,_,_,hm,_⟩ := front.start
-    intro he
-    rw [he] at hm
-    cases hm
-  rw [withDomain,ite_eq_right ne] at hs
-  refine Exists.elim (common_table p L hs) ?_
-  rintro u ⟨live,good⟩
-  have hu : (L.map Prod.fst).Nodup := by
-    by_contra e
-    exact hf (.inl e)
-  exact h L c pi u ⟨hl,hb,hf,hu,live,front,⟨hS,hB,flag⟩,
-    coordinates (Table.complete L u),fun k => (good k).2,fun k => (good k).1,
-    fun l k hk => logged_coordinate l k hk L u,
-    fun k => packed_list (good k).1 (good k).2⟩ good
-
-theorem certificate_of_family (setup : Fin 3 → XIR) (finish : XIR)
-    (hs : ∀ i, SafeStage (setup i)) (ho : ∀ i, hasOut (setup i) = false)
-    (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
-    (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 250000000000000 + 309*t)
-    (p : Digest → Future.Family) (sep : ∀ vk u, Future.Separate (p vk u))
-    (hex : ∀ vk u L q, (p vk u).excess L q = 0)
-    (recover : ∀ vk, JointRecovery (indexed (ingest setup) finish) (p vk) vk) :
-    CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) :=
-  certificate_of_probe setup finish hs ho hf hout hz hc
-    (fun vk => Future.average (p vk))
-    (fun vk => Future.averaged_law (p vk) (sep vk) (hex vk))
-    (fun vk => (recover vk).extract)
 
 end
 end Packed674.Machine
@@ -543,7 +379,6 @@ end Packed674.Machine
 end ScopePackedJointPlan
 
 section ScopePackedEscape
-
 
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset Lvm.X Lvm6 Lvm6.CompactB Lvm6.CombinedCert
@@ -563,57 +398,6 @@ theorem escape {p : Plan} {pre tail : Log} {a state last : Digest} {nonce : Byte
   rw [selected,draw_run _ clean rfl runDraw,hit] at good
   by_contra! h
   exact of_decide_eq_false good h
-
-theorem checked_escape {p : Plan} {L : Log} {root : Digest} {l : Layer} {cs poly}
-    (clean : ¬FullBad L) (live : (book p L).failed = false)
-    (h : Wire.Checked L l root cs poly) :
-    ∃ pre q a tail ps u rows, L = (pre ++ [(q,a)]) ++ tail ∧ Chain L q ∧
-      ps.length = l.draws ∧ Wire.Evidence l root L cs poly ps u #[] rows ∧
-      ∀ S : Finset Nat, pre ≠ [] → p.issue pre q = draw l (inside S) →
-        ∃ j ∈ ps, j ∉ S := by
-  obtain ⟨d,nonce,ps,last,u,rows,anchor,hd,len,ev⟩ := h.samples
-  have mem : ∃ a, (digestBytes d ++ nonce,a) ∈ L := by
-    unfold Layer.draw at hd
-    split at hd
-    · obtain ⟨a,ma,_⟩ := Layer.query_inv hd
-      exact ⟨a,ma⟩
-    · cases hd
-  obtain ⟨a,ma⟩ := mem
-  obtain ⟨pre,tail,eq⟩ := List.append_of_mem ma
-  rw [show (digestBytes d ++ nonce,a)::tail = [(digestBytes d ++ nonce,a)] ++ tail from rfl,
-    ← List.append_assoc] at eq
-  subst L
-  exact ⟨pre,_,a,tail,ps,u,rows,rfl,anchor.extend _,len,ev,fun S ne => escape S ne clean live hd⟩
-
-theorem pair_avoided {p : Plan} {pre tail : Log} {q : ByteArray} {a b : Digest}
-    {price : Nat} {bad : Finset (E2 × E2)} (ne : pre ≠ [])
-    (clean : ¬FullBad ((pre ++ [(q,a)]) ++ tail))
-    (live : (book p ((pre ++ [(q,a)]) ++ tail)).failed = false)
-    (seen : (digestBytes a ++ ByteArray.empty,b) ∈ (pre ++ [(q,a)]) ++ tail)
-    (paid : Wire.ticket a < Wire.fee price)
-    (selected : p.issue pre q = pair price bad) :
-    (Wire.fieldOf a,Wire.fieldOf b) ∉ bad := by
-  have good := safe ne live
-  obtain ⟨xs,ys,rfl⟩ := List.append_of_mem (answer_later clean seen)
-  have unique : (((pre ++ [(q,a)]) ++ (xs ++ (digestBytes a ++ ByteArray.empty,b)::ys)).map Prod.fst).Nodup :=
-    Classical.byContradiction fun e => clean (.inl e)
-  rw [List.map_append,List.nodup_append] at unique
-  rw [selected,pair,run_answer _ _ _ _ _ unique.2.1,run_done,hit] at good
-  intro hit'
-  exact of_decide_eq_false good (by simp [Wire.pairCharge,paid,hit'])
-
-theorem certificate_of_plan (setup : Fin 3 → XIR) (finish : XIR)
-    (hs : ∀ i, SafeStage (setup i)) (ho : ∀ i, hasOut (setup i) = false)
-    (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
-    (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 250000000000000 + 309*t)
-    (plan : Digest → Plan)
-    (hp : ∀ vk L q, Issued L q (fun a => ((plan vk).issue L q a).risk))
-    (recover : ∀ vk, Recovers (indexed (ingest setup) finish) (book (plan vk)) vk) :
-    CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) :=
-  certificate_of_ledger setup finish hs ho hf hout hz hc (fun vk => book (plan vk))
-    (fun vk => accounted (plan vk) (hp vk)) recover
 
 end
 end Packed674.Machine.Future
@@ -715,7 +499,6 @@ theorem multi_bound (r : Nat) :
   · rw [ite_eq_left hu,ite_eq_left (show PackedTable.projected [] u ∈ _ from hu)]
   · rw [ite_eq_right hu,ite_eq_right (show PackedTable.projected [] u ∉ _ from hu)]
 
-
 theorem few_redundant {n r : Nat} {S : Type} (x : Fin n → S) (h : ¬ Repeats r x) :
     (redundant x).card < r := by
   by_contra! hlarge
@@ -750,7 +533,6 @@ end Packed674.Machine
 end ScopePackedMultiplicity
 
 section ScopePackedHiddenCount
-
 
 namespace Packed674.Machine.HiddenCount
 open RecursionFast Lvm.X Lvm6.Balanced Table PackedTable LatePoint Adaptive.DensePruning Finset
@@ -858,7 +640,6 @@ end ScopePackedHiddenCount
 
 section ScopePackedDrawQuota
 
-
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset Lvm6 Lvm6.Balanced Adaptive.DensePruning
 open scoped NNReal Classical
@@ -927,7 +708,6 @@ end Packed674.Machine.Future
 end ScopePackedDrawQuota
 
 section ScopePackedMaskPrice
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm6 Lvm6.Balanced Table PackedTable Finset
@@ -1003,9 +783,6 @@ end Packed674.Machine
 end ScopePackedMaskPrice
 
 section ScopePackedDrawn
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -1095,8 +872,6 @@ end ScopePackedDrawn
 
 section ScopePackedSeparate
 
-
-
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS Lvm6.Balanced PackedTable Finset LeanVM.Parameters
 open scoped NNReal Classical
@@ -1131,11 +906,6 @@ theorem testMc_away (l : Layer) (H : Nat) (S : Finset Nat) (d : Digest) : Away (
   split
   · exact more_away ..
   · rw [Away]; trivial
-
-theorem pair_away (price : Nat) (bad : Finset (E2 × E2)) (a : Digest) :
-    Away (pair price bad a) := by
-  rw [pair,Away,ByteArray.append_empty]
-  exact ⟨digest_away a,fun _ => by rw [Away]; trivial⟩
 
 theorem advance_away (q : ByteArray) (a : Digest) {x : Future} (h : Away x) :
     Away (advance q a x) := by
@@ -1187,7 +957,6 @@ end Packed674.Machine.Future
 end ScopePackedSeparate
 
 section ScopePackedVariable
-
 
 namespace Packed674.Machine
 open RecursionFast RecursionFast.PaperTheorem Lvm Lvm.FS Lvm.Bip Lvm.T Lvm.X Lvm6 Lvm6.UnifiedPot
@@ -1273,15 +1042,12 @@ theorem mask_step {f : Log → ℝ≥0} (law : MaskLaw f) (L : Log) (q : ByteArr
   simp only [jointRate,joint,ite_eq_right hf,add_mul,div_mul_cancel₀ _ (by norm_num : (2 : ℝ≥0)^256 ≠ 0)]
   split <;> exact le_of_eq (by ring)
 
-
 end
 end Packed674.Machine
 
 end ScopePackedVariable
 
 section ScopePackedSites
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -1329,7 +1095,6 @@ end Packed674.Machine
 end ScopePackedSites
 
 section ScopePackedVector
-
 
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset Lvm6.Balanced
@@ -1469,48 +1234,6 @@ theorem variable_ks {off : Log → Prop} (load : LoadBudget off) {f : Log → �
   apply (hsplit.trans (add_le_add h1 h2)).trans
   rw [← mul_add]
   simpa only [n,Nat.cast_add] using mul_le_mul_of_nonneg_left packed_rate (zero_le : (0:ℝ≥0) ≤ n)
-
-def MaskExtraction (off : Log → Prop) (terminal : XIR) (f : Log → ℝ≥0) (vk : Digest) : Prop :=
-  ∀ L c π, L.length ≤ logCap → ¬ off L → ¬ FullBad L → f L < 1 →
-    isS π = true → Cert.isB π = true → V.flagB = true → highGuard π = true →
-    (Front.verify vk c π).runLog L = some true →
-    ∃ w, Rel (accV succinct vk) c w ∧
-      (InDomFinal c π L →
-        decodeWit (semXIR (extractorInput c π L).toArray terminal
-          (initStFinal (extractorInput c π L))).o.toList = some w)
-
-theorem mask_ks {off : Log → Prop} (load : LoadBudget off) (terminal : XIR) (vk : Digest) {f : Log → ℝ≥0}
-    (law : MaskLaw f) (extract : MaskExtraction off terminal f vk) :
-    KS (Rel (accV succinct vk)) (Vwith succinct vk)
-      (extractor terminal (accV succinct)) ((2 : ℝ≥0)⁻¹ ^ 128) qVlvm := by
-  refine variable_ks load law ?_ ?_
-  · intro H c π
-    have h := queries H vk c π
-    rw [verifier,VTw.VwithS_eq,VTw.VwithT_eq] at h
-    exact h
-  intro L c π hl ho hμ hacc
-  obtain ⟨hf,ht,hi⟩ := joint_small hμ
-  cases hs : isS π
-  · obtain ⟨w, hw, hr⟩ := V_W_runLog succinct vk c π hs hacc
-    exact ⟨w, by rw [witness_branch _ _ c π L hs, hw], hr⟩
-  rw [V_S succinct vk c π hs] at hacc
-  cases hb : Cert.isB π
-  · rw [inner_unchanged vk c π hb,CombinedWire.VScFinal_notB vk c π hb] at hacc
-    exact inner4_branch_extract terminal hl hf hi hs hb hacc
-  · unfold succinct at hacc
-    rw [ite_eq_left hb] at hacc
-    split at hacc
-    · next hg =>
-      obtain ⟨flag,pos,key,guarded⟩ := hg
-      obtain ⟨w,hw,hm⟩ := extract L c π hl ho hf ht hs hb flag guarded (limit_accept L _ _ hacc)
-      by_cases hd : InDomFinal c π L
-      · refine ⟨w,?_,hw⟩
-        rw [extractor,ite_eq_left hs,ite_eq_left hd,
-          terminal_den _ _ hs hb pos (lt_of_le_of_lt hd.1 (by unfold outCap; decide))]
-        exact hm hd
-      · rw [extractor,ite_eq_left hs,ite_eq_right hd,hdrKeyFinal,ite_eq_left hb,key]
-        exact search_spec_acc (fun _ _ hp => sFits_accV_final hp) ⟨w,hw⟩
-    · simp [OProg.runLog] at hacc
 
 end
 end Packed674.Machine

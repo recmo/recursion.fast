@@ -16,8 +16,6 @@ section ScopeLvm6WhirGW
 -- polynomial's agreement and claim — each attached to the run of its piece in the history (`OpenSem`). The
 -- groups' escapes are the doom specification's (`eRound`, `eOod`, `eQry`, `eFin`, the terminal check's).
 
-
-
 /-!
 # The opening for the extractor (W2)
 
@@ -55,29 +53,6 @@ theorem RunAt.append {p : VerifierProgram α} {N N' : ℕ} {a : α} {h : List Ev
   obtain ⟨h1, h2, h3⟩ := r
   refine ⟨h1, by simp; omega, ?_⟩
   rwa [List.drop_append_of_le_length (by omega), List.take_append_of_le_length (by simp; omega)]
-
-theorem after_ret_append {p : VerifierProgram α} {l : List Ev} {a : α} (h : p.after l = some (.ret a))
-    (e : Ev) (es : List Ev) : p.after (l ++ e :: es) = none := by
-  rw [VerifierProgram.after_append, h]
-  cases e <;> simp [VerifierProgram.after]
-
-/-- **Returning runs are prefix-free**: two returning runs of `p` that prefix the same list coincide. -/
-theorem ret_run_unique {p : VerifierProgram α} {l₁ l₂ l₁' l₂' : List Ev} {a a' : α}
-    (h1 : p.after l₁ = some (.ret a)) (h1' : p.after l₁' = some (.ret a')) (he : l₁ ++ l₂ = l₁' ++ l₂') :
-    l₁ = l₁' ∧ a = a' := by
-  rcases List.append_eq_append_iff.mp he with ⟨c, rfl, -⟩ | ⟨c, rfl, -⟩
-  · rcases c with _ | ⟨e, es⟩
-    · simp only [List.append_nil] at h1 h1' ⊢
-      rw [h1] at h1'
-      simpa using h1'
-    · rw [after_ret_append h1 e es] at h1'
-      exact absurd h1' (by simp)
-  · rcases c with _ | ⟨e, es⟩
-    · simp only [List.append_nil] at h1 h1' ⊢
-      rw [h1] at h1'
-      simpa using h1'
-    · rw [after_ret_append h1' e es] at h1
-      exact absurd h1 (by simp)
 
 variable {p : VerifierProgram α} {Pre : List Ev → Prop} {Post : α → List Ev → Prop} {ε L T : ℝ≥0∞}
 
@@ -142,115 +117,11 @@ theorem le_commits_append {k : ℕ} {h : List Ev} (hk : k ≤ (commits h).length
 
 end Runs
 
-/-! ## A level's transition -/
-
 section Tail
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {n n' m' : ℕ} (L : TailIface F n n' m')
 
-/-- `TailBack` at the positions `ps` and `λ` (`TailBack L … v lam = TailBackP L … (L.pos v) lam`). -/
-def TailBackP (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F) (σ y : F) (A A' : ℕ) (hi : List F)
-    (z : Fin (L.ko + 1) → F) (ps : Fin L.t → Fin n) (lam : F) : Prop :=
-  ∀ U ∈ tupleList L.dom' g A' L.d', glued L W z lam ps U = gluedC σ y lam (qVals L f hi ps) →
-    coefQ L W σ y z ps (qVals L f hi ps) U = 0 ∧ A ≤ (agree L.dom (L.cand hi U) f).card
-
-/-- **A transition's facts** on the tail's output: OOD separation of the next list, `TailBackP`, and the
-verifier's values are the folded word minus the high part at the positions. -/
-def TailFacts (f : Wd F n 0) (g : Wd F n' m') (W : Tup F 0 →ₗ[F] F) (σ : F) (A A' : ℕ)
-    (o : TailOut F L.ko L.t n) : Prop :=
-  OodOK L o.z g A' ∧ TailBackP L f g W σ o.y A A' o.hi o.z o.ps o.lam ∧ o.c = qVals L f o.hi o.ps
-
 variable (I : ChalIface F) {εmax : ℝ≥0∞}
-
-/-- **A level's interface, unconditionally**: from `i + 1` commitments, the tail returns with `i + 2` and
-`TailFacts` for the folded word `cur` and the next word `nxt`; the OOD group's escape `eOod`, the query
-group's `eQry` (`card_oodBad_le`, `card_tbad_le`: no doom). -/
-noncomputable def tailSpecU (ht wd i gO gQ : ℕ) (hgO : gO ≤ I.gmax) (hgQ : gQ ≤ I.gmax)
-    (vals : List F → (Fin L.t → Fin n) → List (List K) → Fin L.t → F)
-    (cur : List (ℕ × ℕ × Word) → Wd F n 0) (nxt : List (ℕ × ℕ × Word) → Wd F n' m')
-    (W : Tup F 0 →ₗ[F] F) (σ : F) (A A' : ℕ)
-    (hread : ∀ h, (commits h).length = i + 2 → ∀ ps rows,
-      answer h i (List.ofFn fun k ↦ (ps k : ℕ)) = some rows → ∀ hi,
-        vals hi ps rows = fun k ↦ cur (commits h) lane0 (ps k) - (L.hp hi lane0).eval (L.dom (ps k)))
-    (hgap : n' * L.d' < A' * A')
-    (heO : eOod L gO (jl n' A' L.d') < 1) (heOT : eOod L gO (jl n' A' L.d') ≤ εmax)
-    (heQ : eQry L gQ (jl n' A' L.d') A < 1) (heQT : eQry L gQ (jl n' A' L.d') A ≤ εmax) :
-    Spec (tailP L I ht wd i gO gQ vals) (fun h ↦ (commits h).length = i + 1)
-      (fun o h ↦ (commits h).length = i + 2 ∧
-        TailFacts L (cur (commits h)) (nxt (commits h)) W σ A A' o) εmax 0 0 := by
-  classical
-  have h0 : (0 : ℝ≥0∞) ≤ εmax := by positivity
-  have hq : Fintype.card F ≠ 0 := Fintype.card_ne_zero
-  let D1 : List (ℕ × ℕ × Word) → Prop := fun cs ↦ cs.length = i + 2
-  unfold tailP
-  refine ((readFsSpec I (Inv := fun cs ↦ cs.length = i + 1) (T := 0) h0 h0 L.nh).mono
-    (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by split_ifs <;> simp) le_rfl).bind' fun hi ↦ ?_
-  refine (I.sepSpec (fun cs ↦ cs.length = i + 1) εmax 0).bind' fun _ ↦ ?_
-  refine (Spec.commitP (Post := fun _ h ↦ D1 (commits h)) ht wd
-    (fun h₀ word hP _ ↦ ?_) h0).bind' fun _ ↦ ?_
-  · rw [commits_append_commit]
-    simp [D1, hP]
-  refine (I.sepSpec D1 εmax 0).bind' fun _ ↦ ?_
-  refine ((I.grpSpec gO L.ko hgO D1 (fun u cs ↦ D1 cs ∧ OodOK L u (nxt cs) A')
-    (eOod L gO (jl n' A' L.d')) heO fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) heOT le_rfl
-    le_rfl).bind' fun zv ↦ ?_
-  · unfold grpE
-    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ gO * ((((jl n' A' L.d').choose 2 * L.δ : ℕ) : ℝ≥0∞) *
-            (Fintype.card F : ℝ≥0∞) ^ L.ko) / (Fintype.card F : ℝ≥0∞) ^ (L.ko + 1) := by
-          gcongr
-          refine le_trans (Nat.cast_le.mpr (Finset.card_le_card
-            (t := univ.filter fun z ↦ ¬ OodOK L z (nxt cs) A') fun u hu ↦ ?_)) ?_
-          · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
-            exact fun h ↦ hu ⟨hI, h⟩
-          · exact_mod_cast card_oodBad_le L (nxt cs) A' hgap
-      _ = eOod L gO (jl n' A' L.d') := by rw [← mul_assoc, ennr_div_pow _ hq, eOod]
-  refine ((readFSpec I (Inv := fun cs ↦ D1 cs ∧ OodOK L (gv zv) (nxt cs) A') h0).mono
-    (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun y ↦ ?_
-  refine ((I.grpSpec gQ (L.kq + 1) hgQ (fun cs ↦ D1 cs ∧ OodOK L (gv zv) (nxt cs) A')
-    (fun u cs ↦ (D1 cs ∧ OodOK L (gv zv) (nxt cs) A') ∧ TailBack L (cur cs) (nxt cs) W σ y A A' hi (gv zv)
-      (Fin.init u) (u (Fin.last (L.kq + 1)))) (eQry L gQ (jl n' A' L.d') A) heQ fun cs hI ↦ ?_).mono
-    (fun _ h ↦ h) (fun _ _ h ↦ h) heQT le_rfl le_rfl).bind' fun qv ↦ ?_
-  · unfold grpE
-    calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ gQ * ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) *
-            (((L.t + 1) * jl n' A' L.d' : ℕ) : ℝ≥0∞) + Fintype.card F *
-              ((Fintype.card F : ℝ≥0∞) ^ (L.kq + 1) * (((A - 1 : ℕ) : ℝ≥0∞) / n) ^ L.t)) /
-            (Fintype.card F : ℝ≥0∞) ^ (L.kq + 1 + 1) := by
-          gcongr
-          refine le_trans (Nat.cast_le.mpr (Finset.card_le_card
-            (t := univ.filter fun u : Fin (L.kq + 2) → F ↦ ¬ TailBack L (cur cs) (nxt cs)
-              W σ y A A' hi (gv zv) (Fin.init u) (u (Fin.last (L.kq + 1))))
-            fun u hu ↦ ?_)) ?_
-          · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
-            exact fun h ↦ hu ⟨hI, h⟩
-          · exact card_tbad_le L (cur cs) (nxt cs) W σ y A A' hi (gv zv) hI.2 hgap
-      _ = eQry L gQ (jl n' A' L.d') A := by
-          rw [mul_div_assoc, ennr_div_pow' _ hq, eQry]
-  let o : List (List K) → TailOut F L.ko L.t n := fun rows ↦
-    ⟨hi, gv zv, y, qPos L qv, qLam L qv, vals hi (qPos L qv) rows⟩
-  refine ((Spec.ofNoMove (p := queryOpenings i (List.ofFn fun k ↦ (qPos L qv k : ℕ)))
-    (Pre := fun h ↦ (D1 (commits h) ∧ OodOK L (gv zv) (nxt (commits h)) A') ∧
-      TailBack L (cur (commits h)) (nxt (commits h)) W σ y A A' hi (gv zv)
-        (Fin.init (gv (k := L.kq + 2) qv)) (gv (k := L.kq + 2) qv (Fin.last (L.kq + 1))))
-    (Post := fun rows h ↦ (commits h).length = i + 2 ∧
-      TailFacts L (cur (commits h)) (nxt (commits h)) W σ A A' (o rows)) (T := 0)
-    (noMv_queryP _ _).noMove (e := 0) (by norm_num) fun h₀ hP ↦ ?_).mono (fun _ h ↦ h)
-    (fun _ _ h ↦ h) le_rfl (by simp) le_rfl).bind' fun rows ↦ ?_
-  · unfold escRet
-    rw [retExp_queryP]
-    split
-    · rename_i rows hans
-      rw [List.append_nil] at hans
-      have hv := hread h₀ hP.1.1 (qPos L qv) rows hans hi
-      have hpost : (commits (h₀ ++ [] ++ [Ev.query rows])).length = i + 2 ∧
-          TailFacts L (cur (commits (h₀ ++ [] ++ [Ev.query rows])))
-            (nxt (commits (h₀ ++ [] ++ [Ev.query rows]))) W σ A A' (o rows) := by
-        rw [List.append_nil, commits_append_query]
-        exact ⟨hP.1.1, hP.1.2, hP.2, hv⟩
-      simp only [List.append_nil] at hpost
-      simp [hpost]
-    · exact le_rfl
-  · exact Spec.ret (Post := fun o h ↦ (commits h).length = i + 2 ∧
-      TailFacts L (cur (commits h)) (nxt (commits h)) W σ A A' o) (o rows)
 
 end Tail
 
@@ -259,26 +130,6 @@ end Tail
 section Ladder
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F] (WI : WtIface F) (I : ChalIface F)
-
-/-- **The opening's facts for the extractor** on its local events `l`, the final commitments `cs`, from the
-first level's weight `w`, claim `σ` and start agreement `a`: per level, `l` splits into the runs of the level's
-pieces with their values, and the facts hold on them (rounds `GoodRs`; mid: `TailFacts`; final: the final
-polynomial's agreement with the folded word and, for an admitted weight, its claim). -/
-def OpenSem : {n ℓ : ℕ} → Lad F WI n ℓ → WI.Wt (0 + ℓ) → F → ℕ → List (ℕ × ℕ × Word) → List Ev → Prop
-  | _, ℓ, .fin V, w, σ, a, cs, l =>
-    ∃ rs l₁ l₂, l = l₁ ++ l₂ ∧ (roundsP I V.g ℓ).after l₁ = some (.ret rs) ∧
-      GoodRs V.Fv.dom (fun t ↦ (V.par t).A) V.Fv.d ℓ V.t₀ rs (V.word (cs.take (V.i + 1))) (WI.den w) σ ∧
-      ∃ s l₃ l₄, l₂ = l₃ ++ l₄ ∧ (readFs I V.Fv.nf).after l₃ = some (.ret s) ∧
-        aOut (fun t ↦ (V.par t).A) a V.t₀ ℓ ≤ (agree V.Fv.dom (V.Fv.fpoly s)
-          (foldsQ V.Fv.dom ℓ rs (V.word (cs.take (V.i + 1))))).card ∧
-        (V.WOK w → WI.den (wFolds WI ℓ rs w) (V.Fv.fpoly s) = foldsC ℓ rs σ)
-  | _, ℓ, .mid M rest, w, σ, a, cs, l =>
-    ∃ rs l₁ l₂, l = l₁ ++ l₂ ∧ (roundsP I M.g ℓ).after l₁ = some (.ret rs) ∧
-      GoodRs M.L.dom (fun t ↦ (M.par t).A) M.L.d ℓ M.t₀ rs (M.word (cs.take (M.i + 1))) (WI.den w) σ ∧
-      ∃ o l₃ l₄, l₂ = l₃ ++ l₄ ∧ (tailP M.L I M.ht M.wd M.i M.gO M.gQ (M.vals rs)).after l₃ = some (.ret o) ∧
-        TailFacts M.L (foldsQ M.L.dom ℓ rs (M.word (cs.take (M.i + 1)))) (rest.word (cs.take (M.i + 2)))
-          (WI.den (wFolds WI ℓ rs w)) (foldsC ℓ rs σ) (aOut (fun t ↦ (M.par t).A) a M.t₀ ℓ) M.A' o ∧
-        OpenSem rest (M.wGlue (wFolds WI ℓ rs w) o) (gluedC (foldsC ℓ rs σ) o.y o.lam o.c) M.A' cs l₄
 
 variable {WI I} {εmax : ℝ≥0∞}
 
@@ -290,218 +141,7 @@ theorem split_runs {α : Type} {p : VerifierProgram α} {N N' : ℕ} {a : α} {h
   conv_lhs => rw [← List.take_append_drop (N' - N) (h.drop N)]
   rw [List.drop_drop, show N + (N' - N) = N' by omega]
 
-/-- **The ladder, unconditionally** (W2): from `lad.i + 1` commitments at length `N`, on acceptance the
-opening's facts `OpenSem` hold on the events from `N`; every group escapes within `εmax` (`LadOK`). -/
-noncomputable def ladSpecU : {n ℓ : ℕ} → (lad : Lad F WI n ℓ) → (a : ℕ) → LadOK I εmax lad a →
-    (w : WI.Wt (0 + ℓ)) → (σ : F) → (N : ℕ) →
-    Spec (ladP I lad w σ) (fun h ↦ (commits h).length = lad.i + 1 ∧ h.length = N)
-      (fun b h ↦ b = true → OpenSem WI I lad w σ a (commits h) (h.drop N)) εmax 0 0
-  | _, ℓ, .fin V, a, hok, w, σ, N => by
-    have h0 : (0 : ℝ≥0∞) ≤ εmax := by positivity
-    have hq : Fintype.card F ≠ 0 := Fintype.card_ne_zero
-    let A := aOut (fun t ↦ (V.par t).A) a V.t₀ ℓ
-    let Qf := fun cs : List (ℕ × ℕ × Word) ↦ V.word (cs.take (V.i + 1))
-    let Gd := fun (rs : List (Rnd F)) (cs : List (ℕ × ℕ × Word)) ↦
-      GoodRs V.Fv.dom (fun t ↦ (V.par t).A) V.Fv.d ℓ V.t₀ rs (Qf cs) (WI.den w) σ
-    refine (((roundsSpecU I V.Fv.dom (fun cs ↦ cs.length = V.i + 1) false V.g hok.hg V.par ℓ V.t₀ hok.hpar
-      hok.he hok.heT hok.hchain Qf (WI.den w) σ a hok.ha (fun _ _ ↦ True)).runRec N).mono
-      (fun _ hp ↦ ⟨⟨hp.1, fun hb ↦ absurd hb (by decide)⟩, hp.2⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl
-      le_rfl).bind' fun rs ↦ Spec.atLen fun N₁ ↦ ?_
-    let J1 : List Ev → Prop := fun h ↦ V.i + 1 ≤ (commits h).length ∧ Gd rs (commits h) ∧
-      RunAt (roundsP I V.g ℓ) N N₁ rs h
-    have hJ1 : ∀ h l, J1 h → J1 (h ++ l) := fun h l hj ↦ ⟨le_commits_append hj.1 l, by
-      simp only [Gd, Qf, take_commits_append hj.1 l]; exact hj.2.1, hj.2.2.append l⟩
-    refine (((((readFsSpec I (Inv := fun cs ↦ cs.length = V.i + 1) (T := 0) h0 h0 V.Fv.nf).mono
-      (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by split_ifs <;> simp) le_rfl).runRec N₁).frameAll J1
-      hJ1).mono (fun h hp ↦ ⟨⟨hp.1.1.1, hp.2⟩, le_of_eq hp.1.1.1.symm, hp.1.1.2.2, by
-        rw [← hp.2]; exact hp.1.2⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun s ↦
-      Spec.atLen fun N₂ ↦ ?_
-    let cur := fun cs : List (ℕ × ℕ × Word) ↦ foldsQ V.Fv.dom ℓ rs (Qf cs)
-    let J2 : List Ev → Prop := fun h ↦ J1 h ∧ RunAt (readFs I V.Fv.nf) N₁ N₂ s h
-    have hJ2 : ∀ h l, J2 h → J2 (h ++ l) := fun h l hj ↦ ⟨hJ1 h l hj.1, hj.2.append l⟩
-    let Ag : List Ev → Prop := fun h ↦ V.i + 1 ≤ (commits h).length ∧
-      A ≤ (agree V.Fv.dom (V.Fv.fpoly s) (cur (commits h))).card
-    have hAg : ∀ h l, Ag h → Ag (h ++ l) := fun h l hj ↦ ⟨le_commits_append hj.1 l, by
-      simp only [cur, Qf, take_commits_append hj.1 l]; exact hj.2⟩
-    have hQ : ∀ cs : List (ℕ × ℕ × Word), cs.length = V.i + 1 → Qf cs = V.word cs := fun cs hl ↦ by
-      simp only [Qf, List.take_of_length_le (le_of_eq hl)]
-    have Rem : Spec (I.sep >>= fun _ ↦ I.grp V.gq V.Fv.kq >>= fun qv ↦
-        queryOpenings V.i (List.ofFn fun k ↦ (fPos V.Fv qv k : ℕ)) >>= fun rows ↦
-        if ∀ k, V.fv rs (fPos V.Fv qv) rows k = (V.Fv.fpoly s lane0).eval (V.Fv.dom (fPos V.Fv qv k)) then
-          V.chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s
-        else VerifierProgram.fail) (fun h ↦ (commits h).length = V.i + 1)
-        (fun b h ↦ (b = true → V.WOK w → WI.den (wFolds WI ℓ rs w) (V.Fv.fpoly s) = foldsC ℓ rs σ) ∧ Ag h)
-        εmax 0 0 := by
-      classical
-      refine (I.sepSpec (fun cs ↦ cs.length = V.i + 1) εmax 0).bind' fun _ ↦ ?_
-      refine ((I.grpSpec V.gq V.Fv.kq hok.hgq (fun cs ↦ cs.length = V.i + 1)
-        (fun u cs ↦ cs.length = V.i + 1 ∧ PosOK V.Fv A (V.Fv.fpoly s) (cur cs) u)
-        (eFin V.Fv V.gq A) hok.heF fun cs hI ↦ ?_).mono (fun _ h ↦ h) (fun _ _ h ↦ h) hok.heFT le_rfl
-        le_rfl).bind' fun qv ↦ ?_
-      · unfold grpE
-        calc _ ≤ (2 : ℝ≥0∞)⁻¹ ^ V.gq * ((Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) *
-                (((A - 1 : ℕ) : ℝ≥0∞) / _) ^ V.Fv.t) / (Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) := by
-              gcongr
-              refine le_trans (Nat.cast_le.mpr (Finset.card_le_card
-                (t := univ.filter fun u ↦ ¬ PosOK V.Fv A (V.Fv.fpoly s) (cur cs) u)
-                fun u hu ↦ ?_)) (card_posBad_le V.Fv A _ _)
-              simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
-              exact fun h ↦ hu ⟨hI, h⟩
-          _ = eFin V.Fv V.gq A := by
-              have hQ0 : (Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) ≠ 0 := pow_ne_zero _ (by simp [hq])
-              have hQt : (Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1) ≠ ⊤ := ENNReal.pow_ne_top (by simp)
-              rw [mul_comm ((Fintype.card F : ℝ≥0∞) ^ (V.Fv.kq + 1)), ← mul_assoc,
-                ENNReal.mul_div_cancel_right hQ0 hQt, eFin]
-      let ps := fPos V.Fv qv
-      let Post : List (List K) → List Ev → Prop := fun rows h ↦
-        ((commits h).length = V.i + 1 ∧ PosOK V.Fv A (V.Fv.fpoly s) (cur (commits h)) (gv qv)) ∧
-          V.fv rs ps rows = fun k ↦ cur (commits h) lane0 (ps k)
-      refine ((Spec.ofNoMove (p := queryOpenings V.i (List.ofFn fun k ↦ (ps k : ℕ)))
-        (Pre := fun h ↦ (commits h).length = V.i + 1 ∧ PosOK V.Fv A (V.Fv.fpoly s) (cur (commits h)) (gv qv))
-        (Post := Post) (T := 0) (noMv_queryP _ _).noMove (e := 0) (by norm_num) fun h₀ hP ↦ ?_).mono
-        (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl (by simp) le_rfl).bind' fun rows ↦ ?_
-      · unfold escRet
-        rw [retExp_queryP]
-        split
-        · rename_i rows hans
-          rw [List.append_nil] at hans
-          have hv := hok.hread h₀ hP.1 rs ps rows hans
-          have hpost : Post rows (h₀ ++ [] ++ [Ev.query rows]) := by
-            simp only [Post, List.append_nil, commits_append_query]
-            refine ⟨hP, ?_⟩
-            rw [hv]
-            simp only [cur, hQ _ hP.1]
-          rw [List.append_nil] at hpost
-          simp [hpost]
-        · exact le_rfl
-      · refine Spec.ite (c := ∀ k, V.fv rs ps rows k = (V.Fv.fpoly s lane0).eval (V.Fv.dom (ps k)))
-          (fun hc ↦ ((chkU (V.chk (wFolds WI ℓ rs w) (foldsC ℓ rs σ) s) (V.WOK w)
-            (WI.den (wFolds WI ℓ rs w) (V.Fv.fpoly s) = foldsC ℓ rs σ)
-            (fun hw ↦ ⟨(Classical.choice (hok.hchk w σ hw rs s)).mono (fun _ h ↦ h) (fun _ _ h ↦ h) le_rfl
-              le_rfl le_rfl⟩)).frameAll Ag hAg).mono (fun h hp ↦ ⟨trivial, ?_⟩) (fun _ _ h ↦ h) le_rfl
-              le_rfl le_rfl) (fun _ ↦ Spec.fail)
-        obtain ⟨⟨hl, hpos⟩, hv⟩ := hp
-        refine ⟨le_of_eq hl.symm, ?_⟩
-        exact agree_of_posOK hpos fun k ↦ by rw [mem_agree0]; exact (hc k).symm.trans (congrFun hv k)
-    refine (Rem.frameAll J2 hJ2).mono (fun h hp ↦ ⟨hp.1.1.1, hp.1.2, by rw [← hp.2]; exact hp.1.1.2⟩)
-      (fun b h hp hb ↦ ?_) le_rfl le_rfl le_rfl
-    obtain ⟨⟨hcl, -, hag⟩, ⟨-, hg1, hr1⟩, hr2⟩ := hp
-    obtain ⟨e1, a1⟩ := split_runs hr1
-    obtain ⟨e2, a2⟩ := split_runs hr2
-    exact ⟨rs, _, _, e1, a1, hg1, s, _, _, e2, a2, hag, hcl hb⟩
-  | _, ℓ, .mid M rest, a, hok, w, σ, N => by
-    obtain ⟨h, hrest⟩ := hok
-    let Qf := fun cs : List (ℕ × ℕ × Word) ↦ M.word (cs.take (M.i + 1))
-    let Gd := fun (rs : List (Rnd F)) (cs : List (ℕ × ℕ × Word)) ↦
-      GoodRs M.L.dom (fun t ↦ (M.par t).A) M.L.d ℓ M.t₀ rs (Qf cs) (WI.den w) σ
-    refine (((roundsSpecU I M.L.dom (fun cs ↦ cs.length = M.i + 1) false M.g h.hg M.par ℓ M.t₀ h.hpar
-      h.he h.heT h.hchain Qf (WI.den w) σ a h.ha (fun _ _ ↦ True)).runRec N).mono
-      (fun _ hp ↦ ⟨⟨hp.1, fun hb ↦ absurd hb (by decide)⟩, hp.2⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl
-      le_rfl).bind' fun rs ↦ Spec.atLen fun N₁ ↦ ?_
-    let J1 : List Ev → Prop := fun h ↦ M.i + 1 ≤ (commits h).length ∧ Gd rs (commits h) ∧
-      RunAt (roundsP I M.g ℓ) N N₁ rs h
-    have hJ1 : ∀ h l, J1 h → J1 (h ++ l) := fun h l hj ↦ ⟨le_commits_append hj.1 l, by
-      simp only [Gd, Qf, take_commits_append hj.1 l]; exact hj.2.1, hj.2.2.append l⟩
-    let cur := fun cs : List (ℕ × ℕ × Word) ↦ foldsQ M.L.dom ℓ rs (Qf cs)
-    let nxt := fun cs : List (ℕ × ℕ × Word) ↦ rest.word (cs.take (M.i + 2))
-    let A := aOut (fun t ↦ (M.par t).A) a M.t₀ ℓ
-    have hword : ∀ cs : List (ℕ × ℕ × Word), cs.length = M.i + 2 → M.word cs = Qf cs := fun cs hl ↦ by
-      have hd : (cs.drop (M.i + 1)).length = 1 := by simp [hl]
-      obtain ⟨x, hx⟩ := List.length_eq_one_iff.mp hd
-      have e : cs = cs.take (M.i + 1) ++ [x] := by rw [← hx, List.take_append_drop]
-      have hl1 : (cs.take (M.i + 1)).length = M.i + 1 := by rw [List.length_take, hl]; omega
-      rw [e, h.hstab _ x hl1]
-      simp only [Qf, List.take_append_of_le_length (le_of_eq hl1.symm), List.take_take, min_self]
-    refine ((((tailSpecU M.L I M.ht M.wd M.i M.gO M.gQ h.hgO h.hgQ (M.vals rs) cur nxt
-      (WI.den (wFolds WI ℓ rs w)) (foldsC ℓ rs σ) A M.A'
-      (fun h' hl ps rows hans hi ↦ by
-        rw [h.hread rs h' hl ps rows hans hi, hword _ hl]) h.hgap h.heO h.heOT h.heQ h.heQT).runRec N₁).frameAll
-      J1 hJ1).mono (fun hh hp ↦ ⟨⟨hp.1.1.1, hp.2⟩, le_of_eq hp.1.1.1.symm, hp.1.1.2.2, by
-        rw [← hp.2]; exact hp.1.2⟩) (fun _ _ hp ↦ hp) le_rfl le_rfl le_rfl).bind' fun o ↦
-      Spec.atLen fun N₂ ↦ ?_
-    let J2 : List Ev → Prop := fun hh ↦ J1 hh ∧ M.i + 2 ≤ (commits hh).length ∧
-      TailFacts M.L (cur (commits hh)) (nxt (commits hh)) (WI.den (wFolds WI ℓ rs w)) (foldsC ℓ rs σ) A M.A' o ∧
-      RunAt (tailP M.L I M.ht M.wd M.i M.gO M.gQ (M.vals rs)) N₁ N₂ o hh
-    have hJ2 : ∀ hh l, J2 hh → J2 (hh ++ l) := fun hh l hj ↦ ⟨hJ1 hh l hj.1, le_commits_append hj.2.1 l, by
-      simp only [cur, nxt, Qf, take_commits_append hj.2.1 l,
-        take_commits_append (le_trans (Nat.le_succ _) hj.2.1) l]; exact hj.2.2.1, hj.2.2.2.append l⟩
-    refine ((ladSpecU rest M.A' hrest (M.wGlue (wFolds WI ℓ rs w) o)
-      (gluedC (foldsC ℓ rs σ) o.y o.lam o.c) N₂).frameAll J2 hJ2).mono
-      (fun hh hp ↦ ⟨⟨by rw [hp.1.1.1.1, h.hi'], hp.2⟩, hp.1.2, le_of_eq hp.1.1.1.1.symm, hp.1.1.1.2, by
-        rw [← hp.2]; exact hp.1.1.2⟩) (fun b hh hp hb ↦ ?_) le_rfl le_rfl le_rfl
-    obtain ⟨hq, ⟨hl1, hg1, hr1⟩, -, htf, hr2⟩ := hp
-    obtain ⟨e1, a1⟩ := split_runs hr1
-    obtain ⟨e2, a2⟩ := split_runs hr2
-    exact ⟨rs, _, _, e1, a1, hg1, o, _, _, e2, a2, htf, hq hb⟩
-
 end Ladder
-
-/-! ## The deployed instance -/
-
-/-- **The extractor's facts at a shape** (ASM's `GW` of `Stmt.openGood6`): at `P17`'s opening constants, the
-history splits at `N₀` after one commitment, the rest is an accepting run of `whirP cl` for some claim
-`cl`, and `OpenSem` holds on it (level 0 from W1's start agreement `750014 − 6`); elsewhere `True`. -/
-def GWD (sh : Shape) (h : List Ev) : Prop :=
-  openKey sh = true → ∃ N₀ cl, (commits (h.take N₀)).length = 1 ∧
-    (whirP cl).after (h.drop N₀) = some (.ret true) ∧
-    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (532601 - 5) (commits h) (h.drop N₀)
-
-/-- **`Stmt.openGood6 GWD (whirAt whirP)`** (unfolded; ASM's `Stmt.openGood6` is on `lvm6/W2-asm`): from
-one commitment the deployed opening accepts only on histories with `GWD`, each group's escape at most `εI`. -/
-theorem openGood_W1 : ∀ sh cl, Nonempty (Spec (whirAt whirP sh cl) (fun h ↦ (commits h).length = 1)
-    (fun b h ↦ b = true → GWD sh h) Lvm6.εI 0 0) := by
-  intro sh cl
-  by_cases hk : openKey sh = true
-  · have e : whirAt whirP sh cl = whirP cl := ite_eq_left hk
-    rw [e]
-    refine ⟨Spec.atLen fun N ↦ ?_⟩
-    have hR : ∀ h₀ l b, ((commits h₀).length = ladD.i + 1 ∧ h₀.length = N) →
-        (whirP cl).Reach h₀ l → (whirP cl).after l = some (.ret b) →
-        (whirP cl).after ((h₀ ++ l).drop N) = some (.ret b) ∧ (commits ((h₀ ++ l).take N)).length = 1 :=
-      fun h₀ l b hp _ ha ↦ by
-        refine ⟨by rw [← hp.2]; simpa using ha, ?_⟩
-        have hi : ladD.i + 1 = 1 := rfl
-        rw [← hp.2]; simpa [hi] using hp.1
-    exact (((ladSpecU ladD (532601 - 5) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
-      le_rfl le_rfl le_rfl).traceAnd (fun b h ↦ (whirP cl).after (h.drop N) = some (.ret b) ∧
-        (commits (h.take N)).length = 1) hR).mono (fun _ hp ↦ hp)
-          (fun b h hp hb _ ↦ ⟨N, cl, hp.2.2, hb ▸ hp.2.1, hp.1 hb⟩) le_rfl le_rfl le_rfl
-  · have e : whirAt whirP sh cl = .fail := ite_eq_right hk
-    rw [e]
-    exact ⟨Spec.fail⟩
-
-/-- **`GWD` at a given claim** (RG's F-RG-1): the opening's facts for the claim `cl` it was run on, so that the
-extractor can match them with the ring phase's batched claim (ASM's `Stmt.openGoodC`). -/
-def GWDc (sh : Shape) (cl : StackClaim6) (h : List Ev) : Prop :=
-  openKey sh = true → ∃ N₀, (commits (h.take N₀)).length = 1 ∧
-    (whirP cl).after (h.drop N₀) = some (.ret true) ∧
-    OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (532601 - 5) (commits h) (h.drop N₀)
-
-theorem GWDc.gwD {sh : Shape} {cl : StackClaim6} {h : List Ev} (hc : GWDc sh cl h) : GWD sh h :=
-  fun hk ↦ let ⟨N, h1, h2, h3⟩ := hc hk; ⟨N, cl, h1, h2, h3⟩
-
-/-- **`Stmt.openGoodC GWDc (whirAt whirP)`** (unfolded): `openGood_W1` with the claim as a parameter. -/
-theorem openGood_W1C : ∀ sh cl, Nonempty (Spec (whirAt whirP sh cl) (fun h ↦ (commits h).length = 1)
-    (fun b h ↦ b = true → GWDc sh cl h) Lvm6.εI 0 0) := by
-  intro sh cl
-  by_cases hk : openKey sh = true
-  · have e : whirAt whirP sh cl = whirP cl := ite_eq_left hk
-    rw [e]
-    refine ⟨Spec.atLen fun N ↦ ?_⟩
-    have hR : ∀ h₀ l b, ((commits h₀).length = ladD.i + 1 ∧ h₀.length = N) →
-        (whirP cl).Reach h₀ l → (whirP cl).after l = some (.ret b) →
-        (whirP cl).after ((h₀ ++ l).drop N) = some (.ret b) ∧ (commits ((h₀ ++ l).take N)).length = 1 :=
-      fun h₀ l b hp _ ha ↦ by
-        refine ⟨by rw [← hp.2]; simpa using ha, ?_⟩
-        have hi : ladD.i + 1 = 1 := rfl
-        rw [← hp.2]; simpa [hi] using hp.1
-    exact (((ladSpecU ladD (532601 - 5) ladD_ok (w₀ cl) cl.2 N).mono (fun _ hp ↦ hp) (fun _ _ hp ↦ hp)
-      le_rfl le_rfl le_rfl).traceAnd (fun b h ↦ (whirP cl).after (h.drop N) = some (.ret b) ∧
-        (commits (h.take N)).length = 1) hR).mono (fun _ hp ↦ hp)
-          (fun b h hp hb _ ↦ ⟨N, hp.2.2, hb ▸ hp.2.1, hp.1 hb⟩) le_rfl le_rfl le_rfl
-  · have e : whirAt whirP sh cl = .fail := ite_eq_right hk
-    rw [e]
-    exact ⟨Spec.fail⟩
 
 end Lvm6.Whir
 
@@ -510,7 +150,6 @@ end ScopeLvm6WhirGW
 section ScopeLvm6QKHead
 -- New for lvm6 (Strike 2B): zero-midstate tree head in the node circuit (`D = 24, S = 1`):
 -- `δ`, `ρ`, `D⁰ D¹`, `u`, `o₄ … o₂₄`, `r_lane` (`G(3) D(4)`), and `firstClaimT` (no `r_seg`, no `c_st`).
-
 
 set_option autoImplicit false
 
@@ -547,13 +186,6 @@ theorem treeProg_head (κ : ℕ) : treeProg κ = treeHeadProg κ >>= treeRest κ
 /-- The items of the zero-midstate head. -/
 def headItems (κ : ℕ) : List Item :=
   [.K 4] ++ ([.G 5, .D (κ - 2)] ++ ([.E 8] ++ ([.G 1] ++ ([.E 21] ++ [.G 3, .D 4]))))
-
-theorem treeItems_head (κ : ℕ) : ∃ rest, treeItems κ = headItems κ ++ rest := by
-  refine ⟨?_, ?_⟩
-  rotate_left
-  simp only [treeItems, Shape.treePart, ↓reduceIte, Shape.keccakCoreTape, headItems,
-    List.cons_append, List.nil_append, List.append_assoc, show κ - 1 - 1 = κ - 2 by omega]
-  rfl
 
 /-! ## Lanes -/
 
@@ -745,9 +377,6 @@ section ScopeLvm6QCRun
 -- its composition, the lift of CB's slots, and the reading primitives of W1's programs at `chalE2`
 -- (scalars, ground groups, the bind, a commitment, an opening) and of RS's ring group.
 
-
-
-
 /-!
 # Running a DSL program on the opening slots (`RunsO`)
 
@@ -806,24 +435,10 @@ theorem powLayO_bl {M : Mem} {l : List LEv} : PowLayO M (bl l) ↔ PowLay M l :=
 def RunsO {β : Type} (M : Mem) (lay : List OEv) (p : VerifierProgram β) (P : β → Prop) : Prop :=
   PowLayO M lay → ∀ evs, OEvMatch M lay evs → ∃ out, p.after evs = some (.ret out) ∧ P out
 
-theorem harO_iff {α β : Type} (gate : Cell) (g : BM α) (prog : VerifierProgram β) (lay : List OEv)
-    (Rep : Mem → α → β → Prop) :
-    HarO gate g prog lay Rep ↔ ∀ c M, gate.val M = 1 → HsA c M g fun o ↦ RunsO M lay prog (Rep M o) :=
-  Iff.rfl
-
 /-- **CB's slots lift**: a `Runs` fact is a `RunsO` fact on the `.b` slots. -/
 theorem runsO_lift {β : Type} {M : Mem} {lay : List LEv} {p : VerifierProgram β} {P : β → Prop}
     (h : Runs M lay p P) : RunsO M (bl lay) p P := fun hp evs he ↦
   h (powLayO_bl.mp hp) evs (oevMatch_bl.mp he)
-
-/-- **CB's `Har` is `HarO` on the `.b` slots.** -/
-theorem harO_map_b {α β : Type} (gate : Cell) (g : BM α) (prog : VerifierProgram β) (lay : List LEv)
-    (Rep : Mem → α → β → Prop) : Har gate g prog lay Rep ↔ HarO gate g prog (bl lay) Rep := by
-  constructor
-  · intro h c M hg
-    exact hsA_mono (h c M hg) fun o ho hp evs he ↦ ho (powLayO_bl.mp hp) evs (oevMatch_bl.mp he)
-  · intro h c M hg
-    exact hsA_mono (h c M hg) fun o ho hp evs he ↦ ho (powLayO_bl.mpr hp) evs (oevMatch_bl.mpr he)
 
 theorem runsO_mono {β : Type} {M : Mem} {lay : List OEv} {p : VerifierProgram β} {P Q : β → Prop}
     (h : RunsO M lay p P) (hPQ : ∀ b, P b → Q b) : RunsO M lay p Q := fun hp evs he ↦ by
@@ -953,31 +568,6 @@ theorem runsO_sep (M : Mem) (a : ℕ) : RunsO M [.b (.d a 0)] Whir.chalE2.sep fu
   runsO_bind' (l₂ := []) (List.append_nil _).symm (runsO_sample M a 0) fun _ _ ↦
     runsO_pure (P := fun _ : Unit ↦ True) trivial
 
-/-- **A commitment** of the slot's shape. -/
-theorem runsO_commit (M : Mem) (ht wd : ℕ) :
-    RunsO M [.c ht wd] (VerifierProgram.readCommitment ht wd) fun _ ↦ True := fun _ evs he ↦ by
-  cases he with
-  | cons hx hr =>
-    cases hr
-    rename_i ev
-    cases ev with
-    | commit h w word =>
-      obtain ⟨rfl, rfl⟩ := hx
-      exact ⟨(), by simp [VerifierProgram.readCommitment, VerifierProgram.after], trivial⟩
-    | _ => exact absurd hx (by simp [OEvM])
-
-/-- **An opening**: the rows are the slot's words. -/
-theorem runsO_query (M : Mem) (i : ℕ) (ps : List ℕ) (rows : List (List (Option ℕ))) :
-    RunsO M [.o rows] (VerifierProgram.queryOpenings i ps) (· = rowsOf M rows) := fun _ evs he ↦ by
-  cases he with
-  | cons hx hr =>
-    cases hr
-    rename_i ev
-    cases ev with
-    | query rs =>
-      exact ⟨rs, by simp [VerifierProgram.queryOpenings, VerifierProgram.after], hx⟩
-    | _ => exact absurd hx (by simp [OEvM])
-
 end Lvm6.QC
 
 end ScopeLvm6QCRun
@@ -987,8 +577,6 @@ section ScopeLvm6QCFinStmt
 -- the re-execution of W1's `finP` at `chalE2` with the deployed terminal check `chkE` (the tail
 -- sumcheck), the weight at the final point as a cell (NODE §6a: `wFinG`), and the glue step that
 -- builds that cell level by level (`docs/lvm6/stages/CC-circuit.md`, "CC8").
-
-
 
 /-!
 # CC-8's frozen statements
@@ -1032,16 +620,6 @@ open Lvm6 (Item Level rep rnd)
 
 /-! ## Geometry -/
 
-/-- The final level's openings' cursor: the lane after the query group. -/
-def finOpenAt (nf kq ℓ a : ℕ) : ℕ := a + 27 * ℓ + 2 * nf + 9 + 10 + 9 * kq
-
-/-- **The final level's slots** from lane `a`: `ℓ` fold rounds, `E(nf)`, `B`, `G(gq) D(kq)`, the `t`
-openings, the `κ` tail rounds `R(2, gT)`. -/
-def layFin (nf kq t κ : ℕ) (lev : Level) (wdI g gq gT ℓ a : ℕ) : List OEv :=
-  layRounds g ℓ a ++ bl (layItems [.E nf, .B, .G gq, .D kq] (a + 27 * ℓ)) ++
-    [.o (openRows lev wdI (finOpenAt nf kq ℓ a - 4) t)] ++
-    bl (layItems (rep κ (rnd 2 gT)) (finOpenAt nf kq ℓ a + t * openStride lev))
-
 /-- The final level's cells: the rounds, the scalars, the positions, the tail challenges. -/
 structure FinOutC where
   rc : List RndC
@@ -1072,51 +650,6 @@ def WAt {ℓ : ℕ} (Pre : Mem → Prop) (w : Whir.WtE.Wt (0 + ℓ))
     rs.length = ℓ → ∀ (τ : List C2), τ.length = w.1 → ∀ (gate : Cell), gate.val M = 1 →
       HsA c M (G rc τ gate) fun o ↦ ev2 M o = (Whir.wFolds Whir.WtE ℓ rs w).2 (τ.map (ev2 M))
 
-/-- **A `Ŵ` gadget**: at a `K` cell `x`, the values `Ŵ_i(K(x))` for `i < κ`. -/
-def WhAt (κ : ℕ) (G : Cell → Cell → BM (List C2)) : Prop :=
-  ∀ (c : Ctx) (M : Mem) (x gate : Cell), gate.val M = 1 →
-    HsA c M (G x gate) fun ws ↦ ws.map (ev2 M) =
-      (List.range κ).map fun i ↦ algebraMap K E2 (normVanishingAt i (K.ofBits (kToNat (kv M x))))
-
-/-! ## The frozen statements -/
-
-/-- **CC-8, the final level** (statement): for the code facts `Fv`, the verifier's row fold `fv`,
-and gadgets meeting `PosOK`, `ValsAt` (for `fv rs` when the cells represent `rs`), `FpAt` and
-`WAt Pre w`, and a weight on the `κ` tail variables (`w.1 = κ`, INT3: `WAt` is now asked only at
-points of `w.1` variables, here the `κ` tail challenges), the generator re-executes
-`finP WtE chalE2 Fv g gq i ℓ fv (chkE gT κ) w σ` on `layFin`; on memories with `Pre` where `σc` holds
-`σ`, the program returns `true`. -/
-def FinHarStmt {n : ℕ} (Fv : Whir.FinIface E2 n)
-    (G : ((Fin (Fv.kq + 1) → C2) → Cell → BM (List Cell)) →
-      (List RndC → List Cell → List (List (Option ℕ)) → Cell → BM (List C2)) →
-      (List C2 → List Cell → Cell → BM (List C2)) → (List RndC → List C2 → Cell → BM C2) →
-      ℕ → ℕ → ℕ → ℕ → Level → ℕ → ℕ → C2 → Cell → BM FinOutC) : Prop :=
-  ∀ (fv : List (Whir.Rnd E2) → (Fin Fv.t → Fin n) → List (List K) → Fin Fv.t → E2) posG fvG fpG
-    (ℓ : ℕ) (w : Whir.WtE.Wt (0 + ℓ)) (Pre : Mem → Prop) wG,
-    PosOK Fv.pos posG →
-    (∀ c M rc rs, RndsRep M rc rs → ValsAt c M (fun _ ↦ fv rs) (fun _ ↦ fvG rc)) →
-    FpAt Fv fpG → WAt Pre w wG →
-    ∀ (g gq gT i κ : ℕ), g ≤ 64 → gq ≤ 64 → gT ≤ 64 → w.1 = κ →
-    ∀ (lev : Level) (wdI a : ℕ) (σ : E2) (σc : C2) (gate : Cell),
-      HarO gate (G posG fvG fpG wG g gT κ ℓ lev wdI a σc gate)
-        (Whir.finP Whir.WtE Whir.chalE2 Fv g gq i ℓ fv (Whir.chkE gT κ) w σ)
-        (layFin Fv.nf Fv.kq Fv.t κ lev wdI g gq gT ℓ a)
-        fun M _ out ↦ Pre M → ev2 M σc = σ → out = true
-
-/-- **CC-8g, the glue step of `wFinG`** (statement): for an admitted weight `w` of a level
-(`wokE (ko + 1) ℓ`) with a weight gadget `wGp` on `Pre`, a `Ŵ` gadget for `ko + 1` values, and
-cells `rcP`, `oc` of that level's rounds and interface, `G wGp whG rcP oc` is a weight gadget for
-the next level's weight `wGlueE κ' ℓ' ko t h (wFolds ℓ rs w) o`, on the memories with `Pre` where
-`rcP`, `oc` represent the `ℓ` rounds `rs` and the interface's output `o`. -/
-def WGlueStmt (G : (List RndC → List C2 → Cell → BM C2) → (Cell → Cell → BM (List C2)) →
-    List RndC → TailOutC → List RndC → List C2 → Cell → BM C2) : Prop :=
-  ∀ (κ' ℓ' ko t h ℓ : ℕ), 0 + ℓ' + κ' = ko + 1 → ∀ (w : Whir.WtE.Wt (0 + ℓ)) (Pre : Mem → Prop)
-    wGp whG, Whir.wokE (ko + 1) ℓ w → WAt Pre w wGp → WhAt (ko + 1) whG →
-    ∀ (rcP : List RndC) (rs : List (Whir.Rnd E2)) (oc : TailOutC) (o : Whir.TailOut E2 ko t (2 ^ h)),
-      rs.length = ℓ →
-      WAt (ℓ := ℓ') (fun M ↦ Pre M ∧ RndsRep M rcP rs ∧ TailRep M oc o)
-        (Whir.wGlueE κ' ℓ' ko t h (Whir.wFolds Whir.WtE ℓ rs w) o) (G wGp whG rcP oc)
-
 end Lvm6.QC
 
 end ScopeLvm6QCFinStmt
@@ -1124,10 +657,6 @@ end ScopeLvm6QCFinStmt
 section ScopeLvm6QCPos
 -- New for lvm6 (WP CC). The deployed position gadget (CC-3a): the draw lanes decomposed into
 -- asserted bits, the positions `K(p)` as sums of powers of `x` over those bits (W1's `posE2`).
-
-
-
-
 
 /-!
 # Positions from the draws' bits (generator and proof of `PosE2Stmt`)
@@ -1439,8 +968,6 @@ section ScopeLvm6QCRing
 -- `J₀` claims) and the ring claim's weight at a point (`ring_weight` of `ring_coefficients`), as
 -- `E2` gadgets (CC-6, CC-7 of `Lvm6QCStmt`).
 
-
-
 /-!
 # Ring switching's arithmetic (generator and HAR)
 
@@ -1602,54 +1129,6 @@ theorem hs_tgtG {z x : C2} (hz : z.val M = 0) (hx : x.val M = FE2.ofK FK.x) (sv 
       rw [hr, himgs, hz, hx, ringTarget, List.map_map]
       rfl
 
-/-! ## CC-6: the batched claim's value -/
-
-/-- **The batched claim's value**: `ring_target` (the constant `x` and a zero from `λ₀`'s cells),
-then Horner at `λ₀` over `ring_target :: vs`. -/
-def ringValGen (sv f g : List C2) (lam : C2) (vs : List C2) (_gate : Cell) : BM C2 :=
-  g2Zero lam >>= fun z ↦ g2Const (FE2.ofK FK.x) lam >>= fun x ↦ tgtG z x sv f g >>= fun t ↦
-    hornerG z lam (t :: vs)
-
-/-- **CC-6 proved.** -/
-theorem ringValHar : RingValStmt ringValGen := by
-  intro c M sv f g lam vs gate _ _
-  refine hsA_of_hs (hs_bind (hs_g2Zero lam) fun z hz ↦ hs_bind (hs_g2Const (FE2.ofK FK.x) lam)
-    fun x hx ↦ hs_bind (hs_tgtG hz hx sv f g) fun t ht ↦ hs_mono (hs_hornerG hz lam (t :: vs))
-    fun o ho μ r off cs hcs ↦ ?_)
-  have hT : ev2 M t = ringTarget Ring.genE2 (sv.map (ev2 M)) (f.map (ev2 M)) (g.map (ev2 M)) := by
-    rw [ev2, ht, Ring.toE2_ringTarget, map_ev2, map_ev2, map_ev2]
-  have hlen : cs.length = vs.length := by simpa using congrArg List.length hcs
-  simp only [Ring.stackClaim, Ring.batch, Ring.ringClaim, List.map_cons, List.length_cons]
-  rw [hcs, ← hT, hlen, show vs.length + 1 = (ev2 M t :: vs.map (ev2 M)).length by simp,
-    dotF_powersF]
-  show FE2.toE2 (o.val M) = _
-  rw [ho, toE2_polyEvalF, ← map_ev2]
-  rfl
-
-/-- **`ring_target` alone** (a zero and the constant `GEN` from any cell). -/
-def ringTargetGen (sv f g : List C2) (_gate : Cell) : BM C2 :=
-  g2Zero default >>= fun z ↦ g2Const (FE2.ofK FK.x) default >>= fun x ↦ tgtG z x sv f g
-
-/-- **CC-6a proved.** -/
-theorem ringTargetHar : RingTargetStmt ringTargetGen := by
-  intro c M sv f g gate _
-  refine hsA_of_hs (hs_bind (hs_g2Zero default) fun z hz ↦ hs_bind (hs_g2Const (FE2.ofK FK.x) default)
-    fun x hx ↦ hs_mono (hs_tgtG hz hx sv f g) fun o ho ↦ ?_)
-  rw [ev2, ho, Ring.toE2_ringTarget, map_ev2, map_ev2, map_ev2]
-
-/-- **The batch alone**: Horner at `λ` over the values (a zero from `λ`'s cells). -/
-def batchGen (lam : C2) (vs : List C2) (_gate : Cell) : BM C2 :=
-  g2Zero lam >>= fun z ↦ hornerG z lam vs
-
-/-- **CC-6b proved.** -/
-theorem batchHar : BatchValStmt batchGen := by
-  intro c M lam vs gate _ _
-  refine hsA_of_hs (hs_bind (hs_g2Zero lam) fun z hz ↦ hs_mono (hs_hornerG hz lam vs) fun o ho ↦ ?_)
-  rw [← List.length_map (f := ev2 M) (as := vs), dotF_powersF]
-  show FE2.toE2 (o.val M) = _
-  rw [ho, toE2_polyEvalF, ← map_ev2]
-  rfl
-
 /-! ## CC-7: the ring claim's weight -/
 
 /-- `ring_coefficients`' fold from the accumulator `(a₁, a₂)`: block after block. -/
@@ -1739,8 +1218,6 @@ section ScopeLvm6VTwX
 -- `hk + 5` ground coordinates, `hk` shift rounds, four scalars, the check). The shift sum over the rows reads the two
 -- equality kernels through their low six and high bits (two small tables per point, three products a row).
 
-
-
 /-!
 # Fast twins: the sponge link
 
@@ -1763,22 +1240,6 @@ variable {F : Type} [Field F] [Algebra K F]
 def eqSp (ρ : List F) (lo hi : Array F) (i : ℕ) : F :=
   if 6 ≤ ρ.length ∧ i < 2 ^ ρ.length then lo.getD (i % 64) 0 * hi.getD (i / 64) 0 else eqAtF ρ i
 
-theorem eqSp_eq (ρ : List F) (i : ℕ) : eqSp ρ (eqKernelAF (ρ.take 6)) (eqKernelAF (ρ.drop 6)) i = eqAtF ρ i := by
-  unfold eqSp
-  split
-  · rename_i h
-    obtain ⟨h6, hi⟩ := h
-    have ht : (ρ.take 6).length = 6 := by simp [h6]
-    have hd : (ρ.drop 6).length = ρ.length - 6 := by simp
-    have hp : 2 ^ ρ.length = 64 * 2 ^ (ρ.length - 6) := by
-      rw [show (64 : ℕ) = 2 ^ 6 from rfl, ← pow_add]; congr 1; omega
-    rw [eqKernelAF_getD, eqKernelAF_getD, ht, hd, if_pos (by rw [show (2:ℕ) ^ 6 = 64 from rfl]; omega),
-      if_pos (by rw [hp] at hi; exact Nat.div_lt_of_lt_mul hi)]
-    conv_rhs => rw [← List.take_append_drop 6 ρ]
-    rw [eqAtF_append, ht, show (2:ℕ) ^ 6 = 64 from rfl, eqAtF_mod (ρ.take 6) i, ht,
-      show (2:ℕ) ^ 6 = 64 from rfl]
-  · rfl
-
 /-- The shift sum over `rows` from the split tables. -/
 def contShiftFast (rows : List ℕ) (ρ ρ' : List F) : F :=
   let lo := eqKernelAF (ρ.take 6)
@@ -1787,65 +1248,13 @@ def contShiftFast (rows : List ℕ) (ρ ρ' : List F) : F :=
   let hi' := eqKernelAF (ρ'.drop 6)
   sumF (rows.map fun i => eqSp ρ lo hi i * eqSp ρ' lo' hi' (i - 1))
 
-theorem contShiftFast_eq (rows : List ℕ) (ρ ρ' : List F) : contShiftFast rows ρ ρ' = contShiftF rows ρ ρ' := by
-  simp only [contShiftFast, contShiftF, eqSp_eq]
-
 end Gen
 
 section Map
 
 variable {F F' : Type} [Field F] [Field F'] (φ : F →+* F')
 
-theorem map_prodF (l : List F) : φ (prodF l) = prodF (l.map φ) := by
-  unfold prodF
-  rw [map_foldl_mul, map_one]
-
-theorem map_contShiftF (rows : List ℕ) (ρ ρ' : List F) :
-    φ (contShiftF rows ρ ρ') = contShiftF rows (ρ.map φ) (ρ'.map φ) := by
-  simp only [contShiftF, map_sumF, List.map_map, Function.comp_def, map_mul, map_eqAtF]
-
 end Map
-
-/-- **Fast `ksLinkProgE2 hk xl rows`.** -/
-def fKsLink (hk xl : ℕ) (rows : List ℕ) : VF (List FE2 × (List FE2 × FE2) × List FE2) :=
-  VF.bind (fE2Samples gC1 (hk + 5)) fun kchal =>
-  VF.bind (fSumcheck gC2 0 3 (List.replicate hk none)) fun kshift =>
-  VF.bind (fE2Reads 4) fun vals =>
-  VF.guard (decide (kshift.2 = contShiftFast rows (kchal.take hk) kshift.1 * vals.getD 0 0 +
-      eqEvalF (kchal.take hk) kshift.1 * (vals.getD 1 0 + vals.getD 2 0 + selXF xl kshift.1 * vals.getD 3 0)))
-    (VF.pure (kchal, kshift, vals))
-
-/-- The decoding of the link's value. -/
-def lkD (r : List FE2 × (List FE2 × FE2) × List FE2) : List E2 × (List E2 × E2) × List E2 :=
-  (r.1.map FE2.toE2, scD r.2.1, r.2.2.map FE2.toE2)
-
-theorem tw_ksLink (hk xl : ℕ) (rows : List ℕ) : TwinF lkD (ksLinkProgE2 hk xl rows) (fKsLink hk xl rows) := by
-  unfold ksLinkProgE2
-  refine tw_bind (tw_e2Samples _ _) fun kchal => ?_
-  refine tw_bind (tw_sumcheckPlain gC2 3 hk 0) fun kshift => ?_
-  refine tw_bind (tw_e2Reads 4) fun vals => ?_
-  refine tw_guard _ _ ?_ (tw_pure rfl)
-  refine Iff.trans (Eq.congr_right ?_) (toE2_eq_iff _ _)
-  rw [contShiftFast_eq]
-  simp only [scD, ← coe_tE, map_add, map_mul, map_contShiftF, map_eqEvalF, map_getD, selXF, map_prodF,
-    List.map_take, List.map_drop]
-
-/-- **Fast `treeProgS6 sh x`** (K2: `treeProgS29` behind `TreeShapeOK`). -/
-def fTreeProgS6 (sh : Lvm6.Shape) (x : Lvm6.Hdr) : VF TreeSF :=
-  if Lvm6.K.TreeShapeOK sh ∧ sh.M = sh.logN + 5 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 25 then
-    VF.bind (fTreeProg (sh.logN + 1)) fun out => VF.pure (toSF (sh.logN + 1) x.h out)
-  else fun _ _ => none
-
-theorem tw_treeProgS6 (sh : Lvm6.Shape) (x : Lvm6.Hdr) :
-    TwinF TreeSF.dec (Lvm6.K.treeProgS6 sh x) (fTreeProgS6 sh x) := by
-  unfold Lvm6.K.treeProgS6 fTreeProgS6
-  by_cases h1 : Lvm6.K.TreeShapeOK sh <;> by_cases h2 : sh.M = sh.logN + 5 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 25
-  · rw [if_pos h1, if_pos h2, if_pos ⟨h1, h2⟩]
-    exact tw_bind (tw_treeProg _) fun out => tw_pure (toSF_dec _ _ _)
-  all_goals
-    first
-    | (rw [if_pos h1, if_neg h2, if_neg (fun h => h2 h.2)]; intro π tr; rw [replayP_fail]; exact Option.Rel.none)
-    | (rw [if_neg h1, if_neg (fun h => h1 h.1)]; intro π tr; rw [replayP_fail]; exact Option.Rel.none)
 
 end Lvm6.V
 
@@ -1855,8 +1264,6 @@ section ScopeLvm6KMultiSponge
 -- Unpacked multi-segment (D = 3, S = 8, slotBits = 8, packBits = 0) Keccak sponge batch (`spCaller6Multi`)
 -- in the doom calculus, plus its schedule `Follows` and `Stmt.noCommit` proofs. Purely Shape-B-local twin
 -- of `Lvm6KSponge`.
-
-
 
 set_option autoImplicit false
 
@@ -1877,13 +1284,6 @@ section EndB
 
 variable (h : ℕ)
 
-theorem statesB_3 (col : ℕ → K) (m x : ℕ) {j : ℕ} (hj : j < 1600) :
-    statesOfB (inState h col) 3 m x j =
-      (col (x + 2 ^ h * (25 * m + j / 64))).toBitVec.getLsbD (j % 64) := by
-  show sbit (inState h col m x) j = _
-  rw [sbit, lane_inState _ _ _ _ (by omega)]
-  rfl
-
 /-- Slice `z` of slot `o` at the instance point `a` (unpacked, `2 ^ h` instances). -/
 def sliceMleFB (col : ℕ → K) (a : List E2) (o z : ℕ) : E2 :=
   ∑ x ∈ range (2 ^ h), eqAtF a x * bitF ((col (x + 2 ^ h * o)).toBitVec.getLsbD z)
@@ -1901,407 +1301,19 @@ theorem GinFB_eq (col : ℕ → K) (claim : KClaim E2) (m x : ℕ) :
   have hz' := Finset.mem_range.1 hz
   rw [show (64 * l + z) / 64 = l by omega, show (64 * l + z) % 64 = z by omega]
 
-/-- Slot weight for 8 segments (`0 ≤ o < 200`, `z < 64`). -/
-def slotWtB (rseg w : List E2) (o z : ℕ) : E2 :=
-  if o < 200 ∧ z < 64 then eqAtF rseg (o / 25) * w.getD (64 * (o % 25) + z) 0 else 0
-
-/-- Slot weights extended over the 8 slot bits. -/
-def WsFB (claim : KClaim E2) (z : ℕ) (pt : List E2) : E2 :=
-  ∑ o ∈ range (2 ^ 8), eqAtF pt o * slotWtB (claim.point.drop h) claim.weights o z
-
-/-- Slice `z` at instance point `a`, extended over the 8 slot bits. -/
-def QsFB (col : ℕ → K) (a : List E2) (z : ℕ) (pt : List E2) : E2 :=
-  ∑ o ∈ range (2 ^ 8), eqAtF pt o * sliceMleFB h col a o z
-
-/-- The 8 slot rounds' family (unpacked, no 4 low-bit rounds). -/
-def FsFB (col : ℕ → K) (claim : KClaim E2) (acc : List E2) : E2 :=
-  cubeSumF (fun pt ↦ ∑ z ∈ range 64,
-    WsFB h claim z pt * QsFB h col (claim.point.take h) z pt) 8 acc
-
-theorem FsFB_plain {β : Type} (qk : β → ℕ → K) (claim : KClaim E2) :
-    PlainFamilyF (fun q acc ↦ FsFB h (qk q) claim acc) 2 8 :=
-  cube_plainFamilyF (fun q pt ↦ ∑ z ∈ range 64,
-      WsFB h claim z pt * QsFB h (qk q) (claim.point.take h) z pt) 8
-    fun _ pre post ↦ PolyLEF.sum _ fun _ _ ↦ polyLEF_mle_mul _ _ _ _ pre post
-
-theorem FsFB_nil (col : ℕ → K) (claim : KClaim E2) (hshape : ClaimShapeB h claim) :
-    FsFB h col claim [] =
-      claimSumB (statesOfB (inState h col) 3) h claim.point claim.weights := by
-  have ha : (claim.point.take h).length = h := by simp [hshape.1]
-  rw [FsFB, cubeSumF_nil]
-  have hu : ∀ u ∈ range (2 ^ 8), ∑ z ∈ range 64, WsFB h claim z (bitsF u 8) *
-        QsFB h col (claim.point.take h) z (bitsF u 8) =
-      ∑ z ∈ range 64, slotWtB (claim.point.drop h) claim.weights u z *
-        sliceMleFB h col (claim.point.take h) u z := fun u hu ↦
-    Finset.sum_congr rfl fun z _ ↦ by
-      rw [WsFB, QsFB, sum_eqAtF_bitsF (Finset.mem_range.1 hu), sum_eqAtF_bitsF (Finset.mem_range.1 hu)]
-  rw [Finset.sum_congr rfl hu, show 2 ^ 8 = 8 * 25 + 56 from rfl, Finset.sum_range_add,
-    sum_range_mulK 8 25]
-  have hzero : ∑ x ∈ range 56, ∑ z ∈ range 64,
-      slotWtB (claim.point.drop h) claim.weights (8 * 25 + x) z *
-        sliceMleFB h col (claim.point.take h) (8 * 25 + x) z = 0 :=
-    Finset.sum_eq_zero fun x _ ↦ Finset.sum_eq_zero fun z _ ↦ by
-      rw [slotWtB, ite_eq_right (by omega), zero_mul]
-  rw [hzero, add_zero, claimSumB, show 2 ^ (h + 3) = 8 * 2 ^ h by rw [pow_add]; ring,
-    sum_range_mulK 8 (2 ^ h)]
-  refine Finset.sum_congr rfl fun m hm ↦ ?_
-  have hm' := Finset.mem_range.1 hm
-  have hR : ∀ x ∈ range (2 ^ h),
-      eqAtF claim.point (2 ^ h * m + x) *
-        ∑ j ∈ range 1600, claim.weights.getD j 0 *
-          bitF (statesOfB (inState h col) 3 ((2 ^ h * m + x) / 2 ^ h) ((2 ^ h * m + x) % 2 ^ h) j) =
-      eqAtF (claim.point.drop h) m * (eqAtF (claim.point.take h) x * GinFB h col claim m x) := by
-    intro x hx
-    have hx' := Finset.mem_range.1 hx
-    have hd : (2 ^ h * m + x) / 2 ^ h = m := by
-      rw [Nat.add_comm, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hx', zero_add]
-    have hmod : (2 ^ h * m + x) % 2 ^ h = x := by
-      rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hx']
-    conv_lhs => rw [← List.take_append_drop h claim.point]
-    rw [eqAtF_append, ha, hd, eqAtF_mod (claim.point.take h), ha, hmod]
-    have hGin : ∑ j ∈ range 1600, claim.weights.getD j 0 *
-        bitF (statesOfB (inState h col) 3 m x j) = GinFB h col claim m x :=
-      Finset.sum_congr rfl fun j hj ↦ by rw [statesB_3 h col m x (Finset.mem_range.1 hj)]
-    rw [hGin]
-    ring
-  symm
-  rw [Finset.sum_congr rfl hR]
-  simp only [GinFB_eq, sliceMleFB, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun l hl ↦ ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun z hz ↦ Finset.sum_congr rfl fun x _ ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  have hz' := Finset.mem_range.1 hz
-  rw [slotWtB, ite_eq_left (show 25 * m + l < 200 ∧ z < 64 by omega),
-    show (25 * m + l) / 25 = m by omega, show (25 * m + l) % 25 = l by omega]
-  ring
-
-theorem spWtB_eq (claim : KClaim E2) (slot : List E2) {z : ℕ} (hz : z < 64) :
-    spWtB (claim.point.drop h) claim.weights slot z = WsFB h claim z slot := by
-  rw [WsFB, show 2 ^ 8 = 8 * 25 + 56 from rfl, Finset.sum_range_add, sum_range_mulK 8 25]
-  have hzero : ∑ x ∈ range 56, eqAtF slot (8 * 25 + x) *
-      slotWtB (claim.point.drop h) claim.weights (8 * 25 + x) z = 0 :=
-    Finset.sum_eq_zero fun x _ ↦ by rw [slotWtB, ite_eq_right (by omega), mul_zero]
-  rw [hzero, add_zero, spWtB]
-  refine Finset.sum_congr rfl fun m hm ↦ ?_
-  have hm' := Finset.mem_range.1 hm
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun l hl ↦ ?_
-  have hl' := Finset.mem_range.1 hl
-  rw [slotWtB, ite_eq_left (show 25 * m + l < 200 ∧ z < 64 by omega),
-    show (25 * m + l) / 25 = m by omega, show (25 * m + l) % 25 = l by omega]
-  ring
-
-theorem slices_eqFB (col : ℕ → K) {a slot : List E2} (ha : a.length = h) (hslot : slot.length = 8)
-    (z : ℕ) :
-    ∑ n ∈ range (2 ^ (h + 8)), eqAtF (a ++ slot) n * bitF ((col n).toBitVec.getLsbD z) =
-      QsFB h col a z slot := by
-  rw [← hslot, col_splitF ha, QsFB, hslot]
-  rfl
-
-theorem final_spFB (col : ℕ → K) (claim : KClaim E2) (hshape : ClaimShapeB h claim)
-    {lv slices : List E2} (hlv : lv.length = 8) (value : E2)
-    (hs : SlicesTrue6 (h + 8) col (claim.point.take h ++ lv) slices)
-    (hc : ∑ z ∈ range 64, spWtB (claim.point.drop h) claim.weights lv z * slices.getD z 0 =
-        value) :
-    value = FsFB h col claim lv := by
-  have ha : (claim.point.take h).length = h := by simp [hshape.1]
-  rw [FsFB, cubeSumF_full _ hlv, ← hc]
-  refine Finset.sum_congr rfl fun z hz ↦ ?_
-  have hz' := Finset.mem_range.1 hz
-  rw [spWtB_eq h claim _ hz', hs.2.2 z hz', slices_eqFB h col ha hlv z]
-
 end EndB
-
-/-! ## The caller zero test (`7 * 25 + nt ≤ 200 < 2^8`) -/
 
 section CallerB
 
 variable (h nt : ℕ) (col : ℕ → K) (Y : ℕ → ℕ → K)
 
-/-- Middle-state mismatch for segment `m < 7`, lane `l < 25`, instance `x`. -/
-def midDeltaB (m l x : ℕ) : E2 :=
-  kF (laneWord (roundsFrom (3 * m) 3 (inState h col m x)) l) +
-    kF (col (x + 2 ^ h * (25 * (m + 1) + l)))
-
-/-- Zero-test table for `r` in `2 ^ (h + 8)`: `t < 175` middle states (`m = t / 25, l = t % 25`),
-`175 ≤ t < 175 + nt` output lanes tied to `Y`. -/
-def callDeltaB (w : ℕ) : E2 :=
-  let t := w / 2 ^ h
-  let x := w % 2 ^ h
-  if t < 175 then midDeltaB h col (t / 25) (t % 25) x
-  else if t < 175 + nt then
-    kF (Y (t - 175) x) + kF (laneWord (roundsFrom 21 3 (inState h col 7 x)) (t - 175))
-  else 0
-
-theorem valid_of_callDeltaB_zero (hnt : nt ≤ 25)
-    (hz : ZeroOnF (callDeltaB h nt col Y) [] (h + 8)) :
-    RegionValidB h col ∧ Lvm.KG.OutRel h nt col Y := by
-  rw [zeroOnF_nil] at hz
-  have hp := Nat.two_pow_pos h
-  have at_ : ∀ x < 2 ^ h, ∀ t < 256, callDeltaB h nt col Y (x + 2 ^ h * t) = 0 :=
-    fun x hx t ht ↦ hz _ (by rw [pow_add]; nlinarith)
-  have hmid : ∀ m < 7, ∀ x < 2 ^ h, ∀ l < 25,
-      laneWord (roundsFrom (3 * m) 3 (inState h col m x)) l = col (x + 2 ^ h * (25 * (m + 1) + l)) := by
-    intro m hm x hx l hl
-    have := at_ x hx (25 * m + l) (by omega)
-    simp only [callDeltaB, Lvm.KG.idx_div h hx, Lvm.KG.idx_mod h hx,
-      show 25 * m + l < 175 by omega, ite_true, show (25 * m + l) / 25 = m by omega,
-      show (25 * m + l) % 25 = l by omega, midDeltaB] at this
-    exact (algebraMap K E2).injective (addF_eq_zero_iff.1 this)
-  have hv : RegionValidB h col := by
-    intro m hm x hx
-    refine Vector.ext fun l hl ↦ ?_
-    rw [← LeanVM.Protocol.KeccakGkr.lane_eq _ hl, ← LeanVM.Protocol.KeccakGkr.lane_eq _ hl,
-      lane_inState h col (m + 1) x hl, ← hmid m hm x hx l hl, laneWord, Lvm.KG.lane_ofLane']
-  refine ⟨hv, fun l hl x hx ↦ ?_⟩
-  have := at_ x hx (175 + l) (by omega)
-  simp only [callDeltaB, Lvm.KG.idx_div h hx, Lvm.KG.idx_mod h hx,
-    show ¬ 175 + l < 175 by omega, ite_false, show 175 + l < 175 + nt by omega, ite_true,
-    Nat.add_sub_cancel_left] at this
-  rw [(algebraMap K E2).injective (addF_eq_zero_iff.1 this), RegionValidB_out hv hx]
-
-theorem callDeltaB_zeroOn {r v : List E2} (hr : r.length = h) (hnt : nt ≤ 25)
-    (hout : outClaimsTrueMidB h (inState h col) r v) (hmid : midAgreeB h (inState h col) r)
-    (htied : ∀ l < nt, stepMleK h r (Y l) = v.getD l 0) :
-    ZeroOnF (callDeltaB h nt col Y) r (h + 8) := by
-  intro t ht
-  rw [hr, show h + 8 - h = 8 by omega] at ht
-  unfold foldTF
-  rw [hr]
-  have e : ∀ w ∈ range (2 ^ h), callDeltaB h nt col Y (w + 2 ^ h * t) =
-      if t < 175 then midDeltaB h col (t / 25) (t % 25) w
-      else if t < 175 + nt then
-        kF (Y (t - 175) w) + kF (laneWord (roundsFrom 21 3 (inState h col 7 w)) (t - 175))
-      else 0 := by
-    intro w hw
-    have hw' := Finset.mem_range.1 hw
-    rw [callDeltaB, Lvm.KG.idx_div h hw', Lvm.KG.idx_mod h hw']
-  rw [Finset.sum_congr rfl fun w hw ↦ by rw [e w hw]]
-  split_ifs with h1 h2
-  · have hm' : t / 25 < 7 := by omega
-    have hl' : t % 25 < 25 := Nat.mod_lt _ (by norm_num)
-    have hm : stepMleK h r (fun x ↦ laneWord (roundsFrom (3 * (t / 25)) 3 (inState h col (t / 25) x)) (t % 25)) =
-        stepMleK h r (fun x ↦ col (x + 2 ^ h * (25 * (t / 25 + 1) + t % 25))) := by
-      have := hmid (t / 25) hm' (t % 25) hl'
-      have ef : (fun x ↦ col (x + 2 ^ h * (25 * (t / 25 + 1) + t % 25))) =
-          fun x ↦ laneWord (inState h col (t / 25 + 1) x) (t % 25) :=
-        funext fun x ↦ by rw [laneWord_inState h col (t / 25 + 1) x hl']
-      rw [ef]
-      exact this
-    simp only [stepMleK] at hm
-    simp only [midDeltaB, mul_add, Finset.sum_add_distrib, hm]
-    exact CharTwo.add_self_eq_zero _
-  · have h3 := htied (t - 175) (by omega)
-    have h4 : stepMleK h r (fun x ↦ laneWord (roundsFrom 21 3 (inState h col 7 x)) (t - 175)) =
-        v.getD (t - 175) 0 := hout (t - 175) (by omega)
-    simp only [stepMleK] at h3 h4
-    simp only [mul_add, Finset.sum_add_distrib, h3, h4]
-    exact CharTwo.add_self_eq_zero _
-  · simp
-
 end CallerB
 
-/-! ## Doom-calculus specs (`endSpecMulti`, `coreSpecMulti`, `spongeSpecMulti`) -/
-
-/-- Claims left by `spCaller6Multi h` on `2 ^ (h + 8)` words of `sp` and `nt` tied lanes of `Y`. -/
-def SpongeClaimsB (h nt : ℕ) (sp : ℕ → K) (Y : ℕ → ℕ → K) (out : SpOut) : Prop :=
-  ColTrue (h + 8) sp (out.1 ++ out.2.2.1.ϱm, out.2.2.1.cout) ∧
-    SlicesTrue6 (h + 8) sp out.2.2.2.pt out.2.2.2.s ∧
-    ∀ l < nt, stepMleK h out.1 (Y l) = out.2.1.getD l 0
-
-/-- Lengths of `spCaller6Multi h`'s output. -/
-def SpongeShapeB (h : ℕ) (out : SpOut) : Prop :=
-  out.1.length = h ∧ out.2.1.length = 25 ∧ out.2.2.1.sl.length = 8 ∧
-    ClaimShapeB h out.2.2.1.claim ∧ out.2.2.1.ϱm.length = 8 ∧ out.2.2.2.ϱ.length = 8 ∧
-    out.2.2.2.pt.length = h + 8 ∧ out.2.2.2.s.length = 64
-
 variable {β : Type} {C : List Ev → Set β} [Finite β]
-
-open Classical in
-noncomputable def endSpecMulti (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (R : β → Prop)
-    (qk : β → ℕ → K) (h : ℕ) (claim : KClaim E2) (hshape : ClaimShapeB h claim) {T : ℝ≥0∞}
-    (hT : T ≤ εS) :
-    Spec (spongeEnd6Multi h claim)
-      (Doomed C (fun q ↦ ClaimTrueB (statesOfB (inState h (qk q)) 3) h claim ∧ R q))
-      (fun en hh ↦ en.ϱ.length = 8 ∧ en.pt.length = h + 8 ∧ en.s.length = 64 ∧
-        Doomed C (fun q ↦ SlicesTrue6 (h + 8) (qk q) en.pt en.s ∧ R q) hh) εS 0 T :=
-  ((sumcheckGSpec (T := 0) hst hcard R (FsFB_plain h qk claim) (count := 3) (by norm_num)
-      (by norm_num) (g := gC2) (by norm_num) errG_c2 8 [] claim.value (by simp)).mono
-    (fun _ hd ↦ Doomed.mono hd fun q ⟨hv, hR⟩ ↦
-      ⟨by rw [ClaimTrueB, ← FsFB_nil h (qk q) claim hshape]; exact hv, hR⟩)
-    (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun lv ↦
-  if hy : lv.1.length = 8 then
-    ((e2ReadsSpec (T := T) hst _ hT 63).mono (fun _ hd ↦ hd.2) (fun _ _ h' ↦ h') le_rfl le_rfl
-      le_rfl).bind' fun s ↦
-    (Spec.require
-      (Pre := fun hh ↦ s.length = 63 + 1 ∧
-        Doomed C (fun q ↦ lv.2 = FsFB h (qk q) claim ([] ++ lv.1) ∧ R q) hh)
-      (Post := fun _ hh ↦ s.length = 63 + 1 ∧ Doomed C (fun q ↦
-        SlicesTrue6 (h + 8) (qk q) (claim.point.take h ++ lv.1) s ∧ R q) hh)
-      fun _ hd hc ↦ ⟨hd.1, Doomed.mono hd.2 fun q ⟨hs, hR⟩ ↦ ⟨by
-        rw [List.nil_append]
-        exact final_spFB h (qk q) claim hshape hy _ hs hc, hR⟩⟩).bind' fun _ ↦
-    (Spec.ret (⟨lv.1, claim.point.take h ++ lv.1, s⟩ : EndOut)).mono
-      (fun _ hd ↦ ⟨hy, by simp [hy, hshape.1], hd.1, hd.2⟩)
-      (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ hd ↦ hy hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
-abbrev CorePostB (h : ℕ) (sp : β → ℕ → K) (R : β → Prop) (r : List E2) (res : HeadOut × EndOut)
-    (hist : List Ev) : Prop :=
-  res.1.sl.length = 8 ∧ ClaimShapeB h res.1.claim ∧ res.1.ϱm.length = 8 ∧ res.2.ϱ.length = 8 ∧
-    res.2.pt.length = h + 8 ∧ res.2.s.length = 64 ∧
-    Doomed C (fun q ↦ ColTrue (h + 8) (sp q) (r ++ res.1.ϱm, res.1.cout) ∧
-      SlicesTrue6 (h + 8) (sp q) res.2.pt res.2.s ∧ R q) hist
-
-open Classical in
-noncomputable def coreSpecMulti (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (R : β → Prop)
-    (sp : β → ℕ → K) (h : ℕ) {r v : List E2} (hr : r.length = h) (hv : v.length = 25)
-    {T : ℝ≥0∞} (hT : T ≤ εS) :
-    Spec (spongeCore6Multi h r v)
-      (Doomed C (fun q ↦ outClaimsTrueMidB h (inState h (sp q)) r v ∧
-        midAgreeB h (inState h (sp q)) r ∧ R q))
-      (CorePostB (C := C) h sp R r) εS 0 T :=
-  (headSpecMulti (T := 0) hst hcard R (fun q ↦ inState h (sp q)) sp h
-      (fun q m _ x l hl ↦ by
-        show laneWord (inState h (sp q) (m + 1) x) l = _
-        exact laneWord_inState h (sp q) (m + 1) x hl)
-      hr hv zero_le).bind' fun hd ↦
-  if hh : hd.sl.length = 8 ∧ ClaimShapeB h hd.claim ∧ hd.ϱm.length = 8 then
-    ((endSpecMulti (T := T) hst hcard
-        (fun q ↦ stepMleK (h + 8) (r ++ hd.ϱm) (sp q) = hd.cout ∧ R q) sp h hd.claim hh.2.1
-        hT).mono
-      (fun _ hp ↦ hp.2.2.2) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun en ↦
-    (Spec.ret (hd, en)).mono
-      (fun _ hp ↦ ⟨hh.1, hh.2.1, hh.2.2, hp.1, hp.2.1, hp.2.2.1,
-        Doomed.mono hp.2.2.2 fun q ⟨hcol, hs, hR⟩ ↦ ⟨hs, hcol.2, hR⟩⟩)
-      (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ hp ↦ hh ⟨hp.1, hp.2.1, hp.2.2.1⟩) (fun _ _ h' ↦ h') le_rfl le_rfl
-    le_rfl
-
-abbrev SpPostB (h nt : ℕ) (sp : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop) (out : SpOut)
-    (hist : List Ev) : Prop :=
-  SpongeShapeB h out ∧ Doomed C (fun q ↦ SpongeClaimsB h nt (sp q) (Y q) out ∧ R q) hist
-
-open Classical in
-noncomputable def spongeSpecMultiW (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1) (m nt : ℕ)
-    (hnt : nt ≤ 25) (sp : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop) {T : ℝ≥0∞}
-    (hT : T ≤ εS) :
-    Spec (spCaller6Multi (m + 1))
-      (Doomed C (fun q ↦ RegionValidB (m + 1) (sp q) ∧ Lvm.KG.OutRel (m + 1) nt (sp q) (Y q) ∧ R q))
-      (SpPostB (C := C) (m + 1) nt sp Y R) εS 0 T :=
-  Spec.congr (spCaller6Multi_eq m).symm <|
-  ((zeroSpecE2 (T := 0) hst hcard (g := gC1) (by norm_num)
-      (fun q ↦ callDeltaB (m + 1) nt (sp q) (Y q)) R (n := m + 1 + 8) (m := m) (by omega)
-      errG_c1).mono
-    (fun _ hd ↦ Doomed.mono hd fun q ⟨hz, hR⟩ ↦
-      ⟨(valid_of_callDeltaB_zero (m + 1) nt (sp q) (Y q) hnt hz).1,
-        (valid_of_callDeltaB_zero (m + 1) nt (sp q) (Y q) hnt hz).2, hR⟩)
-    (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun r ↦
-  if hr : r.length = m + 1 then
-    ((e2ReadsSpec (T := 0) hst
-        (fun q ↦ ZeroOnF (callDeltaB (m + 1) nt (sp q) (Y q)) r (m + 1 + 8) ∧ R q) zero_le 24).mono
-      (fun _ hd ↦ hd.2) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun v ↦
-    if hv : v.length = 25 then
-      ((coreSpecMulti (T := T) hst hcard
-          (fun q ↦ (∀ l < nt, stepMleK (m + 1) r (Y q l) = v.getD l 0) ∧ R q) sp (m + 1) hr hv hT).mono
-        (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hout, hmid, htied, hR⟩ ↦
-          ⟨callDeltaB_zeroOn (m + 1) nt (sp q) (Y q) hr hnt hout hmid htied, hR⟩)
-        (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun res ↦
-      (Spec.ret (r, v, res)).mono
-        (fun _ hp ↦ ⟨⟨hr, hv, hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.1, hp.2.2.2.2.1, hp.2.2.2.2.2.1⟩,
-          Doomed.mono hp.2.2.2.2.2.2 fun q ⟨⟨hcol, hs, htied⟩, hR⟩ ↦ ⟨hcol, hs, htied, hR⟩⟩)
-        (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-    else Spec.dead.mono (fun _ hd ↦ hv hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ hd ↦ hr hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
-/-- Unpacked multi-segment sponge caller spec (`h ≥ 5, nt ≤ 25`). -/
-theorem spongeSpecMulti (h nt : ℕ) (hh : 5 ≤ h) (hnt : nt ≤ 25)
-    {β : Type} [Finite β] (C : List Ev → Set β) (hst : Stable C) (hcard : ∀ hh, (C hh).ncard ≤ 1)
-    (sp : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop) (T : ℝ≥0∞) (hT : T ≤ εS) :
-    Nonempty (Spec (spCaller6Multi h)
-      (Doomed C (fun q ↦ RegionValidB h (sp q) ∧ Lvm.KG.OutRel h nt (sp q) (Y q) ∧ R q))
-      (SpPostB (C := C) h nt sp Y R) εS 0 T) := by
-  obtain ⟨m, rfl⟩ : ∃ m, h = m + 1 := ⟨h - 1, by omega⟩
-  exact ⟨spongeSpecMultiW hst hcard m nt hnt sp Y R hT⟩
-
-/-! ## Schedule `Follows` and `Stmt.noCommit` -/
 
 section FollowB
 
 variable (L : List V.Lev)
-
-theorem fq_layer6Multi (h step : ℕ) (cl : KClaim E2) (hpt : cl.point.length = h + 3) :
-    FollowsQ (fun c : KClaim E2 ↦ c.point.length = h + 3) (layer6Multi h step cl)
-      (opsOf L (layerItemsB h)) := by
-  rw [layerItemsB_eq]
-  simp only [opsOf_append]
-  unfold layer6Multi layerTailB
-  refine FollowsQ.bind ((fq_pack L _ 2 cl.point _).congr (by rw [hpt])) fun vp hvp ↦ ?_
-  refine FollowsQ.bind (fq_sumcheck L _ 2 4 (by norm_num) 11 _) fun _ _ ↦ ?_
-  exact FollowsQ.bind (fq_e2Reads L 3) fun _ _ ↦ FollowsQ.bind (o₁ := []) (fq_require _) fun _ _ ↦
-    (fq_e2Sample L _ 2).bind_ret fun _ _ ↦ by simp only [hvp, hpt]
-
-theorem fq_layers6Multi (h : ℕ) : ∀ (steps : List ℕ) (cl : KClaim E2), cl.point.length = h + 3 →
-    FollowsQ (fun c : KClaim E2 ↦ c.point.length = h + 3) (layers6Multi h steps cl)
-      (opsOf L (rep steps.length (layerItemsB h)))
-  | [], _, hpt => ⟨rfl, hpt⟩
-  | s :: steps, cl, hpt => by
-    rw [List.length_cons, show rep (steps.length + 1) (layerItemsB h) =
-      layerItemsB h ++ rep steps.length (layerItemsB h) from rfl, opsOf_append]
-    exact FollowsQ.bind (fq_layer6Multi L h s cl hpt) fun c hc ↦ fq_layers6Multi h steps c hc
-
-theorem fq_kHead6Multi (h : ℕ) (inst output : List E2) (hi : inst.length = h) :
-    FollowsQ (fun hd : HeadOut ↦ hd.claim.point.length = h + 3) (kHead6Multi h inst output)
-      (opsOf L (headCoreItemsB h)) := by
-  unfold kHead6Multi headCoreItemsB
-  simp only [opsOf_append]
-  refine FollowsQ.bind (fq_gPoint L _ 4 7) fun sl hsl ↦ FollowsQ.bind (fq_e2Read.congr (ops_E L 1).symm)
-    fun cst _ ↦ ?_
-  have hpt : (firstClaimB inst (sl.take 3) (sl.drop 3) output cst).point.length = h + 3 := by
-    simp only [firstClaimB, List.length_append, List.length_take, hi, hsl]
-    omega
-  refine FollowsQ.bind ((fq_layers6Multi L h (List.range 3) _ hpt).congr (by rw [List.length_range]))
-    fun c hc ↦ ?_
-  exact FollowsQ.bind (fq_sumcheck L _ 2 3 (by norm_num) 8 _) fun _ _ ↦
-    (fq_e2Read.congr (ops_E L 1).symm).bind_nil fun _ _ ↦ fq_req_ret _ hc
-
-theorem fq_spongeEnd6Multi (h : ℕ) (claim : KClaim E2) :
-    FollowsQ (fun _ ↦ True) (spongeEnd6Multi h claim) (opsOf L (rep 8 (rnd 2 2)) ++ opsOf L [.E 64]) := by
-  unfold spongeEnd6Multi
-  exact FollowsQ.bind (fq_sumcheck L _ 2 3 (by norm_num) 8 _) fun _ _ ↦
-    (fq_e2Reads L 64).bind_nil fun _ _ ↦ fq_req_ret _ trivial
-
-/-- Multi-segment sponge caller + core follows `spItemsB h`. -/
-theorem spCaller6Multi_follows (h : ℕ) (_hh : 4 ≤ h) :
-    Follows (spCaller6Multi h) (opsOf L (spItemsB h)) := by
-  refine FollowsQ.follows (Q := fun _ ↦ True) ?_
-  rw [spItemsB_eq]
-  simp only [opsOf_append]
-  unfold spCaller6Multi spongeCore6Multi
-  refine FollowsQ.bind (fq_e2Samples L _ 1 h) fun r hr ↦ FollowsQ.bind (fq_e2Reads L 25) fun _ _ ↦ ?_
-  exact (FollowsQ.bind (Q := fun _ ↦ True) (fq_kHead6Multi L h r _ hr) fun _ _ ↦
-    (fq_spongeEnd6Multi L _ _).bind_ret (Q := fun _ ↦ True) fun _ _ ↦ trivial).bind_ret fun _ _ ↦ trivial
-
-theorem allS_layerB (κ : ℕ) : AllS (layerItemsB κ) := by
-  rw [layerItemsB_eq]
-  exact allS_append (allS_rep (allS_rnd 2 2) _)
-    (allS_append (allS_rep (allS_rnd 3 2) _) (by simp [AllS, simpleB]))
-
-theorem allS_headB (κ : ℕ) : AllS (headCoreItemsB κ) :=
-  allS_append (by simp [AllS, simpleB]) (allS_append (by simp [AllS, simpleB])
-    (allS_append (allS_rep (allS_layerB κ) _) (allS_append (allS_rep (allS_rnd 2 2) _)
-      (by simp [AllS, simpleB]))))
-
-/-- Multi-segment sponge caller + core commits nothing. -/
-theorem spCaller6Multi_noCommit (h : ℕ) (hh : 4 ≤ h) : Stmt.noCommit (spCaller6Multi h) := by
-  refine nc_of_follows (spCaller6Multi_follows [] h hh) (ops_nocap [] _ ?_)
-  rw [spItemsB_eq]
-  exact allS_append (allS_rep (by simp [AllS, simpleB]) _)
-    (allS_append (by simp [AllS, simpleB])
-      (allS_append (allS_headB h) (allS_append (allS_rep (allS_rnd 2 2) _)
-        (by simp [AllS, simpleB]))))
 
 end FollowB
 

@@ -31,19 +31,6 @@ section ScopeLvm6AffHensel
   `1 + (2n - 1)(h - 1)`. Candidate for ArkLib.
 -/
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 /-!
 # Hensel numerators
 
@@ -318,11 +305,6 @@ section ScopeLvm6AffChart
   polynomial `R(T₀ + W, Y + V W, Z + U)` over `L(T₀)[Y, V, Z]`, its coefficient degrees, and its
   specializations. Candidate for ArkLib.
 -/
-
-
-
-
-
 
 /-!
 # The chart of a factor
@@ -689,14 +671,6 @@ section ScopeLvm6AffFactor
   4.9). Candidate for ArkLib.
 -/
 
-
-
-
-
-
-
-
-
 /-!
 # One factor of the interpolant
 
@@ -763,7 +737,6 @@ theorem exists_ne_zero_mulVec_of_map {L k : Type*} [Field L] [Field k] [Algebra 
   simp only [Matrix.map_mul, ← Matrix.mulVec_mulVec, hMv, Matrix.mulVec_zero] at this
   rw [Matrix.map_one _ (map_zero _) (map_one _), Matrix.one_mulVec] at this
   exact this.symm
-
 
 /-! ## The agreement cuts -/
 

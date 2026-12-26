@@ -20,77 +20,11 @@ open private Lvm6.Inner4Ary.Node.afterV_of_runsO_bl from InnerNodeOpening
 open private Lvm6.Inner4Ary.Node.fPos_finLeaf4Std from InnerNodeOpening
 open private Lvm6.Inner4Ary.Node.hsA_of_ok from InnerNodeOpening
 
-/-- **2-OOD `glueGW2` HAR**: matches `wGlueE2Std_2L 9 5 13 27 22`! -/
-theorem glue_joint (w : Lvm6.Whir.WtE.Wt (0 + 8)) (Pre : Mem → Prop)
-    (wGp : List RndC → List C2 → Cell → BM C2)
-    (hwok : Lvm6.Whir.wokE 14 8 w) (hwp : WAt Pre w wGp)
-    (rcP : List RndC) (rs : List (Lvm6.Whir.Rnd E2))
-    (oc : TailOut2C) (o : Lvm6.Whir.TailOut2 E2 13 27 (2 ^ 22))
-    (wss : List (List C2)) (hlenP : rs.length = 8) :
-    WAt (ℓ := 5) (fun M => Pre M ∧ RndsRep M rcP rs ∧ Tail2Rep M oc o ∧ WsRep M oc.ps wss 15)
-      (wGlueE2Std_2L 9 5 13 27 22 (Lvm6.Whir.wFolds Lvm6.Whir.WtE 8 rs w) o)
-      (glueGW2 wGp rcP oc wss) := by
-  intro c M ⟨hP, hrP, hoc, hws⟩ rc rs' hr' hl' τ hτ gate hgate
-  obtain ⟨_, hzs, hzs', _, _, hps, hlam, _, _⟩ := hoc
-  have hν : oc.z.length = 14 := by simpa using congrArg List.length hzs
-  have hν' : oc.z'.length = 14 := by simpa using congrArg List.length hzs'
-  have hY : (rc.map (·.α) ++ τ).map (ev2 M) = rs'.map (·.α) ++ τ.map (ev2 M) := by
-    rw [List.map_append, rndsRep_alpha hr']
-  have hyl : (rc.map (·.α) ++ τ).length = w.1 := by
-    have hτ' : τ.length = 9 := hτ
-    rw [List.length_append, List.length_map, List.Forall₂.length_eq hr', hl', hτ', hwok.1]
-  unfold glueGW2
-  refine hsA_bind (hwp c M hP rcP rs hrP hlenP _ hyl gate hgate) fun pv hpv => ?_
-  refine hsA_bind (hsA_of_hs (hs_g2Zero oc.lam)) fun z hz => ?_
-  refine hsA_bind (hsA_of_hs (hs_g2Const 1 z)) fun one hone => ?_
-  have hone' : ev2 M one = 1 := ev2_one' hone
-  refine hsA_bind (hsA_prodFG hz hone' oc.z.length (eqFac z one oc.z)
-    (fun i X => 1 + ((oc.z.map (ev2 M)).getD i 0 + X))
-    (fun i x => hsA_of_hs (hs_eqFac hz hone' oc.z i x)) _) fun ev hev => ?_
-  refine hsA_bind (hsA_of_hs (hs_g2Mul oc.lam ev pv)) fun acc1 hacc1 => ?_
-  refine hsA_bind (hsA_of_hs (hs_g2Mul oc.lam oc.lam z)) fun lam2 hlam2 => ?_
-  refine hsA_bind (hsA_prodFG hz hone' oc.z'.length (eqFac z one oc.z')
-    (fun i X => 1 + ((oc.z'.map (ev2 M)).getD i 0 + X))
-    (fun i x => hsA_of_hs (hs_eqFac hz hone' oc.z' i x)) _) fun ev' hev' => ?_
-  refine hsA_bind (hsA_of_hs (hs_g2Mul lam2 ev' acc1)) fun acc2 hacc2 => ?_
-  refine hsA_mono (hsA_colsGW hz hone' oc.lam _ (by omega : oc.z.length ≤ 15) oc.ps wss 1 lam2 acc2 hws (by
-    rw [ev2_mul hlam2, Lvm6.QC.ev2_of_zero hz, add_zero, pow_two])) fun r hr => ?_
-  have hma : Lvm6.Whir.MA ((rs'.map (·.α)).length + 9)
-      (wGlueE2Std_2L 9 5 13 27 22 (Lvm6.Whir.wFolds Lvm6.Whir.WtE 8 rs w) o).2 := by
-    rw [List.length_map, hl']
-    exact (hglue_E2Std_2L (by norm_num) w hwok rs o).2
-  rw [wFolds_snd 5 rs' _ hl', foldsT_MA _ _ 9 hma, hr, ev2_mul hacc2, ev2_mul hacc1, ev2_mul hlam2,
-    Lvm6.QC.ev2_of_zero hz, add_zero, hev, hev', hpv, ← hY]
-  have hps' : oc.ps.map (fun x => kToNat (kv M x)) = List.ofFn fun k => (o.ps k : ℕ) := hps
-  rw [hps', colsV_ofFn, hν, hν', ← eqL_eq o.z _ hzs, ← eqL_eq o.z' _ hzs', hlam]
-  have hsum : ∑ k : Fin 27, o.lam ^ (1 + (k : ℕ) + 2) *
-        Lvm6.Whir.colL 14 (o.ps k) ((rc.map (·.α) ++ τ).map (ev2 M)) =
-      ∑ k : Fin 27, o.lam ^ ((k : ℕ) + 3) *
-        Lvm6.Whir.colL 14 (o.ps k) ((rc.map (·.α) ++ τ).map (ev2 M)) :=
-    Finset.sum_congr rfl fun k _ => by rw [show 1 + (k : ℕ) + 2 = (k : ℕ) + 3 by omega]
-  rw [hsum]
-  show _ = _ + o.lam * _ + o.lam ^ 2 * _ + _
-  ring
-
 private theorem qPos_initial (qv : List E2) (k : Fin 27) :
     (Lvm6.Whir.qPos Unified.initial.L qv k : ℕ) =
       (Lvm6.Whir.posE2 22 5 6 27 (by decide) (by decide) (fun j => qv.getD j 0) k : ℕ) := rfl
 
-/-- Named `BM Unit` body of the 2-level 4-ary WHIR opening check (`levelGenW4_2` + `claimGlue2G` + `finGen4`). -/
-def openingProgram (B : ℕ) (gate : Cell) (σc : C2)
-    (w0 : List RndC → List C2 → Cell → BM C2)
-    (a0Rnd a0Hi a0Ood a0Y a0Pos a0Lam a1Rnd a1Sc a1Pos a1Sum : ℕ)
-    (o0 o1 : Open4Q) (e0 e1 : ℕ) : BM Unit := do
-  let (r0, c0, p0) ← levelGenW4_2 8 13 o0.t
-    (posGen (bOf4 B 0) 22 5 5 o0.t)
-    (valsGenJoint 22 14)
-    a0Rnd a0Hi a0Ood a0Y a0Pos a0Lam o0 e0 194 gate
-  let s1 ← claimGlue2G σc r0 c0
-  let w1 := glueGW2 w0 r0 c0 p0
-  let _ ← finGen4 517 9 5 (posGen (bOf4 B 1) 20 6 3 o1.t)
-    (fvGen 20 5 9) fpGenHorner10_5 w1
-    a1Rnd a1Sc a1Pos a1Sum o1 e1 64 s1 gate
-  pure ()
+def openingProgram := twoLevelOpening 8 194 (valsGenJoint 22 14)
 
 /-- **Unified 2-level 4-ary WHIR opening `afterV` theorem**:
 given the circuit assertions for `levelGenW4_2` (L0) + `claimGlue2G` + `finGen4` (L1) and the
@@ -269,7 +203,7 @@ theorem opening_after {c : Ctx} {M : Mem} {P : List PE6} {os : List Open4Q} {ws 
               (Lvm6.Whir.gluedCSum (Lvm6.Whir.foldsC 8 rs0 cl.2)
                 o0Out.y o0Out.y' o0Out.lam o0Out.cSum))
             sc1) v1Sum = some (.ret true)) := by
-    unfold openingProgram
+    unfold openingProgram twoLevelOpening
     have hL0Har :
         HsA c M
           (levelGenW4_2 8 13 o0.t (posGen (bOf4 B 0) 22 5 5 o0.t)
@@ -329,7 +263,7 @@ theorem opening_after {c : Ctx} {M : Mem} {P : List PE6} {os : List Open4Q} {ws 
     have hw1 : WAt (ℓ := 5) (fun M' => Pre M' ∧ RndsRep M' (roundsCells 8 a0Rnd) rs0 ∧
         Tail2Rep M' c0 o0Out ∧ WsRep M' c0.ps p0 15)
         (wGlueE2Std_2L 9 5 13 27 22 (Lvm6.Whir.wFolds Lvm6.Whir.WtE 8 rs0 (Unified.w₀4 cl)) o0Out) w1 :=
-      glue_joint (Unified.w₀4 cl) Pre w0 ⟨rfl, Unified.MA_w₀4 cl hclMA⟩ hw0 _ rs0 c0 o0Out p0 hrs0Len
+      glueGW2_ok (ℓ := 8) (Unified.w₀4 cl) Pre w0 ⟨rfl, Unified.MA_w₀4 cl hclMA⟩ hw0 _ rs0 c0 o0Out p0 hrs0Len
     -- Now run `finGen4`!
     refine hsA_bind (P := fun _ => _) ?_ fun _ hfin => hsA_pure hfin
     unfold finGen4
@@ -461,30 +395,17 @@ theorem opening_after {c : Ctx} {M : Mem} {P : List PE6} {os : List Open4Q} {ws 
         (v1Rnd ++ v1ScB ++ v1Pos ++
           [V.Val.rows 1 ((List.range o1.t).map fun j => posL6 P ws (o1.pd0 + j / o1.per) (j % o1.per * o1.h) o1.h) rows1] ++
           v1Sum)) = some (.ret true) := by
-    have hvp_assoc : ∀ {α β γ : Type} (p : VerifierProgram α) (f : α → VerifierProgram β) (g : β → VerifierProgram γ),
-        (p >>= f) >>= g = p >>= fun x => f x >>= g := by
-      intro α β γ p f g
-      induction p with
-      | ret a => rfl
-      | fail => rfl
-      | read k ih => exact congrArg VerifierProgram.read (funext ih)
-      | sample k ih => exact congrArg VerifierProgram.sample (funext ih)
-      | commit ht w k ih => exact congrArg (VerifierProgram.commit ht w) ih
-      | query i ps k ih => exact congrArg (VerifierProgram.query i ps) (funext ih)
-      | grind b k ih => exact congrArg (VerifierProgram.grind b) ih
-    have hvp_pure : ∀ {α β : Type} (x : α) (f : α → VerifierProgram β),
-        (pure x >>= f) = f x := fun _ _ => rfl
     have hre1 : ∀ (K : List E2 → VerifierProgram Bool),
         (Lvm6.Whir.readFs Lvm6.Whir.chalE2T.toChalIface 8 >>= fun hi =>
           Lvm6.Whir.chalE2T.sep >>= fun _ => K hi) =
         ((Lvm6.Whir.readFs Lvm6.Whir.chalE2T.toChalIface 8 >>= fun hi =>
           Lvm6.Whir.chalE2T.sep >>= fun _ => pure hi) >>= K) := fun K => by
-      simp only [hvp_assoc, hvp_pure]
+      simp only [hbindA, pure_bind]
     have hre2 : ∀ (K : List E2 → E2 → E2 → VerifierProgram Bool),
         (draws4E2 27 >>= fun zv => e2Read >>= fun y => e2Read >>= fun y' => K zv y y') =
         ((draws4E2 27 >>= fun zv => e2Read >>= fun y => e2Read >>= fun y' => pure (zv, y, y')) >>=
           fun p => K p.1 p.2.1 p.2.2) := fun K => by
-      simp only [hvp_assoc, hvp_pure]
+      simp only [hbindA, pure_bind]
     simp only [hbindA, List.append_assoc]
     rw [hre1, afterV_bind_append _ hHiB2]
     rw [afterV_bind_append _ (Lvm6.Inner4Ary.Node.afterV_commit 20 64)]
@@ -505,7 +426,7 @@ theorem opening_after {c : Ctx} {M : Mem} {P : List PE6} {os : List Open4Q} {ws 
           Lvm6.Whir.chalE2T.sep >>= fun _ => K s) =
         ((Lvm6.Whir.readFs Lvm6.Whir.chalE2T.toChalIface 517 >>= fun s =>
           Lvm6.Whir.chalE2T.sep >>= fun _ => pure s) >>= K) := fun K => by
-      simp only [hvp_assoc, hvp_pure]
+      simp only [hbindA, pure_bind]
     show afterV (Lvm6.Whir.readFs Lvm6.Whir.chalE2T.toChalIface 517 >>= fun s =>
         Lvm6.Whir.chalE2T.sep >>= fun _ => _) _ = _
     rw [hre3, afterV_bind_append _ hScB2, afterV_bind_append _ hqv1V, ← hps1Eq,

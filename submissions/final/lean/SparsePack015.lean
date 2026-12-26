@@ -19,13 +19,6 @@ theorem affine : (Packed674.JointInner.View.limit decoder).valid = true ∧
     (Packed674.JointInner.View.limit decoder).fixed = 242148429141830 ∧ (Packed674.JointInner.View.limit decoder).slope ≤ 2548 := by
   decide +kernel
 
-theorem fuel (t : Nat) :
-    Lvm.X.cost decoder t ≤ 2^48 - 2^36 - 1000 + 6000*t := by
-  have h := limit_ok decoder affine.1 t
-  rw [affine.2.1] at h
-  exact h.trans (Nat.add_le_add (by decide) (Nat.mul_le_mul_right _ (affine.2.2.trans (by decide))))
-
-
 open Lvm6.Subfield32.Static
 
 theorem structural : WF decoder ∧ NoLoopT descent ∧ NoLoopT output := by
@@ -98,40 +91,6 @@ theorem front_safe (c : Digest) (π : Proof) (L : Log) (hs : π.size = 166408)
         (.seq (safe_of_noLoopT (noLoopT_read4IR ..))
           (.seq (safe_of_noLoopT (noLoopT_cpsIR _))
             (.seq (safe_of_noLoopT (noLoopT_tcpMemIR ..)) (safe_of_noLoopT (noLoopT_tcpMemIR ..)))))))
-
-
-/-- The length guard protects the fixed log offset even on malformed inputs.
-    The verifier's explicit membership and header checks are separate. -/
-def guarded : XIR := .seq checkLength (.ite 80 decoder (.blk []))
-
-theorem guarded_ok : DecOk4 guarded where
-  wf := ⟨check_wf, structural.1, by simp [WF]⟩
-  bounds c π L s hπ hq ht hs _ := by
-    let I := (extractorInput c π L).toArray
-    let z := semXIR I checkLength s
-    have hz : Inv z.M := inv_sem _ check_wf hs
-    rw [guarded,boundsOk_seq]
-    refine ⟨boundsOk_of_safe (safe_of_noLoopT (by simp [checkLength,readAt,NoLoopT])) check_wf s hs,?_⟩
-    rw [boundsOk_ite]
-    split
-    · exact boundsOk_of_safe (safe_of_noLoopT (by simp [NoLoopT])) (by simp [WF]) z hz
-    next yes =>
-      have sz := (check_sem c π L s hs hπ).mp yes
-      exact boundsOk_of_safe (.seq (front_safe c π L sz hq ht)
-        (.seq (safe_of_noLoopT structural.2.1) (safe_of_noLoopT structural.2.2))) structural.1 z hz
-  cost t := by
-    have c := Packed674.JointInner.View.limit_ok decoder affine.1 t
-    rw [affine.2.1] at c
-    have b := Nat.mul_le_mul_right t affine.2.2
-    have e : Lvm.X.cost checkLength t ≤ 20 := by
-      simp +decide [checkLength,readAt,Lvm.X.cost,blkSteps]
-    simp only [guarded,Lvm.X.cost,List.length_nil]
-    have : blkSteps 0 ≤ 10 := by decide
-    omega
-  outs t := by
-    have h : outs checkLength t = 0 := by simp [checkLength,readAt,outs]
-    simp only [guarded,outs,h,(output_bound t).1]
-    decide
 
 end Packed674.Unified.Machine
 end ScopeUnifiedGuard

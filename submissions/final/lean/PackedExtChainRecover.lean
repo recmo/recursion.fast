@@ -10,7 +10,6 @@ attribute [local irreducible] slots
 
 def recover : XIR := .seq (recoverList slots.zipIdx) patch
 
-
 /-- Shared recovery proof for a packed front. The only cross-word patch
     joins the two low bits of slot 164 with five bits of the nonce stream. -/
 structure Plan where
@@ -119,7 +118,6 @@ theorem read_word (c : Digest) (π : Proof) (L : Log) (s : St)
   · rw [frame _ (denseRegion_high _) (by unfold crossAddr; omega),hit,read,
       ite_eq_right (mt (p.cross_slot entry).mp h)]
     exact restored_slot_bits c π L hp f.1 f.2 good
-
 
 end Plan
 

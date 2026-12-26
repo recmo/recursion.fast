@@ -323,7 +323,6 @@ theorem bitsCheck_sound {lay : Lay} (h : bitsCheck lay = true) :
   · rw [← ablk_eq h2l h2r, List.getD_eq_getElem _ _ hk2]
     exact List.getElem_mem hk2
 
-
 def typedInstance (ly : Lay) : Lvm6.Ty.TInst6 := { tiOf ly with Q := program }
 
 /-- Check the circuit, its static constants, and every auxiliary bit and

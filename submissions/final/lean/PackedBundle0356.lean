@@ -7,7 +7,6 @@ import PackedBundle0341
 
 section ScopePackedHistoryMix
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.V Lvm6.CompactB Lvm6.Balanced
 open Adaptive.DensePruning PackedTable Table BEEP LeanVM.Parameters
@@ -29,7 +28,8 @@ namespace Packet
 variable {a : Packet} {L : Log} {π : Proof}
 
 theorem target_separate {v : Proof} (hv : 17888 ≤ v.size) {p : Nat} (hp : 0 < p) (s : Digest) :
-    (Chain.target v p s).size ≠ 69 ∧ (Chain.target v p s).size ≠ 261 := by
+    ¬ IsMerkleSize (Chain.target v p s).size := by
+  apply not_merkle_of_aligned
   obtain ⟨_,div,cap⟩ := Chain.span_valid p
   rw [Chain.target,ite_eq_right hp.ne',ByteArray.size_append,
     show (digestBytes s).size = 32 from s.size_toArray,Chain.piece,ByteArray.size_extract]
@@ -100,9 +100,6 @@ end ScopePackedHistoryMix
 
 section ScopePackedNodePhase
 
-
-
-
 namespace Packed674.Machine.Packet
 open RecursionFast Lvm Lvm.FS Lvm.Replay Lvm6 Lvm6.V Lvm6.Subfield32.Fast
 open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Whir
@@ -142,7 +139,6 @@ end Packed674.Machine.Packet
 end ScopePackedNodePhase
 
 section ScopePackedBEEPSeedAuth
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -197,7 +193,6 @@ end ScopePackedBEEPSeedAuth
 
 section ScopePackedBEEPFoldHistory
 
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters
@@ -242,8 +237,6 @@ end Packed674.Machine.Chain
 end ScopePackedBEEPFoldHistory
 
 section ScopePackedBEEPRootTrail
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -300,7 +293,6 @@ end ScopePackedBEEPRootTrail
 
 section ScopePackedBEEPCut
 
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery Layer Polynomial Finset Wire
@@ -354,7 +346,6 @@ end ScopePackedBEEPCut
 
 section ScopePackedBEEPRouting
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Chain PackedTable Table
@@ -389,7 +380,6 @@ end Packed674.Machine
 end ScopePackedBEEPRouting
 
 section ScopePackedBEEPFrozen
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -478,7 +468,6 @@ end ScopePackedBEEPFrozen
 
 section ScopePackedBEEPChallenge
 
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery
@@ -526,7 +515,6 @@ end Packed674.Machine.Chain
 end ScopePackedBEEPChallenge
 
 section ScopePackedBEEPFour
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -595,7 +583,6 @@ end ScopePackedBEEPFour
 
 section ScopePackedBEEPNextMessage
 
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery Layer
@@ -645,7 +632,6 @@ end Packed674.Machine.Chain
 end ScopePackedBEEPNextMessage
 
 section ScopePackedBEEPPositions
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -712,8 +698,6 @@ end ScopePackedBEEPPositions
 
 section ScopePackedBEEPRows
 
-
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery Layer Polynomial Finset Wire
@@ -769,8 +753,6 @@ end Packed674.Machine.Chain
 end ScopePackedBEEPRows
 
 section ScopePackedBEEPDrawSites
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -852,6 +834,8 @@ theorem DrawHistory.assigned (h : DrawHistory L v k req t) (clean : ¬FullBad L)
   obtain ⟨ne,issue⟩ := h.hist.issued clean (r.issue i) eq (by
     rw [Request.query,ByteArray.size_append,
       show (digestBytes req.state).size = 32 from req.state.size_toArray,Request.nonce,ByteArray.size_extract]
+    intro hm
+    have := hm.gt_request
     omega)
   obtain ⟨s,tr⟩ := h.past
   have hist := h.hist.prefix clean eq
@@ -875,9 +859,6 @@ end ScopePackedBEEPDrawSites
 
 section ScopePackedHistoryWeight
 
-
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open Adaptive.DensePruning PackedTable Table BEEP LeanVM.Parameters Chain
@@ -893,9 +874,6 @@ def firstWeightAt (t : Log) : Weight × E2 :=
     let r := Wire.fieldOf (Chain.digestAt t 203)
     (frontWeight (frontWord h.choose) r, firstBatch h.choose.v.toE2 ((queryAt t 203).extract 32 80) r)
   else (0,0)
-
-def messageAt {k : Fin 3} (x : Position k → Word) (pre t : Log) :=
-  BEEP.select x (dataAt pre t k) (samplesAt t (seedIndex k)).toList
 
 def layerBase {u : Assignment keys} (i : Fin (maskLimit u)) (k : Fin 3)
     (input : Log → Weight × E2) : Base (coordinates u k) := fun pre _ t =>
@@ -939,9 +917,6 @@ end Packed674.Machine
 end ScopePackedHistoryWeight
 
 section ScopePackedBEEPGridDispatch
-
-
-
 
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced
@@ -1006,8 +981,6 @@ end ScopePackedBEEPGridDispatch
 
 section ScopePackedBEEPRowsAt
 
-
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery Layer Polynomial Finset Wire
@@ -1059,9 +1032,6 @@ end Packed674.Machine.Chain
 end ScopePackedBEEPRowsAt
 
 section ScopePackedBEEPDrawHistory
-
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced

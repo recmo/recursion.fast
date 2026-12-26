@@ -149,17 +149,6 @@ private theorem IsNG.toNoGrind {α : Type} {p : VerifierProgram α} (h : IsNG p)
   | query _ ih => exact ih
   | bind _ _ ihp ihf => exact Lvm6.Whir.noGrind_bind ihp ihf
 
-private theorem isNG_of_noGrind {α : Type} : ∀ {p : VerifierProgram α}, p.NoGrind → IsNG p
-  | .ret a, _ => .ret a
-  | .fail, _ => .fail
-  | .read _, h => .read fun x => isNG_of_noGrind (h x)
-  | .sample _, h => .sample fun c => isNG_of_noGrind (h c)
-  | .grind _ _, h => False.elim h
-  | .commit _ _ _, h => .commit (isNG_of_noGrind h)
-  | .query _ _ _, h => .query fun r => isNG_of_noGrind (h r)
-
-private theorem isNG_pure {α : Type} (a : α) : IsNG (pure a : VerifierProgram α) := .ret a
-
 private theorem isNG_require (P : Prop) [Decidable P] : IsNG (VerifierProgram.require P) := by
   unfold VerifierProgram.require; split; exact .ret (); exact .fail
 
@@ -368,7 +357,6 @@ private noncomputable def specCase4 {α : Type} {p : VerifierProgram α}
     (fun h hp => by classical by_cases hP : P h; exact ⟨true, hp, hP⟩; exact ⟨false, hp, hP⟩)
     (fun _ _ h => h) le_rfl (by simp) le_rfl
 
-
 def recovered (x y : Hdr4) (h : List Ev) := ∃ q ∈ cands4 h, jointOK x y q
 
 theorem recovered_append {x y : Hdr4} {h : List Ev} (hp : pinned4 h)
@@ -378,17 +366,6 @@ theorem recovered_append {x y : Hdr4} {h : List Ev} (hp : pinned4 h)
 
 def descentEvidence (h : List Ev) := pinned4 h ∧ ∃ cl : StackClaim6, cl.Multiaffine 22 ∧
   (∀ q ∈ ball4 h, cl.Holds 22 q → q ∈ cands4 h) ∧ OpeningEvidence cl h
-
-/-- The opening decoder only needs to recover a close stack satisfying
-    the batch. Pinning forces it to be the joint witness from recovery. -/
-theorem recovered_of_opening {x y : Hdr4} {h : List Ev} {q : Stack}
-    (good : recovered x y h) (evidence : descentEvidence h)
-    (decode : ∀ cl : StackClaim6, cl.Multiaffine 22 → OpeningEvidence cl h →
-      q ∈ ball4 h ∧ cl.Holds 22 q) : jointOK x y q := by
-  obtain ⟨w,hw,ok⟩ := good
-  obtain ⟨hp,cl,ma,tie,ev⟩ := evidence
-  obtain ⟨close,holds⟩ := decode cl ma ev
-  exact hp.2 hw (tie q close holds) ▸ ok
 
 private noncomputable def finish_evidence (x y : Hdr4) (c0 : List StackClaim6)
     (t s : Reduction) (ty : List StackClaim6) :

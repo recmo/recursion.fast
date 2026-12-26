@@ -9,9 +9,6 @@ section ScopeLvm6XChain
 -- the table, the seed block and the instance follow season 1's `LvmXSComputes`/`LvmXSNodeSem` (`tabEntS`,
 -- `sdL`, `tabW_chTabS`, `chainLS_spec`), with V1's schedule walk in place of season 1's.
 
-
-
-
 /-!
 # The chain replay at a shape
 
@@ -50,83 +47,16 @@ def msgsAux (L : List V.Lev) : List V.Item → ℕ → ℕ → List (ℕ × ℕ)
   | .open i :: r, o, b =>
     msgsAux L r (o + (L.getD i default).t * ((L.getD i default).lb + 32 * (L.getD i default).path)) b
 
-/-- **The walk is V1's**: the query lengths `32 + |buf|` of the messages are `fsLensAux`. -/
-theorem msgsAux_lens (L : List V.Lev) :
-    ∀ (s : List V.Item) (o b : ℕ), (msgsAux L s o b).map (fun m => 32 + m.2) = V.fsLensAux L s b
-  | [], _, _ => rfl
-  | .E k :: r, o, b => by rw [msgsAux, V.fsLensAux, msgsAux_lens L r]
-  | .K k :: r, o, b => by rw [msgsAux, V.fsLensAux, msgsAux_lens L r]
-  | .cap i :: r, o, b => by rw [msgsAux, V.fsLensAux, msgsAux_lens L r]
-  | .G _ :: r, o, b => by
-    rw [msgsAux, V.fsLensAux, List.map_cons, msgsAux_lens L r, Nat.add_assoc]
-  | .D 0 :: r, o, b => by rw [msgsAux, V.fsLensAux, msgsAux_lens L r]
-  | .D (k + 1) :: r, o, b => by
-    rw [msgsAux, V.fsLensAux, List.map_append, List.map_cons, List.map_replicate, msgsAux_lens L r]; rfl
-  | .B :: r, o, b => by rw [msgsAux, V.fsLensAux, List.map_cons, msgsAux_lens L r]
-  | .pos i _ :: r, o, b => by
-    rw [msgsAux, V.fsLensAux, List.map_append, List.map_cons, List.map_replicate, msgsAux_lens L r]; rfl
-  | .open i :: r, o, b => by rw [msgsAux, V.fsLensAux, msgsAux_lens L r]
-
-/-- **Openings never split a buffer**: at every `open` the buffer is empty, so each message is one slice
-`π[o − b, o)` of the proof (what `msgsAux` assumes; the bridge to the scheme's `trun` uses it). -/
-def contigAux : List V.Item → ℕ → Bool
-  | [], _ => true
-  | .E k :: r, b => contigAux r (b + 16 * k)
-  | .K k :: r, b => contigAux r (b + 8 * k)
-  | .cap _ :: r, b => contigAux r (b + 1)
-  | .G _ :: r, _ => contigAux r 0
-  | .D 0 :: r, b => contigAux r b
-  | .D (_ + 1) :: r, _ => contigAux r 0
-  | .B :: r, _ => contigAux r 0
-  | .pos _ _ :: r, _ => contigAux r 0
-  | .open _ :: r, b => b == 0 && contigAux r b
-
 /-- **The seed's message**, form (a) of F-X3: the header `π[0, hdrLen)`. -/
 def seedMsg6 (sh : Shape) : ℕ × ℕ := (0, hdrLen sh)
 
-/-- **The chain's messages** at a shape: the seed, then the schedule's draws. -/
-def msgs6 (sh : Shape) : List (ℕ × ℕ) := seedMsg6 sh :: msgsAux sh.levs (sched6 sh) (hdrLen sh) 0
-
-/-- The message of chain position `p ≥ 1`. -/
-def msg6 (sh : Shape) (p : ℕ) : ℕ × ℕ := (msgs6 sh).getD (p - 1) (0, 0)
-
-/-- The scan's targets `0 … nCh6 − 1`: `q₀` and one per message. -/
-def nCh6 (sh : Shape) : ℕ := (msgs6 sh).length + 1
-
-/-- **The query of chain position `p`**, the previous answer being `a`. -/
-def fsQ6 (sh : Shape) (π : Proof) (p : ℕ) (a : Digest) : ByteArray :=
-  if p = 0 then Lvm.FS.toQ V.q06 else digestBytes a ++ π.extract (msg6 sh p).1 ((msg6 sh p).1 + (msg6 sh p).2)
-
-/-- A message is lane-aligned, inside π and its query within `queryCap`. -/
-def msgOk6 (sh : Shape) (m : ℕ × ℕ) : Bool :=
-  m.1 % 8 == 0 && m.2 % 8 == 0 && m.1 + m.2 ≤ piLenOf sh && 32 + m.2 ≤ queryCap
-
-/-- **The static facts of the chain** at a shape. -/
-structure ChainOK6 (sh : Shape) : Prop where
-  msgs : (msgs6 sh).all (msgOk6 sh) = true
-  nCh : nCh6 sh < 2 ^ 11
-  pz : piLenOf sh < 2 ^ 32
-
 /-! ## The table and the seed block -/
-
-/-- One table entry: `tl`, the tape word of the message, two unused words (`q₀`: `tl = 7`). -/
-def tabEnt6 (sh : Shape) (p : ℕ) : List Word :=
-  if p = 0 then [toWord 7, 0, 0, 0] else [toWord (32 + (msg6 sh p).2), toWord (5 + (msg6 sh p).1 / 8), 0, 0]
-
-/-- **The table**: entries `0 … nCh6`. -/
-def tab6 (sh : Shape) : List Word := (List.range (nCh6 sh + 1)).flatMap (tabEnt6 sh)
 
 /-- `q₀`'s packed word (FORMAT6 §3: `"lvm6/1"`, 0). -/
 def q06W : Word := toWord (ofLE V.q06)
 
 /-- **The seed block**: `H[0] := q₀`'s word. -/
 def sd6 : XIR := .seq (.blk [.const rAd4 (toWord hB), .const rKd q06W]) (.store rAd4 rKd)
-
-/-- **The chain program** at a shape, with log-count tape position `pL`. -/
-def chain6At (sh : Shape) (pL : ℕ) : XIR := chainIR pL (nCh6 sh) (tab6 sh) sd6
-
-/-- **The chain program** at a shape. -/
-def chain6 (sh : Shape) : XIR := chain6At sh (posL (piLenOf sh))
 
 theorem q06W_eq : (packBytes (Lvm.FS.toQ V.q06).data.toList).getD 0 0 = q06W := by decide
 
@@ -178,191 +108,6 @@ theorem seedOK_sd6 (I : Array Word) : SeedOK sd6 I (Lvm.FS.toQ V.q06) := by
     rw [st _ (by simp only [cTmp]; omega), if_neg (by omega),
       f1 _ (by simp only [rAd4]; omega) (by simp only [rKd]; omega)]
 
-/-! ## The table realises the targets -/
-
-theorem tabEnt6_length (sh : Shape) (p : ℕ) : (tabEnt6 sh p).length = 4 := by unfold tabEnt6; split <;> rfl
-
-theorem tab6_length (sh : Shape) : (tab6 sh).length = 4 * (nCh6 sh + 1) := by
-  have h : ∀ n : ℕ, ((List.range n).flatMap (tabEnt6 sh)).length = 4 * n := fun n => by
-    rw [List.length_flatMap]
-    simp only [tabEnt6_length, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
-    ring
-  exact h _
-
-theorem tab6_getD (sh : Shape) {p k : ℕ} (hp : p ≤ nCh6 sh) (hk : k < 4) :
-    (tab6 sh).getD (4 * p + k) 0 = (tabEnt6 sh p).getD k 0 :=
-  getD_flatMap4 (tabEnt6 sh) (tabEnt6_length sh) _ p k (by omega) hk
-
-theorem msg6_ok (sh : Shape) (hok : ChainOK6 sh) {p : ℕ} (hp0 : 0 < p) (hpN : p < nCh6 sh) :
-    (msg6 sh p).1 % 8 = 0 ∧ (msg6 sh p).2 % 8 = 0 ∧ (msg6 sh p).1 + (msg6 sh p).2 ≤ piLenOf sh ∧
-      32 + (msg6 sh p).2 ≤ queryCap := by
-  have hl : p - 1 < (msgs6 sh).length := by simp only [nCh6] at hpN; omega
-  have h := List.all_eq_true.mp hok.msgs _ (List.getElem_mem hl)
-  rw [msg6, List.getD_eq_getElem _ _ hl]
-  simp only [msgOk6, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-  exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
-
-theorem msg6_cap (sh : Shape) (hok : ChainOK6 sh) (p : ℕ) : 32 + (msg6 sh p).2 ≤ queryCap := by
-  rw [msg6]
-  by_cases h : p - 1 < (msgs6 sh).length
-  · rw [List.getD_eq_getElem _ _ h]
-    have h' := List.all_eq_true.mp hok.msgs _ (List.getElem_mem h)
-    simp only [msgOk6, Bool.and_eq_true, decide_eq_true_eq] at h'
-    exact h'.2
-  · rw [List.getD_eq_default _ _ (by omega)]; decide
-
-theorem fsQ6_data (sh : Shape) {π : Proof} (p : ℕ) (hp0 : 0 < p) (d : Digest) :
-    (fsQ6 sh π p d).data.toList =
-      d.toList ++ (π.extract (msg6 sh p).1 ((msg6 sh p).1 + (msg6 sh p).2)).data.toList := by
-  rw [fsQ6, if_neg (by omega), ByteArray.data_append, Array.toList_append]
-  rfl
-
-/-- Every query after `q₀` carries its state. -/
-theorem stateIn_fsQ6 (sh : Shape) (hok : ChainOK6 sh) (π : Proof) {p : ℕ} (hp0 : 0 < p) (d : Digest) :
-    stateIn (fsQ6 sh π p d) = some d := by
-  have hc := msg6_cap sh hok p
-  have hd := fsQ6_data sh (π := π) p hp0 d
-  have hz : (fsQ6 sh π p d).size = 32 + (π.extract (msg6 sh p).1 ((msg6 sh p).1 + (msg6 sh p).2)).size := by
-    rw [fsQ6, if_neg (by omega), ByteArray.size_append, digestBytes_size]
-  generalize msg6 sh p = m at hc hd hz
-  have he : (π.extract m.1 (m.1 + m.2)).size ≤ m.2 := by
-    rw [ByteArray.size_extract]; omega
-  generalize fsQ6 sh π p d = q at hd hz ⊢
-  generalize π.extract m.1 (m.1 + m.2) = x at hd hz he
-  have hl : q.data.toList.length = q.size := Array.length_toList
-  rw [stateIn, if_pos ⟨by omega, by omega⟩]
-  refine congrArg some (Vector.ext fun i hi => ?_)
-  rw [Vector.getElem_ofFn, List.getD_eq_getElem _ _ (by omega), List.getElem_of_eq hd,
-    List.getElem_append_left (by simp; omega), Vector.getElem_toList]
-
-/-- **The table realises the chain's targets** on every proof of at least the shape's size. -/
-theorem tabW6_le (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Log) (hs : piLenOf sh ≤ π.size) :
-    TabW (extractorInput c π L).toArray (fsQ6 sh π) (nCh6 sh) (tab6 sh) := by
-  have hpz := hok.pz
-  refine ⟨tab6_length sh, fun p hp0 hpN => ⟨?_, fun hpN' d => ?_⟩⟩
-  · rw [tab6_getD sh hpN (by norm_num), tabEnt6, if_neg (by omega)]
-    show (toWord (5 + (msg6 sh p).1 / 8)).toNat < 2 ^ 62
-    have : (msg6 sh p).1 ≤ piLenOf sh := by
-      by_cases hp : p < nCh6 sh
-      · have := (msg6_ok sh hok hp0 hp).2.2.1; omega
-      · have hp' : p - 1 = (msgs6 sh).length := by simp only [nCh6] at hp hpN; omega
-        rw [msg6, List.getD_eq_default _ _ (by omega)]; exact Nat.zero_le _
-    generalize msg6 sh p = m at this
-    rw [toNat_toWord (by omega)]; omega
-  · obtain ⟨ho, hl, hol, hq⟩ := msg6_ok sh hok hp0 hpN'
-    have e0 := tab6_getD sh hpN (k := 0) (by norm_num)
-    have e1 := tab6_getD sh hpN (k := 1) (by norm_num)
-    rw [Nat.add_zero] at e0
-    rw [e0, e1, tabEnt6, if_neg (by omega)]
-    have hz : (fsQ6 sh π p d).size = 32 + (msg6 sh p).2 := by
-      rw [fsQ6, if_neg (by omega), ByteArray.size_append, extract_size π (by omega), digestBytes_size]
-    refine ⟨by rw [hz]; rfl, by rw [hz]; omega, fun j hj => ?_⟩
-    rw [hz] at hj
-    rw [fsQ6_data sh p hp0, packBytes_appendK _ _ (k := 4) (by simp)]
-    show _ = if j < 4 then _ else (extractorInput c π L).toArray.getD
-      ((toWord (5 + (msg6 sh p).1 / 8)).toNat + (j - 4)) 0
-    split_ifs with h4
-    · rfl
-    · generalize msg6 sh p = m at ho hl hol hj ⊢
-      obtain ⟨a, ha⟩ : ∃ a, m.1 = 8 * a := ⟨m.1 / 8, by omega⟩
-      obtain ⟨n, hn⟩ : ∃ n, m.2 = 8 * n := ⟨m.2 / 8, by omega⟩
-      rw [ha, hn] at hol ⊢
-      rw [hn] at hj
-      rw [toNat_toWord (by omega), getD_toArray,
-        show 5 + 8 * a / 8 + (j - 4) = 5 + (a + (j - 4)) by omega,
-        tape_getD_proof c π L (by omega), ← List.getD_eq_getElem _ 0,
-        extract_words π (by omega) (by omega)]
-
-/-- **The table realises the chain's targets** on every proof of the shape's size. -/
-theorem tabW6 (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Log) (hs : π.size = piLenOf sh) :
-    TabW (extractorInput c π L).toArray (fsQ6 sh π) (nCh6 sh) (tab6 sh) :=
-  tabW6_le sh hok c π L hs.ge
-
-/-- **`fsQ6` on a prefix proof** agrees with `fsQ6` on the full proof at every valid chain position. -/
-theorem fsQ6_extract_eq (sh : Shape) (hok : ChainOK6 sh) {π : Proof} (hs : piLenOf sh ≤ π.size)
-    {p : ℕ} (hp : p < nCh6 sh) (a : Digest) :
-    fsQ6 sh π p a = fsQ6 sh (π.extract 0 (piLenOf sh)) p a := by
-  by_cases hp0 : p = 0
-  · subst hp0; simp [fsQ6]
-  · have hm := (msg6_ok sh hok (Nat.pos_of_ne_zero hp0) hp).2.2.1
-    simp only [fsQ6, if_neg hp0]
-    refine congrArg (digestBytes a ++ ·) ?_
-    apply ByteArray.ext
-    apply Array.ext
-    · simp only [ByteArray.data_extract, Array.size_extract]
-      change min ((msg6 sh p).1 + (msg6 sh p).2) π.size - (msg6 sh p).1 =
-        min ((msg6 sh p).1 + (msg6 sh p).2) (min (piLenOf sh) π.size - 0) - (msg6 sh p).1
-      omega
-    · intro i hi1 hi2
-      simp only [ByteArray.data_extract, Array.getElem_extract, Nat.zero_add]
-
-/-! ## The scan at a shape -/
-
-/-- **`chain6At_sem`**: on a proof of size `pz ≥ piLenOf sh` and a log with no state hit, the scan's answers at
-`ansB + 4p` are the first-match chain's; the heap outside `[chB, chEnd)` is kept. -/
-theorem chain6At_sem (sh : Shape) (hok : ChainOK6 sh) {pz : ℕ} (hle : piLenOf sh ≤ pz)
-    (c : Digest) (π : Proof) (L : Log) (hs : π.size = pz) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
-    (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hS : ¬ StateHit L) (s : St) (hM : Inv s.M)
-    (hsz : chEnd ≤ s.M.size) :
-    (∀ p < nCh6 sh, ∀ a, fmAns (fsQ6 sh π) zeroDL L p = some a → ∀ m < 4,
-      rd (semXIR (extractorInput c π L).toArray (chain6At sh (posL pz)) s).M (ansB + 4 * p + m) =
-        (packBytes a.toList).getD m 0) ∧
-    (∀ y, regs ≤ y → (y < chB ∨ chEnd ≤ y) →
-      rd (semXIR (extractorInput c π L).toArray (chain6At sh (posL pz)) s).M y = rd s.M y) := by
-  have hT : ∀ p d, 0 < p → stateIn (fsQ6 sh π p d) = some d := fun p d hp0 => stateIn_fsQ6 sh hok π hp0 d
-  obtain ⟨-, hans, hheap⟩ := chainIR_sem (pL := posL pz) c π L (hs_posL hs) hq ht (N := nCh6 sh)
-    hok.nCh (tabW6_le sh hok c π L (hs ▸ hle)) (seedOK_sd6 _) (st₀ := zeroDL)
-    (by rw [fsQ6, if_pos rfl]; rfl) s hM hsz
-  refine ⟨fun p hpN a ha m hm => ?_, hheap⟩
-  have hsc := scanC_answers (N := nCh6 sh) (st₀ := zeroDL) hT hS hpN
-  rw [ha] at hsc
-  have hlen := (scanC_fm (N := nCh6 sh) (st₀ := zeroDL) (L := L) (T := fsQ6 sh π) hT hS).1
-  have hpl : p < (scanC (fsQ6 sh π) (nCh6 sh) zeroDL L).1 := by
-    rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hsc).1
-  have hg : (scanC (fsQ6 sh π) (nCh6 sh) zeroDL L).2.2.getD p default = a := by
-    rw [List.getD_eq_getElem?_getD, hsc, Option.getD_some]
-  rw [chain6At, hans p hpl m hm, hg]
-
-/-- **`chain6_sem`**: on a proof of the shape's size and a log with no state hit, the scan's answers at
-`ansB + 4p` are the first-match chain's; the heap outside `[chB, chEnd)` is kept. -/
-theorem chain6_sem (sh : Shape) (hok : ChainOK6 sh) (c : Digest) (π : Proof) (L : Log)
-    (hs : π.size = piLenOf sh) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
-    (hS : ¬ StateHit L) (s : St) (hM : Inv s.M) (hsz : chEnd ≤ s.M.size) :
-    (∀ p < nCh6 sh, ∀ a, fmAns (fsQ6 sh π) zeroDL L p = some a → ∀ m < 4,
-      rd (semXIR (extractorInput c π L).toArray (chain6 sh) s).M (ansB + 4 * p + m) =
-        (packBytes a.toList).getD m 0) ∧
-    (∀ y, regs ≤ y → (y < chB ∨ chEnd ≤ y) →
-      rd (semXIR (extractorInput c π L).toArray (chain6 sh) s).M y = rd s.M y) :=
-  chain6At_sem sh hok le_rfl c π L hs hq ht hS s hM hsz
-
-theorem cost_sd6 (t : ℕ) : cost sd6 t = 8 := rfl
-
-theorem cost_chain6At (sh : Shape) (pL t : ℕ) :
-    cost (chain6At sh pL) t = 34 + 36 * (nCh6 sh + 1) + cost sd6 t + t / 5 * 24 + t * 168 := by
-  rw [chain6At, cost_chainIR, tab6_length]; ring
-
-/-- **The chain's exact cost.** -/
-theorem cost_chain6 (sh : Shape) (t : ℕ) :
-    cost (chain6 sh) t = 34 + 36 * (nCh6 sh + 1) + cost sd6 t + t / 5 * 24 + t * 168 :=
-  cost_chain6At sh (posL (piLenOf sh)) t
-
-/-! ## `P18` -/
-
-/-! ## `P17` (PORT17 X1; over L1's schedule memo) -/
-
-/-- **The chain's static facts at `P17`.** -/
-theorem chainOK6_P17 : ChainOK6 P17 := by
-  refine ⟨?_, ?_, ?_⟩
-  · unfold msgs6 msgOk6; rw [piLen_P17, sched6_P17_eq]; decide +kernel
-  · unfold nCh6 msgs6; rw [sched6_P17_eq]; decide +kernel
-  · rw [piLen_P17]; decide
-
-/-- The chain has 1043 targets at `P17`. -/
-theorem nCh6_P17 : nCh6 P17 = 1043 := by
-  unfold nCh6 msgs6; rw [sched6_P17_eq]; decide +kernel
-
-theorem contig6_P17 : contigAux (sched6 P17) 0 = true := by rw [sched6_P17_eq]; decide +kernel
-
 end Lvm6.X
 
 end ScopeLvm6XChain
@@ -370,10 +115,6 @@ end ScopeLvm6XChain
 section ScopeLvm6FSGroup
 -- lvm6 F1: the v6 group rule (`FORMAT6.md` v2 §4; `MB-decision.md` §6 `e2SampleN`, written once):
 -- one nonce, a ground draw with its proof of work, further draws; its doom rule and its escape.
-
-
-
-
 
 /-!
 # Ground groups `G(g), D(k)`
@@ -516,20 +257,6 @@ theorem noMove_draws6 (g k : ℕ) : NoMove (draws6 g k) := fun c ↦ by
   · simp only [h, ite_true]; exact noMove_drawN (f := fun cs ↦ .ret (e2OfE c :: cs.map e2OfE))
       (fun _ ↦ trivial) k
   · simp only [h, ite_false]; trivial
-
-theorem noGrind_drawN {α : Type} {f : List E → LeanVM.Protocol.Compile.VerifierProgram α}
-    (hf : ∀ cs, (f cs).NoGrind) : ∀ n, (drawN n f).NoGrind
-  | 0 => hf []
-  | n + 1 => fun c ↦ noGrind_drawN (fun cs ↦ hf (c :: cs)) n
-
-/-- **A group asks no proof of work** in the language's sense (`grind`): its work is the nonce and the
-`require` on the ground draw, so the compiler's `grindBits` stay `0`. -/
-theorem grp6_noGrind (g k : ℕ) : (grp6 g k).NoGrind :=
-  LeanVM.Protocol.Compile.VerifierProgram.NoGrind.bind (fun _ ↦ trivial) fun _ c ↦ by
-    by_cases h : powOK g c
-    · simp only [h, ite_true]; exact noGrind_drawN (f := fun cs ↦ .ret (e2OfE c :: cs.map e2OfE))
-        (fun _ ↦ trivial) k
-    · simp only [h, ite_false]; trivial
 
 /-! ## Averages over several draws -/
 
@@ -744,89 +471,7 @@ theorem splitEquiv_symm_snd (k : ℕ) (y : Fin (k + 1) → E2) (z : Fin (k + 1) 
     ((splitEquiv k).symm (y, z) i).limb 2 = z i :=
   congrArg Prod.snd (eSplit.apply_symm_apply (y i, z i))
 
-open Classical in
-theorem card_grp_le {g k d : ℕ} (hg : g ≤ 64) {p : MvPolynomial (Fin (k + 1)) E2} (hp : p ≠ 0)
-    (hd : p.totalDegree ≤ d) :
-    (univ.filter fun w : Fin (k + 1) → E ↦
-      powOK g (w 0) ∧ MvPolynomial.eval (fun i ↦ e2OfE (w i)) p = 0).card ≤
-      d * 2 ^ (64 - g + 192 * k) := by
-  have hmap : (univ.filter fun w : Fin (k + 1) → E ↦
-      powOK g (w 0) ∧ MvPolynomial.eval (fun i ↦ e2OfE (w i)) p = 0).map (splitEquiv k).toEmbedding =
-      (univ.filter fun y : Fin (k + 1) → E2 ↦ MvPolynomial.eval y p = 0) ×ˢ
-        (univ.filter fun z : Fin (k + 1) → K ↦ kToNat (z 0) < 2 ^ (64 - g)) := by
-    ext ⟨y, z⟩
-    simp only [Finset.mem_map_equiv, Finset.mem_filter, Finset.mem_univ, true_and,
-      Finset.mem_product, powOK_iff_lane2 hg, splitEquiv_symm_fst, splitEquiv_symm_snd]
-    tauto
-  have hB : (univ.filter fun z : Fin (k + 1) → K ↦ kToNat (z 0) < 2 ^ (64 - g)).card =
-      2 ^ (64 - g) * 2 ^ (64 * k) := by
-    have hm : (univ.filter fun z : Fin (k + 1) → K ↦ kToNat (z 0) < 2 ^ (64 - g)).map
-        (Fin.consEquiv fun _ ↦ K).symm.toEmbedding =
-        (univ.filter fun a : K ↦ kToNat a < 2 ^ (64 - g)) ×ˢ (univ : Finset (Fin k → K)) := by
-      ext ⟨a, t⟩
-      simp [Finset.mem_map_equiv, Fin.consEquiv]
-    rw [← Finset.card_map (Fin.consEquiv fun _ ↦ K).symm.toEmbedding, hm, Finset.card_product, card_kToNat_lt (by omega), Finset.card_univ,
-      Fintype.card_fun, Fintype.card_fin, card_K6, ← pow_mul]
-  have hA : ((univ.filter fun y : Fin (k + 1) → E2 ↦ MvPolynomial.eval y p = 0).card : ℚ≥0) ≤
-      d * 2 ^ (128 * k) := by
-    have h := MvPolynomial.schwartz_zippel_totalDegree hp (univ : Finset E2)
-    rw [Fintype.piFinset_univ, card_univ, card_E2, Nat.cast_pow, Nat.cast_ofNat] at h
-    rw [div_le_div_iff₀ (by positivity) (by positivity)] at h
-    have hpos : (0 : ℚ≥0) < 2 ^ 128 := by positivity
-    refine le_of_mul_le_mul_right ?_ hpos
-    calc _ ≤ (p.totalDegree : ℚ≥0) * (2 ^ 128) ^ (k + 1) := h
-      _ ≤ d * 2 ^ (128 * k) * 2 ^ 128 := by
-        rw [pow_succ, pow_mul, ← mul_assoc]; gcongr
-  have hA' : (univ.filter fun y : Fin (k + 1) → E2 ↦ MvPolynomial.eval y p = 0).card ≤
-      d * 2 ^ (128 * k) := by exact_mod_cast hA
-  rw [← Finset.card_map (splitEquiv k).toEmbedding, hmap, Finset.card_product, hB]
-  calc _ ≤ d * 2 ^ (128 * k) * (2 ^ (64 - g) * 2 ^ (64 * k)) := Nat.mul_le_mul_right _ hA'
-    _ = d * 2 ^ (64 - g + 192 * k) := by
-      rw [mul_assoc, ← pow_add, ← pow_add]; congr 2; omega
-
-/-- **Schwartz–Zippel with grinding over a group** (`MB-decision.md` §6 `szN_escape_grind`): a
-nonzero polynomial in the group's `k + 1` values of total degree `≤ d` vanishes, with the ground
-draw's proof of work passing, with joint probability `≤ errG g d = 2^-g · d / 2^128`. -/
-theorem grpEsc_sz {g k d : ℕ} (hg : g ≤ 64) {p : MvPolynomial (Fin (k + 1)) E2} (hp : p ≠ 0)
-    (hd : p.totalDegree ≤ d) :
-    grpEsc g k (fun ys ↦ MvPolynomial.eval (fun i : Fin (k + 1) ↦ ys.getD i 0) p = 0) ≤ errG g d := by
-  classical
-  rw [grpEsc_eq_card]
-  have hev : ∀ w : Fin (k + 1) → E,
-      MvPolynomial.eval (fun i : Fin (k + 1) ↦ (List.ofFn fun j ↦ e2OfE (w j)).getD i 0) p =
-        MvPolynomial.eval (fun i ↦ e2OfE (w i)) p := by
-    intro w
-    refine congrArg (fun f ↦ MvPolynomial.eval f p) (funext fun i ↦ ?_)
-    rw [List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact i.isLt), List.getElem_ofFn]
-  simp only [hev]
-  have hc := card_grp_le hg hp hd
-  have hE : (Fintype.card E : ℝ≥0∞) ^ (k + 1) = 2 ^ g * 2 ^ 128 * 2 ^ (64 - g + 192 * k) := by
-    rw [card_E, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, ← pow_add, ← pow_add]; congr 1; omega
-  rw [hE, ENNReal.mul_inv (by simp) (by simp), ENNReal.mul_inv (by simp) (by simp)]
-  have h2 : ((2 : ℝ≥0∞) ^ (64 - g + 192 * k)) * (2 ^ (64 - g + 192 * k))⁻¹ = 1 :=
-    ENNReal.mul_inv_cancel (by simp) (by simp)
-  calc _ ≤ ((d * 2 ^ (64 - g + 192 * k) : ℕ) : ℝ≥0∞) *
-        ((2 ^ g)⁻¹ * (2 ^ 128)⁻¹ * (2 ^ (64 - g + 192 * k))⁻¹) := by gcongr
-    _ = (2 : ℝ≥0∞)⁻¹ ^ g * (d * ((2 : ℝ≥0∞) ^ 128)⁻¹) *
-        ((2 : ℝ≥0∞) ^ (64 - g + 192 * k) * (2 ^ (64 - g + 192 * k))⁻¹) := by
-      push_cast; rw [ENNReal.inv_pow]; ring
-    _ = errG g d := by rw [h2, mul_one, errG]
-
 end SZ
-
-/-! ## The ledger's unit -/
-
-/-- **An admitted group is within `εI`**: `32c ≤ 25·2^g` gives `errG g c ≤ 25·2^-133`. -/
-theorem errG_le_εI {c g : ℕ} (h : Params.admits c g = true) :
-    errG g c ≤ ((25 * (2 : ℝ≥0)⁻¹ ^ 133 : ℝ≥0) : ℝ≥0∞) := by
-  have h1 := Params.group_le_εI h
-  have e : errG g c = (((c : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (128 + g) : ℝ≥0) : ℝ≥0∞) := by
-    rw [errG, ENNReal.inv_pow]
-    push_cast
-    rw [pow_add]
-    ring
-  rw [e]
-  exact_mod_cast h1
 
 end Lvm6
 
@@ -836,8 +481,6 @@ section ScopeLvmE2VZero
 -- New for lvm2 S1 (E2-F, E2F-V): the multilinear zero test at `E2` (`LvmKeccakCandidate`'s `foldT`/`ZeroOn`
 -- and `LvmKeccakCallerRing`'s `zeroSpec`), generic in the field where the algebra allows, its coordinates
 -- ground challenges (`coordG`) at `errG g 1` each.
-
-
 
 /-!
 # The zero test at `E2`
@@ -997,84 +640,6 @@ noncomputable def zeroSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
       ⟨by rw [List.nil_append, hl]; exact hm, by rwa [List.nil_append], hR⟩⟩)
     le_rfl le_rfl le_rfl
 
-/-- **`zeroSpecE2`** as a statement. -/
-theorem zeroE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) {g : ℕ} (hg : g ≤ 64)
-    (δ : β → ℕ → E2) (R : β → Prop) {n m : ℕ} (hm : m + 1 ≤ n)
-    (he : (L₀ : ℝ≥0∞) * errG g 1 + T ≤ εmax) :
-    Nonempty (Spec (e2Samples g (m + 1)) (Doomed C (fun q ↦ ZeroOnF (δ q) [] n ∧ R q))
-      (fun pt hist ↦ pt.length = m + 1 ∧ Doomed C (fun q ↦ ZeroOnF (δ q) pt n ∧ R q) hist)
-      εmax 0 T) :=
-  ⟨zeroSpecE2 hst hcard hg δ R hm he⟩
-
 end Lvm.E2V
 
 end ScopeLvmE2VZero
-
-section ScopeLvm6XChainSpec
--- lvm6 X2 (part 2): the chain scan against the compiled scheme (FORMAT6 v2.5: seed `a₀ ‖ HDR`). New.
-
-
-/-!
-# The scan's chain is the scheme's
-
-* **`fmAns6_zero`**, **`fmAns6_one`**: positions 0 and 1 of the first-match chain are the answers the
-  specification extractor (`Lvm.FS.Scheme.Ex`) finds for `q₀` and for the seed `seedQ a₀ x`, `x` the header
-  bytes (v2.5: `enc6 x = x`, so the seed is `fsQ6 1 a₀ = a₀ ‖ π[0, hdrLen)`, `fsQ6_one`).
-* **`Chain6Spec`** (frozen; `chain6_spec` proves it): on an accepting replay `trun` from the seed's answer, the
-  `j`-th challenge of the history is `chalOf` of position `j + 2` of the first-match chain.
--/
-
-set_option autoImplicit false
-
-namespace Lvm6.X
-
-open RecursionFast Lvm Lvm.X
-open LeanVM.Protocol.Compile (Ev)
-
-/-- The challenges of a history, in order. -/
-def samples (H : List Ev) : List LeanVM.Parameters.E :=
-  H.filterMap fun
-    | .sample c => some c
-    | _ => none
-
-/-- **`chain6_spec`'s statement**: the challenges of an accepting replay are the first-match chain's. -/
-def Chain6Spec (sh : Shape) : Prop :=
-  ∀ (vk : Digest) (dec : List UInt8 → List V.Val → Bool) (π : Proof) (L : Log) (x body : List UInt8)
-    (a₁ : Digest) (H : List Ev),
-    (V.scheme6V (toV sh) vk dec).hdr π = some (x, body) →
-    fmAns (fsQ6 sh π) zeroDL L 1 = some a₁ →
-    (V.scheme6V (toV sh) vk dec).trun L ((V.scheme6V (toV sh) vk dec).P x) a₁ [] [] body [] = some (true, H) →
-    ∀ j (hj : j < (samples H).length), j + 2 < nCh6 sh →
-      ∃ a, fmAns (fsQ6 sh π) zeroDL L (j + 2) = some a ∧ (samples H)[j] = Lvm.FS.chalOf a
-
-/-- Position 0 is `q₀`'s first answer. -/
-theorem fmAns6_zero (sh : Shape) (π : Proof) (L : Log) :
-    fmAns (fsQ6 sh π) zeroDL L 0 = (L.find? fun e => e.1 = Lvm.FS.toQ V.q06).map Prod.snd := by
-  simp only [fmAns, fsQ6, if_pos]
-
-/-- **The seed query** (v2.5): the previous answer, then the header `π[0, hdrLen)`. -/
-theorem fsQ6_one (sh : Shape) (π : Proof) (a : Digest) :
-    fsQ6 sh π 1 a = Lvm.FS.toQ (a.toList ++ π.data.toList.take (hdrLen sh)) := by
-  have hm : msg6 sh 1 = (0, hdrLen sh) := rfl
-  rw [fsQ6, if_neg (by decide), hm]
-  apply ByteArray.ext
-  simp only [ByteArray.data_append, ByteArray.data_extract, Lvm.FS.toQ, digestBytes]
-  apply Array.ext'
-  simp [Array.toList_append, Array.toList_extract, List.extract_eq_take_drop]
-  rfl
-
-/-- **Position 1 is the seed's first answer**, the seed query being the scheme's `seedQ a₀ x` on the header
-bytes `x`. -/
-theorem fmAns6_one (sh : Shape) (vk : Digest) (dec : List UInt8 → List V.Val → Bool) (π : Proof) (L : Log) :
-    fmAns (fsQ6 sh π) zeroDL L 1 = (fmAns (fsQ6 sh π) zeroDL L 0).bind fun a₀ =>
-      (L.find? fun e => e.1 = (V.scheme6V (toV sh) vk dec).seedQ a₀ (π.data.toList.take (hdrLen sh))).map
-        Prod.snd := by
-  show ((fmAns (fsQ6 sh π) zeroDL L 0).bind fun st => (L.find? fun e => e.1 = fsQ6 sh π 1 st).map Prod.snd) = _
-  congr 1
-  funext a₀
-  rw [fsQ6_one]
-  rfl
-
-end Lvm6.X
-
-end ScopeLvm6XChainSpec

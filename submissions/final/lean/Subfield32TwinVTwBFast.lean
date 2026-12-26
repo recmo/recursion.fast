@@ -18,57 +18,9 @@ open Finset
 
 /-! ## Unfactored `m2B` fast twin (`FBcB`) -/
 
-def glueFB2 (ko t : ℕ) (φ : List FE2 → FE2) (zv : List FE2) (lam : FE2) (pk : ℕ → ℕ) (y : List FE2) : FE2 :=
-  φ y + lam * eqLF (ko + 1) zv y + lam * lam * eqLF (ko + 1) (zv.drop (ko + 1)) y +
-    lam * (psum lam (fun k => colGoB (ko + 1) (nwFH (kOfNat (pk k))) y) t).1
-
-def fMidBWS (TF TO TQ TLam wd' i ko ℓ h h' kq t c : ℕ) (z : Bool) (frest : (List FE2 → FE2) → FE2 → VF Bool)
-    (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRoundsT TF ℓ) fun rs =>
-  VF.bind (fTail2 ℓ h' wd' i TO ko TQ kq t TLam (posListF h c t) (valsMidFB32 z (ko + 1) ℓ h c t rs)) fun o =>
-  frest (glueFB2 ko t (fun y => φ (alphasF ℓ rs ++ y)) o.zv o.lam (posNF h c o.qv))
-    (gluedCF2 (foldsCF ℓ rs σ) o.y o.y' o.lam o.cSum)
-
 def finRowsOKBW (ℓ h c t τ : ℕ) (π : ByteArray) (rs : List RndF) (s qv : List FE2) (r : RowsF) : Bool :=
   decide (∀ k : Fin t, foldRowFB (FE2.ofK (kOfNat (posNF h c qv k))) ℓ rs (laneF32 false π r r.os[(k : ℕ)]?) 0 =
     fpolyEvalB τ ℓ s (nwFH (kOfNat (posNF h c qv k))))
-
-def directDotB (φ : List FE2 → FE2) (s : List FE2) (τ : ℕ) : FE2 :=
-  sumR (fun j => m2B (φ (cubePtF τ j)) (s.getD j 0)) (2 ^ τ)
-
-def fFinBBWS (TF TQ i ℓ h c t kq τ : ℕ) (φ : List FE2 → FE2) (σ : FE2) : VF Bool :=
-  VF.bind (fRoundsT TF ℓ) fun rs => VF.bind (fE2Reads (2 ^ τ + ℓ)) fun s =>
-  VF.bind fSep fun _ => VF.bind (fGrpT TQ kq) fun qv =>
-  VF.bind (fQuery i (posListF h c t qv)) fun r => fun π tr =>
-    if finRowsOKBW ℓ h c t τ π rs s qv r then
-      some (decide (directDotB (fun y => φ (alphasF ℓ rs ++ y)) s τ = foldsCF ℓ rs σ), tr)
-    else none
-
-def fWhirPBB (f : List FE2 → FE2) (v : FE2) : VF Bool :=
-  fMidBWS (Params17BS.foldT.getD 0 0) (2 ^ 64) (Params17BS.queryT.getD 0 0) (Params17BS.lamT.getD 0 0)
-    32 0 14 6 25 24 4 22 5 true
-    (fMidBWS (Params17BS.foldT.getD 1 0) (2 ^ 64) (Params17BS.queryT.getD 1 0) (Params17BS.lamT.getD 1 0)
-      32 1 10 4 24 24 3 17 5 false
-      (fFinBBWS (Params17BS.foldT.getD 2 0) (Params17BS.queryT.getD 2 0) 2 4 24 5 13 2 7))
-    (fun y => f ((padFB y).drop 6 ++ (padFB y).take 6)) v
-
-def fRestBB (i : ProgB.InstB) (ev0 ev1 : List FE2 → FE2) (tyF : OutBF → List FClaim)
-    (c0 c1 : FClaim) : VF Bool :=
-  VF.bind fSpongeBodyBB fun sp =>
-  VF.bind (fTypedProgBB i.Ti0 i.Ti1 ev0 ev1 i.pwA i.pwB (i.acc.1.map FE2.ofE2, FE2.ofE2 i.acc.2)) fun o =>
-  VF.bind (fFrobEndB sp o) fun fb =>
-  VF.guard (decide (1 + (c0 :: c1 :: tyF o).length ≤ P17B.J₀))
-    (VF.bind (fRingPhaseBB P17B fb (c0 :: c1 :: tyF o)) fun cl => fWhirPBB cl.f cl.v)
-
-def fProgBB (iB : Hdr → ProgB.InstB) (ev0 ev1 : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim)
-    (x : Hdr) : VF Bool :=
-  VF.bind fCommitBB fun c => fRestBB (iB x) ev0 ev1 (tyF x) c.1 c.2
-
-def FBcB (iB : Hdr → ProgB.InstB) (ev0 ev1 : List FE2 → FE2) (tyF : Hdr → OutBF → List FClaim)
-    (π : ByteArray) (acc : List NV) : Bool :=
-  match fProgBB iB ev0 ev1 tyF (hdrView P17B (hdrBytesB π)) π acc.reverse with
-  | some (b, []) => b
-  | _ => false
 
 /-! ## Fast factored terminal inner product `DirectDot7` (`128` points, `M_32 = 21`, `V_16 << 58 ms`) -/
 
@@ -119,22 +71,11 @@ def mleFold7 (y : List FE2) (sA : Array FE2) : FE2 :=
   let q1 := mleStep y5 p2 p3
   mleStep y6 q0 q1
 
-def mleFoldA (y : List FE2) : ℕ → ℕ → Array FE2 → FE2
-  | 0, off, sA => sA.getD off 0
-  | k + 1, off, sA =>
-    let a := mleFoldA y k off sA
-    let b := mleFoldA y k (off + (1 <<< k)) sA
-    a + m2B (y.getD k 0) (b - a)
-
 def foldHalve (y : FE2) (half : ℕ) (a : Array FE2) : Array FE2 :=
   Array.ofFn (n := half) fun u =>
     let v0 := a.getD (2 * u.1) 0
     let v1 := a.getD (2 * u.1 + 1) 0
     v0 + m2B y (v1 + v0)
-
-def foldHalveN : List FE2 → ℕ → Array FE2 → Array FE2
-  | [], _, a => a
-  | y :: ys, half, a => foldHalveN ys (half / 2) (foldHalve y half a)
 
 @[inline] def fe2MulKR (a : FE2) (k rk : UInt64) : FE2 :=
   let ar := a.re.val
@@ -179,11 +120,6 @@ def novFold7 (W : List FK) (sA : Array FE2) : FE2 :=
   let q1 := p2 + fe2MulKR p3 k5 rw5
   q0 + fe2MulKR q1 k6 rw6
 
-def novFoldA (W : List FK) : ℕ → ℕ → Array FE2 → FE2
-  | 0, off, sA => sA.getD off 0
-  | k + 1, off, sA =>
-    novFoldA W k off sA + FE2.mulK (novFoldA W k (off + (1 <<< k)) sA) (W.getD k 0)
-
 /-! ### Glue dot products (`glueDot7`) -/
 
 def psumB (lam : FE2) (f : ℕ → FE2) : ℕ → FE2 × FE2
@@ -213,8 +149,6 @@ def pcDot7Safe (p lo hi s : List FE2) (sA : Array FE2) : FE2 :=
 
 def pcDot7_20 (p lo7 hi : List FE2) (sA : Array FE2) : FE2 :=
   m2B (m2B (eqPtFB (p.take 7) lo7) (eqPtFB (p.drop 14) hi)) (mleFold7 ((p.drop 7).take 7) sA)
-
-/-! ### Frobenius & `eqKernelAFB` algebraic lemmas -/
 
 /-! ### `frobDot7Fact`: `SP-NO-SEG0` `spBot + μ·spTop + μ²·W` 32-conjugate Horner dot product -/
 
@@ -276,23 +210,6 @@ private def spBotYCont (m0 : FE2) (rLo7P : Array GatherFactor) (rHi5 : Array FE2
     let o := 125 + l
     m2B (m2B (hiTabK.getD (o / 4) 0) (yFold.getD (o % 4) 0)) (encArr.getD l 0))
 
-
-/-- For the 448-row window the input starts 28 lanes later modulo 32.
-    Split once at the carry. The low sums are shared by all 14 blocks. -/
-private def xChunkFactorB (r y : List FE2) (copyBit : ℕ) : FE2 :=
-  if copyBit = 1 then
-    m2B (eqAtFB r 3200) (eqAtFB y 507) + m2B (eqAtFB r 3201) (eqAtFB y 508)
-  else if r.length = 12 ∧ y.length = 9 then
-    let rLo := eqKernelAFB (r.take 5)
-    let yLo := eqKernelAFB (y.take 5)
-    let lo := sumRangeFE2 4 fun b => m2B (rLo.getD b 0) (yLo.getD (28 + b) 0)
-    let carry := sumRangeFE2 28 fun b => m2B (rLo.getD (4 + b) 0) (yLo.getD b 0)
-    let rHi := r.drop 5
-    let yHi := eqKernelAFB (y.drop 5)
-    sumRangeFE2 14 fun a => m2B (eqAtFB rHi (86 + a))
-      (m2B lo (yHi.getD (1 + a) 0) + m2B carry (yHi.getD (2 + a) 0))
-  else xChunkFactor r y copyBit
-
 /-- Cache the two low-word sums and the fixed row weights across the four
     suffixes of the signature window. -/
 private structure JointWindow where
@@ -338,7 +255,6 @@ private def spBotX10Go (factor : JointWindow) (lxP sKAP : Array GatherFactor) (j
   else acc
 termination_by 4 - jLo2
 
-
 private def spBotX10 (r12 : List FE2) (m0 : FE2) (loK : List FE2) (hiTabK : Array FE2)
     (sKAP : Array GatherFactor) (encArr : Array FE2) : FE2 :=
   let h62 := hiTabK.getD 62 0
@@ -358,39 +274,6 @@ termination_by 25 - l
 private def jointProj (wt sig : Array GatherFactor) (l : ℕ) (next : Bool) : FE2 :=
   if next then dotGFArr wt sig (64*l+56) 0 8 else dotGFArr wt sig (64*l) 8 56
 
-/-- Addresses on pages 29 and 30 use 512 possible high words. Cache the high
-    equality weight times the selected cube entry once for each of those words. -/
-private def jointLookup (low high s : Array FE2) : ℕ → FE2 :=
-  let v := fun q => m2B (high.getD (q / 128 % 64) 0) (s.getD (q % 128) 0)
-  let tab := Array.ofFn (n := 512) fun i => v (7424+i.1)
-  fun w => m2B (low.getD (w%128) 0)
-    (if 7424 ≤ w/128 ∧ w/128 < 7936 then tab.getD (w/128-7424) 0 else v (w/128))
-
-private def jointMix (a b c : FE2) (lookup : ℕ → FE2) (i : ℕ) : FE2 :=
-  if i < 19758 then m2B a (lookup (29*2^15+i))
-  else if i < 46782 then
-    let j := 30*2^15+(i-19758)
-    m2B b (lookup j) + m2B c (lookup (j+1))
-  else m2B a (lookup (29*2^15+(i-27013)))
-
-private def spBotStreamJoint (r12 : List FE2) (m0 : FE2) (wt1P sigKP : Array GatherFactor)
-    (eqLo7K hiTabK sKA encArr : Array FE2) : FE2 :=
-  let lookup := jointLookup eqLo7K hiTabK sKA
-  let row := eqKernelAFB r12
-  m2B m0 (sumRangeFE2 17 fun l =>
-    let a := encArr.getD l 0
-    let b := jointProj wt1P sigKP l false
-    let c := jointProj wt1P sigKP l true
-    sumRangeFE2 2752 fun x => m2B (row.getD x 0) (jointMix a b c lookup (17*x+l)))
-
-/-- For x = 128*h + i, a source address has high part base + 17*h + q.
-    The same 18 high-part dot products serve every lane and low row. -/
-private def jointTable (r hi s : Array FE2) (base start n : ℕ) : Array FE2 :=
-  Array.ofFn (n := 18) fun q => sumRangeFE2 n fun j =>
-    let h := start + j
-    let b := base + 17*h + q.1
-    m2B (r.getD h 0) (m2B (hi.getD (b/128%64) 0) (s.getD (b%128) 0))
-
 private def jointCell (low table : Array FE2) (t : ℕ) : FE2 :=
   m2B (low.getD (t%128) 0) (table.getD (t/128) 0)
 
@@ -404,11 +287,6 @@ private structure JointTables where
   b13 : Array FE2
   bLast : Array FE2
 
-private def prepareJoint (r hi s : Array FE2) : JointTables :=
-  ⟨jointTable r hi s 7424 0 10, jointTable r hi s 7424 0 9,
-   jointTable r hi s 7525 10 12, jointTable r hi s 7525 9 13,
-   jointTable r hi s 7525 9 12⟩
-
 private def jointSlices (tab : JointTables) (r low hi s : Array FE2) (a b c : FE2) (u : ℕ) : FE2 :=
     let ta := if u < 174 then tab.a10 else tab.a9
     let tb := if u < 174 then tab.b12 else if u < 1086 then tab.b13 else tab.bLast
@@ -417,17 +295,6 @@ private def jointSlices (tab : JointTables) (r low hi s : Array FE2) (a b c : FE
     if 1086 ≤ u ∧ u < 1088 then
       v + m2B (r.getD 21 0) (m2B a (jointPad low hi s (968955+u)))
     else v
-
-private def spBotStreamJointFast (r12 : List FE2) (m0 : FE2) (wt1P sigKP : Array GatherFactor)
-    (eqLo7K hiTabK sKA encArr : Array FE2) : FE2 :=
-  let high := eqKernelAFB (r12.drop 7)
-  let slices := jointSlices (prepareJoint high hiTabK sKA) high eqLo7K hiTabK sKA
-  let row := eqKernelAFB (r12.take 7)
-  m2B m0 (sumRangeFE2 17 fun l =>
-    let a := encArr.getD l 0
-    let b := jointProj wt1P sigKP l false
-    let c := jointProj wt1P sigKP l true
-    sumRangeFE2 128 fun i => m2B (row.getD i 0) (slices a b c (17*i+l)))
 
 /-- A row of 18 consecutive addresses crosses at most one 128-word
     boundary. Precompute both possible high weights for each row and
@@ -459,12 +326,6 @@ private def jointShared (r hi s : Array FE2) : JointTables :=
   let b12 := jointExtend r hi s 7525 21 b
   ⟨jointExtend r hi s 7424 9 a, a, b12, jointExtend r hi s 7525 9 b12,
     jointExtend r hi s 7525 9 b⟩
-
-private def streamCell (low enc : Array FE2) (i : ℕ) : FE2 :=
-  let r := i / 3
-  let t := i % 3
-  sumRangeFE2 17 fun j =>
-    if (r + j) / 8 = t then m2B (enc.getD j 0) (low.getD ((r + j) % 8) 0) else 0
 
 private def streamDot (cells high : Array GatherFactor) (H : Array FE2) (base : ℕ) : FE2 :=
   let a := 3 * (base % 8)
@@ -639,9 +500,6 @@ private def pieceCached (yr yl : ℕ → ℕ → FE2) (Ti : TInst6) (ry lo7 hi :
   else
     dot7_20 (fun X => regTermF ry X (wB Ti src) p) lo7 hi s
 
-def pieceDot7_20 (Ti : TInst6) (ry lo7 hi : List FE2) :=
-  pieceCached (fun l w => eqAtFB (ry.drop l) w) (fun l w => eqAtFB (lo7.drop l) w) Ti ry lo7 hi
-
 def regTotalDot7_20 (ry : List FE2) (c0 c1 : FE2) (lo7 hi : List FE2) (hiTab : Array FE2) (s : List FE2) (sA : Array FE2) : FE2 :=
   let eqPre := (eqPreGo ry lo7 1).toArray
   let lad := (foldLadderGo ((ry.drop 7).take 7) 64 sA).toArray
@@ -685,48 +543,6 @@ def fCommitBD : VF ((List FE2 × FE2) × (List FE2 × FE2)) :=
   VF.bind (fCommit ((levsB P17B).getD 0 default).ht ((levsB P17B).getD 0 default).wd) fun _ =>
   VF.bind (fGrp (P17B.lvl 0).gOod (2 * P17B.M - 1)) fun z =>
   VF.bind fReadF fun y => VF.bind fReadF fun y' => VF.pure ((z.take P17B.M, y), (z.drop P17B.M, y'))
-
-def fRestBD (i : ProgB.InstB) (ev0 ev1 : List FE2 → FE2) (ev0G ev1G : FE2 → List FE2 → FE2)
-    (c0 c1 : List FE2 × FE2) : VF Bool :=
-  VF.bind (VBMulti.fSpCaller6MultiBF 12) fun spF =>
-  VF.bind (fTypedProgBBD i.Ti0 i.Ti1 ev0 ev1 ev0G ev1G i.pwA i.pwB (i.acc.1.map FE2.ofE2, FE2.ofE2 i.acc.2)) fun o =>
-  VF.bind (fE2Sample 2) fun μ =>
-  VF.bind (fE2Reads 31) fun ts =>
-  VF.guard (decide (1 + 3 ≤ P17B.J₀)) <|
-  VF.guard (decide (Params17BS.admitsT ((P17B.J₀ + 1) * P17B.L₀) Params17BS.batchT = true ∧
-      Params17BS.batchT ≤ 2 ^ 64)) <|
-  VF.bind (VF.bind fSample fun _ => VF.pure ()) fun _ =>
-  VF.bind fRead fun _ =>
-  VF.bind (fSamples 13) fun as =>
-  VF.guard (powHeadT Params17BS.batchT as) <|
-  let ro := ringOutB1F as
-  let t0 := spF.sp1.value + m2B μ spF.sp2.value + m2B (m2B μ μ) o.wEval + ∑ j : Fin 31, frobFE2 (j.1 + 1) (ts.getD j.1 0)
-  let vFrob := ∑ p : Fin 4, ∑ q : Fin 8, ro.1.1.getD p.1 0 * ro.1.2.getD q.1 0 *
-    (if 8 * p.1 + q.1 = 0 then t0 else ts.getD (8 * p.1 + q.1 - 1) 0)
-  let clV := dotF (powersF ro.2 4)
-    [c0.2, c1.2, vFrob, invOnePlusGFE2 * sumF o.rv]
-  let clDot7 : List FE2 → List FE2 → List FE2 → Array FE2 → FE2 := fun lo hi s sA =>
-    let lo7 := lo.tail
-    let tf := 1 + betaFE2 + lo.headD 0
-    let hiTab := eqKernelAFB hi
-    let d0 := pcDot7Safe c0.1 lo hi s sA
-    let d1 := pcDot7Safe c1.1 lo hi s sA
-    let dFrob := frobDot7Fact spF o μ ro.1.1 ro.1.2 lo hi s sA
-    let dReg := m2B tf (regTotalDot7_20 o.ry o.c0 o.c1 lo7 hi hiTab s sA)
-    dotF (powersF ro.2 4) [d0, d1, dFrob, dReg]
-  fWhirPBD clDot7 clV
-
-def fProgBD (iB : Hdr → ProgB.InstB) (ev0 ev1 : List FE2 → FE2) (ev0G ev1G : FE2 → List FE2 → FE2)
-    (x : Hdr) : VF Bool :=
-  VF.bind fCommitBD fun c => fRestBD (iB x) ev0 ev1 ev0G ev1G c.1 c.2
-
-/-- Fast Step-16 `1-SP` verifier with factored terminal inner product (`DirectDot7`, `T0-3L-S6D4-Mid`)
-and single-pass `phiFastPure4G` / `phiFastLeaf4G`. -/
-def FBcBD (iB : Hdr → ProgB.InstB) (ev0 ev1 : List FE2 → FE2) (ev0G ev1G : FE2 → List FE2 → FE2)
-    (π : ByteArray) (acc : List NV) : Bool :=
-  match fProgBD iB ev0 ev1 ev0G ev1G (hdrView P17B (hdrBytesB π)) π acc.reverse with
-  | some (b, []) => b
-  | _ => false
 
 /-- Paired + precomputed-layout `fRestBD`: uses `fTypedProgBBDHdr` with `pbPure4`/`pbLeaf4`/`onesPure4`/`onesLeaf4`/
 `ksConstPiecesPure4`/`ksConstPiecesLeaf4`, sparse `pubDotHdr0`/`pubDotHdr1`, and paired `(Pure4, Leaf4)` evaluators. -/
@@ -776,4 +592,3 @@ def FBcBDPair (evPair : List FE2 → FE2 × FE2) (evPairG : FE2 → List FE2 →
 end DirectDot7
 
 end Lvm6.Subfield32.Fast
-

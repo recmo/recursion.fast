@@ -41,33 +41,4 @@ def expandRate3Block (input : ByteArray) (size : Nat) : Option ByteArray := Id.r
   if output.size == size then return some output
   return none
 
-/-- Read the coefficient corrections grouped by constraint slot and matrix. -/
-def readRate3Correction (data : ByteArray) : RK := Id.run do
-  let (count, start) := rdVar data 0
-  let mut cursor := start
-  let mut coefficients := #[]
-  for _ in [:min count ((data.size - start) / 16)] do
-    coefficients := coefficients.push ((⟨⟨(rdW64 data cursor).toUInt64⟩,
-      ⟨(rdW64 data (cursor + 8)).toUInt64⟩⟩ : Lvm.FE2))
-    cursor := cursor + 16
-  let (number, start) := rdVar data cursor
-  cursor := start
-  let mut x := 0
-  let mut runs := Array.mkEmpty number
-  for _ in [:min number ((data.size - start) / 2)] do
-    let (tag, next) := rdVar data cursor
-    let (width, first) := rdVar data next
-    x := x + tag / 4
-    cursor := first
-    let mut y := 0
-    let mut lines := Array.mkEmpty width
-    for _ in [:min width ((data.size - first) / 2)] do
-      let (dy, next) := rdVar data cursor
-      let (coef, after) := rdVar data next
-      y := y + dy
-      lines := lines.push (⟨coefficients.getD coef 0, y, false⟩ : RL)
-      cursor := after
-    runs := runs.push (x, tag % 4, lines)
-  return ⟨runs⟩
-
 end Lvm6.V

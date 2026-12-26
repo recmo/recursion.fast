@@ -15,13 +15,6 @@ section ScopeLvm6AffIncidSat
 -- Not imported by any submission root until the integration roll. Part of the bespoke replacement for
 -- ArkLib's incidence count; see `Lvm6AffIncid` and docs/lvm2/stages/AC-THM.md §2.
 
-
-
-
-
-
-
-
 /-! # Refined Bézout on a curve of `K³` (affine Hilbert functions) -/
 
 namespace LeanVM.Protocol.Whir.AffineCombiner.Incid
@@ -166,9 +159,6 @@ section ScopeLvm6AffIncid
 -- the chart of CWYZ26 Claim 4.9: a surface `g(Y, Z) = 0` in `K³` (coordinates `Y, V, Z` = `0, 1, 2`)
 -- that does not involve `V`, and cuts of bounded degree, with affine Hilbert functions instead of
 -- Hilbert polynomials (design: docs/lvm2/stages/AC-THM.md §2).
-
-
-
 
 /-!
 # Agreement incidences on a cylinder surface in `K³`
@@ -429,10 +419,6 @@ section ScopeLvm6AffFactorCount
   The count of non-persistent pairs on one factor of the interpolant, `[CWYZ26]`,
   Claims 4.8 and 4.9: at most `4 d² e² h³ (n / (A - B))²`. Candidate for ArkLib.
 -/
-
-
-
-
 
 /-!
 # Counting the non-persistent pairs of one factor

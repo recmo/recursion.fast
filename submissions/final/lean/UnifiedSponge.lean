@@ -23,11 +23,6 @@ def column (q : Stack) (i : Nat) : K :=
 def Sponge (q : Stack) : Prop :=
   RegionValidB 12 (column q) ∧ OutRel29 12 25 (column q) (output q)
 
-theorem padded_input (q : Stack) {x : Nat} (hx : 2559 ≤ x) (l : Nat) :
-    input q x l = 0 := by
-  simp [input, cont, msg, show ¬ x < 2052 by omega, show ¬ x < 2483 by omega,
-    show ¬ x < 2501 by omega]
-
 theorem column_at (q : Stack) {x : Nat} (hx : x < 4096) (s : Nat) :
     column q (x + 4096*s) =
     if s < 25 then input q x s else unpackStack32 q ((s-25)*rows + physical x) := by

@@ -48,10 +48,6 @@ theorem decoder_size_exact : sizeIR decoder = 434900 := by
   exact seq_exact g (branch_exact (seq_exact h (branch_exact
     (resources true).2.2.2 (resources false).2.2.2)) inner_size)
 
-theorem decoder_size : sizeIR decoder ≤ 438000 := by
-  rw [decoder_size_exact]
-  decide
-
 theorem proj_bounds (r : Bool) (c : Digest) (π : Proof) (L : Log) (s : St)
     (size : π.size = 225256) (hq : ∀ e ∈ L, e.1.size < 2^64)
     (ht : (extractorInput c π L).length ≤ 2^64) (hs : Inv s.M)

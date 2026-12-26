@@ -4,7 +4,7 @@ import PackedBundle0343
 namespace Packed674.FiatShamir
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot
 open Lvm6.Inner4Ary.Asm
-open Lvm6.Inner4Ary.Whir4Ext (ε4_nn)
+open Lvm6.Inner4Ary.Whir4Ext
 open Packed674.Machine (clean maskRate mask_min MaskLaw)
 open scoped NNReal Classical
 noncomputable section
@@ -33,7 +33,7 @@ theorem quiet_terminal {L : Log} (hf : ¬ FullBad L) {q : ByteArray}
 
 theorem quiet_first (q : ByteArray) : Quiet [] q := by
   intro a I hi
-  obtain ⟨_,_,_,p⟩ := unified_path hi le_rfl
+  obtain ⟨_,_,_,p⟩ := transcript_path hi le_rfl
   cases p with
   | seed h _ | next _ h _ => simp at h
 
@@ -48,11 +48,11 @@ theorem no_charge {L : Log} {q : ByteArray} (hf : ¬ FullBad L)
       · exact zero_le
       next good =>
         have hb := not_fullBad4_of_not_fullBad good
-        unfold jointPotential
+        unfold jointPotential Transcript.potential
         rw [ite_eq_right hb,ite_eq_right (not_fullBad4_of_not_fullBad hf)]
         split_ifs with h
-        · have step := sumT4_good h.1 h.2 hb fresh
-          have last := term4_of_not_node h.1 h.2 (L := L ++ [(q,a)]) (j := L.length)
+        · have step := Transcript.sumT4_good terminalFormat h.1 h.2 hb fresh
+          have last := Transcript.term4_of_not_node terminalFormat h.1 h.2 (L := L ++ [(q,a)]) (j := L.length)
             (fun ⟨n,hn⟩ => quiet a n hn)
           rw [last,add_zero] at step
           exact le_trans le_self_add (le_of_eq step)

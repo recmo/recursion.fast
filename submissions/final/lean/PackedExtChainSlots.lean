@@ -3,8 +3,6 @@ import PackedExtChainDense
 
 section ScopePackedExtChainSlots
 
-
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open Packed674.Front
@@ -52,7 +50,6 @@ def sparseDisk : List PieceSpec := [(742, 64, 6), (57557, 10, 1), (749, 64, 20),
 
 def slots := headerSlots ++ sparseSeed.flatMap pieceSlots ++ bodySlots bodySpec 103 0 ++
   sparseDisk.flatMap pieceSlots
-
 
 theorem body_valid : validBody bodySpec 103 0 := by decide +kernel
 theorem slots_length : slots.length = Dense.denseWordsB := by decide +kernel

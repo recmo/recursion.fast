@@ -9,8 +9,6 @@ section BroadLvm6XDescProg
 -- one `loopK` over the lanes: loader, `laneIR`, a copy addressed by the lane register); `DescOk6` from per-part
 -- budgets (`descOk6_descX6`) and the program size `≤ 2^19` (`sizeIR_descX6_le`). X7a rewrote X6b's unrolled rounds.
 
-
-
 /-!
 # The descent program `descX6`
 
@@ -40,24 +38,7 @@ namespace Lvm6.X
 
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset
 
-/-! ## The program -/
-
-/-- The agreement-set builder's budget for a round of `n` lanes at level `i` (affine: X8a F-X8a-1). -/
-def sbCap (i n : ℕ) : ℕ := 2 ^ 27 + n * 2 ^ (ht6 i + 13)
-/-- A lane loader's budget. -/ def ldCap : ℕ := 2 ^ 26
 /-- A level transition's budget. -/ def trCap : ℕ := 2 ^ 38
-/-- The level-0 map's budget. -/ def finCap : ℕ := 2 ^ 38
-
-/-- **One decoded round**: the builder `sb` of `S` (`|S| = m`), the loaders `ld`, `n` lanes. -/
-structure RoundX where
-  sb : XIR
-  ld : ℕ → XIR
-  n : ℕ
-  m : ℕ
-
-/-- The round on the machine. -/
-def roundX (N ℓ B colB str : ℕ) (r : RoundX) : XIR := .seq r.sb (roundIR N ℓ r.m B colB str r.ld r.n)
-
 
 /-! ## The loops (F-X6b-4) -/
 
@@ -114,14 +95,6 @@ structure LevelX where
   colB : ℕ
   str : ℕ
 
-/-- Level `i` on the machine (domain `2^ht6 i`, table dimension `ht6 i + 1`); the round index starts at `0`. -/
-def levelX (i : ℕ) (L : LevelX) : XIR :=
-  .seq L.tr (.seq (.blk [.const rRd 0]) (groupsX (ht6 i + 1) (ht6 i) L.B L.colB L.str L.gs))
-
-/-- **The descent**: levels 3 down to 0, then the level-0 map `fin`. -/
-def descX6 (L : ℕ → LevelX) (fin : XIR) : XIR :=
-  .seq (levelX 2 (L 2)) (.seq (levelX 1 (L 1)) (.seq (levelX 0 (L 0)) fin))
-
 /-! ## The parts' obligations -/
 
 /-- A part: well formed, no `loopT`, no output, within `c` steps. -/
@@ -134,21 +107,6 @@ structure PartOk (P : XIR) (c : ℕ) : Prop where
 /-- A part inside the loops: also no register from `rRd` on as a destination. -/
 structure LoopPart (P : XIR) (c : ℕ) : Prop extends PartOk P c where
   low : AllBelow rRd P
-
-/-- A group of level `i`: builder and loader within budget, `|S|` within the domain, at most `lns i` lanes a round. -/
-structure GroupOk (i : ℕ) (g : GroupX) : Prop where
-  sb : LoopPart g.sb (sbCap i g.n)
-  ld : LoopPart g.ld ldCap
-  m : g.m ≤ 2 ^ ht6 i
-  n : g.n ≤ lns i
-
-/-- Level `i`: transition within budget, every group ok, at most `rds i` groups and rounds, `lns i` lanes. -/
-structure LevelOk (i : ℕ) (L : LevelX) : Prop where
-  tr : PartOk L.tr trCap
-  gs : ∀ g ∈ L.gs, GroupOk i g
-  len : L.gs.length ≤ rds i
-  rounds : (L.gs.map GroupX.nr).sum ≤ rds i
-  lanes : (L.gs.map fun g ↦ g.nr * g.n).sum ≤ lns i
 
 /-! ## Structure -/
 
@@ -194,22 +152,6 @@ theorem groupX_struct {N ℓ B colB str : ℕ} {g : GroupX} {c c' : ℕ} (hs : L
   simp only [groupX, roundL, lanesX, laneX, outs, hs.outs, hl.outs, outs_lamIR, outs_laneIR, outs_cpyX,
     Nat.add_zero, Nat.mul_zero]
 
-theorem groupsX_struct (i B colB str : ℕ) : ∀ gs : List GroupX, (∀ g ∈ gs, GroupOk i g) →
-    WF (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ∧ NoLoopT (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ∧
-      ∀ t, outs (groupsX (ht6 i + 1) (ht6 i) B colB str gs) t = 0
-  | [], _ => ⟨by simp [groupsX, WF], by simp [groupsX, NoLoopT], fun _ ↦ by simp [groupsX, outs]⟩
-  | g :: gs, h => by
-    have hg := h g List.mem_cons_self
-    obtain ⟨a, b, c⟩ := groupX_struct (N := ht6 i + 1) (ℓ := ht6 i) (B := B) (colB := colB) (str := str) hg.sb hg.ld
-    obtain ⟨a', b', c'⟩ := groupsX_struct i B colB str gs fun g' hg' ↦ h g' (List.mem_cons_of_mem _ hg')
-    exact ⟨⟨a, a'⟩, ⟨b, b'⟩, fun t ↦ by simp only [groupsX, outs, c, c', Nat.add_zero]⟩
-
-theorem levelX_struct {i : ℕ} {L : LevelX} (h : LevelOk i L) :
-    WF (levelX i L) ∧ NoLoopT (levelX i L) ∧ ∀ t, outs (levelX i L) t = 0 := by
-  obtain ⟨a, b, c⟩ := groupsX_struct i L.B L.colB L.str L.gs h.gs
-  exact ⟨⟨h.tr.wf, by simp +decide [WF], a⟩, ⟨h.tr.noLoopT, trivial, b⟩,
-    fun t ↦ by simp only [levelX, outs, h.tr.outs, c, Nat.add_zero]⟩
-
 /-! ## Cost -/
 
 theorem cost_cpyX (ℓ B t : ℕ) (hℓ : 2 ^ ℓ < 2 ^ 64) : cost (cpyX ℓ B) t = 20 + 13 * 2 ^ ℓ := by
@@ -236,116 +178,9 @@ theorem cost_groupX (N ℓ B colB str t : ℕ) (g : GroupX) (hnr : g.nr < 2 ^ 64
   norm_num
   ring
 
-/-- A group's cost at level `i`: per round the builder and `Λ`, per lane the loader, `laneIR` and the copy. -/
-theorem cost_groupX_le {i B colB str : ℕ} {g : GroupX} (h : GroupOk i g) (hnr : g.nr ≤ rds i) (t : ℕ) :
-    cost (groupX (ht6 i + 1) (ht6 i) B colB str g) t ≤
-      g.nr * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
-        g.nr * g.n * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i +
-          2 ^ (ht6 i + 13)) + 10 := by
-  have h21 := ht6_le i
-  have hp : 2 ^ ht6 i ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) h21
-  have hr6 : rds i ≤ 6 := by unfold rds; split <;> omega
-  have hl6 : lns i ≤ 320 := by unfold lns; split <;> omega
-  have hn := h.n
-  have hmm := h.m
-  rw [cost_groupX _ _ _ _ _ t g (by omega), cost_roundL _ _ _ _ _ t g le_rfl (by omega) (by omega) (by omega)
-    (by omega)]
-  have hX : cost g.ld t + laneCost (ht6 i + 1) (ht6 i) g.m + 25 + 13 * 2 ^ ht6 i ≤
-      laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i := by
-    have := h.ld.cost t; have := laneCost_mono (N := ht6 i + 1) (ℓ := ht6 i) h.m; omega
-  have hR : cost g.sb t + lamCost (ht6 i + 1) (ht6 i) g.m + 20 +
-      g.n * (cost g.ld t + laneCost (ht6 i + 1) (ht6 i) g.m + 25 + 13 * 2 ^ ht6 i) + 3 ≤
-      (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
-        g.n * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) := by
-    have := Nat.mul_le_mul_left g.n hX; have := h.sb.cost t
-    have := Nat.mul_add g.n (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i)
-      (2 ^ (ht6 i + 13))
-    have := lamCost_mono (N := ht6 i + 1) (ℓ := ht6 i) h.m; simp only [sbCap] at *; omega
-  calc 10 + g.nr * (cost g.sb t + lamCost (ht6 i + 1) (ht6 i) g.m + 20 +
-        g.n * (cost g.ld t + laneCost (ht6 i + 1) (ht6 i) g.m + 25 + 13 * 2 ^ ht6 i) + 3)
-      ≤ 10 + g.nr * ((lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
-        g.n * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13))) :=
-        Nat.add_le_add_left (Nat.mul_le_mul_left _ hR) _
-    _ = _ := by ring
-
-/-- A level's groups. -/
-theorem cost_groupsX_le (i B colB str t : ℕ) : ∀ gs : List GroupX, (∀ g ∈ gs, GroupOk i g ∧ g.nr ≤ rds i) →
-    cost (groupsX (ht6 i + 1) (ht6 i) B colB str gs) t ≤
-      (gs.map GroupX.nr).sum * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
-        (gs.map fun g ↦ g.nr * g.n).sum * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 +
-          13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) +
-          11 * gs.length + 1
-  | [], _ => by simp [groupsX, cost, blkSteps]
-  | g :: gs, h => by
-    have h1 := cost_groupX_le (B := B) (colB := colB) (str := str) (h g List.mem_cons_self).1
-      (h g List.mem_cons_self).2 t
-    have h2 := cost_groupsX_le i B colB str t gs fun g' hg' ↦ h g' (List.mem_cons_of_mem _ hg')
-    simp only [groupsX, cost, List.length_cons, List.map_cons, List.sum_cons]
-    nlinarith
-
-/-- The part of level `i` outside the decoder. -/
-def exL (i : ℕ) : ℕ :=
-  trCap + rds i * (2 ^ 27 + 34) + lns i * (ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 4
-
-theorem cost_levelX_le {i : ℕ} {L : LevelX} (h : LevelOk i L) (t : ℕ) :
-    cost (levelX i L) t ≤ descLvl i (2 ^ ht6 i) + exL i := by
-  have hnr : ∀ g ∈ L.gs, g.nr ≤ rds i := fun g hg ↦ le_trans
-    (List.le_sum_of_mem (List.mem_map_of_mem (f := GroupX.nr) hg)) h.rounds
-  have h1 := cost_groupsX_le i L.B L.colB L.str t L.gs fun g hg ↦ ⟨h.gs g hg, hnr g hg⟩
-  have h2 := Nat.mul_le_mul_right (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) h.rounds
-  have h3 := Nat.mul_le_mul_right (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i +
-    2 ^ (ht6 i + 13)) h.lanes
-  have h4 := h.tr.cost t
-  have h5 := h.len
-  have e : cost (.blk [.const rRd 0]) t = 1 := rfl
-  simp only [levelX, cost] at e ⊢
-  simp only [descLvl, exL]
-  nlinarith
-
-/-- **The parts outside the decoder fit `2^43`.** -/
-theorem exL_sum_le : exL 0 + exL 1 + exL 2 + exL 3 + exL 4 + finCap + 5 ≤ 2 ^ 43 := by
-  simp only [exL, rds, lns, ht6, trCap, ldCap, finCap]
-  norm_num
-
-/-- **`DescOk6` of the concrete descent**, from its parts' obligations. -/
-theorem descOk6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 3, LevelOk i (L i)) (hf : PartOk fin finCap) :
-    DescOk6 (descX6 L fin) := by
-  obtain ⟨w2, n2, o2⟩ := levelX_struct (hL 2 (by norm_num))
-  obtain ⟨w1, n1, o1⟩ := levelX_struct (hL 1 (by norm_num))
-  obtain ⟨w0, n0, o0⟩ := levelX_struct (hL 0 (by norm_num))
-  refine ⟨⟨w2, w1, w0, hf.wf⟩, ⟨n2, n1, n0, hf.noLoopT⟩, fun t ↦ ?_, fun t ↦ ?_⟩
-  · simp only [descX6, outs, o2, o1, o0, hf.outs]
-  · have c2 := cost_levelX_le (hL 2 (by norm_num)) t
-    have c1 := cost_levelX_le (hL 1 (by norm_num)) t
-    have c0 := cost_levelX_le (hL 0 (by norm_num)) t
-    have cf := hf.cost t
-    have hs := exL_sum_le
-    simp only [descX6, cost, descCost6]
-    omega
-
-/-- **T8 `computes6` for the concrete descent** (X5's `computes6` at `descX6 L fin`). -/
-theorem computes6_descX6 {L : ℕ → LevelX} {fin : XIR} (hL : ∀ i < 3, LevelOk i (L i))
-    (hf : PartOk fin finCap) : Stmt.computes6 (extX6 (descX6 L fin)) (EX6 (descX6 L fin)) :=
-  computes6 (descOk6_descX6 hL hf)
-
 /-! ## Program size: `sizeIR descX6 ≤ 2^19` -/
 
-/-- The builder's size cap. -/ def sbSz : ℕ := 2 ^ 14
-/-- The loader's size cap. -/ def ldSz : ℕ := 2 ^ 13
 /-- The transition's size cap. -/ def trSz : ℕ := 2 ^ 13
-/-- The level-0 map's size cap. -/ def finSz : ℕ := 2 ^ 13
-/-- Groups a level: five at level 0 (one a round), one at levels 1–2. -/
-def gCap : ℕ → ℕ
-  | 0 => 5
-  | _ => 1
-
-/-- Level `i`'s parts within their size caps. -/
-structure LevelSz (i : ℕ) (L : LevelX) : Prop where
-  tr : sizeIR L.tr ≤ trSz
-  sb : ∀ g ∈ L.gs, sizeIR g.sb ≤ sbSz
-  ld : ∀ g ∈ L.gs, sizeIR g.ld ≤ ldSz
-  len : L.gs.length ≤ gCap i
-
 theorem sizeIR_cpyX (ℓ B : ℕ) : sizeIR (cpyX ℓ B) = 34 := rfl
 
 theorem sizeIR_groupX (N ℓ B colB str : ℕ) (g : GroupX) : sizeIR (groupX N ℓ B colB str g) =
@@ -364,135 +199,10 @@ theorem sizeIR_lamIR_free (N ℓ m B : ℕ) : sizeIR (lamIR N ℓ m B) = sizeIR 
       simp only [treeIR, tLevelIR, parentBody, sizeIR, bflyNIR, fwdNIR, ih, List.length_cons, List.length_nil]
   simp only [lamIR, sizeIR, leavesIR, dummiesIR, dummyBody, invsIR, wtabNIR, ht, List.length_cons, List.length_nil]
 
-/-- `lamIR`'s statements at every level (`treeIR` unrolls its `ℓ` tree levels): 15,409, 14,754, 14,099, 13,444,
-12,789 at `P17` (kernel evaluation; the cap 16,064 is `P18`'s level 0). -/
-theorem sizeIR_lamIR_le (i m B : ℕ) : sizeIR (lamIR (ht6 i + 1) (ht6 i) m B) ≤ 16064 := by
-  have e0 : sizeIR (lamIR 22 21 0 0) ≤ 16064 := by decide +kernel
-  have e1 : sizeIR (lamIR 20 19 0 0) ≤ 16064 := by decide +kernel
-  have e2 : sizeIR (lamIR 18 17 0 0) ≤ 16064 := by decide +kernel
-  have e3 : sizeIR (lamIR 18 17 0 0) ≤ 16064 := by decide +kernel
-  have e4 : sizeIR (lamIR 17 16 0 0) ≤ 16064 := by decide +kernel
-  rw [sizeIR_lamIR_free]
-  rcases i with _ | _ | _ | _ | i
-  · exact e0
-  · exact e1
-  · exact e2
-  · exact e3
-  · exact e4
-
 /-- `laneIR`'s size does not depend on `|S|` or the scratch base. -/
 theorem sizeIR_laneIR_free (N ℓ m B : ℕ) : sizeIR (laneIR N ℓ m B) = sizeIR (laneIR N ℓ 0 0) := by
   simp only [laneIR, sizeIR, zeroGIR, synIR, synBody, corrIR, cosIR, bflyNIR, fwdNIR, List.length_cons,
     List.length_nil]
-
-/-- `laneIR`'s statements at every level: 1,617 (kernel evaluation). -/
-theorem sizeIR_laneIR_le (i m B : ℕ) : sizeIR (laneIR (ht6 i + 1) (ht6 i) m B) ≤ 1617 := by
-  have e0 : sizeIR (laneIR 22 21 0 0) ≤ 1617 := by decide +kernel
-  have e1 : sizeIR (laneIR 20 19 0 0) ≤ 1617 := by decide +kernel
-  have e2 : sizeIR (laneIR 18 17 0 0) ≤ 1617 := by decide +kernel
-  have e3 : sizeIR (laneIR 18 17 0 0) ≤ 1617 := by decide +kernel
-  have e4 : sizeIR (laneIR 17 16 0 0) ≤ 1617 := by decide +kernel
-  rw [sizeIR_laneIR_free]
-  rcases i with _ | _ | _ | _ | i
-  · exact e0
-  · exact e1
-  · exact e2
-  · exact e3
-  · exact e4
-
-theorem sizeIR_groupsX_le (i B colB str : ℕ) : ∀ gs : List GroupX,
-    (∀ g ∈ gs, sizeIR g.sb ≤ sbSz ∧ sizeIR g.ld ≤ ldSz) →
-    sizeIR (groupsX (ht6 i + 1) (ht6 i) B colB str gs) ≤ gs.length * 42330 + 1
-  | [], _ => by simp [groupsX, sizeIR, blkSteps]
-  | g :: gs, h => by
-    have hg := h g List.mem_cons_self
-    have h1 := sizeIR_groupsX_le i B colB str gs fun g' hg' ↦ h g' (List.mem_cons_of_mem _ hg')
-    have h2 := sizeIR_lamIR_le i g.m B
-    have h3 := sizeIR_laneIR_le i g.m B
-    have e : sizeIR (groupsX (ht6 i + 1) (ht6 i) B colB str (g :: gs)) =
-        sizeIR (groupX (ht6 i + 1) (ht6 i) B colB str g) + sizeIR (groupsX (ht6 i + 1) (ht6 i) B colB str gs) + 1 :=
-      rfl
-    rw [e, sizeIR_groupX, List.length_cons]
-    simp only [sbSz, ldSz] at hg
-    omega
-
-theorem sizeIR_levelX_le {i : ℕ} {L : LevelX} (h : LevelSz i L) :
-    sizeIR (levelX i L) ≤ trSz + gCap i * 42330 + 4 := by
-  have h1 := sizeIR_groupsX_le i L.B L.colB L.str L.gs fun g hg ↦ ⟨h.sb g hg, h.ld g hg⟩
-  have h2 := Nat.mul_le_mul_right 42330 h.len
-  have e : sizeIR (levelX i L) = sizeIR L.tr + (1 + sizeIR (groupsX (ht6 i + 1) (ht6 i) L.B L.colB L.str L.gs) + 1)
-    + 1 := rfl
-  have := h.tr
-  omega
-
-/-- **The descent fits `2^19` statements** (X6a's `size_extX6`): `≤ 472,477`. -/
-theorem sizeIR_descX6_le {L : ℕ → LevelX} {fin : XIR} (hS : ∀ i < 3, LevelSz i (L i)) (hf : sizeIR fin ≤ finSz) :
-    sizeIR (descX6 L fin) ≤ 2 ^ 19 := by
-  have h2 := sizeIR_levelX_le (hS 2 (by norm_num))
-  have h1 := sizeIR_levelX_le (hS 1 (by norm_num))
-  have h0 := sizeIR_levelX_le (hS 0 (by norm_num))
-  simp only [gCap, trSz] at h2 h1 h0
-  simp only [finSz] at hf
-  simp only [descX6, sizeIR]
-  omega
-
-/-! ## X4's unrolled lanes (F-X6b-4: why the loops above) -/
-
-/-- X4's lanes are unrolled: every lane carries its own copy of `laneIR`. -/
-theorem le_sizeIR_lanesIR (N ℓ m B colB str : ℕ) (ld : ℕ → XIR) (n : ℕ) :
-    ∀ l, n * sizeIR (laneIR N ℓ m B) ≤ sizeIR (lanesIR N ℓ m B colB str ld n l) := by
-  induction n with
-  | zero => intro l; rw [Nat.zero_mul]; exact Nat.zero_le _
-  | succ n ih =>
-    intro l
-    have h := ih (l + 1)
-    have e : sizeIR (lanesIR N ℓ m B colB str ld (n + 1) l) = sizeIR (ld l) + (sizeIR (laneIR N ℓ m B) +
-        (sizeIR (mcpIR (2 ^ ℓ) (outA B ℓ) 1 (colB + str * l)) + sizeIR (lanesIR N ℓ m B colB str ld n (l + 1)) + 1)
-          + 1) + 1 := by
-      rw [lanesIR]; rfl
-    rw [e, Nat.succ_mul]
-    omega
-
-/-- **A round's size grows with its lanes**: `n · sizeIR laneIR ≤ sizeIR (roundX r)`. With `sizeIR laneIR = 1,617`
-at every level (evaluated) and the `1,154` lanes `descCost6` counts, `descX6` built from X4's `roundIR` has more than
-`1.8·10^6 > 2^19` statements: the lanes (and `lamIR`, 16,064 statements, once per round) must become loops. -/
-theorem le_sizeIR_roundX (N ℓ B colB str : ℕ) (r : RoundX) :
-    r.n * sizeIR (laneIR N ℓ r.m B) ≤ sizeIR (roundX N ℓ B colB str r) := by
-  have h := le_sizeIR_lanesIR N ℓ r.m B colB str r.ld r.n 0
-  have e : sizeIR (roundX N ℓ B colB str r) = sizeIR r.sb + (sizeIR (lamIR N ℓ r.m B) +
-      sizeIR (lanesIR N ℓ r.m B colB str r.ld r.n 0) + 1) + 1 := rfl
-  omega
-
-/-! ## A round's semantics -/
-
-/-- **The agreement-set builder**: from a state satisfying `Pre`, it writes `S` at `sA B` and no other heap word
-below `yA B ℓ` or from it; keeps `Inv` and the output. -/
-def SbOk (I : Array Word) (sb : XIR) (B : ℕ) (S : List ℕ) (Pre : St → Prop) : Prop :=
-  ∀ s : St, Pre s → Inv s.M → (∀ i < S.length, rd (semXIR I sb s).M (sA B + i) = toWord (S.getD i 0)) ∧
-    Inv (semXIR I sb s).M ∧ (semXIR I sb s).o = s.o ∧
-    ∀ x, regs ≤ x → (x < sA B ∨ sA B + S.length ≤ x) → rd (semXIR I sb s).M x = rd s.M x
-
-/-- **A round on the machine**: after the builder, X4's `roundIR_sem`. -/
-theorem roundX_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B colB str : ℕ} {r : RoundX} {S : List ℕ}
-    {Pre : St → Prop} (hP : Pre s) (hsb : SbOk I r.sb B S Pre) (hmS : S.length = r.m) (ys : ℕ → ℕ → BF64)
-    (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B) (hm : S.length ≤ 2 ^ ℓ) (hSn : ∀ j ∈ S, j < 2 ^ ℓ)
-    (hcol : fdEnd B ℓ ≤ colB) (hstr : 2 ^ ℓ ≤ str) (h64 : colB + str * r.n < 2 ^ 64)
-    (hsz : colB + str * r.n ≤ s.M.size) (hld : ∀ q < r.n, LoadOk I (r.ld q) ℓ B (ys q)) :
-    (∀ q < r.n, ∀ x < 2 ^ ℓ, rdK (semXIR I (roundX N ℓ B colB str r) s).M (colB + str * q + x) =
-        fd1 N ℓ S (ys q) x) ∧
-      Inv (semXIR I (roundX N ℓ B colB str r) s).M ∧ (semXIR I (roundX N ℓ B colB str r) s).o = s.o ∧
-      ∀ x, regs ≤ x → (x < B ∨ (fdEnd B ℓ ≤ x ∧ x < colB) ∨ colB + str * r.n ≤ x) →
-        rd (semXIR I (roundX N ℓ B colB str r) s).M x = rd s.M x := by
-  obtain ⟨a1, a2, a3, a4⟩ := hsb s hP hM
-  have z1 := size_sem I r.sb s
-  rw [roundX, semXIR_seq, ← hmS]
-  generalize semXIR I r.sb s = s1 at a1 a2 a3 a4 z1
-  obtain ⟨b1, b2, b3, b4⟩ := roundIR_sem I s1 a2 r.ld ys hN hN64 hB hm hSn a1 hcol hstr h64 (by rw [z1]; exact hsz)
-    hld
-  have eS : sA B = B + 4096 := rfl
-  have eE : fdEnd B ℓ = B + 4096 + 11 * 2 ^ ℓ := rfl
-  refine ⟨b1, b2, b3.trans a3, fun x hx hx' ↦ ?_⟩
-  rw [b4 x hx (by omega), a4 x hx (by omega)]
 
 end Lvm6.X
 end BroadLvm6XDescProg
@@ -504,9 +214,6 @@ section ScopeLvm6XDescLoad
 -- rows `read6IR` left), and the round's semantics is re-proved with it (`lanesIR_semB`, `roundIR_semB`,
 -- `roundX_semB`). The loader of the round on the committed word (`ldRow`: one strided copy) meets it (`ldRow_ok`),
 -- and its words are W1's `E2` lane components (`coord_laneVal`). New.
-
-
-
 
 /-!
 # Loaders from the rows
@@ -533,172 +240,6 @@ def LoadOkB (I : Array Word) (ld : XIR) (ℓ B : ℕ) (M₀ : Mem) (y : ℕ → 
     (∀ j < 2 ^ ℓ, rdK (semXIR I ld s).M (yA B ℓ + j) = y j) ∧ Inv (semXIR I ld s).M ∧ (semXIR I ld s).o = s.o ∧
     ∀ x, regs ≤ x → (x < yA B ℓ ∨ yA B ℓ + 2 ^ ℓ ≤ x) → rd (semXIR I ld s).M x = rd s.M x
 
-theorem LoadOk.loadOkB {I : Array Word} {ld : XIR} {ℓ B : ℕ} {y : ℕ → BF64} (h : LoadOk I ld ℓ B y) (M₀ : Mem) :
-    LoadOkB I ld ℓ B M₀ y :=
-  fun s hM _ _ ↦ h s hM
-
-/-- **The lanes on the machine**, with loaders reading the heap below `B`. -/
-theorem lanesIR_semB (I : Array Word) {N ℓ B colB str : ℕ} {S : List ℕ} (ld : ℕ → XIR) (M₀ : Mem)
-    (ys : ℕ → ℕ → BF64) (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B) (hm : S.length ≤ 2 ^ ℓ)
-    (hSn : ∀ j ∈ S, j < 2 ^ ℓ) (hcol : fdEnd B ℓ ≤ colB) (hstr : 2 ^ ℓ ≤ str) :
-    ∀ (n l : ℕ) (s : St), Inv s.M → LamOk N ℓ B S s.M → (∀ x, regs ≤ x → x < B → rd s.M x = rd M₀ x) →
-      colB + str * (l + n) < 2 ^ 64 →
-      colB + str * (l + n) ≤ s.M.size → (∀ i < n, LoadOkB I (ld (l + i)) ℓ B M₀ (ys (l + i))) →
-      (∀ i < n, ∀ x < 2 ^ ℓ, rdK (semXIR I (lanesIR N ℓ S.length B colB str ld n l) s).M
-          (colB + str * (l + i) + x) = fd1 N ℓ S (ys (l + i)) x) ∧
-      Inv (semXIR I (lanesIR N ℓ S.length B colB str ld n l) s).M ∧
-      (semXIR I (lanesIR N ℓ S.length B colB str ld n l) s).o = s.o ∧
-      LamOk N ℓ B S (semXIR I (lanesIR N ℓ S.length B colB str ld n l) s).M ∧
-      ∀ r, regs ≤ r → (r < B ∨ (fdEnd B ℓ ≤ r ∧ r < colB + str * l) ∨ colB + str * (l + n) ≤ r) →
-        rd (semXIR I (lanesIR N ℓ S.length B colB str ld n l) s).M r = rd s.M r
-  | 0, _, _, hM, hL, _, _, _, _ => ⟨fun _ hi ↦ absurd hi (Nat.not_lt_zero _), hM, rfl, hL, fun _ _ _ ↦ rfl⟩
-  | n + 1, l, s, hM, hL, h0, h64, hsz, hld => by
-    have hB' : 256 ≤ B := hB
-    have eY : yA B ℓ = B + 4096 + 2 ^ ℓ := rfl
-    have eG : gA B ℓ = B + 4096 + 2 * 2 ^ ℓ := rfl
-    have eO : outA B ℓ = B + 4096 + 3 * 2 ^ ℓ := rfl
-    have eT : tA B ℓ = B + 4096 + 4 * 2 ^ ℓ := rfl
-    have eE : fdEnd B ℓ = B + 4096 + 11 * 2 ^ ℓ := rfl
-    have e1 : str * (l + 1) = str * l + str := by ring
-    have e2 : str * (l + (n + 1)) = str * l + str + str * n := by ring
-    have e3 : str * (l + 1 + n) = str * l + str + str * n := by ring
-    rw [e2] at h64 hsz
-    simp only [lanesIR, semXIR_seq]
-    -- the loader
-    obtain ⟨a1, a2, a3, a4⟩ := (by simpa using hld 0 (by omega) : LoadOkB I (ld l) ℓ B M₀ (ys l)) s hM
-      (by omega) h0
-    have z1 := size_sem I (ld l) s
-    have L1 : LamOk N ℓ B S (semXIR I (ld l) s).M := lamOk_of_frame' hN64 hL
-      (fun x hx _ hx' ↦ a4 x hx (by omega)) hB hm
-    have h01 : ∀ x, regs ≤ x → x < B → rd (semXIR I (ld l) s).M x = rd M₀ x := fun x hx hxB ↦ by
-      rw [a4 x hx (by omega), h0 x hx hxB]
-    generalize semXIR I (ld l) s = s1 at a1 a2 a3 a4 z1 L1 h01
-    -- the lane
-    obtain ⟨b1, b2, b3, b4⟩ := laneIR_sem I s1 a2 (y := ys l) hN hN64 hB (by omega) (by omega) hm hSn L1 a1
-    have z2 := size_sem I (laneIR N ℓ S.length B) s1
-    have h02 : ∀ x, regs ≤ x → x < B → rd (semXIR I (laneIR N ℓ S.length B) s1).M x = rd M₀ x := fun x hx hxB ↦ by
-      rw [b4 x hx (by omega), h01 x hx hxB]
-    generalize semXIR I (laneIR N ℓ S.length B) s1 = s2 at b1 b2 b3 b4 z2 h02
-    -- the copy
-    obtain ⟨c1, c2, c3⟩ := mcpIR_sem I s2 b2 (n := 2 ^ ℓ) (src := outA B ℓ) (str := 1)
-      (dst := colB + str * l) (by omega) (by omega) (by norm_num) (by simp only [regs]; omega)
-      (by omega) (by omega) (fun i hi ↦ Or.inl (by omega)) (fun i _ ↦ by simp only [regs]; omega)
-    have c4 := sem_o I (mcpIR (2 ^ ℓ) (outA B ℓ) 1 (colB + str * l)) s2 (hasOut_mcpIR _ _ _ _)
-    have z3 := size_sem I (mcpIR (2 ^ ℓ) (outA B ℓ) 1 (colB + str * l)) s2
-    have h03 : ∀ x, regs ≤ x → x < B →
-        rd (semXIR I (mcpIR (2 ^ ℓ) (outA B ℓ) 1 (colB + str * l)) s2).M x = rd M₀ x := fun x hx hxB ↦ by
-      rw [c2 x hx (Or.inl (by omega)), h02 x hx hxB]
-    generalize semXIR I (mcpIR (2 ^ ℓ) (outA B ℓ) 1 (colB + str * l)) s2 = s3 at c1 c2 c3 c4 z3 h03
-    have L3 : LamOk N ℓ B S s3.M := lamOk_of_frame' hN64 L1 (fun x hx hxE hx' ↦ by
-      rw [c2 x hx (Or.inl (by omega)), b4 x hx (by omega)]) hB hm
-    -- the remaining lanes
-    obtain ⟨d1, d2, d3, d4, d5⟩ := lanesIR_semB I ld M₀ ys hN hN64 hB hm hSn hcol hstr n (l + 1) s3 c3 L3 h03
-      (by rw [e3]; omega) (by rw [e3]; omega)
-      (fun i hi ↦ by have := hld (i + 1) (by omega); rwa [show l + (i + 1) = l + 1 + i by omega] at this)
-    refine ⟨fun i hi x hx ↦ ?_, d2, d3.trans (c4.trans (b3.trans a3)), d4, fun r hr hr' ↦ ?_⟩
-    · rcases i with _ | i
-      · simp only [Nat.add_zero]
-        rw [← b1 x hx]
-        refine rdK_eq ((d5 _ (by simp only [regs]; omega) (Or.inr (Or.inl ⟨by omega, by omega⟩))).trans ?_)
-        rw [c1 x hx, Nat.one_mul]
-      · have := d1 i (by omega) x hx
-        rwa [show l + 1 + i = l + (i + 1) by omega] at this
-    · rw [d5 r hr (by omega), c2 r hr (by omega), b4 r hr (by omega), a4 r hr (by omega)]
-
-/-- **One descent round on the machine**, with loaders reading the heap below `B`. -/
-theorem roundIR_semB (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B colB str n : ℕ} {S : List ℕ}
-    (ld : ℕ → XIR) (M₀ : Mem) (ys : ℕ → ℕ → BF64) (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B)
-    (hm : S.length ≤ 2 ^ ℓ) (hSn : ∀ j ∈ S, j < 2 ^ ℓ)
-    (hS : ∀ i < S.length, rd s.M (sA B + i) = toWord (S.getD i 0)) (hcol : fdEnd B ℓ ≤ colB)
-    (hstr : 2 ^ ℓ ≤ str) (h64 : colB + str * n < 2 ^ 64) (hsz : colB + str * n ≤ s.M.size)
-    (h0 : ∀ x, regs ≤ x → x < B → rd s.M x = rd M₀ x) (hld : ∀ q < n, LoadOkB I (ld q) ℓ B M₀ (ys q)) :
-    (∀ q < n, ∀ x < 2 ^ ℓ, rdK (semXIR I (roundIR N ℓ S.length B colB str ld n) s).M (colB + str * q + x) =
-        fd1 N ℓ S (ys q) x) ∧
-      Inv (semXIR I (roundIR N ℓ S.length B colB str ld n) s).M ∧
-      (semXIR I (roundIR N ℓ S.length B colB str ld n) s).o = s.o ∧
-      ∀ r, regs ≤ r → (r < B ∨ (fdEnd B ℓ ≤ r ∧ r < colB) ∨ colB + str * n ≤ r) →
-        rd (semXIR I (roundIR N ℓ S.length B colB str ld n) s).M r = rd s.M r := by
-  have hB' : 256 ≤ B := hB
-  have eE : fdEnd B ℓ = B + 4096 + 11 * 2 ^ ℓ := rfl
-  have eS : sA B = B + 4096 := rfl
-  have eT : tA B ℓ = B + 4096 + 4 * 2 ^ ℓ := rfl
-  rw [roundIR, semXIR_seq]
-  obtain ⟨a1, a2, a3, a4⟩ := lamIR_sem I s hM hN hN64 hB (by omega) (by omega) hm hSn hS
-  have z1 := size_sem I (lamIR N ℓ S.length B) s
-  have h01 : ∀ x, regs ≤ x → x < B → rd (semXIR I (lamIR N ℓ S.length B) s).M x = rd M₀ x := fun x hx hxB ↦ by
-    rw [a4 x hx (Or.inl hxB), h0 x hx hxB]
-  generalize semXIR I (lamIR N ℓ S.length B) s = s1 at a1 a2 a3 a4 z1 h01
-  obtain ⟨d1, d2, d3, -, d5⟩ := lanesIR_semB I ld M₀ ys hN hN64 hB hm hSn hcol hstr n 0 s1 a2 a1 h01
-    (by simpa using h64) (by simpa [z1] using hsz) (fun i hi ↦ by simpa using hld i hi)
-  refine ⟨fun q hq x hx ↦ by simpa using d1 q hq x hx, d2, d3.trans a3, fun r hr hr' ↦ ?_⟩
-  rw [d5 r hr (by rw [Nat.mul_zero, Nat.add_zero, Nat.zero_add]; exact hr'), a4 r hr (by omega)]
-
-/-- **A round of `descX6` on the machine**: the builder (`SbOk`), then `roundIR_semB`. -/
-theorem roundX_semB (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B colB str : ℕ} {r : RoundX} {S : List ℕ}
-    {Pre : St → Prop} (hP : Pre s) (hsb : SbOk I r.sb B S Pre) (hmS : S.length = r.m) (M₀ : Mem)
-    (ys : ℕ → ℕ → BF64) (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B) (hm : S.length ≤ 2 ^ ℓ)
-    (hSn : ∀ j ∈ S, j < 2 ^ ℓ) (hcol : fdEnd B ℓ ≤ colB) (hstr : 2 ^ ℓ ≤ str) (h64 : colB + str * r.n < 2 ^ 64)
-    (hsz : colB + str * r.n ≤ s.M.size) (h0 : ∀ x, regs ≤ x → x < B → rd s.M x = rd M₀ x)
-    (hld : ∀ q < r.n, LoadOkB I (r.ld q) ℓ B M₀ (ys q)) :
-    (∀ q < r.n, ∀ x < 2 ^ ℓ, rdK (semXIR I (roundX N ℓ B colB str r) s).M (colB + str * q + x) =
-        fd1 N ℓ S (ys q) x) ∧
-      Inv (semXIR I (roundX N ℓ B colB str r) s).M ∧ (semXIR I (roundX N ℓ B colB str r) s).o = s.o ∧
-      ∀ x, regs ≤ x → (x < B ∨ (fdEnd B ℓ ≤ x ∧ x < colB) ∨ colB + str * r.n ≤ x) →
-        rd (semXIR I (roundX N ℓ B colB str r) s).M x = rd s.M x := by
-  obtain ⟨a1, a2, a3, a4⟩ := hsb s hP hM
-  have z1 := size_sem I r.sb s
-  have eS : sA B = B + 4096 := rfl
-  have eE : fdEnd B ℓ = B + 4096 + 11 * 2 ^ ℓ := rfl
-  have h01 : ∀ x, regs ≤ x → x < B → rd (semXIR I r.sb s).M x = rd M₀ x := fun x hx hxB ↦ by
-    rw [a4 x hx (Or.inl (by omega)), h0 x hx hxB]
-  rw [roundX, semXIR_seq, ← hmS]
-  generalize semXIR I r.sb s = s1 at a1 a2 a3 a4 z1 h01
-  obtain ⟨b1, b2, b3, b4⟩ := roundIR_semB I s1 a2 r.ld M₀ ys hN hN64 hB hm hSn a1 hcol hstr h64
-    (by rw [z1]; exact hsz) h01 hld
-  refine ⟨b1, b2, b3.trans a3, fun x hx hx' ↦ ?_⟩
-  rw [b4 x hx (by omega), a4 x hx (by omega)]
-
-/-! ## The loader of the committed word -/
-
-/-- **Word `w` of every row** to the lane's values (`read6IR`'s layout: row `p` at `wB + occ·p`). -/
-def ldRow (wB occ w B ℓ : ℕ) : XIR := mcpIR (2 ^ ℓ) (wB + w) occ (yA B ℓ)
-
-/-- **`ldRow` is a part within `ldCap`** at every deployed level (`16 + 13·2^ℓ ≤ 2^26` for `ℓ ≤ 21`). -/
-theorem ldRow_part (wB occ w B : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ 21) : PartOk (ldRow wB occ w B ℓ) ldCap where
-  wf := wf_mcpIR ..
-  noLoopT := noLoopT_mcpIR ..
-  outs t := outs_mcpIR _ _ _ _ t
-  cost t := by
-    have hp : 2 ^ ℓ ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hℓ
-    rw [ldRow, cost_mcpIR _ _ _ _ t (lt_of_le_of_lt hp (by norm_num)), ldCap]
-    omega
-
-/-- **The loader of the committed word meets `LoadOkB`**: lane value `p` is word `w` of row `p` in `M₀`. -/
-theorem ldRow_ok (I : Array Word) {wB occ w B ℓ : ℕ} (M₀ : Mem) (hwB : regs ≤ wB) (hw : w < occ)
-    (hocc : occ ≤ 4096) (hrows : wB + occ * 2 ^ ℓ ≤ B) (h64 : fdEnd B ℓ < 2 ^ 64) :
-    LoadOkB I (ldRow wB occ w B ℓ) ℓ B M₀ (fun p ↦ rdK M₀ (wB + occ * p + w)) := by
-  intro s hM hsz h0
-  have eY : yA B ℓ = B + 4096 + 2 ^ ℓ := rfl
-  have eE : fdEnd B ℓ = B + 4096 + 11 * 2 ^ ℓ := rfl
-  have hsrc : ∀ i < 2 ^ ℓ, wB + w + occ * i < B := fun i hi ↦ by
-    have : occ * (i + 1) ≤ occ * 2 ^ ℓ := Nat.mul_le_mul_left occ hi
-    rw [Nat.mul_succ] at this
-    omega
-  obtain ⟨c1, c2, c3⟩ := mcpIR_sem I s hM (n := 2 ^ ℓ) (src := wB + w) (str := occ) (dst := yA B ℓ)
-    (by omega) (by omega) (by omega) (by simp only [regs] at hwB ⊢; omega) (by omega) (by omega)
-    (fun i hi ↦ Or.inl (by have := hsrc i hi; omega)) (fun i _ ↦ by simp only [regs] at hwB ⊢; omega)
-  refine ⟨fun j hj ↦ ?_, c3, sem_o I _ s (hasOut_mcpIR _ _ _ _), fun x hx hx' ↦ c2 x hx hx'⟩
-  show rdK (semXIR I (mcpIR (2 ^ ℓ) (wB + w) occ (yA B ℓ)) s).M (yA B ℓ + j) = rdK M₀ (wB + occ * j + w)
-  unfold rdK
-  rw [c1 j hj, h0 _ (by simp only [regs] at hwB ⊢; omega) (hsrc j hj),
-    show wB + w + occ * j = wB + occ * j + w by ring]
-
-/-- **W1's `E2` lane `s` of a row (levels `≥ 1`) has `K`-components the row's words `2s`, `2s + 1`.** -/
-theorem coord_laneVal (row : List BF64) (s : ℕ) :
-    basisE2.coord 0 (Lvm6.Whir.laneVal false row s) = row.getD (2 * s) 0 ∧
-      basisE2.coord 1 (Lvm6.Whir.laneVal false row s) = row.getD (2 * s + 1) 0 := by
-  simp [basisE2, Lvm6.Whir.laneVal, Module.Basis.coord_apply]
-
 end Lvm6.X
 
 end ScopeLvm6XDescLoad
@@ -707,7 +248,6 @@ section ScopeLvm6XGlueCp
 -- lvm6 EXG (DP6 §2 item 2): the scatter copy `scpIR n src str dst` (`M[dst + str·i] := M[src + i]`, `i < n`), the
 -- mirror of season 1's `mcpIR` (LvmXCopy: `M[dst + i] := M[src + str·i]`) with the stride on the destination; the
 -- level glue interleaves a decoded tuple's lanes with it. Proofs follow `mcpBody_sem`/`mcpLoop_sem`/`mcpIR_sem`. New.
-
 
 /-!
 # The scatter copy

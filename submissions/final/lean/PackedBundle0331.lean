@@ -8,7 +8,6 @@ import PackedBundle0328
 
 section ScopePackedExtChainScan
 
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 set_option autoImplicit false
@@ -101,12 +100,7 @@ end Packed674.Machine.Chain
 
 end ScopePackedExtChainScan
 
-
 section ScopePackedSelection
-
-
-
-
 
 namespace Lvm6.Balanced.Rows
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6.CompactB Adaptive.DensePruning Finset
@@ -165,8 +159,6 @@ end ScopePackedSelection
 
 section ScopePackedList
 
-
-
 namespace Lvm6.Balanced.PackedTable
 open RecursionFast Lvm Lvm.X LeanVM.Parameters Polynomial Finset Packed674
 open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir Adaptive.DensePruning LatePoint
@@ -219,27 +211,12 @@ theorem packed_list {k : Fin 3} {x : Position k → Word} (hm : ¬ MarkedFamily 
       exact (mem_filter.mp (mem_sdiff.mp (sub t hi)).1).2 (laneIndex b)
 
 attribute [local irreducible] risk
-set_option linter.constructorNameAsVariable false in
-theorem logged_lists {L : Log} (h : risk L < 1) :
-    ∃ x : ∀ k, Position k → Word,
-      (∀ k, ¬ Repeats 16 (x k)) ∧ (∀ k, ¬ MarkedFamily (x k)) ∧
-      (∀ l : Layer, ∀ k : Fin 3, k.val = l.idx → ∀ i : Position k, ∀ v,
-        (l.point i.val).runLog L = some v → (x k i).toNat = v) ∧
-      ∀ k (rows : Position k → ByteArray) (C : Finset (Fin 16 → E2[X])),
-        (∀ P ∈ C, DegLE (Recovery.degree k) P ∧
-          agreement k + 15 ≤ (matchesAt (x k) rows P).card) → C.card ≤ 2^listBits k := by
-  obtain ⟨z,hz,read⟩ := good_completion (L := L) h
-  exact ⟨fun k => iid k (block k z),fun k => (hz k).2,fun k => (hz k).1,read,
-    fun k => packed_list (hz k).1 (hz k).2⟩
-
 end
 end Lvm6.Balanced.PackedTable
 
 end ScopePackedList
 
 section ScopePackedRoute
-
-
 
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle
@@ -402,7 +379,7 @@ theorem routed_static (l : Layer) (b slot t : Nat) :
   · intro z hz
     have h0 := f z (by unfold crP; omega) (by unfold crOk; omega)
       (by unfold crK; omega) (by unfold crB; omega)
-    have cp : ¬ Writes copyRow z := by
+    have cp : ¬ Writes (copyRow l) z := by
       simp [copyRow,crCopyG,crZeroG,crZeroBody,crCopyBody,Writes,Prim.dst,crQe,crCw,crNw,
         crV,crK,crMk,cr8,crWA,crTA,cTmp]; omega
     simp [routedRead,route,readRow,Writes,h0,cp,path_frame l b slot _ z hz]
@@ -412,7 +389,6 @@ end Packed674.Layer
 end ScopePackedRoute
 
 section ScopePackedGather
-
 
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle Lvm6 Lvm6.Balanced
@@ -672,8 +648,6 @@ end ScopePackedGather
 
 section ScopePackedLift
 
-
-
 namespace Packed674.Layer
 open RecursionFast Lvm Lvm.X Lvm.Bip Lvm6 Lvm6.Balanced LeanVM.Parameters Polynomial Finset
 open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir Packed674.Recovery PackedTable
@@ -696,36 +670,12 @@ theorem lanes_agree {n : Nat} (dom : Fin n ↪ E2) (rows : Fin n → ByteArray) 
   · intro h b
     simpa only [lanesPoly,lanesWord,Equiv.apply_symm_apply] using h (laneIndex.symm b)
 
-theorem batch_lift {c : Digest} {π : Proof} {L : Log} {l : Layer} {k : Fin 3}
-    {r : Reader c π L} {root : Digest} {M : Mem}
-    {pos : Fin (Rows.quota k) → Nat} {rows : Fin (Rows.quota k) → ByteArray}
-    (h : l.BatchInput k r root pos rows M)
-    (s : St) (hs : Inv s.M) (hm : s.M = M)
-    (dom : Fin (Rows.quota k) ↪ K) (hx : ∀ i, dom i = rdK M (Rows.coords + i.val))
-    (B : Tup E2 4 → Prop) (Q : Wd E2 (Rows.quota k) 0) (bad : Tup E2 0 → Prop)
-    (lift : Locate.Lift (extension dom) (lanesWord rows) (Recovery.degree k) B Q bad 4)
-    (U : Tup E2 0) (hd : DegLE (Recovery.degree k) U) (good : ¬ bad U)
-    (matchAll : ∀ i, i ∈ agree (extension dom) U Q) :
-    let t := semXIR (crTape c π L) (.seq (l.batch k r.base r.slot) (Decoder.columns k)) s
-    Inv t.M ∧ ∃ T : Tup E2 4, DegLE (Recovery.degree k) T ∧ ¬ B T ∧
-      ∀ n < 32, ∀ j ≤ Recovery.degree k, rdK t.M (Decoder.destination k n+j) =
-        Samples.project k n ((lanesPoly T (Recovery.slot n)).coeff j) := by
-  have sub : univ ⊆ agree (extension dom) U Q := fun i _ => matchAll i
-  obtain ⟨T,ht,miss,hb⟩ := lift U univ 0 hd
-    (by rw [sdiff_eq_empty_iff_subset.mpr sub]; simp) good
-  rw [zero_add,← lanes_agree] at miss
-  obtain ⟨hv,_,hy⟩ := batch_decode h s hs hm dom hx (lanesPoly T)
-    (fun b => ht (laneIndex.symm b)) miss
-  exact ⟨hv,T,ht,hb,hy⟩
-
 end
 end Packed674.Layer
 
 end ScopePackedLift
 
 section ScopePackedLoad
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -762,39 +712,11 @@ theorem load_static (probe restore : Fin 3 → XIR) (k : Fin 3)
     simp only [load,cost,ct,work,Nat.mul_add]
     omega
 
-theorem certificate_of_load (probe restore : Fin 3 → XIR) (finish : XIR)
-    (hp : ∀ i, Rows.SafeProbe (probe i)) (hr : ∀ i, SafeStage (restore i))
-    (ho : ∀ i, hasOut (restore i) = false) (hf : SafeStage finish)
-    (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (probe 0) + sizeIR (restore 0) + sizeIR (probe 1) + sizeIR (restore 1) +
-      sizeIR (probe 2) + sizeIR (restore 2) + sizeIR finish ≤ 691384)
-    (hc : ∀ t, work probe restore 0 t + work probe restore 1 t + work probe restore 2 t +
-      cost finish t ≤ 270000000000000 + 309*t)
-    (pot : Digest → Log → ℝ≥0) (law : ∀ vk, RemainingLaw risk (pot vk))
-    (extract : ∀ vk, TerminalExtraction (indexed (load probe restore) finish)
-      (withDomain risk (pot vk)) vk) :
-    CertificateR XB.declared6B (candidate (indexed (load probe restore) finish)) := by
-  have h (k : Fin 3) := load_static probe restore k (hp k) (hr k) (ho k)
-  refine certificate_with_domain _ finish (fun i => (h i).1) hf (fun i => (h i).2.1)
-    hout ?_ ?_ pot law extract
-  · have a := (h 0).2.2.1
-    have b := (h 1).2.2.1
-    have c := (h 2).2.2.1
-    omega
-  · intro t
-    have a := (h 0).2.2.2 t
-    have b := (h 1).2.2.2 t
-    have c := (h 2).2.2.2 t
-    specialize hc t
-    norm_num [domainSize,Rows.quota,Recovery.quota] at a b c
-    omega
-
 end Packed674.Machine
 
 end ScopePackedLoad
 
 section ScopePackedRestore
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert

@@ -1,4 +1,3 @@
-import Lvm6AffPolyBivDeg
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.RingTheory.Polynomial.Resultant.Basic
 import PackedBundle0054
@@ -17,10 +16,6 @@ Copyright (c) 2024-2026 ArkLib Contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Alexander Hicks, Aleph, Quang Dao
 -/
-
-
-
-
 
 /-!
 # Coefficient-variable degree bounds for resultants
@@ -89,98 +84,12 @@ namespace Polynomial
 
 variable {R : Type*} [CommRing R]
 
-/-- A padded resultant's coefficient-variable degree is bounded by the Sylvester column count
-times each input's coefficient-degree budget. No degree or nonzero assumptions are necessary. -/
-theorem natDegree_resultant_le_of_coeff_natDegree_le
-    (P Q : Polynomial (Polynomial R)) (m n A B : ℕ)
-    (hP : ∀ j, (P.coeff j).natDegree ≤ A) (hQ : ∀ j, (Q.coeff j).natDegree ≤ B) :
-    (resultant P Q m n).natDegree ≤ n * A + m * B := by
-  classical
-  let M := sylvester P Q m n
-  let cb : Fin (m + n) → ℕ :=
-    Fin.addCases (fun _ : Fin m ↦ B) (fun _ : Fin n ↦ A)
-  have hentry (σ : Equiv.Perm (Fin (m + n))) (i : Fin (m + n)) :
-      (M (σ i) i).natDegree ≤ cb i := by
-    cases i using Fin.addCases with
-    | left j =>
-      simp only [cb, Fin.addCases_left]
-      have hM : M (σ (.castAdd n j)) (.castAdd n j) =
-          if (σ (.castAdd n j) : ℕ) ∈ Set.Icc (j : ℕ) ((j : ℕ) + n) then
-            Q.coeff ((σ (.castAdd n j) : ℕ) - j) else 0 := by
-        simp only [sylvester, Set.mem_Icc, Matrix.of_apply, Fin.addCases_left, M]
-      rw [hM]
-      split_ifs
-      · exact hQ _
-      · simp only [natDegree_zero, zero_le]
-    | right j =>
-      simp only [cb, Fin.addCases_right]
-      have hM : M (σ (.natAdd m j)) (.natAdd m j) =
-          if (σ (.natAdd m j) : ℕ) ∈ Set.Icc (j : ℕ) ((j : ℕ) + m) then
-            P.coeff ((σ (.natAdd m j) : ℕ) - j) else 0 := by
-        simp only [sylvester, Set.mem_Icc, Matrix.of_apply, Fin.addCases_right, M]
-      rw [hM]
-      split_ifs
-      · exact hP _
-      · simp only [natDegree_zero, zero_le]
-  change M.det.natDegree ≤ _
-  rw [Matrix.det_apply]
-  apply natDegree_sum_le_of_forall_le
-  intro σ _
-  refine (natDegree_smul_le _ _).trans ?_
-  refine (natDegree_prod_le Finset.univ (fun i ↦ M (σ i) i)).trans ?_
-  refine (Finset.sum_le_sum (fun i _ ↦ hentry σ i)).trans ?_
-  simp only [Fin.sum_univ_add, Fin.addCases_left, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, smul_eq_mul, Fin.addCases_right, Nat.add_comm, Std.le_refl, cb]
-
-/-- The resultant degree bound in terms of each input's inner-variable degree. -/
-theorem natDegree_resultant_le_degreeX (P Q : Polynomial (Polynomial R)) (m n : ℕ) :
-    (resultant P Q m n).natDegree ≤ n * Bivariate.degreeX P + m * Bivariate.degreeX Q :=
-  natDegree_resultant_le_of_coeff_natDegree_le P Q m n _ _
-    (Bivariate.coeff_natDegree_le_degreeX P) (Bivariate.coeff_natDegree_le_degreeX Q)
-
 /-- Differentiating in the outer variable does not increase any coefficient-variable degree. -/
 theorem coeff_derivative_natDegree_le (P : Polynomial (Polynomial R)) (j : ℕ) :
     (P.derivative.coeff j).natDegree ≤ (P.coeff (j + 1)).natDegree := by
   rw [coeff_derivative]
   rw [show (j : Polynomial R) + 1 = C ((j : R) + 1) by simp only [map_add, map_natCast, map_one]]
   exact natDegree_mul_C_le _ _
-
-/-- Differentiating in the outer variable does not increase the coefficient-variable degree:
-`degreeX P.derivative ≤ degreeX P`. -/
-theorem Bivariate.degreeX_derivative_le (P : Polynomial (Polynomial R)) :
-    Bivariate.degreeX P.derivative ≤ Bivariate.degreeX P :=
-  Finset.sup_le fun j _ ↦
-    (coeff_derivative_natDegree_le P j).trans (Bivariate.coeff_natDegree_le_degreeX P (j + 1))
-
-/-- The actual-degree derivative resultant obeys the usual `(2d-1)D` coefficient-variable
-bound, also in small characteristic where the derivative degree may drop. -/
-theorem natDegree_resultant_derivative_le (P : Polynomial (Polynomial R)) :
-    (resultant P P.derivative).natDegree ≤ (2 * P.natDegree - 1) * Bivariate.degreeX P := by
-  have h := natDegree_resultant_le_of_coeff_natDegree_le P P.derivative
-    P.natDegree P.derivative.natDegree (Bivariate.degreeX P) (Bivariate.degreeX P)
-    (Bivariate.coeff_natDegree_le_degreeX P)
-    (fun j ↦ (coeff_derivative_natDegree_le P j).trans
-      (Bivariate.coeff_natDegree_le_degreeX P (j + 1)))
-  calc
-    _ ≤ (P.derivative.natDegree + P.natDegree) * Bivariate.degreeX P := by
-      simpa only [add_mul] using h
-    _ ≤ (2 * P.natDegree - 1) * Bivariate.degreeX P := by
-      apply Nat.mul_le_mul_right
-      have hd := natDegree_derivative_le P
-      omega
-
-/-- Padding the derivative to degree `d - 1` obeys the same coefficient-variable bound.
-The derivative may have smaller actual degree, including in positive characteristic. -/
-theorem natDegree_resultant_derivative_padded_le (P : Polynomial (Polynomial R)) :
-    (resultant P P.derivative P.natDegree (P.natDegree - 1)).natDegree ≤
-      (2 * P.natDegree - 1) * Bivariate.degreeX P := by
-  have h := natDegree_resultant_le_of_coeff_natDegree_le P P.derivative
-    P.natDegree (P.natDegree - 1) (Bivariate.degreeX P) (Bivariate.degreeX P)
-    (Bivariate.coeff_natDegree_le_degreeX P)
-    (fun j ↦ (coeff_derivative_natDegree_le P j).trans
-      (Bivariate.coeff_natDegree_le_degreeX P (j + 1)))
-  have hn : P.natDegree - 1 + P.natDegree = 2 * P.natDegree - 1 := by omega
-  simpa only [← add_mul, hn] using h
 
 /-! ### Total-degree bounds -/
 
@@ -271,33 +180,6 @@ theorem natDegree_resultant_add_mul_le_of_coeff_add_le
   change M.det.natDegree + m * n ≤ _
   omega
 
-/-- The weighted Sylvester-determinant bound of
-`natDegree_resultant_add_mul_le_of_coeff_add_le`, written with truncated subtraction:
-`deg_X (resultant P Q m n) ≤ n * dP + m * dQ - m * n`. The subtraction does not truncate, since
-the hypotheses give `m ≤ dP`. -/
-theorem natDegree_resultant_le_of_coeff_add_le
-    (P Q : Polynomial (Polynomial R)) (m n dP dQ : ℕ)
-    (hP : ∀ i ≤ m, i + (P.coeff i).natDegree ≤ dP)
-    (hQ : ∀ i ≤ n, i + (Q.coeff i).natDegree ≤ dQ) :
-    (resultant P Q m n).natDegree ≤ n * dP + m * dQ - m * n :=
-  Nat.le_sub_of_add_le (natDegree_resultant_add_mul_le_of_coeff_add_le P Q m n dP dQ hP hQ)
-
-/-- The Bezout bound for resultants: under the total-degree conditions of
-`natDegree_resultant_add_mul_le_of_coeff_add_le`, `deg_X (resultant P Q m n) ≤ dP * dQ`.
-It follows from `n * dP + m * dQ - m * n = dP * dQ - (dP - m) * (dQ - n)`, using `m ≤ dP` and
-`n ≤ dQ`, which the hypotheses at `i = m` and `i = n` supply. The bound is weaker than the
-weighted one whenever `m < dP` and `n < dQ`. -/
-theorem natDegree_resultant_le_mul_of_coeff_add_le
-    (P Q : Polynomial (Polynomial R)) (m n dP dQ : ℕ)
-    (hP : ∀ i ≤ m, i + (P.coeff i).natDegree ≤ dP)
-    (hQ : ∀ i ≤ n, i + (Q.coeff i).natDegree ≤ dQ) :
-    (resultant P Q m n).natDegree ≤ dP * dQ := by
-  have h := natDegree_resultant_add_mul_le_of_coeff_add_le P Q m n dP dQ hP hQ
-  obtain ⟨a, rfl⟩ := Nat.exists_eq_add_of_le ((Nat.le_add_right m _).trans (hP m le_rfl))
-  obtain ⟨c, rfl⟩ := Nat.exists_eq_add_of_le ((Nat.le_add_right n _).trans (hQ n le_rfl))
-  have e : n * (m + a) + m * (n + c) + a * c = (m + a) * (n + c) + m * n := by ring
-  omega
-
 /-- The total-degree bound for the padded derivative resultant. If `A : R[X][X]` satisfies
 `i + deg_X (A.coeff i) ≤ j` for every `i ≤ b`, then
 `deg_X (resultant A A.derivative b (b - 1)) + b ^ 2 ≤ (2 * b - 1) * j`.
@@ -357,14 +239,6 @@ section ScopeLvm6AffReducedFactor
   paper's `R_i`, `Q_i(X^e, Y^e, Z) = R_i^e`), and the bound `h (h - 1)` on the lines along which
   `R` and `∂_Z R` have a common root. Candidate for ArkLib.
 -/
-
-
-
-
-
-
-
-
 
 /-!
 # The Frobenius reduction of a factor
@@ -570,9 +444,6 @@ section ScopeLvm6AffExcluded
   [CWYZ26], Lemma 4.3, the excluded pairs of one factor: at most `h (h - 1)` lines carry a
   common root of `R` and `∂_Z R`. Candidate for ArkLib.
 -/
-
-
-
 
 /-!
 # The excluded pairs of one factor

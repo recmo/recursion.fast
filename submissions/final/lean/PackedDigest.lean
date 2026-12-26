@@ -8,7 +8,6 @@ set_option maxHeartbeats 550000
 set_option maxRecDepth 10000
 noncomputable section
 
-
 open Adaptive.DensePruning
 abbrev Coordinate := Fin (2^64)
 def lanes (a : Digest) (i : Fin 4) : Coordinate := ((packBytes a.toList).getD i 0).toFin
@@ -67,10 +66,6 @@ def hiddenSplit (l : Fin 3) (log : Log) :
     · apply Subtype.ext; apply Fin.ext; dsimp only; omega
     · apply Fin.ext; dsimp only; omega
 
-theorem hidden_card (l : Fin 3) (log : Log) :
-    Fintype.card (Hidden l log) = Fintype.card (HiddenGroup l log) * 4 := by
-  rw [Fintype.card_congr (hiddenSplit l log),Fintype.card_prod,Fintype.card_fin]
-
 private theorem lane_card : Fintype.card Digest = Fintype.card (Fin 4 → Coordinate) := by
   calc
     _ = 2^256 := fintype_card_digest
@@ -95,12 +90,6 @@ theorem digestCompletion_apply {l : Fin 3} {log : Log}
     (digestCompletion l log a i).val =
       Wire.le (Wire.bytes (a (hiddenSplit l log i).1)) (8*(i.val.val%4)) 8 :=
   DomainLog.answer_word _ _ (by omega)
-
-theorem digestCompletion_count (l : Fin 3) (log : Log) (S : Finset (Hidden l log → Coordinate)) :
-    (univ.filter fun a => digestCompletion l log a ∈ S).card = S.card := by
-  rw [← Fintype.card_subtype]
-  exact (Fintype.card_congr ((digestCompletion l log).subtypeEquiv
-    (q := fun x => x ∈ S) (fun _ => Iff.rfl))).trans (Fintype.card_coe S)
 
 def positions (l : Fin 3) : Hidden l [] ≃ Position l where
   toFun i := i.val
@@ -141,32 +130,6 @@ theorem repeated_digest (l : Fin 3) :
   change _ ≤ Fintype.card Word ^ Fintype.card (Fin (domainSize l))
   rw [Fintype.card_fin]
   exact h
-
-private theorem add_bad {m r t n : Nat} (a : m * 2^256 ≤ n) (b : r * 2^288 ≤ n)
-    (h : t ≤ m+r) : t * 2^255 ≤ n := by
-  apply Nat.le_of_mul_le_mul_right _ (by decide : 0 < 2)
-  rw [Nat.mul_assoc, show (2:Nat)^255 * 2 = 2^256 by decide, Nat.mul_two]
-  exact (Nat.mul_le_mul_right _ h).trans (by
-    rw [Nat.add_mul]
-    exact Nat.add_le_add a ((Nat.mul_le_mul_left r (by decide : (2:Nat)^256 ≤ 2^288)).trans b))
-
-theorem bad_domain (l : Fin 3) :
-    (univ.filter (fun a => MarkedFamily (iid l a) ∨ Repeats 16 (iid l a))).card * 2^255 ≤
-      Fintype.card (HiddenGroup l [] → Digest) := by
-  rw [Finset.filter_or]
-  have h := Finset.card_union_le
-    (univ.filter (fun a => MarkedFamily (iid l a)))
-    (univ.filter (fun a => Repeats 16 (iid l a)))
-  have a := marked_digest l
-  have b := repeated_digest l
-  exact add_bad a b h
-
-theorem separate_keys {l k : Fin 3} {L : Log} (g : HiddenGroup l L) (h : HiddenGroup k L)
-    (eq : hiddenKey g = hiddenKey h) : l = k := by
-  have e := congrArg (fun q : ByteArray => (packBytes q.data.toList).getD 0 0) eq
-  unfold hiddenKey at e
-  rw [(DomainLog.request_words _ _).1,(DomainLog.request_words _ _).1] at e
-  fin_cases l <;> fin_cases k <;> first | rfl | exact absurd e (by decide)
 
 end
 end Lvm6.Balanced.LatePoint

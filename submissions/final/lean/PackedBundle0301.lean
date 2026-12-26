@@ -4,7 +4,6 @@ import LvmLog
 
 section ScopePackedTree
 
-
 namespace Packed674
 open RecursionFast Lvm.Bip
 
@@ -16,6 +15,61 @@ def idx : Layer → Nat | .first => 0 | .middle => 1 | .last => 2
 def count : Layer → Nat | .first => 8388608 | .middle => 8388608 | .last => 3145728
 def height : Layer → Nat | .last => 22 | _ => 23
 def draws : Layer → Nat | .first => 17 | .middle => 11 | .last => 9
+-- Only L0 has five zero field elements after the eleven live columns.
+def payloadSize : Layer → Nat | .first => 176 | _ => 256
+def leafQuerySize (l : Layer) := l.payloadSize + 5
+end Layer
+
+/-- Only the three active Merkle shapes, excluding other machine index tags. -/
+abbrev IsMerkleSize (n : Nat) : Prop :=
+  n = 69 ∨ n = Layer.first.leafQuerySize ∨ n = Layer.middle.leafQuerySize
+
+theorem IsMerkleSize.odd {n : Nat} (h : IsMerkleSize n) : n % 2 = 1 := by
+  rcases h with rfl | rfl | rfl <;> decide
+
+theorem IsMerkleSize.gt_request {n : Nat} (h : IsMerkleSize n) : 40 < n := by
+  rcases h with rfl | rfl | rfl <;> decide
+
+theorem not_merkle_of_aligned {n : Nat} (h : n % 8 = 0) : ¬ IsMerkleSize n := by
+  intro hm
+  have := hm.odd
+  omega
+
+namespace Layer
+theorem merkleSize (l : Layer) (i : Nat) :
+    IsMerkleSize ((if i < l.count then 64 else l.payloadSize) + 5) := by
+  split <;> cases l <;> decide
+
+def sortLeaf : Layer → Nat | .first => 1 | _ => 2
+def payload (l : Layer) (row : ByteArray) := row.extract 0 l.payloadSize
+def expandPayload (l : Layer) (q : ByteArray) :=
+  q ++ ByteArray.mk (Array.replicate (256 - l.payloadSize) 0)
+
+def ValidRow (l : Layer) (row : ByteArray) : Prop :=
+  row.size = 256 ∧ l.expandPayload (l.payload row) = row
+
+instance (l : Layer) (row : ByteArray) : Decidable (l.ValidRow row) := by
+  unfold ValidRow; infer_instance
+
+theorem payload_size (l : Layer) {row : ByteArray} (hs : row.size = 256) :
+    (l.payload row).size = l.payloadSize := by
+  rw [payload, ByteArray.size_extract, hs]; cases l <;> decide
+
+theorem expand_valid (l : Layer) {q : ByteArray} (hq : q.size = l.payloadSize) :
+    l.ValidRow (l.expandPayload q) ∧ l.payload (l.expandPayload q) = q := by
+  have eq : l.payload (l.expandPayload q) = q :=
+    ByteArray.extract_append_eq_left hq.symm
+  refine ⟨⟨?_, by rw [eq]⟩, eq⟩
+  rw [expandPayload, ByteArray.size_append, hq]
+  cases l <;> decide
+
+theorem ValidRow.decode_encode {l : Layer} {r : ByteArray} (h : l.ValidRow r) :
+    l.expandPayload (l.payload r) = r := h.2
+
+theorem payload_injective {l : Layer} {r s : ByteArray}
+    (hr : l.ValidRow r) (hs : l.ValidRow s) (eq : l.payload r = l.payload s) : r = s :=
+  hr.decode_encode.symm.trans ((congrArg l.expandPayload eq).trans hs.decode_encode)
+
 def deep (l : Layer) := 2 * l.count - 2 ^ l.height
 def leaf (l : Layer) (p : Nat) :=
   if p < l.deep then 2 ^ l.height + p else l.count + p - l.deep
@@ -23,10 +77,6 @@ def leaf (l : Layer) (p : Nat) :=
 theorem leaf_range (l : Layer) (p : Nat) (hp : p < l.count) :
     l.count ≤ l.leaf p ∧ l.leaf p < 2 * l.count := by
   unfold leaf; split <;> cases l <;> simp [deep, count, height] at * <;> omega
-
-theorem leaf_inj (l : Layer) {p q : Nat} (hp : p < l.count) (hq : q < l.count)
-    (h : l.leaf p = l.leaf q) : p = q := by
-  unfold leaf at h; split at h <;> split at h <;> cases l <;> simp [deep, count, height] at * <;> omega
 
 def width (l : Layer) (id : Nat) : Nat :=
   let d := id.log2
@@ -37,6 +87,18 @@ def width (l : Layer) (id : Nat) : Nat :=
 def header (l : Layer) (id : Nat) : ByteArray :=
   let tag := if id ≥ l.count then 224 else 240
   ⟨(hdr5Bytes (tag + (32 - l.width id)).toUInt8 (l.idx * 2^29 + id)).toArray⟩
+
+def leafQuery (l : Layer) (p : Nat) (row : ByteArray) :=
+  l.payload row ++ l.header (l.leaf p)
+
+/-- The extractor can recover the row from the prefix independently of the header. -/
+theorem row_of_query_eq {l : Layer} {r s a b : ByteArray}
+    (hr : l.ValidRow r) (hs : l.ValidRow s)
+    (h : l.payload r ++ a = l.payload s ++ b) : r = s := by
+  apply payload_injective hr hs
+  have eq := congrArg (fun q : ByteArray => q.extract 0 l.payloadSize) h
+  rwa [ByteArray.extract_append_eq_left (l.payload_size hr.1).symm,
+    ByteArray.extract_append_eq_left (l.payload_size hs.1).symm] at eq
 
 def pair (l : Layer) (id : Nat) (a b : Digest) : ByteArray :=
   let w := l.width (2 * id)
@@ -79,80 +141,17 @@ def ascend (l : Layer) (root : Digest) (buf : ByteArray) :
           | none => .ret none
           | some ys => ascend l root buf n ys k'
 
-def hashRows (l : Layer) (root : Digest) (buf : ByteArray) (k : Nat) :
-    List (Nat × ByteArray) → Live → OProg (Option Nat)
-  | [], xs => l.ascend root buf (l.draws*l.height+1) xs k
-  | (p,row) :: rows, xs =>
-    if p < l.count ∧ row.size = 256 then
-      .query (row ++ l.header (l.leaf p)) fun d =>
-        match insert (l.leaf p) d xs with
-        | some ys => hashRows l root buf k rows ys
-        | none => .ret none
-    else .ret none
-
-def check (l : Layer) (root : Digest) (rows : List (Nat × ByteArray))
-    (buf : ByteArray) (k : Nat) : OProg (Option Nat) :=
-  if rows.length = l.draws ∧ k ≤ buf.size then l.hashRows root buf k rows [] else .ret none
 end Layer
 end Packed674
 
 namespace Packed674.Layer
 open RecursionFast
 
-theorem ascend_bound (l : Layer) (root : Digest) (buf : ByteArray)
-    (H : ByteArray → Digest) (n : Nat) (xs : Live) (k : Nat) :
-    ((l.ascend root buf n xs k).queries H).length ≤ n := by
-  induction n generalizing xs k with
-  | zero => cases xs <;> simp [ascend, OProg.queries]
-  | succ n ih =>
-    match xs with
-    | [] => simp [ascend, OProg.queries]
-    | (i,d) :: rest =>
-      rw [ascend]
-      split
-      · simp [OProg.queries]
-      · dsimp only
-        split
-        · simp [OProg.queries]
-        · rw [OProg.queries, List.length_cons]
-          apply Nat.succ_le_succ
-          split
-          · simp [OProg.queries]
-          · apply ih
-
-theorem hashRows_bound (l : Layer) (root : Digest) (buf : ByteArray)
-    (H : ByteArray → Digest) (k : Nat) (rows : List (Nat × ByteArray)) (xs : Live) :
-    ((l.hashRows root buf k rows xs).queries H).length ≤ rows.length + (l.draws*l.height+1) := by
-  induction rows generalizing xs with
-  | nil => simpa [hashRows] using ascend_bound l root buf H (l.draws*l.height+1) xs k
-  | cons row rest ih =>
-    obtain ⟨p,row⟩ := row
-    rw [hashRows, List.length_cons, Nat.succ_add]
-    split
-    · rw [OProg.queries, List.length_cons]
-      apply Nat.succ_le_succ
-      split
-      · apply ih
-      · simp [OProg.queries]
-    · simp [OProg.queries]
-
-theorem check_bound (l : Layer) (root : Digest) (buf : ByteArray)
-    (H : ByteArray → Digest) (k : Nat) (rows : List (Nat × ByteArray)) :
-    ((l.check root rows buf k).queries H).length ≤ l.draws * (l.height+1) + 1 := by
-  unfold check
-  split
-  · next h =>
-      have hb := hashRows_bound l root buf H k rows []
-      rw [h.1] at hb
-      rw [Nat.mul_add, Nat.mul_one]
-      omega
-  · simp [OProg.queries]
 end Packed674.Layer
 
 end ScopePackedTree
 
 section ScopePackedDraw
-
 
 namespace Packed674.Layer
 open RecursionFast
@@ -234,13 +233,6 @@ theorem little_loop (a : ByteArray) (i n : Nat) : little a i n = littleLoop a i 
 def positions (l : Layer) (a : ByteArray) (n : Nat) : List Nat :=
   (List.range n).map fun j => (little a (5*j) 5 % 2^40) * l.count / 2^40
 
-theorem positions_range (l : Layer) (a : ByteArray) (n p : Nat)
-    (h : p ∈ l.positions a n) : p < l.count := by
-  obtain ⟨j,_,rfl⟩ := List.mem_map.mp h
-  apply (Nat.div_lt_iff_lt_mul (by decide : 0 < 2^40)).2
-  rw [Nat.mul_comm l.count]
-  exact Nat.mul_lt_mul_of_pos_right (Nat.mod_lt _ (by decide)) (by cases l <;> decide)
-
 def expand (l : Layer) : Nat → Digest → List Nat → OProg (List Nat × Digest)
   | 0, d, ps => .ret (ps.take l.draws,d)
   | n+1, d, ps => .query ⟨d.toArray⟩ fun h =>
@@ -262,18 +254,11 @@ def domainQuery (l : Layer) (p : Nat) : ByteArray :=
 def point (l : Layer) (p : Nat) : OProg Nat :=
   .query (l.domainQuery p) fun d => .ret (little ⟨d.toArray⟩ (8*(p%4)) 8)
 
-theorem expand_queries (l : Layer) (H : ByteArray → Digest)
-    (n : Nat) (d : Digest) (ps : List Nat) :
-    ((l.expand n d ps).queries H).length = n := by
-  induction n generalizing d ps with
-  | zero => rfl
-  | succ n ih => simp [expand, OProg.queries, ih]
 end Packed674.Layer
 
 end ScopePackedDraw
 
 section ScopePackedPaths
-
 
 namespace Packed674.Layer
 open RecursionFast
@@ -382,47 +367,14 @@ theorem ascend_valid {buf : ByteArray} {n k stop : Nat}
           exact hv
 
 def Opened (l : Layer) (root : Digest) (L : Log) (p : Nat) (row : ByteArray) :=
-  p < l.count ∧ row.size = 256 ∧ ∃ d, (row ++ l.header (l.leaf p),d) ∈ L ∧
+  p < l.count ∧ l.ValidRow row ∧ ∃ d, (l.payload row ++ l.header (l.leaf p),d) ∈ L ∧
     Linked l root L (l.leaf p) d
 
-theorem hashRows_valid {buf : ByteArray} {k stop : Nat} {rows : List (Nat × ByteArray)}
-    (e : (l.hashRows root buf k rows xs).runLog L = some (some stop)) :
-    Valid l root L xs ∧ ∀ x ∈ rows, Opened l root L x.1 x.2 := by
-  induction rows generalizing xs with
-  | nil => exact ⟨ascend_valid (by rw [hashRows] at e; exact e), by simp⟩
-  | cons x rows ih =>
-    obtain ⟨p,row⟩ := x
-    rw [hashRows] at e
-    split at e
-    · next hp =>
-      obtain ⟨d,hd,hr⟩ := query_inv e
-      split at hr
-      · next ys hy =>
-        obtain ⟨vy,vr⟩ := ih hr
-        obtain ⟨hl,vx⟩ := insert_valid hy vy
-        refine ⟨vx,?_⟩
-        intro x hx
-        cases hx with
-        | head => exact ⟨hp.1,hp.2,d,hd,hl⟩
-        | tail _ h => exact vr _ h
-      · simp [OProg.runLog] at hr
-    · simp [OProg.runLog] at e
-
-theorem check_valid {buf : ByteArray} {k stop : Nat} {rows : List (Nat × ByteArray)}
-    (e : (l.check root rows buf k).runLog L = some (some stop)) :
-    rows.length = l.draws ∧ ∀ x ∈ rows, Opened l root L x.1 x.2 := by
-  unfold check at e
-  split at e
-  · next h => exact ⟨h.1,(hashRows_valid e).2⟩
-  · simp [OProg.runLog] at e
 end Packed674.Layer
 
 end ScopePackedPaths
 
 section ScopePackedRow
-
-
-
 
 namespace Packed674
 open Lvm
@@ -480,36 +432,11 @@ end ScopePackedRow
 
 section ScopePackedAmbiguity
 
-
 namespace Packed674.Layer
 open RecursionFast Lvm.Bip
 
 -- Two competing paths need only agree up to the bits retained by
 -- their parent. A collision witness records the exact node and queries.
-def Clash (l : Layer) (L : Log) (i : Nat) : Prop :=
-  ∃ q q' a b, (q,a) ∈ L ∧ (q',b) ∈ L ∧ q ≠ q' ∧
-    trimMchg (l.width i) a = trimMchg (l.width i) b ∧
-    ((∃ x y x' y', q = l.pair i x y ∧ q' = l.pair i x' y') ∨
-     (∃ r r' : ByteArray, q = r ++ l.header i ∧ q' = r' ++ l.header i ∧
-       r.size = 256 ∧ r'.size = 256))
-
-theorem pair_inj (l : Layer) (i : Nat) (a b c d : Digest)
-    (he : l.pair i a b = l.pair i c d) :
-    trimMchg (l.width (2*i)) a = trimMchg (l.width (2*i)) c ∧
-    trimMchg (l.width (2*i)) b = trimMchg (l.width (2*i)) d := by
-  have eq := congrArg (fun q => q.data.toList) he
-  simp only [pair,ByteArray.data_append,Array.toList_append,List.append_cancel_right_eq] at eq
-  have aux (x y z w : Digest) (h : x.toArray.toList ++ y.toArray.toList =
-      z.toArray.toList ++ w.toArray.toList) : x = z ∧ y = w := by
-    have e := congrArg (List.take 32) h
-    have hf (a b : Digest) : (a.toArray.toList ++ b.toArray.toList).take 32 = a.toArray.toList := by
-      have ha : a.toArray.toList.length = 32 := by simp
-      simpa only [ha] using List.take_left (l₁ := a.toArray.toList) (l₂ := b.toArray.toList)
-    rw [hf,hf] at e
-    rw [e,List.append_cancel_left_eq] at h
-    exact ⟨by cases x; cases z; simp_all,by cases y; cases w; simp_all⟩
-  exact aux _ _ _ _ eq
-
 theorem sibling_width (l : Layer) {i : Nat} (hi : 0 < i) :
     l.width (2*i+1) = l.width (2*i) := by
   have same : Nat.log2 (2*i+1) = Nat.log2 (2*i) := by
@@ -523,67 +450,11 @@ theorem Linked.positive {l : Layer} {L : Log} {root d : Digest} {i : Nat}
     (h : Linked l root L i d) : 0 < i := by
   induction h <;> omega
 
-theorem linked_unique {l : Layer} {L : Log} {root d e : Digest} {i : Nat}
-    (h : Linked l root L i d) (g : Linked l root L i e)
-    (hc : ∀ j, 0 < j → j < i → ¬ Clash l L j) :
-    trimMchg (l.width i) d = trimMchg (l.width i) e := by
-  induction h generalizing e with
-  | top =>
-    generalize he : 1 = k at g
-    cases g with
-    | top => rfl
-    | left _ _ => omega
-    | right _ h => have := h.positive; omega
-  | @left i a b d hd pp ih =>
-    have hp := pp.positive
-    generalize he : 2*i = k at g
-    cases g with
-    | top => omega
-    | @left j c f parent he' gp =>
-      have : j = i := by omega
-      subst j
-      have eq := ih gp (fun j hj hji => hc j hj (by omega))
-      refine (pair_inj l i a b e f ?_).1
-      by_contra hn
-      exact hc i hp (by omega) ⟨_,_,_,_,hd,he',hn,eq,.inl ⟨_,_,_,_,rfl,rfl⟩⟩
-    | right _ _ => omega
-  | @right i a b d hd pp ih =>
-    have hp := pp.positive
-    generalize he : 2*i+1 = k at g
-    cases g with
-    | top => omega
-    | left _ _ => omega
-    | @right j c f parent he' gp =>
-      have : j = i := by omega
-      subst j
-      have eq := ih gp (fun j hj hji => hc j hj (by omega))
-      rw [sibling_width l hp]
-      refine (pair_inj l i a b c e ?_).2
-      by_contra hn
-      exact hc i hp (by omega) ⟨_,_,_,_,hd,he',hn,eq,.inl ⟨_,_,_,_,rfl,rfl⟩⟩
-
-theorem opening_unique {l : Layer} {L : Log} {root : Digest} {p : Nat} {r s : ByteArray}
-    (a : Opened l root L p r) (b : Opened l root L p s)
-    (hc : ∀ j, 0 < j → j ≤ l.leaf p → ¬ Clash l L j) : r = s := by
-  obtain ⟨_,hr,d,hd,pa⟩ := a
-  obtain ⟨_,hs,e,he,pb⟩ := b
-  have eq := linked_unique pa pb (fun j hj h => hc j hj h.le)
-  by_contra hn
-  have hne : r ++ l.header (l.leaf p) ≠ s ++ l.header (l.leaf p) := by
-    intro h
-    apply hn
-    have hh := congrArg ByteArray.data h
-    have hh := congrArg Array.toList hh
-    simp only [ByteArray.data_append,Array.toList_append,List.append_cancel_right_eq] at hh
-    exact ByteArray.ext (Array.toList_inj.mp hh)
-  exact hc _ pa.positive le_rfl ⟨_,_,_,_,hd,he,hne,eq,.inr ⟨r,s,rfl,rfl,hr,hs⟩⟩
-
 end Packed674.Layer
 
 end ScopePackedAmbiguity
 
 section ScopePackedEquations
-
 
 namespace Packed674
 open Lvm
@@ -673,7 +544,6 @@ end ScopePackedEquations
 
 section ScopePackedHighGuard
 
-
 namespace Packed674
 open RecursionFast Lvm
 
@@ -690,7 +560,6 @@ end Packed674
 end ScopePackedHighGuard
 
 section ScopePackedTranscript
-
 
 namespace Packed674.Wire
 open RecursionFast Lvm
@@ -791,7 +660,7 @@ def readRow (l : Layer) (cs : Array (FE2 × FE2)) (poly : Array FE2)
   guard (c.k + n ≤ c.pi.size)
   let wire := c.pi.extract c.k (c.k+n)
   let row ← if l == .last then restore ⟨x.toUInt64⟩ cs poly wire else some wire
-  guard (row.size = 256)
+  guard (l.ValidRow row)
   return (row,{ c with k := c.k+n, pending := if l != .last then c.pending ++ wire else c.pending })
 
 def collect (l : Layer) (cs : Array (FE2 × FE2)) (x : Nat)
@@ -816,7 +685,7 @@ def openRows (l : Layer) (root : Digest) (cs : Array (FE2 × FE2)) (poly : Array
         match readRow l cs poly x c with
         | none => .ret (none,c)
         | some (row,c') =>
-          .query (row ++ l.header (l.leaf p)) fun d =>
+          .query (l.leafQuery p row) fun d =>
             match Layer.insert (l.leaf p) d live with
             | none => .ret (none,c')
             | some xs => openRows l root cs poly start ps xs (collect l cs x row rows) c'
@@ -870,21 +739,11 @@ def opening (target : FE2) (initial : Digest × Array Sample) : Read (Array Nat 
   for term in terms do t := t + term.final alphas poly
   return (sizes, ⟨lambda,alphas,poly.extract 0 128,t⟩)
 
-
-def parse (target : FE2) : Read (Array Nat × Equation) := do
-  opening target (← seed .first)
-
-def replay (pi hdr : ByteArray) (target : FE2) : OProg (Option (Array Nat × Equation)) :=
-  .query ("lvm6/1".toUTF8.push 0) fun a =>
-  .query (ByteArray.mk a.toArray ++ hdr) fun st =>
-  ((parse target).run.run { pi := ByteArray.mk (Array.replicate 5800 0) ++ pi, st, k := 5800 }).bind fun r => .ret r.1
 end Packed674.Wire
 
 end ScopePackedTranscript
 
 section ScopePackedOpenings
-
-
 
 namespace Packed674.Wire
 open RecursionFast Lvm
@@ -916,9 +775,8 @@ theorem bind_inv {α β : Type} {L : Log} {p : OProg α} {f : α → OProg β} {
 
 theorem readRow_size {l : Layer} {cs : Array (FE2 × FE2)} {poly : Array FE2}
     {x : Nat} {c c' : Cursor} {row : ByteArray}
-    (e : readRow l cs poly x c = some (row,c')) : row.size = 256 := by
-  cases l <;> simp [readRow,guard] at e <;> split at e <;> simp_all [Option.bind_eq_some_iff] <;>
-    (rw [← e.1]; simp; omega)
+    (e : readRow l cs poly x c = some (row,c')) : l.ValidRow row := by
+  cases l <;> simp [readRow,guard] at e <;> split at e <;> simp_all [Option.bind_eq_some_iff] <;> grind
 
 theorem openRows_valid {l : Layer} {root : Digest} {L : Log} {cs : Array (FE2 × FE2)}
     {poly : Array FE2} {start size : Nat} {ps : List Nat} {live : Layer.Live}
@@ -956,7 +814,6 @@ end ScopePackedOpenings
 
 section ScopePackedAuthenticate
 
-
 namespace Packed674.Wire
 open RecursionFast Lvm
 
@@ -984,35 +841,6 @@ theorem success_oracle {α : Type} {L : Log} {p : OProg α}
   obtain ⟨a,ha,hr⟩ := bind_inv h
   simp [OProg.runLog] at hr
   exact ⟨hr.1 ▸ ha,hr.2⟩
-
-theorem authenticate_valid {l : Layer} {root : Digest} {L : Log} {cs : Array (FE2 × FE2)}
-    {poly : Array FE2} {c t : Cursor} {size : Nat} {out : Array Sample}
-    (h : Success L (authenticate l root cs poly) c (size,out) t) :
-    ∃ state nonce ps digest u,
-      (l.draw state nonce).runLog L = some (some (ps,digest)) ∧ ps.length = l.draws ∧
-      (openRows l root cs poly u.k ps [] #[] u).runLog L = some (some (size,out),t) ∧
-      Evidence l root L cs poly ps u #[] out := by
-  unfold authenticate at h
-  obtain ⟨_,a,_,h⟩ := success_bind h
-  obtain ⟨nonce,b,_,h⟩ := success_bind h
-  obtain ⟨state,u,_,h⟩ := success_bind h
-  obtain ⟨res,v,hd,h⟩ := success_bind h
-  obtain ⟨he,_⟩ := success_oracle hd
-  cases res with
-  | none => change some (none,v) = some (some (size,out),t) at h; cases h
-  | some r =>
-    obtain ⟨ps,digest⟩ := r
-    obtain ⟨_,w,hg,h⟩ := success_bind h
-    have hl : ps.length = l.draws := by
-      by_contra hn
-      simp only [guard,hn,ite_false] at hg
-      change some (none,v) = some (some _,w) at hg
-      cases hg
-    obtain ⟨_,z,_,h⟩ := success_bind h
-    obtain ⟨start,last,hget,h⟩ := success_bind h
-    change some (some z,z) = some (some start,last) at hget
-    cases hget
-    exact ⟨state.st,nonce,ps,digest,_,he,hl,h,(openRows_valid h).2⟩
 
 end Packed674.Wire
 

@@ -5,30 +5,10 @@ import LvmWhirWeights
 import PackedBundle0149
 
 section BroadPackedBundle0151
-section ScopeLvmWhirFoldsR
-
-
-
-
--- The packed certificate uses the affine combiner. Keep the original module dependencies.
-
-end ScopeLvmWhirFoldsR
-
-section ScopeLvmWhirPrefixJ
-
-
-
-
-
--- The packed certificate uses the affine combiner. Keep the original module dependencies.
-
-end ScopeLvmWhirPrefixJ
 
 section ScopeLvmE2TSum
 -- New for lvm2 E2-FT (stage S2GT, E2F-T): equality-mode sumcheck rounds at `E2` with grinding (the twin of
 -- `LvmTypedSpecP.eqSumcheckSpec`), and the cube sums over a field (`tCubeSumF`, `eqCubeSumF`) with their families.
-
-
 
 /-!
 # Equality-mode rounds at `E2`, cube sums over a field
@@ -212,7 +192,6 @@ section BroadLvm6KPack
 -- `41e89f2e5`), ported from leanVM formal `Protocol/Verifier/KeccakPack.lean` (`keccakPackRounds`,
 -- `sumcheck_eq_keccakPackRounds`) at `fdb317982` onto season 1's `E2` DSL (`LvmE2VSample`, `LvmE2TSum`).
 
-
 /-!
 # Normalized pack rounds at `E2`
 
@@ -315,19 +294,6 @@ noncomputable def packGNSpec (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L�
       · exact (Spec.ret (res.1, c :: res.2)).mono
           (fun _ h ↦ ⟨by simp [h.1], by simpa using h.2⟩) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
     · exact Spec.dead.mono (fun _ h ↦ hm h.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
-/-- **The normalized pack rounds' doom rule** (the twin of season 1's `packRoundG` without `scale`), at the
-point `r` with `rs = r.drop acc.length` left: from doom of `value = Fm q acc` to doom of
-`value' = Fm q (acc ++ point)`; each ground challenge escapes at `L₀ · 2^-g · d / 2^128`. Lead `T`. -/
-theorem packRoundGN (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ L₀) (R : β → Prop)
-    {Fm : β → List E2 → E2} {r : List E2} {d : ℕ} (hF : EqFamilyF Fm r d) (hd : 2 ≤ d) {g : ℕ}
-    (hg : g ≤ 64) (he : (L₀ : ℝ≥0∞) * errG g d + T ≤ εmax)
-    (rs acc : List E2) (value : E2) (hrs : rs = r.drop acc.length) :
-    Nonempty (Spec (packRoundsN g rs value)
-      (Doomed C (fun q ↦ value = Fm q acc ∧ R q))
-      (fun res h ↦ res.2.length = rs.length ∧
-        Doomed C (fun q ↦ res.1 = Fm q (acc ++ res.2) ∧ R q) h) εmax T T) :=
-  ⟨packGNSpec hst hcard R hF hd hg he rs acc value hrs⟩
 
 end Doom
 

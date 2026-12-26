@@ -19,9 +19,6 @@ open scoped ENNReal
 theorem errG_c4B : ((1 : ℕ) : ℝ≥0∞) * errG gC4B 4 + 0 ≤ εS :=
   errG_le_εS (by unfold grpEps epsS gC4B; norm_num)
 
-theorem errG_c4B' : errG gC4B 4 + 0 ≤ εS := by
-  simpa using errG_c4B
-
 /-- Degree-4 `β`-batching escape for 5 column evaluations `b_0..b_4` (`horner5`). -/
 theorem quartic_escapeG {g : ℕ} (hg : g ≤ 64) {t0 t1 t2 t3 t4 a0 a1 a2 a3 a4 : E2}
     (h : ¬ (t0 = a0 ∧ t1 = a1 ∧ t2 = a2 ∧ t3 = a3 ∧ t4 = a4)) :
@@ -76,26 +73,12 @@ def layerTailBW (W : ℕ → E2) (point : List E2) (lv : List E2 × E2) :
   e2Sample gC4B >>= fun beta ↦
   pure ⟨horner5 beta t, [], point, linearTransposeF (batchWF9 lv.1 beta)⟩
 
-/-- Layer `0` (`step = 0`): `h + 3` pack rounds + `9` Gruen `(z, y)` rounds at `rhoPowF ++ ry`
-(`rnd 2 2`) + unified 5-column tail (`W = eqAtF rx`). -/
-def layer0Multi (h : ℕ) (rx ry : List E2) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
-  packRoundsN gC3 claim.point (claim.value + iotaSB h 0 claim) >>= fun vp ↦
-  packRoundsN gC3 (rhoPowF ++ ry) (vp.1 * cPowInvF) >>= fun lv ↦
-  layerTailBW (eqAtF rx) vp.2 (lv.2, lv.1)
-
 /-- Layers `1..3` (`step = 1, 2, 3`): `h + 3` pack rounds + `9` plain `(z, y)` rounds (`rnd 3 2`)
 + unified 5-column tail (`W = Wt9F claim.weights · lv.1`). -/
 def layer6Multi (h step : ℕ) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
   packRoundsN gC3 claim.point (claim.value + iotaSB h step claim) >>= fun vp ↦
   sumcheckE2 gC3 vp.1 4 (List.replicate 9 none) >>= fun lv ↦
   layerTailBW (fun x ↦ Wt9F claim.weights x lv.1) vp.2 lv
-
-/-- All 4 unpacked multi-segment layers (`step = 0` Gruen + `steps = 1, 2, 3` `080` 9-round `(z, y)`). -/
-def layers6Multi (h : ℕ) (rx ry : List E2) (claim : KClaim E2) : VerifierProgram (KClaim E2) :=
-  layer0Multi h rx ry claim >>= fun c1 ↦
-  layer6Multi h 1 c1 >>= fun c2 ↦
-  layer6Multi h 2 c2 >>= fun c3 ↦
-  layer6Multi h 3 c3
 
 variable {β : Type} {C : List Ev → Set β} [Finite β] {T : ℝ≥0∞}
 
@@ -147,47 +130,6 @@ noncomputable def tailSpecMultiW (hst : Stable C) (hcard : ∀ h, (C h).ncard �
           (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
 
 open Classical in
-/-- Layer `0` (`step = 0`) spec using 9-round `(z, y)` Gruen `packRoundsN` at `rhoPowF ++ ry`. -/
-noncomputable def layerSpecMulti0 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
-    (Tq : β → States) (h : ℕ) (hh : 5 ≤ h) (rx ry : List E2) (hry : ry.length = 3) (claim : KClaim E2)
-    (hshape : ClaimShapeB h claim) (hw : claim.weights = firstWeightsXYF rx ry)
-    (hβ : ((1 : ℕ) : ℝ≥0∞) * errG gC4B 4 + T ≤ εS) :
-    Spec (layer0Multi h rx ry claim)
-      (Doomed C (fun q ↦ ClaimTrueB (afterRoundB (Tq q) 0) h claim ∧ R q))
-      (fun c hh ↦ ClaimShapeB h c ∧ Doomed C (fun q ↦ ClaimTrueB (Tq q) h c ∧ R q) hh) εS 0 T :=
-  ((packGNSpec (T := 0) hst hcard R
-    (EqFamilyF.mono (FPB_eqFamily h claim.weights Tq claim.point hshape.1) (by norm_num : 2 ≤ 3))
-    (by norm_num) (g := gC3) (by norm_num) errG_c3 claim.point []
-    (claim.value + iotaSB h 0 claim) rfl).mono
-    (fun _ hd ↦ Doomed.mono hd fun q ⟨hv, hR⟩ ↦
-      ⟨claimTrueB_of_iota (Tq q) 0 h hh claim hshape.1 hv, hR⟩)
-    (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun res ↦
-  if hres : res.2.length = h + 3 then
-    ((packGNSpec (T := 0) hst hcard R
-      (EqFamilyF.mono (FXB0_eqFamily h Tq rx res.2 ry hry) (by norm_num : 2 ≤ 3))
-      (by norm_num) (g := gC3) (by norm_num) errG_c3 (rhoPowF ++ ry) []
-      (res.1 * cPowInvF) rfl).mono
-      (fun _ (hd : res.2.length = claim.point.length ∧ Doomed C _ _) ↦ Doomed.mono hd.2
-        fun q ⟨hv, hR⟩ ↦ ⟨by
-          have h1 : res.1 = gtB (Tq q) h (firstWeightsXYF rx ry) res.2 := by
-            have h0 := congrArg (· * cPowF) hv
-            rw [mul_assoc, mul_comm cPowInvF cPowF, cPowF_mul_inv, mul_one] at h0
-            rw [h0, mul_comm _ cPowF, FXB0_nil]
-          rw [List.nil_append, FPB_full _ _ _ _ _ hshape.1 hres, hw]
-          exact h1, hR⟩)
-      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl).bind' fun res2 ↦
-    if hres2 : res2.2.length = 9 then
-      (tailSpecMultiW hst hcard R Tq h (eqAtF rx) res.2 hres (res2.2, res2.1) hres2 hβ).mono
-        (fun _ (hd : res2.2.length = (rhoPowF (F := E2) ++ ry).length ∧ Doomed C _ _) ↦
-          Doomed.mono hd.2 fun q ⟨hv, hR⟩ ↦ ⟨by
-            dsimp only at hv
-            rw [hv, List.nil_append, FXB0_full _ _ _ _ _ _ hry hres2, phiB0], hR⟩)
-        (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
-    else Spec.dead.mono (fun _ hh ↦ hres2 (hh.1.trans (by simp [rhoPowF_length, hry])))
-      (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ hh ↦ hres (hh.1.trans hshape.1)) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
-
-open Classical in
 /-- Layers `1..3` spec using 9-round `(z, y)` plain sumcheck (`080`). -/
 noncomputable def layerSpecMulti (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
     (Tq : β → States) (step h : ℕ) (hh : 5 ≤ h) (claim : KClaim E2) (hshape : ClaimShapeB h claim)
@@ -217,40 +159,6 @@ noncomputable def layerSpecMulti (hst : Stable C) (hcard : ∀ h, (C h).ncard �
         (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
     else Spec.dead.mono (fun _ hh ↦ hres2 hh.1) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
   else Spec.dead.mono (fun _ hh ↦ hres (hh.1.trans hshape.1)) (fun _ _ hh ↦ hh) le_rfl le_rfl le_rfl
-
-open Classical in
-/-- All 4 unpacked multi-segment layers (`step = 0` Gruen + `steps = 1, 2, 3` `080` 9-round `(z, y)`). -/
-noncomputable def layersSpecMulti (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
-    (Iq : β → ℕ → ℕ → KeccakState) (h : ℕ) (hh : 5 ≤ h) (rx ry : List E2) (hry : ry.length = 3)
-    (hβ : errG gC4B 4 + T ≤ εS) (claim : KClaim E2) (hs : ClaimShapeB h claim)
-    (hw : claim.weights = firstWeightsXYF rx ry) :
-    Spec (layers6Multi h rx ry claim)
-      (Doomed C (fun q ↦ ClaimTrueB (statesOfB (Iq q) 0) h claim ∧ R q))
-      (fun c hh ↦ ClaimShapeB h c ∧
-        Doomed C (fun q ↦ ClaimTrueB (statesOfB (Iq q) 4) h c ∧ R q) hh) εS 0 T :=
-  ((layerSpecMulti0 (T := 0) hst hcard R (fun q ↦ statesOfB (Iq q) 1) h hh rx ry hry claim hs hw
-    errG_c4B).mono (fun _ h' ↦ Doomed.mono h' fun q ⟨hc, hR⟩ ↦
-      ⟨(claimTrueB_round (Iq q) (by omega) h claim).2 hc, hR⟩)
-    (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun c1 ↦
-  if hc1 : ClaimShapeB h c1 then
-    ((layerSpecMulti (T := 0) hst hcard R (fun q ↦ statesOfB (Iq q) 2) 1 h hh c1 hc1
-      errG_c4B).mono (fun _ h' ↦ Doomed.mono h'.2 fun q ⟨hc, hR⟩ ↦
-        ⟨(claimTrueB_round (Iq q) (by omega) h c1).2 hc, hR⟩)
-      (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun c2 ↦
-    if hc2 : ClaimShapeB h c2 then
-      ((layerSpecMulti (T := 0) hst hcard R (fun q ↦ statesOfB (Iq q) 3) 2 h hh c2 hc2
-        errG_c4B).mono (fun _ h' ↦ Doomed.mono h'.2 fun q ⟨hc, hR⟩ ↦
-          ⟨(claimTrueB_round (Iq q) (by omega) h c2).2 hc, hR⟩)
-        (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun c3 ↦
-      if hc3 : ClaimShapeB h c3 then
-        (layerSpecMulti (T := T) hst hcard R (fun q ↦ statesOfB (Iq q) 4) 3 h hh c3 hc3
-          (by rw [Nat.cast_one, one_mul]; exact hβ)).mono
-          (fun _ h' ↦ Doomed.mono h'.2 fun q ⟨hc, hR⟩ ↦
-            ⟨(claimTrueB_round (Iq q) (by omega) h c3).2 hc, hR⟩)
-          (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-      else Spec.dead.mono (fun _ h' ↦ hc3 h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-    else Spec.dead.mono (fun _ h' ↦ hc2 h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ h' ↦ hc1 h'.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
 
 /-! ## `MITM-TOP` 2-round meet-in-the-middle top layer (`mitmTopLayer` + `layersMitmMulti`) -/
 

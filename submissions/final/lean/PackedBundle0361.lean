@@ -4,8 +4,6 @@ import PackedBundle0356
 
 section ScopePackedBEEPGridChunks
 
-
-
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.V
 open Machine
@@ -70,8 +68,6 @@ end Packed674.BEEP.Grid
 end ScopePackedBEEPGridChunks
 
 section ScopePackedBEEPGridFixed
-
-
 
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.V
@@ -140,7 +136,6 @@ end ScopePackedBEEPGridFixed
 
 section ScopePackedBEEPGridSpell
 
-
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.V
 open Machine Machine.Future
@@ -201,8 +196,6 @@ end ScopePackedBEEPGridSpell
 
 section ScopePackedBEEPGridSafe
 
-
-
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.V Finset
 open Machine Machine.Future
@@ -243,7 +236,7 @@ theorem Trace.sum_read (tr : Trace L raw s z ws) (ok : ws.all (· != 0)) :
 
 theorem protected_draw (clean : ¬FullBad L) (live : (book (Machine.schedule (demands f)) L).failed = false)
     (fixed : Fixed f (sampleTest S) L t ((rs,n)::gs) h s)
-    (size : q.size ≠ 69 ∧ q.size ≠ 261)
+    (size : ¬ IsMerkleSize q.size)
     (eq : q = digestBytes s.st ++ (s.buf ++ bs)) (hist : History L q t)
     {x : Draw (n+1)} (seen : Recorded L q x)
     (hr : P.Reach initial (h ++ reads rs (bl bs)))
@@ -276,7 +269,6 @@ end Packed674.BEEP.Grid
 end ScopePackedBEEPGridSafe
 
 section ScopePackedBEEPGridFlow
-
 
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.V Finset
@@ -321,13 +313,13 @@ theorem flow (clean : ¬FullBad L) (live : (book (Machine.schedule (demands f)) 
     rw [ev,eq] at defB
     obtain ⟨hr,small⟩ := read_bound S reach safe well.1.1 (phase_defined defB)
     simp only [List.all_cons,Bool.and_eq_true,decide_eq_true_eq] at aligned
-    have size : (query a).size ≠ 69 ∧ (query a).size ≠ 261 := by
+    have size : ¬ IsMerkleSize (query a).size := by
       rw [query,ByteArray.size_append,show (digestBytes a.st).size = 32 from a.st.size_toArray,
         readsTr.sum_read well.1.2]
       have ha : rs.sum % 8 = 0 := aligned.1
       have zero : (32+(s.buf.size + rs.sum)) % 8 = 0 := by
         rw [Nat.add_mod, Nat.add_mod s.buf.size, pending, ha]
-      constructor <;> intro he <;> rw [he] at zero <;> contradiction
+      exact not_merkle_of_aligned zero
     have safeB := protected_draw S clean live fixed size qa hist seen hr small defB
     refine ih rest well.2 aligned.2 (by rw [empty]; decide) ?_ past ?_ ?_
     · rw [ev,eq]
@@ -342,7 +334,6 @@ end Packed674.BEEP.Grid
 end ScopePackedBEEPGridFlow
 
 section ScopePackedBEEPSwitchRoute
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -400,12 +391,13 @@ theorem switch_assigned (clean : ¬FullBad L) (ver : (piece v (span 1)).data.get
       obtain ⟨len,buf⟩ := auth_offsets auth
       have file := (auth_run auth run.auth.anchor).2.1
       have sz := (group_ok run.group).1
+      apply not_merkle_of_aligned
       have aligned : (tree k).draws * rowBytes (tree k) % 8 = 0 := by fin_cases k <;> decide
       simp only [seg,groupSeg,ByteArray.size_append,ByteArray.size_extract,buf,
         show (digestBytes e.groupStart.st).size = 32 from e.groupStart.st.size_toArray]
       rw [file] at sz ⊢
       split
-      · change 32 + (0 + _) ≠ _ ∧ 32 + (0 + _) ≠ _
+      · rw [show ByteArray.empty.size = 0 by rfl]
         omega
       · rw [ByteArray.size_extract]
         omega) (run.price l T W) ?_
@@ -423,7 +415,6 @@ end Packed674.Machine
 end ScopePackedBEEPSwitchRoute
 
 section ScopePackedBEEPMiddleWeight
-
 
 namespace Packed674.Machine.Packet
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -483,8 +474,6 @@ end ScopePackedBEEPMiddleWeight
 
 section ScopePackedBEEPSwitchPacket
 
-
-
 namespace Packed674.Machine.Packet
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive Adaptive.DensePruning LeanVM.Parameters Recovery Layer Polynomial Finset Wire
@@ -530,9 +519,6 @@ end Packed674.Machine.Packet
 end ScopePackedBEEPSwitchPacket
 
 section ScopePackedPolicy
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -669,7 +655,7 @@ private theorem schedule_demands_excess_le (f : Dispatch) (L : Log) (q : ByteArr
   split
   next =>
     set t₀ : Test :=
-      if q.size = 69 ∨ q.size = 261 then Test.skip
+      if IsMerkleSize q.size then Test.skip
       else if Chain L q then f L q (history L q) else Test.skip
     have hex : ∃ t, demands f L q t := ⟨t₀, rfl⟩
     rw [chooseTest, dite_eq_left hex]

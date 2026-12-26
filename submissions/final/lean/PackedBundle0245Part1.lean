@@ -1,4 +1,3 @@
-import SmallCapsWordMap
 import PackedBundle0237
 import PackedBundle0240Part1
 import Lvm6WhirProg
@@ -8,124 +7,12 @@ import PackedBundle0138Part1
 import PackedBundle0128Part1
 import PackedBundle0171Part2
 
-section ScopeSmallCapsQInputs
-
-
-
-set_option autoImplicit false
-set_option maxRecDepth 16000
-
-namespace Multiproof.SmallCaps
-
-open Lvm Lvm6 Lvm6.Q Lvm6.Node Lvm6.Node.Dep
-
-theorem outsideBool {i : Nat} (h : outsideOpenings i = true) :
-    ∀ o ∈ opensTabP17, ¬inside o i := by
-  simp only [outsideOpenings, Bool.not_eq_true', Bool.or_eq_false_iff, decide_eq_false_iff_not] at h
-  intro o ho
-  simp only [opensConcrete, List.mem_cons, List.not_mem_nil, or_false] at ho
-  rcases ho with rfl | rfl | rfl
-  · exact h.1.1
-  · exact h.1.2
-  · exact h.2
-
-theorem assn_unchanged {i : Nat} (hi : i < planP17.length) (h : outsideOpenings i = true) :
-    eLane6 signedPlan i = eLane6 planP17 i ∧ ansLane6 signedPlan i = ansLane6 planP17 i := by
-  have outside := outsideBool h
-  have eq : eLane6 signedPlan i = eLane6 planP17 i :=
-    (congrArg (fun x => x/8) (outsideOffset_agree hi.le outside)).symm
-  have entry := (signedSameEntry i hi).2
-  rw [toSigned_outside outside] at entry
-  exact ⟨eq, by simp only [ansLane6, eq, entry]⟩
-
-def tableSpec (P : List PE6) : List (Nat × Nat × Nat) :=
-  P.zipIdx.filterMap fun (e, i) =>
-    match e.k with
-    | .fs st _ => some (i,st,e.len)
-    | .seed => some (i,0,e.len)
-    | _ => none
-
-theorem tableSpec_shared : tableSpec signedPlan = tableSpec planP17 := by decide +kernel
-
-theorem tableSpec_outside : (tableSpec planP17).all (fun (i, st, _) =>
-    decide (i < 3263 ∧ st < 3263) && outsideOpenings i && outsideOpenings st) = true := by
-  decide +kernel
-
-def tableLanes (P : List PE6) (lay : Layout6) (r : Nat × Nat × Nat) : Nat × Nat × Nat :=
-  (lay.sb+eLane6 P r.1, lay.sb+ansLane6 P r.2.1, r.2.2)
-
-theorem tableEntries_decompose (P : List PE6) (lay : Layout6) :
-    qltEntries6 P lay = [(lay.sb,lay.sb+1,Lvm.QLink.lane0C),(lay.sb+1,lay.sb+2,lane1C6)] ++
-    (tableSpec P).map (tableLanes P lay) ++
-    (List.range (17 * Lvm.QLink.nBlk (hashedLen6 P) - hashedLen6 P/8)).map (fun k =>
-      let q := hashedLen6 P/8+k
-      (lay.sb+q,lay.sb+q+1,Lvm.QLink.padLane (hashedLen6 P) q)) := by
-  unfold qltEntries6 tableSpec
-  rw [List.map_filterMap]
-  congr 2
-  apply List.filterMap_congr
-  rintro ⟨e, i⟩ _
-  cases h : e.k <;> simp only [h, tableLanes, Option.map_some, Option.map_none]
-
-theorem table_kept : qltData6 physicalPlan lay6 = qltData6 P6 lay6 := by
-  have rawGeom : hashedLen6 planP17 = 401688 := by decide +kernel
-  change qltData6 physicalPlan lay6 = qltData6 (planOf P17) lay6
-  rw [physicalPlan_eq, planOf_P17_eq]
-  have maps : (tableSpec planP17).map (tableLanes signedPlan lay6) =
-      (tableSpec planP17).map (tableLanes planP17 lay6) := by
-    apply List.map_congr_left
-    intro r hr
-    obtain ⟨i, st, n⟩ := r
-    have hit := List.all_eq_true.mp tableSpec_outside _ hr
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
-    obtain ⟨⟨⟨hi, hs⟩, first⟩, prior⟩ := hit
-    rw [← rawCount] at hi hs
-    simp only [tableLanes, (assn_unchanged hi first).1, (assn_unchanged hs prior).2]
-  have eq : qltEntries6 signedPlan lay6 = qltEntries6 planP17 lay6 := by
-    rw [tableEntries_decompose, tableEntries_decompose, signedGeometry, rawGeom, tableSpec_shared, maps]
-  simp only [qltData6, qltPadded6, eq]
-
-def positionLaneCheck : Bool :=
-  opensP17.all fun o => (List.range o.t).all fun j =>
-    let i := o.pd0+j/o.per
-    decide (i < 3263) && outsideOpenings i
-
-theorem positions_kept : positionLaneCheck = true := by decide +kernel
-
-theorem posLane_same {o : Open6Q} (ho : o ∈ opensP17) {j : Nat} (hj : j < o.t) :
-    ansLane6 physicalPlan (o.pd0+j/o.per) = ansLane6 P6 (o.pd0+j/o.per) := by
-  have check := positions_kept
-  unfold positionLaneCheck at check
-  have eq := (List.all_eq_true.mp (List.all_eq_true.mp check o ho)) j (List.mem_range.mpr hj)
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at eq
-  change ansLane6 physicalPlan _ = ansLane6 (planOf P17) _
-  rw [physicalPlan_eq, planOf_P17_eq]
-  exact (assn_unchanged (rawCount ▸ eq.1) eq.2).2
-
-theorem posBits_same {ws : List RecursionFast.Word} {k : Nat} (hk : k < opensP17.length)
-    {j : Nat} (hj : j < (opensP17.getD k default).t) (z : Nat) :
-    ansBit6 physicalPlan ws ((opensP17.getD k default).pd0+j/(opensP17.getD k default).per)
-      (j%(opensP17.getD k default).per*(opensP17.getD k default).h+z) =
-    ansBit6 P6 ws ((opensP17.getD k default).pd0+j/(opensP17.getD k default).per)
-      (j%(opensP17.getD k default).per*(opensP17.getD k default).h+z) := by
-  have ho : opensP17.getD k default ∈ opensP17 := by
-    rw [List.getD_eq_getElem _ _ hk]
-    exact List.getElem_mem hk
-  unfold ansBit6
-  rw [posLane_same ho hj]
-
-end Multiproof.SmallCaps
-
-end ScopeSmallCapsQInputs
-
 section ScopeLvm6XIndChain
 -- lvm6 EXI: the descent's five levels chained against the opening's facts at `P18`. Per level, `levelX_back` with
 -- the level's start tuple (final level: the final polynomial; mid level: `cand hi U` of the next level's tuple `U`,
 -- whose `StartOK` comes from `TailFacts` as in `lvBack_of_open`); across levels, the machine's inputs (`LvRun`: the
 -- front's words and challenges in the round tables, the glue's start columns) are tied to the opening's log by
 -- `Mach` (the EXF/EXG facts, a hypothesis here). New.
-
-
 
 /-!
 # The five levels
@@ -152,212 +39,15 @@ open scoped ENNReal
 
 /-! ## A level from its machine inputs -/
 
-/-- **A level's machine inputs** at state `s`: the level's numbers, the transition's `Inv` and output, the layout,
-the round tables of the rounds `rs` on the level's word `Q`, the start columns representing `Tc`. -/
-structure LvRun (I : Array Word) (i : ℕ) (L : LevelX) (s : St) (h d tb tS m J : ℕ) (nc : ℕ → ℕ) (nO lo : ℕ)
-    (dom : Fin (2 ^ h) ↪ E2) (rs : List (Rnd E2)) (Q : Wd E2 (2 ^ h) (m + J)) (Tc : CT E2 m) : Prop where
-  hh : ht6 i = h
-  hN64 : ht6 i + 1 ≤ 64
-  hNN : (ht6 i + 1) * (ht6 i + 1) ≤ 8 * 2 ^ ht6 i
-  hB : regs ≤ L.B
-  hE : fdEnd L.B (ht6 i) < 2 ^ 64
-  hd : d + 3 ≤ 2 ^ ht6 i
-  hcol : fdEnd L.B (ht6 i) ≤ L.colB
-  hstr : 2 ^ ht6 i ≤ L.str
-  htb : regs ≤ tb
-  htS : regs ≤ tS
-  htr : Inv (semXIR I L.tr s).M
-  hO : (semXIR I L.tr s).o = s.o
-  hlay : (∀ r < J, (sbList (semXIR I L.tr s).M (ht6 i + 1) (ht6 i) d tS r (colsL (semXIR I L.tr s).M (ht6 i + 1)
-      (ht6 i) d tb tS (fun q x ↦ rdK (semXIR I L.tr s).M (L.colB + L.str * q + x)) r)).length = d + 3) →
-    GrpsOK (semXIR I L.tr s).M (ht6 i + 1) (ht6 i) L.B L.colB L.str d tb tS
-      (fun q x ↦ rdK (semXIR I L.tr s).M (L.colB + L.str * q + x)) nc (semXIR I L.tr s).M.size L.gs 0
-  hJ : (L.gs.map GroupX.nr).sum = J
-  hnc : nO ≤ nc J
-  hT : TblOK (semXIR I L.tr s).M h tb tS dom m J (rs.map fun r ↦ (r.α, r.β)) Q
-  hC : ColsRep d (fun q x ↦ rdK (semXIR I L.tr s).M (L.colB + L.str * q + x)) Tc
-  hlo : lo ≤ L.B
-  hfr : ∀ x, regs ≤ x → x < lo → rd (semXIR I L.tr s).M x = rd s.M x
-
 /-- **The level's first `n` columns in `M` represent `U`** (`d + 1` coefficients a column). -/
 def RepAt (M : Mem) (L : LevelX) (d n : ℕ) {m : ℕ} (U : Tup E2 m) : Prop :=
   ∃ Tc : CT E2 m, RepT d Tc U ∧ ColsRepN d n (fun q x ↦ rdK M (L.colB + L.str * q + x)) Tc
-
-/-- **`levelX_back` from the machine inputs.** -/
-theorem levelX_run (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h d tb tS m J : ℕ} {nc : ℕ → ℕ} {nO lo : ℕ}
-    {dom : Fin (2 ^ h) ↪ E2} (hdom : ∀ j, dom j = algebraMap BF64 E2 (ptK j)) {rs : List (Rnd E2)}
-    {Q : Wd E2 (2 ^ h) (m + J)} {Tc : CT E2 m} (H : LvRun I i L s h d tb tS m J nc nO lo dom rs Q Tc)
-    {Ar : ℕ → ℕ} {t : ℕ} {W : Tup E2 (m + J) →ₗ[E2] E2} {σ : E2} {a : ℕ}
-    (hG : GoodRs dom Ar d J t rs Q W σ) (hch : ∀ s, t ≤ s → s + 1 < t + J → Ar s ≤ Ar (s + 1) - 1)
-    (ha : 0 < J → a ≤ Ar t - 1) (h3 : ∀ s, t ≤ s → s < t + J → d + 3 ≤ Ar s) {P : Tup E2 m}
-    (hR : RepT d Tc P) (hP : DegLE d P) (hA : aOut Ar a t J ≤ (agree dom P (foldsQ dom J rs Q)).card)
-    (hW : foldsW J rs W P = foldsC J rs σ) :
-    ∃ T : Tup E2 (m + J), DegLE d T ∧ a ≤ (agree dom T Q).card ∧ W T = σ ∧
-      RepAt (semXIR I (levelX i L) s).M L d nO T ∧ Inv (semXIR I (levelX i L) s).M ∧
-      (semXIR I (levelX i L) s).o = s.o ∧
-      ∀ x, regs ≤ x → x < lo → rd (semXIR I (levelX i L) s).M x = rd s.M x := by
-  obtain ⟨T, Tc', h1, h2, h3', h4, h5, h6, h7, h8⟩ := levelX_back I i L s nc H.hh hdom H.hN64 H.hB H.hE H.hNN H.hd
-    H.hcol H.hstr H.htb H.htS H.htr H.hlay H.hJ rs Q H.hT hG hch ha h3 H.hC hR hP hA hW
-  exact ⟨T, h2, h3', h4, ⟨Tc', h1, h5.mono H.hnc⟩, h6, h7.trans H.hO, fun x hx hlo ↦
-    (h8 x hx (lt_of_lt_of_le hlo H.hlo)).trans (H.hfr x hx hlo)⟩
-
-/-- **A round's threshold exceeds `d + 2`** (W1's `RoundOK`: `n·d < (A − 1)²`, with `1 ≤ d`, `d + 3 ≤ n`). -/
-theorem h3_of_round {n d A : ℕ} (h : n * d < (A - 1) * (A - 1)) (hd : 1 ≤ d) (hn : d + 3 ≤ n) : d + 3 ≤ A := by
-  by_contra hc
-  have h1 : A - 1 ≤ d + 1 := by omega
-  have h2 : (A - 1) * (A - 1) ≤ (d + 1) * (d + 1) := Nat.mul_self_le_mul_self h1
-  have h4 : (d + 1) * (d + 1) ≤ n * d := by nlinarith
-  omega
 
 section Steps
 
 variable {WI : WtIface E2} {I' : ChalIface E2} {εmax : ℝ≥0∞}
 
-/-- **The final level on the machine**: from the level's opening facts (rounds, final polynomial `fpoly sc`) and
-the machine's inputs with start columns representing `fpoly sc`. -/
-theorem fin_step (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h ℓ nO lo : ℕ} (V : FinLv E2 WI (2 ^ h) ℓ) {a : ℕ}
-    (hok : FinOK I' εmax V a) (hdom : ∀ j, V.Fv.dom j = algebraMap BF64 E2 (ptK j)) (hd1 : 1 ≤ V.Fv.d)
-    (w : WI.Wt (0 + ℓ)) (σ : E2) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (hw : V.WOK w) (rs : List (Rnd E2)) (sc : List E2)
-    (hG : GoodRs V.Fv.dom (fun t ↦ (V.par t).A) V.Fv.d ℓ V.t₀ rs (V.word (cs.take (V.i + 1))) (WI.den w) σ)
-    (hA : aOut (fun t ↦ (V.par t).A) a V.t₀ ℓ ≤
-      (agree V.Fv.dom (V.Fv.fpoly sc) (foldsQ V.Fv.dom ℓ rs (V.word (cs.take (V.i + 1))))).card)
-    (hC : V.WOK w → WI.den (wFolds WI ℓ rs w) (V.Fv.fpoly sc) = foldsC ℓ rs σ)
-    (hM : ∃ tb tS nc Tc, RepT V.Fv.d Tc (V.Fv.fpoly sc) ∧
-      LvRun I i L s h V.Fv.d tb tS 0 ℓ nc nO lo V.Fv.dom rs (V.word (cs.take (V.i + 1))) Tc) :
-    ∃ U : Tup E2 (0 + ℓ), DegLE V.Fv.d U ∧ a ≤ (agree V.Fv.dom U (V.word (cs.take (V.i + 1)))).card ∧
-      WI.den w U = σ ∧ RepAt (semXIR I (levelX i L) s).M L V.Fv.d nO U ∧ Inv (semXIR I (levelX i L) s).M ∧
-      (semXIR I (levelX i L) s).o = s.o ∧
-      ∀ x, regs ≤ x → x < lo → rd (semXIR I (levelX i L) s).M x = rd s.M x := by
-  obtain ⟨tb, tS, nc, Tc, hR, H⟩ := hM
-  have hC' := hC hw
-  rw [den_wFolds] at hC'
-  exact levelX_run I i L s hdom H hG hok.hchain hok.ha
-    (fun t h1 h2 ↦ h3_of_round (hok.hpar t h1 h2).1 hd1 (H.hh ▸ H.hd)) hR (V.Fv.fdeg sc) hA hC'
-
-/-- **A mid level on the machine**: from the level's opening facts (rounds, `TailFacts` of the tail `o`), a tuple
-`U` of the next level satisfying the next claim, and the machine's inputs with start columns representing
-`cand o.hi U`. -/
-theorem mid_step (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h ℓ n' ℓ' nO lo : ℕ}
-    (M : MidLv E2 WI (2 ^ h) ℓ n' ℓ') (rest : Lad E2 WI n' ℓ') {a : ℕ}
-    (hok : MidOK I' εmax M a rest.i rest.dom rest.d rest.WOK) (hdom : ∀ j, M.L.dom j = algebraMap BF64 E2 (ptK j))
-    (hd1 : 1 ≤ M.L.d) (w : WI.Wt (0 + ℓ)) (σ : E2) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (hw : M.WOK w)
-    (rs : List (Rnd E2)) (o : TailOut E2 M.L.ko M.L.t (2 ^ h))
-    (hG : GoodRs M.L.dom (fun t ↦ (M.par t).A) M.L.d ℓ M.t₀ rs (M.word (cs.take (M.i + 1))) (WI.den w) σ)
-    (htf : TailFacts M.L (foldsQ M.L.dom ℓ rs (M.word (cs.take (M.i + 1)))) (rest.word (cs.take (M.i + 2)))
-      (WI.den (wFolds WI ℓ rs w)) (foldsC ℓ rs σ) (aOut (fun t ↦ (M.par t).A) a M.t₀ ℓ) M.A' o)
-    (U : Tup E2 (0 + ℓ')) (hU : DegLE rest.d U)
-    (hUa : M.A' ≤ (agree rest.dom U (rest.word (cs.take (rest.i + 1)))).card)
-    (hUw : WI.den (M.wGlue (wFolds WI ℓ rs w) o) U = gluedC (foldsC ℓ rs σ) o.y o.lam o.c)
-    (hM : ∃ tb tS nc Tc, RepT M.L.d Tc (M.L.cand o.hi U) ∧
-      LvRun I i L s h M.L.d tb tS 0 ℓ nc nO lo M.L.dom rs (M.word (cs.take (M.i + 1))) Tc) :
-    ∃ U₀ : Tup E2 (0 + ℓ), DegLE M.L.d U₀ ∧ a ≤ (agree M.L.dom U₀ (M.word (cs.take (M.i + 1)))).card ∧
-      WI.den w U₀ = σ ∧ RepAt (semXIR I (levelX i L) s).M L M.L.d nO U₀ ∧ Inv (semXIR I (levelX i L) s).M ∧
-      (semXIR I (levelX i L) s).o = s.o ∧
-      ∀ x, regs ≤ x → x < lo → rd (semXIR I (levelX i L) s).M x = rd s.M x := by
-  obtain ⟨-, htb, hc⟩ := htf
-  rw [hok.den_wGlue w hw rs o, hc] at hUw
-  have hi : rest.i + 1 = M.i + 2 := by rw [hok.hi']
-  rw [hi, hok.hdom'] at hUa
-  rw [hok.hd'] at hU
-  obtain ⟨hq, hA⟩ := htb U ((mem_tupleList _ _ _ _ _).mpr ⟨hU, hUa⟩) hUw
-  have hq0 := congrFun hq 0
-  simp only [coefQ, Fin.cons_zero, Pi.zero_apply] at hq0
-  have hWc : WI.den (wFolds WI ℓ rs w) (M.L.cand o.hi U) = foldsC ℓ rs σ := by
-    rw [TailIface.cand, map_add, hok.hWH w hw rs o.hi, add_zero]
-    exact sub_eq_zero.mp hq0
-  rw [den_wFolds] at hWc
-  obtain ⟨tb, tS, nc, Tc, hR, H⟩ := hM
-  exact levelX_run I i L s hdom H hG hok.hchain hok.ha
-    (fun t h1 h2 ↦ h3_of_round (hok.hpar t h1 h2).1 hd1 (H.hh ▸ H.hd)) hR (M.L.cand_deg U o.hi hU) hA hWc
-
 end Steps
-
-/-! ## The machine's inputs, tied to the opening's log -/
-
-/-- **A mid level's runs** on the log `l`: the rounds return `rs`, the tail returns `o`, the rest is `l'`. -/
-def RunMid {n ℓ n' ℓ' : ℕ} (M : MidLv E2 WtE n ℓ n' ℓ') (l : List Ev) (rs : List (Rnd E2))
-    (o : TailOut E2 M.L.ko M.L.t n) (l' : List Ev) : Prop :=
-  ∃ l₁ l₃, l = l₁ ++ (l₃ ++ l') ∧ (roundsP chalE2 M.g ℓ).after l₁ = some (.ret rs) ∧
-    (tailP M.L chalE2 M.ht M.wd M.i M.gO M.gQ (M.vals rs)).after l₃ = some (.ret o)
-
-/-- **The final level's runs** on the log `l`: the rounds return `rs`, the final scalars are `sc`. -/
-def RunFin {n ℓ : ℕ} (V : FinLv E2 WtE n ℓ) (l : List Ev) (rs : List (Rnd E2)) (sc : List E2) : Prop :=
-  ∃ l₁ l₃ l₄, l = l₁ ++ (l₃ ++ l₄) ∧ (roundsP chalE2 V.g ℓ).after l₁ = some (.ret rs) ∧
-    (readFs chalE2 V.Fv.nf).after l₃ = some (.ret sc)
-
-/-- **The heap below `b` is the front's**: `s` agrees with `s₀` on `[regs, b)`. -/
-def Agree (s₀ s : St) (b : ℕ) : Prop := ∀ x, regs ≤ x → x < b → rd s.M x = rd s₀.M x
-
-/-- **A mid level's machine inputs** at state `s` (after the next level `Lp`) for the rounds `rs` and the tail `o`:
-for every tuple `U` the next level's first `nP` columns represent (degree `d'`), if the heap below `b` is still the
-front's (`s₀`) and `Inv` holds, the level's transition (with the glue) starts from columns representing `cand o.hi U` and keeps the
-heap below `lo`. -/
-def GlueIn (I : Array Word) (k : ℕ) (L Lp : LevelX) (s₀ : St) (b lo : ℕ) (s : St) {h ℓ n' ℓ' : ℕ}
-    (M : MidLv E2 WtE (2 ^ h) ℓ n' ℓ') (d' nP nO : ℕ) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word))
-    (rs : List (Rnd E2)) (o : TailOut E2 M.L.ko M.L.t (2 ^ h)) : Prop :=
-  ∀ U : Tup E2 (0 + ℓ'), RepAt s.M Lp d' nP U → Agree s₀ s b → Inv s.M → ∃ tb tS nc Tc, RepT M.L.d Tc (M.L.cand o.hi U) ∧
-    LvRun I k L s h M.L.d tb tS 0 ℓ nc nO lo M.L.dom rs (M.word (cs.take (M.i + 1))) Tc
-
-/-- **The final level's machine inputs** at state `s` for the rounds `rs` and the final scalars `sc`. -/
-def FinIn (I : Array Word) (k : ℕ) (L : LevelX) (lo : ℕ) (s : St) {h ℓ : ℕ} (V : FinLv E2 WtE (2 ^ h) ℓ) (nO : ℕ)
-    (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (rs : List (Rnd E2)) (sc : List E2) : Prop :=
-  ∃ tb tS nc Tc, RepT V.Fv.d Tc (V.Fv.fpoly sc) ∧
-    LvRun I k L s h V.Fv.d tb tS 0 ℓ nc nO lo V.Fv.dom rs (V.word (cs.take (V.i + 1))) Tc
-
-/-- **The state after the first `j` levels** of `descX6` (levels `3, …, 4 − j`). -/
-def lvRun (I : Array Word) (Lv : ℕ → LevelX) (s₀ : St) : ℕ → St
-  | 0 => s₀
-  | j + 1 => semXIR I (levelX (2 - j) (Lv (2 - j))) (lvRun I Lv s₀ j)
-
-/-- **The descent's machine inputs at `P18`** (the front's words and challenges, the levels and their glue): for
-every decomposition of the opening's log `l` into the levels' runs, each level's inputs at the state the levels below
-leave, given that the heap below `b` is still the front's; levels 4–1 keep the heap below `b`, level 0 leaves `n₀`
-columns. -/
-def Mach (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St)
-    (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev) : Prop :=
-  ∀ rs0 o0 l1 rs1 o1 l2 rs2 sc,
-    RunMid mid0 l rs0 o0 l1 → RunMid mid1 l1 rs1 o1 l2 → RunFin finD l2 rs2 sc →
-    FinIn I 2 (Lv 2) b (lvRun I Lv s₀ 0) finD (2 * 2 ^ 5) cs rs2 sc ∧
-    GlueIn I 1 (Lv 1) (Lv 2) s₀ b b (lvRun I Lv s₀ 1) mid1 finD.Fv.d (2 * 2 ^ 5) (2 * 2 ^ 4) cs rs1 o1 ∧
-    GlueIn I 0 (Lv 0) (Lv 1) s₀ b 0 (lvRun I Lv s₀ 2) mid0 mid1.L.d (2 * 2 ^ 4) n₀ cs rs0 o0
-
-theorem Agree.step {s₀ s s' : St} {b : ℕ} (h : Agree s₀ s b)
-    (hf : ∀ x, regs ≤ x → x < b → rd s'.M x = rd s.M x) : Agree s₀ s' b :=
-  fun x hx hb ↦ (hf x hx hb).trans (h x hx hb)
-
-/-! ## The chain -/
-
-/-- Chain the final level and two intermediate levels on the extractor's machine. -/
-theorem chainD (I : Array Word) (Lv : ℕ → LevelX) (n₀ b : ℕ) (s₀ : St) (cl : StackClaim6)
-    (hma : cl.Multiaffine 22) (cs : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word)) (l : List Ev)
-    (hs : OpenSem WtE chalE2 ladD (w₀ cl) cl.2 (532601 - 5) cs l) (hM : Mach I Lv n₀ b s₀ cs l) :
-    ∃ U : Tup E2 (0 + 5), DegLE (2 ^ 17 - 1 + 5) U ∧
-      532601 - 5 ≤ (agree (domE 21 (by norm_num)) U (wordE true 0 (0 + 5) 21 cs)).card ∧
-      WtE.den (w₀ cl) U = cl.2 ∧ RepAt (lvRun I Lv s₀ 3).M (Lv 0) (2 ^ 17 - 1 + 5) n₀ U ∧
-      Inv (lvRun I Lv s₀ 3).M ∧ (lvRun I Lv s₀ 3).o = s₀.o := by
-  obtain ⟨k0, k1, k2⟩ := ladD_ok
-  have hw0 : mid0.WOK (w₀ cl) := ⟨rfl, MA_w₀ cl hma⟩
-  obtain ⟨rs0, a0, b0, e0, hr0, hG0, o0, c0, l1, f0, ho0, htf0, hs1⟩ := hs
-  obtain ⟨rs1, a1, b1, e1, hr1, hG1, o1, c1, l2, f1, ho1, htf1, hs2⟩ := hs1
-  obtain ⟨rs2, a2, b2, e2, hr2, hG2, sc, c2, d2, f2, hsc, hA2, hC2⟩ := hs2
-  obtain ⟨m2, m1, m0⟩ := hM rs0 o0 l1 rs1 o1 l2 rs2 sc
-    ⟨a0, c0, by rw [e0, f0], hr0, ho0⟩ ⟨a1, c1, by rw [e1, f1], hr1, ho1⟩
-    ⟨a2, c2, d2, by rw [e2, f2], hr2, hsc⟩
-  have hw1 := k0.hglue _ hw0 rs0 o0
-  have hw2 := k1.hglue _ hw1 rs1 o1
-  have g0 : Agree s₀ (lvRun I Lv s₀ 0) b := fun _ _ _ ↦ rfl
-  obtain ⟨U2, hU2, hA2', hW2, hR2, hI2, hO2, hF2⟩ := fin_step I 2 (Lv 2) (lvRun I Lv s₀ 0) finD k2 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ 8 - 1 + 5; norm_num) _ _ cs hw2 rs2 sc hG2 hA2 hC2 m2
-  have g1 : Agree s₀ (lvRun I Lv s₀ 1) b := g0.step hF2
-  obtain ⟨U1, hU1, hA1', hW1, hR1, hI1, hO1, hF1⟩ := mid_step I 1 (Lv 1) (lvRun I Lv s₀ 1) mid1 _ k1 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (12 + 1) - 1 + 4; norm_num) _ _ cs hw1 rs1 o1 hG1 htf1 U2 hU2 hA2' hW2 (m1 U2 hR2 g1 hI2)
-  have g2 : Agree s₀ (lvRun I Lv s₀ 2) b := g1.step hF1
-  obtain ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0, -⟩ := mid_step I 0 (Lv 0) (lvRun I Lv s₀ 2) mid0 _ k0 (fun _ ↦ rfl)
-    (by show 1 ≤ 2 ^ (16 + 1) - 1 + 5; norm_num) (w₀ cl) cl.2 cs hw0 rs0 o0 hG0 htf0 U1 hU1 hA1'
-    hW1 (m0 U1 hR1 g2 hI1)
-  have e : mid0.word (cs.take (mid0.i + 1)) = wordE true 0 (0 + 5) 21 cs := ladD_word_take cs
-  rw [e] at hA0'
-  exact ⟨U0, hU0, hA0', hW0, hR0, hI0, hO0.trans (hO1.trans hO2)⟩
 
 end Lvm6.X
 
@@ -371,8 +61,6 @@ section ScopeLvm6XLv18
 -- 1–4, `LevelSz`, `sizeIR ≤ 2^19`, **`DescOk6`** (directly: level 0's 191 columns exceed `lns 0 = 130`, so `LevelOk 0`
 -- fails — `not_levelOk_0` — but the whole descent is within `descCost6 + 2^43`), the layout facts `levelX_cols`
 -- and `glueIR_cols` need, and `GrpsOK` from X9's tables and the agreement fact (`grpsOK`). New.
-
-
 
 /-!
 # The descent (at `P17`: heights `ht6 = 20 … 16`, `kapD = 18, 14, 10, 6, 2`)
@@ -398,80 +86,7 @@ namespace Lvm6.X
 
 open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset
 
-/-! ## Parameters -/
-
-/-- Level `i`'s message variables (W1's `ladD`). -/
-def kapD : ℕ → ℕ
-  | 0 => 17
-  | 1 => 13
-  | 2 => 8
-  | 3 => 6
-  | _ => 2
-
-/-- Level `i`'s fold rounds. -/
-def rndD : ℕ → ℕ
-  | 0 => 5
-  | 2 => 5
-  | _ => 4
-
-/-- Level `i`'s degree `2^κ − 1 + ℓ`. -/
-def dD (i : ℕ) : ℕ := 2 ^ kapD i - 1 + rndD i
-
-/-! ## The layout -/
-
-/-- Buffer `k` of level `i` (`bsz (ht6 i) 0 (rndD i) k` words). -/
-def bfD : ℕ → ℕ → ℕ
-  | 0, k => [536870912, 1073741824, 1342177280, 1476395008, 469762048, 503316480].getD k 0
-  | 1, k => [268435456, 331350016, 348127232, 356515840, 360710144].getD k 0
-  | 2, k => [301989888, 407900224, 416288832, 420483136, 422580288, 423628864].getD k 0
-  | 3, k => [318767104, 446177408, 450371712, 452468864, 453517440].getD k 0
-  | _, k => [327155712, 465318080, 467415232, 468463808, 468988096].getD k 0
-
-/-- The loaders' table. -/
-def tbD : ℕ → ℕ
-  | 0 => 528482304
-  | 1 => 362807296
-  | 2 => 424153152
-  | 3 => 454041728
-  | _ => 469250240
-
-/-- The builder's table. -/
-def tSD (i : ℕ) : ℕ := tbD i + 16
-
-/-- The decoder's scratch. -/
-def BD : ℕ → ℕ
-  | 0 => 1543503872
-  | 1 => 362807360
-  | 2 => 424153216
-  | 3 => 454041792
-  | _ => 469250304
-
-/-- The columns. -/
-def colBD : ℕ → ℕ
-  | 0 => 1610612736
-  | 1 => 374345792
-  | 2 => 429400192
-  | 3 => 456929472
-  | _ => 470696192
-
-/-- The column stride. -/
-def strD (i : ℕ) : ℕ := 2 ^ ht6 i
-
 /-! ## The groups -/
-
-/-- A group of level `i`: `nr` rounds of `n` columns, the builder's lane bound `K`. -/
-def grpD (i nr n K : ℕ) : GroupX :=
-  ⟨sbIR (ht6 i + 1) (ht6 i) (BD i) (colBD i) (strD i) (dD i) (tSD i) K, ldF (tbD i) (BD i) (ht6 i), nr, n,
-    dD i + 3⟩
-
-/-- Level `i`'s groups. -/
-def gsD : ℕ → List GroupX
-  | 0 => [grpD 0 1 4 2, grpD 0 1 8 4, grpD 0 1 16 8, grpD 0 1 32 16, grpD 0 1 64 32]
-  | 2 => [grpD 2 5 64 32]
-  | i => [grpD i 4 32 16]
-
-/-- The columns at round `r` of level `i`. -/
-def ncD (_ r : ℕ) : ℕ := 2 * 2 ^ r
 
 /-- **The cells the front fills**: the challenge pairs `ch i k` (W1's `(α, β)` of round `k` of level `i`, two `E2`),
 the high parts `hi i` (`E2` scalar `k` at `hi i + 2k`), the final scalars `s`. -/
@@ -479,235 +94,6 @@ structure FrontA where
   ch : ℕ → ℕ → ℕ
   hi : ℕ → ℕ
   s : ℕ
-
-/-- **The levels** (`P17`): level 0 glues level 1's columns and expands the committed rows; levels 1–3 glue the
-next level's columns; level 4 starts from `s`. -/
-def LvD (F : FrontA) : ℕ → LevelX
-  | 0 => ⟨tr0M (kapD 1) 4 (colBD 1) (strD 1) (F.hi 0) (colBD 0) (strD 0) (ht6 0) (wB6 0) (bfD 0) (F.ch 0)
-      (tbD 0) (tSD 0), gsD 0, BD 0, colBD 0, strD 0⟩
-  | 2 => ⟨trF (kapD 2) 5 F.s (colBD 2) (strD 2) (ht6 2) (bfD 2) (F.ch 2) (tbD 2) (tSD 2), gsD 2, BD 2,
-      colBD 2, strD 2⟩
-  | i => ⟨trM (kapD (i + 1)) (rndD (i + 1)) 4 (colBD (i + 1)) (strD (i + 1)) (F.hi i) (colBD i) (strD i) (ht6 i) (bfD i)
-      (F.ch i) (tbD i) (tSD i), gsD i, BD i, colBD i, strD i⟩
-
-/-- **The level-0 map**: stack half-slot `m` from level 0's column `2m` (lane `m`, real part). -/
-def finX : XIR := finIR (fun m ↦ colBD 0 + strD 0 * (2 * m)) 32
-
-/-! ## Groups and levels within budget -/
-
-theorem dD_le {i : ℕ} (hi : i < 3) : dD i + 3 ≤ 2 ^ ht6 i := by
-  interval_cases i <;> decide +kernel
-
-theorem sbPart {i : ℕ} (hi : i < 3) (B colB str tS K n : ℕ) (hK : K ≤ n) (hK64 : K < 2 ^ 64) :
-    LoopPart (sbIR (ht6 i + 1) (ht6 i) B colB str (dD i) tS K) (sbCap i n) where
-  wf := wf_sbIR ..
-  noLoopT := noLoopT_sbIR ..
-  outs t := outs_sbIR _ _ _ _ _ _ _ _ t
-  cost t := by
-    have hd := dD_le hi
-    have h21 := ht6_le i
-    have hp : 2 ^ ht6 i ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) h21
-    have e21 : (2 : ℕ) ^ 21 = 2097152 := by norm_num
-    have e64 : (2 : ℕ) ^ 64 = 18446744073709551616 := by norm_num
-    rw [cost_sbIR _ _ _ _ _ _ _ _ t (by omega) (lt_of_le_of_lt hp (by norm_num)) (by omega) hK64]
-    have h1 := sbCost_le (K := K) h21 (show dD i + 1 ≤ 2 ^ ht6 i by omega)
-    have h2 := Nat.mul_le_mul_right (2 ^ (ht6 i + 13)) hK
-    simp only [sbCap]
-    omega
-  low := allBelow_sbIR ..
-
-theorem grpOk {i : ℕ} (hi : i < 3) (nr n K : ℕ) (hK : K ≤ n) (hK64 : K < 2 ^ 64) (hn : n ≤ lns i) :
-    GroupOk i (grpD i nr n K) :=
-  ⟨sbPart hi _ _ _ _ K n hK hK64, ⟨ldF_part _ _ (ht6_le i), allBelow_ldF ..⟩, dD_le hi, hn⟩
-
-theorem groupOk {i : ℕ} (hi : i < 3) : ∀ g ∈ gsD i, GroupOk i g := by
-  intro g hg
-  interval_cases i <;> simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-  · rcases hg with rfl | rfl | rfl | rfl | rfl <;>
-      exact grpOk (by decide) _ _ _ (by norm_num) (by norm_num) (by simp [lns])
-  · subst hg
-    exact grpOk (by decide) _ _ _ (by norm_num) (by norm_num) (by decide)
-  · subst hg
-    exact grpOk (by decide) _ _ _ (by norm_num) (by norm_num) (by decide)
-
-theorem trPart (F : FrontA) {i : ℕ} (hi : i < 3) : PartOk (LvD F i).tr trCap := by
-  interval_cases i
-  · exact tr0M_part _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide) (by norm_num) (by decide)
-  · exact trM_part _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide) (by decide) (by decide) (by decide)
-  · exact trF_part _ _ _ _ _ _ _ _ _ _ (by decide) (by norm_num) (by decide)
-
-/-- **`LevelOk` at levels 1–4.** -/
-theorem levelOk (F : FrontA) {i : ℕ} (h1 : 1 ≤ i) (hi : i < 3) : LevelOk i (LvD F i) := by
-  refine ⟨trPart F hi, ?_, ?_, ?_, ?_⟩
-  · have := groupOk hi
-    interval_cases i <;> exact this
-  all_goals interval_cases i <;> simp [LvD, gsD, grpD, rds, lns]
-
-/-- Level 0's columns: `4 + 8 + 16 + 32 + 64 = 124`. -/
-theorem lanesD_0 (F : FrontA) : ((LvD F 0).gs.map fun g ↦ g.nr * g.n).sum = 124 := by
-  simp [LvD, gsD, grpD]
-
-/-! ## Sizes -/
-
-theorem sizeIR_finIR (src : ℕ → ℕ) : ∀ k, sizeIR (finIR src k) = 1 + 31 * k
-  | 0 => rfl
-  | k + 1 => by
-    simp only [finIR, sizeIR, sizeIR_finIR src k]
-    rw [show sizeIR (mcpIR stride6 (src k) 1 (colB6 + k * stride6)) = 30 from rfl]
-    ring
-
-theorem levelSz (F : FrontA) {i : ℕ} (hi : i < 3) : LevelSz i (LvD F i) := by
-  have hsb : ∀ g ∈ gsD i, sizeIR g.sb ≤ sbSz := by
-    intro g hg
-    have e1 : sizeIR (wtabNIR (ht6 i + 1) (tbA' (BD i) (ht6 i))) ≤ 8000 := by
-      interval_cases i <;> decide +kernel
-    have e2 : sizeIR (fwdNIR (ht6 i + 1) (ht6 i) (tbA' (BD i) (ht6 i))) ≤ 7000 := by
-      interval_cases i <;> decide +kernel
-    have key : ∀ K, sizeIR (sbIR (ht6 i + 1) (ht6 i) (BD i) (colBD i) (strD i) (dD i) (tSD i) K) ≤ sbSz :=
-      fun K ↦ by
-        have := sizeIR_sbIR_le (ht6 i + 1) (ht6 i) (BD i) (colBD i) (strD i) (dD i) (tSD i) K
-        simp only [sbSz]; omega
-    interval_cases i
-    · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl | rfl | rfl | rfl <;> exact key _
-    · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      subst hg; exact key _
-    · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      subst hg; exact key _
-  have hld : ∀ g ∈ gsD i, sizeIR g.ld ≤ ldSz := by
-    intro g hg
-    have key : sizeIR (ldF (tbD i) (BD i) (ht6 i)) ≤ ldSz := by rw [sizeIR_ldF]; simp only [ldSz]; norm_num
-    interval_cases i
-    · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl | rfl | rfl | rfl <;> exact key
-    · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      subst hg; exact key
-    · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-      subst hg; exact key
-  interval_cases i
-  · exact ⟨sizeIR_tr0M_le _ _ _ _ _ _ _ _ _ _ _ _ _ (by norm_num), hsb, hld, by simp [LvD, gsD, gCap]⟩
-  · exact ⟨sizeIR_trM_le _ _ _ _ _ _ _ _ _ _ _ _ _ (by decide) (by decide), hsb, hld, by simp [LvD, gsD, gCap]⟩
-  · exact ⟨sizeIR_trF_le _ _ _ _ _ _ _ _ _ _ (by norm_num), hsb, hld, by simp [LvD, gsD, gCap]⟩
-
-/-- **The descent fits `2^19` statements** (`P17`). -/
-theorem sizeIR_desc (F : FrontA) : sizeIR (descX6 (LvD F) finX) ≤ 2 ^ 19 :=
-  sizeIR_descX6_le (fun i hi ↦ levelSz F hi) (by rw [finX, sizeIR_finIR]; simp only [finSz]; norm_num)
-
-theorem sizeIR_desc_tight (F : FrontA) : sizeIR (descX6 (LvD F) finX) ≤ 340000 := by
-  have h0 := sizeIR_levelX_le (levelSz F (i := 0) (by norm_num))
-  have h1 := sizeIR_levelX_le (levelSz F (i := 1) (by norm_num))
-  have h2 := sizeIR_levelX_le (levelSz F (i := 2) (by norm_num))
-  simp only [gCap, trSz] at h0 h1 h2
-  have hf : sizeIR finX ≤ 2 ^ 13 := by rw [finX, sizeIR_finIR]; norm_num
-  rw [descX6, sizeIR_seq, sizeIR_seq, sizeIR_seq]
-  omega
-
-/-! ## `DescOk6` -/
-
-theorem levelX_struct' {i : ℕ} {L : LevelX} (htr : PartOk L.tr trCap) (hg : ∀ g ∈ L.gs, GroupOk i g) :
-    WF (levelX i L) ∧ NoLoopT (levelX i L) ∧ ∀ t, outs (levelX i L) t = 0 := by
-  obtain ⟨a, b, c⟩ := groupsX_struct i L.B L.colB L.str L.gs hg
-  exact ⟨⟨htr.wf, by simp +decide [WF], a⟩, ⟨htr.noLoopT, trivial, b⟩,
-    fun t ↦ by simp only [levelX, outs, htr.outs, c, Nat.add_zero]⟩
-
-/-- A level's cost from its actual rounds and columns (no `LevelOk` needed). -/
-theorem cost_levelX_le' {i : ℕ} {L : LevelX} (htr : PartOk L.tr trCap) (hg : ∀ g ∈ L.gs, GroupOk i g)
-    (hnr : ∀ g ∈ L.gs, g.nr ≤ rds i) (t : ℕ) :
-    cost (levelX i L) t ≤ trCap + 4 +
-      (L.gs.map GroupX.nr).sum * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
-        (L.gs.map fun g ↦ g.nr * g.n).sum * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 +
-          13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 11 * L.gs.length := by
-  have h1 := cost_groupsX_le i L.B L.colB L.str t L.gs fun g hg' ↦ ⟨hg g hg', hnr g hg'⟩
-  have h4 := htr.cost t
-  have e : cost (.blk [.const rRd 0]) t = 1 := rfl
-  simp only [levelX, cost] at e ⊢
-  omega
-
-/-- A level's bound at its actual rounds `R`, columns `Ln` and groups `G` (`cost_levelX_le'`). -/
-def lvB (i R Ln G : ℕ) : ℕ :=
-  trCap + 4 + R * (lamCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + 2 ^ 27 + 23) +
-    Ln * (laneCost (ht6 i + 1) (ht6 i) (2 ^ ht6 i) + ldCap + 25 + 13 * 2 ^ ht6 i + 2 ^ (ht6 i + 13)) + 11 * G
-
-/-- The numbers: five levels at their actual rounds and columns, and `fin`, within `descCost6 + 2^43`. -/
-theorem budgetD :
-    lvB 0 5 124 5 + lvB 1 4 128 1 + lvB 2 5 320 1 + finCap + 3 ≤
-      descCost6 + 2 ^ 43 := by
-  simp only [lvB, descCost6, descLvl, rds, lns, ht6, lamCost, laneCost, treeC, levelC, parentC, bflyC, fwdC, wtabC,
-    trCap, ldCap, finCap]
-  norm_num
-
-theorem nrD {i : ℕ} (hi : i < 3) : ∀ g ∈ gsD i, g.nr ≤ rds i := by
-  intro g hg
-  interval_cases i
-  · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-    rcases hg with rfl | rfl | rfl | rfl | rfl <;> simp [grpD, rds]
-  · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-    subst hg; simp [grpD, rds]
-  · simp only [gsD, List.mem_cons, List.not_mem_nil, or_false] at hg
-    subst hg; simp [grpD, rds]
-
-theorem cost_descX6 (L : ℕ → LevelX) (fin : XIR) (t : ℕ) : cost (descX6 L fin) t =
-    cost (levelX 2 (L 2)) t + (cost (levelX 1 (L 1)) t +
-      (cost (levelX 0 (L 0)) t + cost fin t + 1) + 1) + 1 := rfl
-
-/-- **`DescOk6` of the descent** (`P17`). -/
-theorem descOk6 (F : FrontA) : DescOk6 (descX6 (LvD F) finX) := by
-  have hg : ∀ i < 3, ∀ g ∈ (LvD F i).gs, GroupOk i g := fun i hi ↦ by
-    have := groupOk hi; interval_cases i <;> exact this
-  have hn : ∀ i < 3, ∀ g ∈ (LvD F i).gs, g.nr ≤ rds i := fun i hi ↦ by
-    have := nrD hi; interval_cases i <;> exact this
-  obtain ⟨w2, n2, o2⟩ := levelX_struct' (trPart F (i := 2) (by norm_num)) (hg 2 (by norm_num))
-  obtain ⟨w1, n1, o1⟩ := levelX_struct' (trPart F (i := 1) (by norm_num)) (hg 1 (by norm_num))
-  obtain ⟨w0, n0, o0⟩ := levelX_struct' (trPart F (i := 0) (by norm_num)) (hg 0 (by norm_num))
-  have hf := finIR_part32 (fun m ↦ colBD 0 + strD 0 * (2 * m))
-  refine ⟨⟨w2, w1, w0, hf.wf⟩, ⟨n2, n1, n0, hf.noLoopT⟩, fun t ↦ ?_, fun t ↦ ?_⟩
-  · have of : outs finX t = 0 := hf.outs t
-    simp only [descX6, outs, o2, o1, o0, of]
-  · have c0 : cost (levelX 0 (LvD F 0)) t ≤ lvB 0 5 124 5 := by
-      have h := cost_levelX_le' (trPart F (i := 0) (by norm_num)) (hg 0 (by norm_num)) (hn 0 (by norm_num)) t
-      have e1 : ((LvD F 0).gs.map GroupX.nr).sum = 5 := by simp [LvD, gsD, grpD]
-      have e2 : ((LvD F 0).gs.map fun g ↦ g.nr * g.n).sum = 124 := by simp [LvD, gsD, grpD]
-      have e3 : (LvD F 0).gs.length = 5 := by simp [LvD, gsD]
-      rw [e1, e2, e3] at h
-      exact h
-    have c1 : cost (levelX 1 (LvD F 1)) t ≤ lvB 1 4 128 1 := by
-      have h := cost_levelX_le' (trPart F (i := 1) (by norm_num)) (hg 1 (by norm_num)) (hn 1 (by norm_num)) t
-      have e1 : ((LvD F 1).gs.map GroupX.nr).sum = 4 := by simp [LvD, gsD, grpD]
-      have e2 : ((LvD F 1).gs.map fun g ↦ g.nr * g.n).sum = 128 := by simp [LvD, gsD, grpD]
-      have e3 : (LvD F 1).gs.length = 1 := by simp [LvD, gsD]
-      rw [e1, e2, e3] at h
-      exact h
-    have c2 : cost (levelX 2 (LvD F 2)) t ≤ lvB 2 5 320 1 := by
-      have h := cost_levelX_le' (trPart F (i := 2) (by norm_num)) (hg 2 (by norm_num)) (hn 2 (by norm_num)) t
-      have e1 : ((LvD F 2).gs.map GroupX.nr).sum = 5 := by simp [LvD, gsD, grpD]
-      have e2 : ((LvD F 2).gs.map fun g ↦ g.nr * g.n).sum = 320 := by simp [LvD, gsD, grpD]
-      have e3 : (LvD F 2).gs.length = 1 := by simp [LvD, gsD]
-      rw [e1, e2, e3] at h
-      exact h
-    have cf : cost finX t ≤ finCap := hf.cost t
-    have hb := budgetD
-    rw [cost_descX6]
-    omega
-
-/-! ## Layout facts -/
-
-/-- **The layout facts** `levelX_cols` and `groupSem_L` need, at every level. -/
-theorem layoutD {i : ℕ} (hi : i < 3) :
-    ht6 i + 1 ≤ 64 ∧ regs ≤ BD i ∧ fdEnd (BD i) (ht6 i) < 2 ^ 64 ∧
-      (ht6 i + 1) * (ht6 i + 1) ≤ 8 * 2 ^ ht6 i ∧ dD i + 3 ≤ 2 ^ ht6 i ∧ fdEnd (BD i) (ht6 i) ≤ colBD i ∧
-      2 ^ ht6 i ≤ strD i ∧ regs ≤ tbD i ∧ regs ≤ tSD i ∧ tbD i + 2 * rndD i ≤ tSD i ∧
-      tSD i + 2 * rndD i + 1 < BD i ∧ colBD i + strD i * 64 ≤ 2 ^ 31 := by
-  interval_cases i <;> decide +kernel
-
-/-- **The glue's layout facts** at levels 0–3 (from level `i + 1`'s columns): `κ_i = 4 + κ_{i+1}`, the start
-columns' two rows hold `2^κ + ℓ` coefficients, the regions are disjoint and inside `2^31`. -/
-theorem glueLay {i : ℕ} (hi : i < 2) :
-    kapD i = rndD (i + 1) + kapD (i + 1) ∧ regs ≤ colBD i ∧ regs ≤ colBD (i + 1) ∧
-      2 ^ (rndD (i + 1) + kapD (i + 1)) + rndD i ≤ strD i ∧ 2 ^ kapD (i + 1) ≤ strD (i + 1) ∧
-      colBD i + 3 * strD i < 2 ^ 64 ∧ colBD (i + 1) + strD (i + 1) * (2 * 2 ^ rndD (i + 1)) < 2 ^ 64 ∧
-      colBD i + 2 * strD i ≤ 2 ^ 31 ∧
-      (colBD i + 2 * strD i ≤ colBD (i + 1) ∨ colBD (i + 1) + strD (i + 1) * (2 * 2 ^ rndD (i + 1)) ≤ colBD i) := by
-  interval_cases i <;> decide +kernel
 
 /-! ## `GrpsOK` from X9's tables -/
 
@@ -734,56 +120,9 @@ theorem grpOK_of {M₀ : Mem} {N ℓ B colB str d tb tS J : ℕ} {bf : ℕ → �
   · have := Nat.mul_le_mul_left (2 * 2 ^ (1 + (r + j))) (show p ≤ 2 ^ ℓ - 1 by omega)
     omega
 
-/-- **`GrpsOK` at every level** from X9's round tables (`TabW`, as `trIR_sem` leaves them), a heap of at least
-`2^31` words, and the agreement fact (each round's list has `d + 3` positions). -/
-theorem grpsOK {i : ℕ} (hi : i < 3) {M₀ : Mem} (C₀ : ℕ → ℕ → BF64) {sz : ℕ} (hsz : 2 ^ 31 ≤ sz)
-    (hT : TabW M₀ (rndD i) 0 (tbD i) (tSD i) (bfD i) (rndD i))
-    (hL : ∀ r < rndD i, (sbList M₀ (ht6 i + 1) (ht6 i) (dD i) (tSD i) r
-      (colsL M₀ (ht6 i + 1) (ht6 i) (dD i) (tbD i) (tSD i) C₀ r)).length = dD i + 3) :
-    GrpsOK M₀ (ht6 i + 1) (ht6 i) (BD i) (colBD i) (strD i) (dD i) (tbD i) (tSD i) C₀ (ncD i) sz
-      (gsD i) 0 := by
-  have hbf : ∀ k ≤ rndD i, bfD i k < 2 ^ 64 := fun k hk ↦ by
-    interval_cases i <;> simp only [rndD] at hk <;> interval_cases k <;> decide +kernel
-  have hR : rndD i < 63 := by interval_cases i <;> decide +kernel
-  have hL' : ∀ r j, r + j < rndD i → (sbList M₀ (ht6 i + 1) (ht6 i) (dD i) (tSD i) (r + j)
-      (colsL M₀ (ht6 i + 1) (ht6 i) (dD i) (tbD i) (tSD i) C₀ (r + j))).length = dD i + 3 :=
-    fun r j h ↦ hL (r + j) h
-  interval_cases i
-  · simp only [gsD, GrpsOK]
-    refine ⟨?_, ?_, ?_, ?_, ?_, trivial⟩ <;>
-      refine grpOK_of hT hbf hR rfl rfl rfl (by decide) (by decide) (le_trans (by decide) hsz) (by decide)
-        (fun j hj ↦ ?_) (fun j hj ↦ hL' _ _ (by simp only [grpD, rndD] at hj ⊢; omega)) <;>
-      simp only [grpD] at hj <;> interval_cases j <;> decide +kernel
-  all_goals
-    simp only [gsD, GrpsOK]
-    refine ⟨grpOK_of hT hbf hR rfl rfl rfl (by decide) (by decide) (le_trans (by decide) hsz) (by decide)
-      (fun j hj ↦ ?_) (fun j hj ↦ hL' _ _ (by simp only [grpD, rndD] at hj ⊢; omega)), trivial⟩
-    simp only [grpD] at hj
-    interval_cases j <;> decide +kernel
-
-/-! ## The starts are W1's -/
-
 section W1
 
 open LeanVM.Parameters LeanVM.Protocol.Whir
-
-/-- **Level 0 starts from W1's candidate**: `candC (kapD 0)` holds `mid0`'s `cand hi U` for level 1's decoded `U`. -/
-theorem rep_start_0 {Tc : CT E2 (0 + 4)} {U : Lvm6.Whir.Tup E2 (0 + 4)} (hR : RepT (2 ^ 13 - 1 + 4) Tc U)
-    (hi : List E2) : RepT (dD 0) (candC (kapD 0) Tc hi) (Lvm6.Whir.mid0.L.cand hi U) :=
-  rep_cand (ko := 16) (ℓ := 5) (h := 21) (κ' := 13) (ℓ' := 4) (h' := 19) (kq := 9) (t := 56) (c := 6)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) hR hi
-
-/-- Level 1 starts from `mid1`'s candidate. -/
-theorem rep_start_1 {Tc : CT E2 (0 + 5)} {U : Lvm6.Whir.Tup E2 (0 + 5)} (hR : RepT (2 ^ 8 - 1 + 5) Tc U)
-    (hi : List E2) : RepT (dD 1) (candC (kapD 1) Tc hi) (Lvm6.Whir.mid1.L.cand hi U) :=
-  rep_cand (ko := 12) (ℓ := 4) (h := 19) (κ' := 8) (ℓ' := 5) (h' := 17) (kq := 6) (t := 38) (c := 6)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) (by norm_num) hR hi
-
-/-- Level 2 starts from the terminal coefficients. -/
-theorem rep_start_2 (s : List E2) : RepT (dD 2) (fun _ x ↦ s.getD x 0) (Lvm6.Whir.finD.Fv.fpoly s) :=
-  rep_fpoly (κ := 8) (ℓ := 5) (by norm_num) (by norm_num) s
 
 end W1
 
@@ -795,8 +134,6 @@ section ScopeLvm6GspAsm
 -- New for lvm6 (GSP, guard speed): NODE5b's `asmB6` with `Q.cells .K` from the prefix sums and the blocks' `tw .K` in one pass each
 -- (`Lvm6GspRows`): `asmB6` computed `Q.cells .K` twice and `readdChk6F` mapped every block through `Block.tw`
 -- (about 190 ms a pass over the deployed program's rows). No statement changes.
-
-
 
 /-!
 # `asmB6H` (`asmB6`, the Bool of `asmChk6`)
@@ -951,8 +288,6 @@ section ScopeLvm6NodeGuardC
 -- New for lvm6 (WP GRD, RV4 M1 and M3). Run-time Bools for the program facts the wiring bridge takes (`wf`,
 -- `twinsOk`, `NoE3`) and for the stream and signature cells' words, each with its soundness lemma; and the `σ_leaf`
 -- copy rows (`sigLeafCopy6_spec`) on the deployed circuit. For `staticOk6` (NODE3 phase 3 adds them).
-
-
 
 /-!
 # Program and cell facts as guard Bools (WP GRD)
@@ -1272,20 +607,8 @@ theorem twinsOkB_sound {Q : Program} (h : twinsOkB Q = true) : Q.twinsOk = true 
 
 open Lvm.Typed.K (FL)
 
-/-- Cells `c + j` (`j < n`) are no constant and have the words `w + j` (through `FL`'s one owner search). -/
-def cellsAtB (F : FL) (c w n : ℕ) : Bool :=
-  (List.range n).all fun j ↦ (F.cst (c + j)).isNone && F.wordK (c + j) == w + j
-
 /-- **Cells `c + j` (`j < n`) are no constant and have the words `w + j`.** -/
 def CellsAt (lay : Lay) (c w n : ℕ) : Prop := ∀ j < n, lay.cst? (c + j) = none ∧ lay.wordK (c + j) = w + j
-
-theorem cellsAtB_sound {Q : Program} {lay : Lay} (hlay : lay.okB Q = true) {c w n : ℕ}
-    (h : cellsAtB (FL.ofLay Q lay) c w n = true) : CellsAt lay c w n := by
-  intro j hj
-  have := List.all_eq_true.mp h j (List.mem_range.mpr hj)
-  simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, beq_iff_eq] at this
-  rw [K.fl_cst, K.fl_wordK Q lay hlay] at this
-  exact this
 
 /-! ### Per region (ST-2): linear in blocks + constants + regions, independent of `n` -/
 
@@ -1413,147 +736,14 @@ theorem grdB_sound {Ti : TInst6} {c : CellPar} (hlay : Ti.lay.okB Ti.Q = true) (
 each) from `sgC`; `bs`, `bg` are `TyBase6`'s (`StreamRegs6`'s witnesses). -/
 def cellPar6 (bs bg : ℕ) : CellPar := ⟨sbC, 2 ^ 16, bs, sgC, 2 * 597, bg⟩
 
-/-- **The cells at the deployed parameters**, spelled out (the forms of `hM`, the readers and `ExtEq6`). -/
-theorem cells6 {Ti : TInst6} {bs bg : ℕ} (h : GrdFacts Ti (cellPar6 bs bg)) :
-    (∀ j < 2 ^ 16, Ti.lay.cst? (sbC + j) = none ∧ Ti.lay.wordK (sbC + j) = bs + j) ∧
-      (∀ i < 2 * 597, Ti.lay.cst? (sgC + i) = none ∧ Ti.lay.wordK (sgC + i) = bg + i) :=
-  ⟨fun j hj ↦ h.streamCells j hj, fun i hi ↦ h.sigCells i hi⟩
-
-/-- **A cell with no constant and the word `w` has `z w`.** -/
-theorem memTi_cell {Ti : TInst6} {L : Lvm.M3.Lay} {pw : ℕ → FK} {p : Column L.nuMain × Column L.nuRec}
-    {n w : ℕ} (hc : Ti.lay.cst? n = none) (hw : Ti.lay.wordK n = w) :
-    (memTi Ti L pw p).k n = Ti.zOf L pw p.1 p.2 w := by
-  simp only [memTi, memOf, hc, hw, Option.getD_none]
-
-/-! ## `σ_leaf`'s copy rows -/
-
-/-- **`σ_leaf` as the leaf walk reads it is `σ_leaf` as stored**, on the deployed circuit with the flag on. -/
-theorem sigLeaf_of_ok {c : Ctx} {M : Mem} {lay : Lay} {p : Ptr} (h : OkAt c M (famQ6 lay) p)
-    (hg : M.k (pbC + 1) = 1) : sigAtP M.k sigIl.sg = sigAt' M.k (sgC + 597) :=
-  Lvm6.QD.sigLeafCopy6_spec (famQ6_parts h).2.2.2.1 hg
-
-/-- **The same from the typed relation** (the wiring bridge `segs_of_tgoodE` at the deployed program). -/
-theorem sigLeaf_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
-    (p : Column L.nuMain × Column L.nuRec) (hQ : Ti.Q = progQ6 Ti.lay) (hwf : Ti.Q.wf = true)
-    (htw : Ti.Q.twinsOk = true) (hE3 : NoE3 Ti.Q Ti.lay) (hok : Ti.Ok) (hrd : ReaddOk Ti.Q (memTi Ti L pw p))
-    (hg : TGoodE Ti L pw p) (hfl : (memTi Ti L pw p).k (pbC + 1) = 1) :
-    sigAtP (memTi Ti L pw p).k sigIl.sg = sigAt' (memTi Ti L pw p).k (sgC + 597) :=
-  sigLeaf_of_ok (segs_of_tgoodE (famQ6 Ti.lay) nK 0 Ti L pw p hQ hwf htw hE3 hok hrd hg) hfl
-
 end Lvm6.Node.Dep
 
 end ScopeLvm6NodeGuardC
-
-section ScopeLvm6NodeRun
--- New for lvm6 (WP NODE3, STARTUP ST-3). The deployed circuit built once with its outputs: `famQ6o` returns
--- `node6E`'s output cells, `Q_sig`'s pointer and `Q_sig`'s outputs, so the guard's `BITS` specs need no second run of
--- `node6E`/`qlink6`. Additive (PFW rule 3): `famQ6`, `progQ6`, `pS` are unchanged; the equations tie them.
-
-
-/-!
-# One build of the deployed circuit (`famQ6o`, WP NODE3 / STARTUP ST-3)
-
-* **`famQ6o lay`**: `famQ6 lay`'s families in the same order, with a `getPtr` before `Q_sig` and the outputs
-  returned: `⟨o, ps, so⟩` (`node6E`'s cells, `Q_sig`'s pointer, `qsig6`'s outputs).
-* **`famQ6o_segs`**: its segments at every pointer are `famQ6 lay`'s; **`progQ6_eq_o`**: `progQ6 lay` is
-  `toProgramF nK 0 (famQ6o lay)`, so the program (and the blob) is the same.
-* **`famQ6o_ps`**, **`famQ6o_so`**, **`famQ6o_o`**: the returned pointer is `pS lay p`, the outputs are
-  `qsig6 sigI sigIl sbC (pS lay p)`'s and `n6 lay p`'s.
--/
-
-set_option autoImplicit false
-
-namespace Lvm6.Node.Dep
-
-open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm6 Lvm6.QD Lvm6.Node Lvm6.QK Lvm.QSig
-open Lvm6.Q (qlink6 opensP17 qsig6)
-
-/-- What one build of the deployed circuit hands the guard. -/
-structure FamOut where
-  /-- `node6E`'s output cells. -/
-  o : NodeOutE
-  /-- `Q_sig`'s pointer. -/
-  ps : Ptr
-  /-- `qsig6`'s outputs. -/
-  so : SigOut × WalkC
-
-/-- **The deployed circuit with its outputs** (`famQ6`'s families, same order). -/
-def famQ6o (lay : Lay) : BM FamOut :=
-  node6E (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun o ↦
-    layerLink >>= fun _ ↦ getPtr >>= fun ps ↦ qsig6 sigI sigIl sbC >>= fun so ↦
-      sigLeafCopy6 dstC (sgC + 597) (pbC + 1) >>= fun _ ↦ ccGo o lay ccbC gateC >>= fun _ ↦ pure ⟨o, ps, so⟩
-
-/-! ## `BM`'s monad laws (as function equalities, so `simp` rewrites under binders without unfolding pointers) -/
-
-theorem bm_bind_assoc {α β γ : Type} (m : BM α) (f : α → BM β) (g : β → BM γ) :
-    (m >>= f) >>= g = m >>= fun x ↦ f x >>= g := by
-  funext p
-  simp only [bind_apply, List.append_assoc, Ptr.adv_append]
-
-theorem bm_pure_bind {α β : Type} (a : α) (f : α → BM β) : ((pure a : BM α) >>= f) = f a := by
-  funext p
-  simp only [bind_apply, pure_apply, Ptr.adv_nil, List.nil_append]
-
-theorem bm_getPtr_bind {β : Type} (m : BM β) : (getPtr >>= fun _ ↦ m) = m := by
-  funext p
-  simp only [bind_apply, getPtr, Ptr.adv_nil, List.nil_append]
-
-theorem bm_bind_pure_unit (m : BM Unit) : (m >>= fun _ ↦ (pure () : BM Unit)) = m := by
-  funext p
-  simp only [bind_apply, pure_apply, List.append_nil]
-
-/-- **`famQ6o` with its outputs dropped is `famQ6`.** -/
-theorem famQ6o_unit (lay : Lay) : (famQ6o lay >>= fun _ ↦ (pure () : BM Unit)) = famQ6 lay := by
-  simp only [famQ6o, famQ6, famR, bm_bind_assoc, bm_pure_bind, bm_getPtr_bind, bm_bind_pure_unit]
-
-theorem famQ6o_segs (lay : Lay) (p : Ptr) : (famQ6o lay p).2 = (famQ6 lay p).2 := by
-  rw [← famQ6o_unit lay, bind_apply]
-  simp only [pure_apply, List.append_nil]
-
-/-- **The same program** (and blob). -/
-theorem progQ6_eq_o (lay : Lay) : progQ6 lay = Lvm.VF.toProgramF nK 0 (famQ6o lay) := by
-  unfold progQ6 Lvm.VF.toProgramF
-  rw [famQ6o_segs]
-
-theorem fst_bind {α β : Type} (m : BM α) (f : α → BM β) (p : Ptr) :
-    ((m >>= f) p).1 = (f (m p).1 (p.adv (m p).2)).1 := rfl
-
-/-- `famQ6o`'s output, by steps along its binds (no evaluation of the families). -/
-theorem famQ6o_out (lay : Lay) (p : Ptr) :
-    (famQ6o lay p).1 = ⟨(n6 lay p).1, pS lay p, (qsig6 sigI sigIl sbC (pS lay p)).1⟩ := by
-  unfold famQ6o
-  rw [fst_bind]
-  try dsimp only
-  rw [fst_bind]
-  try dsimp only
-  rw [fst_bind]
-  try dsimp only [getPtr]
-  rw [fst_bind]
-  try dsimp only
-  rw [fst_bind]
-  try dsimp only
-  rw [fst_bind]
-  try dsimp only [pure_apply]
-  simp only [pS, pL, n6, Ptr.adv_nil]
-
-theorem famQ6o_ps (lay : Lay) (p : Ptr) : (famQ6o lay p).1.ps = pS lay p := by
-  rw [famQ6o_out]
-
-theorem famQ6o_so (lay : Lay) (p : Ptr) : (famQ6o lay p).1.so = (qsig6 sigI sigIl sbC (pS lay p)).1 := by
-  rw [famQ6o_out]
-
-theorem famQ6o_o (lay : Lay) (p : Ptr) : (famQ6o lay p).1.o = (n6 lay p).1 := by
-  rw [famQ6o_out]
-
-end Lvm6.Node.Dep
-
-end ScopeLvm6NodeRun
 
 section ScopeLvm6NodeCellsAux
 -- New for lvm6 (WP N4-cells). The auxiliary rows under the `E2` relation: season 1's `lh_auxRow` (K-only,
 -- `WiringRel`) lifted to the coordinate-split relation `WiringRelX`, hence (through `wiringRelT_iff` and
 -- `wiringRelE_iff`) to `TGoodE`; then NODE3's `PowRowsHold` from `TGoodE` and the layout's PoW blocks.
-
 
 /-!
 # Auxiliary rows from `TGoodE` (WP N4-cells, target 1)
@@ -1650,106 +840,15 @@ namespace Lvm6.Node.Dep
 open Lvm Lvm.Loop Lvm.Typed Lvm.Q2 LeanVM.Protocol
 open Lvm6.Ty (TInst6 TGoodE NoE3 wiringRelE_iff)
 
-/-- **The auxiliary rows hold on a good pair** (`TGoodE` at `E2`, the instance check, no `E3` row). -/
-theorem auxRow_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
-    (p : Column L.nuMain × Column L.nuRec) (hok : Ti.Ok) (hE3 : NoE3 Ti.Q Ti.lay) (hg : TGoodE Ti L pw p)
-    {k r j : ℕ} (hk : k < Ti.lay.aux.length) (hj : j < 2 ^ (Ti.lay.aux.getD k default).l)
-    (hr : r < (Ti.lay.aux.getD k default).rows.length) :
-    ARowHolds Ti.lay (Ti.zOf L pw p.1 p.2) j ((Ti.lay.aux.getD k default).rows.getD r default) := by
-  have hone : Ti.zOf L pw p.1 p.2 Ti.lay.one = 1 := by
-    unfold TInst6.zOf
-    rw [hok.2]
-  have hT := (wiringRelE_iff hok.1 hE3).mp hg
-  exact lhx_auxRow Ti.Q Ti.lay _ hok.1 hone ((wiringRelT_iff Ti.Q Ti.lay hok.1 _).mp hT) hk hj hr
-
-/-- Every row of an auxiliary block of the layout holds at iteration `0`. -/
-theorem blkRows_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
-    (p : Column L.nuMain × Column L.nuRec) (hok : Ti.Ok) (hE3 : NoE3 Ti.Q Ti.lay) (hg : TGoodE Ti L pw p)
-    {b : ABlk} (hb : b ∈ Ti.lay.aux) : ∀ r ∈ b.rows, ARowHolds Ti.lay (Ti.zOf L pw p.1 p.2) 0 r := by
-  intro r hr
-  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hb
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hr
-  have hgk : Ti.lay.aux.getD k default = Ti.lay.aux[k] := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
-  have h := auxRow_of_tgoodE Ti L pw p hok hE3 hg (k := k) (r := i) (j := 0) hk (by positivity)
-    (by rw [hgk]; exact hi)
-  rw [hgk, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some] at h
-  exact h
-
-/-- **The layout carries the PoW blocks** (the exporter's `specOf`: `powBlk a.2 (base k) a.1` for the `k`-th
-answer of `powAns`). A static fact of the deployed layout. -/
-def PowAuxIn (lay : Lay) : Prop := ∀ a ∈ powAns, ∃ bw, powBlk a.2 bw a.1 ∈ lay.aux
-
-/-- **`PowRowsHold` from the relation** and the layout's PoW blocks. -/
-theorem powRowsHold_of_tgoodE (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
-    (p : Column L.nuMain × Column L.nuRec) (hok : Ti.Ok) (hE3 : NoE3 Ti.Q Ti.lay) (hg : TGoodE Ti L pw p)
-    (hpow : PowAuxIn Ti.lay) : PowRowsHold Ti.lay (Ti.zOf L pw p.1 p.2) := by
-  intro a ha
-  obtain ⟨bw, hb⟩ := hpow a ha
-  exact ⟨bw, blkRows_of_tgoodE Ti L pw p hok hE3 hg hb⟩
-
 end Lvm6.Node.Dep
 
 end ScopeLvm6NodeCellsAux
-
-section ScopeLvm6NodeFacts
-
-
-set_option autoImplicit false
-
-namespace Lvm6.Node.Dep
-
-open Multiproof.SmallCaps
-open RecursionFast Lvm6.Q Lvm.Replay
-open LeanVM.Protocol.Compile hiding Proof Bytes Word
-open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm.Har Lvm.E2V LeanVM.Protocol
-open Lvm6.QK Lvm6.QD Lvm6.Node Lvm.QSig Lvm.QLink
-open Lvm6.Ty (TInst6 TGoodE NoE3)
-open LeanVM.Parameters
-
-/-- **What the circuit's relation gives at a node** (`x`, `q`), for the phases `Φ` and the readers. -/
-def NodeFacts6 (Φ : Phases) (trOf : Stack → Trace) (σOf σlOf : Stack → Sig) (x : Hdr) (q : Stack) : Prop :=
-  ∃ (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → FK)
-    (p : Column L.nuMain × Column L.nuRec) (ws : List Word) (N B : ℕ) (ks : ℕ → K) (Yl Mx X : ℕ → ℕ → K),
-    -- the program, the guard's static facts, the relation
-    Ti.Q = progQ6 Ti.lay ∧ Ti.Q.wf = true ∧ Ti.Q.twinsOk = true ∧ NoE3 Ti.Q Ti.lay ∧ Ti.Ok ∧
-    ReaddOk Ti.Q (memTi Ti L pw p) ∧ TGoodE Ti L pw p ∧
-    -- `childLink6`'s inputs
-    QIn6 physicalPlan opensP17 lay6 ws (memTi Ti L pw p) ∧ ws.length = 2 ^ 16 ∧ GInj N ∧
-    (ctxOf Ti.Q).cells .K ≤ N ∧ sbC + 2 ^ 16 ≤ N ∧
-    (∀ a b, a < 1024 → b < 1024 → FK.x ^ a = FK.x ^ b → a = b) ∧
-    (memTi Ti L pw p).k sigI.flag = 1 ∧ SigKSin sigI (memTi Ti L pw p).k ∧
-    SigBits sigI (qsig6 sigI sigIl sbC (pS Ti.lay ⟨nK, 0⟩)).1.1 (memTi Ti L pw p).k ∧
-    (memTi Ti L pw p).k sigIl.flag = 1 ∧ SigKSinC sigIl (memTi Ti L pw p).k ∧
-    SigBitsC sigIl (qsig6 sigI sigIl sbC (pS Ti.lay ⟨nK, 0⟩)).1.2.pa (memTi Ti L pw p).k ∧
-    Multiproof.Plan.ProjectedLinks physicalPlan lay6 opensP17 (memTi Ti L pw p) ∧
-    -- the PoW rows
-    PowRowsHold Ti.lay (Ti.zOf L pw p.1 p.2) ∧
-    -- the node's sponge rows and digest cells (CB-4)
-    B ≤ 3072 ∧ Lvm.KG.OutRel 12 25 ks Yl ∧
-    Lvm.KG.SpongeLink 12 (rowsBK2 B 3471 3936) ks (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 3072 Mx X) ∧
-    B = Lvm.KSponge.nBlk (hashedLen6 P6) ∧
-    (∀ i < 3072, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l)) ∧
-    (∀ l < 4, (memTi Ti L pw p).k (sigI.md + l) = FK.ofBF64 (Yl l (B - 1))) ∧
-    -- the decision
-    F6 Φ P17 (digAt (memTi Ti L pw p).k sigI.vk) (reassemble6 P6 (semanticTrace ws))
-      (accOf P17 (reassemble6 P6 (semanticTrace ws)) (semanticTrace ws)) = true ∧
-    -- the readers
-    digAt (memTi Ti L pw p).k sigI.vk = x.vk ∧ digAt (memTi Ti L pw p).k sigI.cL = x.c' ∧
-    trOf q = physicalTrace ws ∧ σOf q = sigAt' (memTi Ti L pw p).k sigI.sg ∧
-    σlOf q = sigAtP (memTi Ti L pw p).k sigIl.sg
-
-end Lvm6.Node.Dep
-
-end ScopeLvm6NodeFacts
 
 section ScopeLvm6GspGrd
 -- New for lvm6 (GSP, guard speed): GRD's `grdB` with its template walks in one pass each. `wfB` took `tw .K`,
 -- `tw .E` of every block twice (the template walk's arguments and `Ptr.advBs`) and advanced the row pointer through
 -- a one-segment list; `noE3B` builds `List.range n` per row. The twins count by matching (`Lvm6GspRows`). No
 -- statement changes.
-
-
 
 /-!
 # `grdBH` (`grdB`)
@@ -2069,11 +1168,6 @@ section ScopeLvm6NodeGuardB
 -- guard (`staticOk6`) with soundness lemmas: the PoW blocks, the QLT constants, the `PUB` cells, and the stream and
 -- signature cells carrying no public word.
 
-
-
-
-
-
 /-!
 # Layout facts as guard Bools (WP NODE3)
 
@@ -2120,11 +1214,6 @@ def blkBw (b : ABlk) : ℕ :=
 def isPowBlkB (g q : ℕ) (b : ABlk) : Bool :=
   decide (b.l = (powBlk g (blkBw b) q).l) && decide (b.rows.map ARow.ops = (powBlk g (blkBw b) q).rows.map ARow.ops)
 
-/-- **The PoW blocks are in the layout**, by position: aux block `k` is `powAns[k]`'s (G0: one comparison per
-entry, not one per aux block). -/
-def powAuxInB (lay : Lay) : Bool :=
-  decide (powAns.length ≤ lay.aux.length) && (powAns.zip lay.aux).all fun p ↦ isPowBlkB p.1.2 p.1.1 p.2
-
 /-- A positional check over `ps.zip l` gives, for each `a ∈ ps`, a matching element of `l`. -/
 theorem zip_all_exists {α β : Type} {ps : List α} {l : List β} {f : α × β → Bool} (hl : ps.length ≤ l.length)
     (h : (ps.zip l).all f = true) : ∀ a ∈ ps, ∃ b ∈ l, f (a, b) = true := by
@@ -2134,20 +1223,6 @@ theorem zip_all_exists {α β : Type} {ps : List α} {l : List β} {f : α × β
     rw [List.mem_iff_getElem]
     exact ⟨i, by simp only [List.length_zip]; omega, by simp⟩
   exact ⟨_, List.getElem_mem _, List.all_eq_true.mp h _ hz⟩
-
-theorem powAuxInB_sound {lay : Lay} (h : powAuxInB lay = true) :
-    ∀ a ∈ powAns, ∃ bw, powBlk a.2 bw a.1 ∈ lay.aux := by
-  intro a ha
-  simp only [powAuxInB, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨b, hb, hp⟩ := zip_all_exists h.1 h.2 a ha
-  simp only [isPowBlkB, Bool.and_eq_true, decide_eq_true_eq] at hp
-  exact ⟨blkBw b, ablk_eq hp.1 hp.2 ▸ hb⟩
-
-/-- **The QLT constants.** -/
-def qltCstB (lay : Lay) : Bool := decide (lay.cst = [(zC, [0]), (qtC, Lvm6.Q.qltData6 P6 lay6)])
-
-theorem qltCstB_sound {lay : Lay} (h : qltCstB lay = true) :
-    lay.cst = [(zC, [0]), (qtC, Lvm6.Q.qltData6 P6 lay6)] := of_decide_eq_true h
 
 /-- A region of `Ti.lay.yregs` covers the words `[w, w + n)` with a source `P` accepts. -/
 def coverB (Ti : TInst6) (w n : ℕ) (P : YSrc → Bool) : Bool :=
@@ -2176,38 +1251,6 @@ theorem pubCellsB_sound {Ti : TInst6} (hlay : Ti.lay.okB Ti.Q = true) (h : pubCe
   obtain ⟨s, hs, hp⟩ := src_of_coverB hd hv hl
   simp only [beq_iff_eq] at hp
   exact ⟨h1, h2, hp ▸ hs⟩
-
-/-- Cells `[c, c + n)` carry words outside `PUB` (per region: their words from `wordK c` on, covered by a non-`PUB`
-region). -/
-def notPubRB (Ti : TInst6) (c n : ℕ) : Bool :=
-  cellsAtRB Ti.lay c (Ti.lay.wordK c) n && coverB Ti (Ti.lay.wordK c) n (· != .pub)
-
-theorem notPubRB_sound {Ti : TInst6} (hd : yDisjB Ti.lay.yregs = true) {c n : ℕ} (h : notPubRB Ti c n = true) :
-    ∀ j < n, Ti.src? (Ti.lay.wordK (c + j)) ≠ some .pub := by
-  intro j hj
-  simp only [notPubRB, Bool.and_eq_true] at h
-  rw [(cellsAtRB_sound h.1 j hj).2]
-  obtain ⟨s, hs, hp⟩ := src_of_coverB hd h.2 hj
-  rw [hs]
-  simp only [bne_iff_ne, ne_eq] at hp
-  intro e
-  exact hp (Option.some.inj e)
-
-/-- **The stream, `σ'` and `σ_leaf` cells carry no public word** (STARTUP ST-2: per region, no word loop). -/
-def noPubB (Ti : TInst6) : Bool :=
-  yDisjB Ti.lay.yregs && notPubRB Ti sbC (2 ^ 16) && notPubRB Ti sgC 597 && notPubRB Ti dstC 597
-
-theorem noPubB_sound {Ti : TInst6} (hlay : Ti.lay.okB Ti.Q = true) (h : noPubB Ti = true) :
-    (∀ j < 2 ^ 16, Ti.src? (Ti.lay.wordK (sbC + j)) ≠ some .pub) ∧
-      (∀ i < 597, Ti.src? (Ti.lay.wordK (sgC + i)) ≠ some .pub) ∧
-      (∀ i < 597, Ti.src? (Ti.lay.wordK (dstC + i)) ≠ some .pub) := by
-  have _ := hlay
-  simp only [noPubB, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨hd, h1⟩, h2⟩, h3⟩ := h
-  exact ⟨notPubRB_sound hd h1, notPubRB_sound hd h2, notPubRB_sound hd h3⟩
-
-/-- **The node layout's facts** (the four above). -/
-def nodeLayB (Ti : TInst6) : Bool := powAuxInB Ti.lay && qltCstB Ti.lay && pubCellsB Ti && noPubB Ti
 
 end Lvm6.Node.Dep
 

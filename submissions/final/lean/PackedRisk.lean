@@ -7,8 +7,6 @@ noncomputable section
 set_option maxRecDepth 10000
 set_option maxHeartbeats 800000
 
-
-
 -- Use a fixed assignment space even when a query reveals a new group.
 -- Only the coordinates absent from the log are read from u.
 def risk (L : Log) : ℝ≥0 :=
@@ -48,18 +46,5 @@ theorem risk_step (L : Log) (q : ByteArray) (hf : q ∉ L.map Prod.fst) :
   · simp only [complete_other L _ _ h,avg_const]
 
 -- The constructor-name linter unfolds the full finite table type.
-set_option linter.constructorNameAsVariable false in
-theorem risk_good {L : Log} (h : risk L < 1) :
-    ∃ u : Assignment keys,
-      projected [] (Table.complete L u) ∉ (three [] (markedSet 0) (markedSet 1) (markedSet 2) ∪ three [] (repeatedSet 0) (repeatedSet 1) (repeatedSet 2)) := by
-  by_contra hb
-  have he (u : Assignment keys) :
-      (if projected [] (Table.complete L u) ∈ (three [] (markedSet 0) (markedSet 1) (markedSet 2) ∪ three [] (repeatedSet 0) (repeatedSet 1) (repeatedSet 2)) then (1:ℝ≥0) else 0) = 1 :=
-    ite_eq_left (by by_contra hu; exact hb ⟨u,hu⟩)
-  have hp : (Fintype.card (Assignment keys) : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  unfold risk at h
-  rw [sum_congr rfl (fun u _ => he u),sum_const,card_univ,nsmul_eq_mul,mul_one,div_self hp] at h
-  exact lt_irrefl _ h
-
 end
 end Lvm6.Balanced.PackedTable

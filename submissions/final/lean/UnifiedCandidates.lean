@@ -193,5 +193,4 @@ theorem hhold4
   rw [boolPt_idx4, dec4_idx4, algebraMap_re_lowMsgF4 cs U hU hag u c,
     List.drop_left' hlen, List.take_left' hlen]
 
-
 end Packed674.Unified

@@ -7,7 +7,6 @@ section ScopeLvmXRead2
 -- New for lvm (WP-13b): the column reads of `C_rec` (BLUEPRINT §6.2 step 4), part 3: one
 -- position, the position loop and **`readIR_sem`**.
 
-
 -- (GOLF2: 34 declarations that `certified` does not use moved verbatim to `LvmMPXNodeSemOff`, outside its import closure.)
 
 -- ===== merged from `LvmXReadDefs` (GOLF module merge: `LvmXReadDefs.lean` is now a stub importing `LvmXRead2`) =====
@@ -84,46 +83,7 @@ def xWin (q : ByteArray) (k : ℕ) : Digest := xDg ((xQb q).drop k)
 /-- The first entry of the log whose answer is `v` (WP-5's `findA`). -/
 def xFindA (L : Log) (v : Digest) : Option (ByteArray × Digest) := L.find? fun e => e.2 = v
 
-/-- Walk down `n` levels from the node `v` towards position `q` (bit `n - 1` of `q` first): the
-first entry answering the node must be a 64-byte query; its left half on bit `0`, else its
-right (WP-5's `descend`). -/
-def xDescend (L : Log) : ℕ → Digest → ℕ → Option Digest
-  | 0, v, _ => some v
-  | n + 1, v, q => (xFindA L v).bind fun e =>
-    if e.1.size = 64 then
-      xDescend L n (if q / 2 ^ n % 2 = 0 then xWin e.1 0 else xWin e.1 32) q
-    else none
-
-/-- The leaf bytes the log holds under the cap `cap` of `C_rec` at position `p` (`none`: an
-erasure); WP-5's `leafBytes L ⟨15, 64, 7, cap⟩ p`. -/
-def xLeafBytes (L : Log) (cap : List Digest) (p : ℕ) : Option (List UInt8) :=
-  (cap[p % 2 ^ 15 / 2 ^ (15 - 7)]?).bind fun v =>
-    (xDescend L (15 - 7) v (p % 2 ^ 15)).bind fun d => (xFindA L d).map fun e => xQb e.1
-
-/-- **The little-endian decoder** of a `K` word: at most 8 bytes, missing bytes zero. -/
-def decLE (b : List UInt8) : BF64 := BF64.ofBitVec (toWord (ofLE b))
-
-/-- A row of `w` words from consecutive 8-byte blocks (WP-5's `rowOf`). -/
-def xRowOf (dec : List UInt8 → BF64) (w : ℕ) (b : List UInt8) : List BF64 :=
-  (List.range w).map fun i => dec ((b.drop (8 * i)).take 8)
-
-/-- **The occupied words of a `C_rec` level-0 row**: a leaf carries the row's last `crOcc` words
-(lane blocks `0 … 34`: the 17 stream columns and `σ'`), the reader reads the first `64 − crOcc`
-as zero. The record's `recOcc` and the scheme's `occ 15 64`. -/
-def crOcc : ℕ := 35
-
-/-- **The row the log holds under `C_rec`'s cap at position `p`**: the first-preimage reading,
-`64 − crOcc` zero words and then the leaf's first `crOcc` words; an erasure reads as the row of
-the empty byte string. WP-14 proves it equal to WP-5's `S.wordOf L ⟨15, 64, 7, cap⟩ p` (with
-`S.decK = decLE`, `S.occ 15 64 = crOcc`). -/
-def readRow (L : Log) (cap : List Digest) (p : ℕ) : List BF64 :=
-  List.replicate (64 - crOcc) 0 ++ xRowOf decLE crOcc ((xLeafBytes L cap p).getD [])
-
 /-! ## Facts about the reading -/
-
-@[simp] theorem readRow_length (L : Log) (cap : List Digest) (p : ℕ) :
-    (readRow L cap p).length = 64 := by
-  simp [readRow, xRowOf, crOcc]
 
 /-- The first preimage is the entry at `ansIdx`. -/
 theorem xFindA_eq_ansIdx (L : Log) (d : Digest) :
@@ -145,19 +105,6 @@ theorem xFindA_some {L : Log} {d : Digest} {k : ℕ} (h : ansIdx L d = some k) :
 
 theorem xFindA_none {L : Log} {d : Digest} (h : ansIdx L d = none) : xFindA L d = none := by
   rw [xFindA_eq_ansIdx, h, Option.bind_none]
-
-/-- **One step down the tree** at level `h + 1`: the first preimage of `d` must be a 64-byte
-query; bit `h` of `p` picks its half. -/
-def xStep (L : Log) (p h : ℕ) (d : Digest) : Option Digest :=
-  (xFindA L d).bind fun e =>
-    if e.1.size = 64 then some (if p / 2 ^ h % 2 = 0 then xWin e.1 0 else xWin e.1 32) else none
-
-theorem xDescend_succ (L : Log) (h : ℕ) (d : Digest) (p : ℕ) :
-    xDescend L (h + 1) d p = (xStep L p h d).bind fun d' => xDescend L h d' p := by
-  simp only [xDescend, xStep, Option.bind_assoc]
-  congr 1
-  funext e
-  split <;> rfl
 
 /-! ## Packed bytes: aligned slices (FR's `packBytes_getD`, `…_drop8`, `…_take8`) -/
 
@@ -222,13 +169,6 @@ theorem cr_win_getD (q : ByteArray) {a : ℕ} (h : 8 * a + 32 ≤ q.size) {m : �
 `0` for an erasure. -/
 def crLeafW (o : Option (List UInt8)) (t : ℕ) : Word := (packBytes (o.getD [])).getD t 0
 
-theorem crLeafW_none (t : ℕ) : crLeafW none t = 0 := by
-  simp [crLeafW, packBytes]
-
-theorem wK_crLeafW (o : Option (List UInt8)) (t : ℕ) :
-    wK (crLeafW o t) = decLE (((o.getD []).drop (8 * t)).take 8) := by
-  rw [crLeafW, cr_pk_getD']; rfl
-
 /-! ## The tape: query words -/
 
 theorem cr_size_toList (q : ByteArray) : q.data.toList.length = q.size := Array.length_toList
@@ -280,8 +220,6 @@ theorem cr_tape_query {pL : ℕ} (c : Digest) (π : Proof) (L : Log) (hs : 5 + (
     Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD]
   exact cr_entries_getD_q L k hk j hj
 
-/-! ## Registers (user registers `117 … 135`) -/
-
 /-- The position `p`. -/ def crP : ℕ := 117
 /-- `1` while the walk has found every entry. -/ def crOk : ℕ := 118
 /-- The height loop's counter (the current height). -/ def crHc : ℕ := 119
@@ -310,36 +248,15 @@ def crLd4 : XIR :=
     (.seq (.blk [.op .add crTA crTA cOne]) (.seq (.input rQ2 crTA)
       (.seq (.blk [.op .add crTA crTA cOne]) (.input rQ3 crTA))))))
 
-/-- The cap node of position `p`: `crTA := capW + 4 (p >> 8)`. -/
-def crCapPs (capW : ℕ) : List Prim :=
-  [.const crK 8, .op .shr crB crP crK, .const crK 2, .op .shl crB crB crK,
-   .const crK (toWord capW), .op .add crTA crB crK]
-
 /-- After a successful lookup: `crX := X[lo]` (the entry's position), `crQn := |q|`. -/
 def crGet (bX : ℕ) : XIR :=
   .seq (.blk [.const crK (toWord bX), .op .add crAd rLo crK]) (.seq (.load crX crAd)
     (.input crQn crX))
 
-/-- `crB := [|q| = 64]` (a node query). -/
-def crChkPs : List Prim := [.const crK 64, .op .eq crB crQn crK]
-
 /-- The child at height `h = crHc − 1`: `crTA := X + 1 + 4 · bit_h(p)`. -/
 def crChildPs : List Prim :=
   [.op .sub crB crHc cOne, .op .shr crB crP crB, .op .and crB crB cOne, .const crK 2,
    .op .shl crB crB crK, .op .add crTA crX crB, .op .add crTA crTA cOne]
-
-/-- **One step down the tree**: look up the current digest, check that its first preimage is a
-64-byte query, load the half picked by bit `h` of `p`; `crOk := 0` on a missing entry or another
-length. -/
-def crNode (bX pL : ℕ) : XIR :=
-  .ite crOk (.seq (lookIR4 bX pL) (.ite rFd (.seq (crGet bX) (.seq (.blk crChkPs)
-    (.ite crB (.seq (.blk crChildPs) crLd4) (.blk [.const crOk 0])))) (.blk [.const crOk 0])))
-    (.blk [])
-
-/-- **The leaf**: look up the leaf digest; `crQe := |q|` if found (no length check), else `0`. -/
-def crLeaf (bX pL : ℕ) : XIR :=
-  .seq (.blk [.const crQe 0]) (.ite crOk (.seq (lookIR4 bX pL) (.ite rFd (.seq (crGet bX)
-    (.blk [.op .or crQe crQn crQn])) (.blk []))) (.blk []))
 
 /-- One leaf word: `M[crWA] := [8 t < crQe] · tape[crTA]`; advance. -/
 def crCopyBody : XIR :=
@@ -349,31 +266,6 @@ def crCopyBody : XIR :=
 
 /-- One zero word: `M[crWA] := crV` (`crV` holds `0`); advance. -/
 def crZeroBody : XIR := .seq (.store crWA crV) (.blk [.op .add crWA crWA cOne])
-
-/-- **The row's zero prefix**: `64 − crOcc` zero words from `crWA`. -/
-def crZero : XIR :=
-  .seq (.blk [.const crV 0, .const crNw (toWord (64 - crOcc))])
-    (.loopK crCw crNw (toWord (64 - crOcc)) crZeroBody)
-
-/-- **The copy**: the row's zero prefix, then the leaf's first `crOcc` words from tape word
-`X + 1` (`0` past the query). -/
-def crCopy : XIR :=
-  .seq crZero
-    (.seq (.blk [.op .add crTA crX cOne, .const cr8 0, .const crNw (toWord crOcc)])
-      (.loopK crCw crNw (toWord crOcc) crCopyBody))
-
-/-- **One position**: the cap node (from tape word `capW`), 8 steps down, the leaf, its row's
-64 words (the zero prefix and the copy), `p += 1`. -/
-def crPos (bX pL capW : ℕ) : XIR :=
-  .seq (.seq (.blk (crCapPs capW)) crLd4) (.seq (.blk [.const crOk 1, .const crNH (toWord 8)])
-    (.seq (.loopK crHc crNH (toWord 8) (crNode bX pL)) (.seq (crLeaf bX pL) (.seq crCopy
-      (.blk [.op .add crP crP cOne])))))
-
-/-- **The column reads of `C_rec`**: positions `0 … 2^15 − 1`, row word `t` of position `p` at
-`wB + 64 p + t`; the sorted index at `bX`, `|L|` at tape word `pL`, the cap at tape word `capW`. -/
-def readIR (bX pL capW wB : ℕ) : XIR :=
-  .seq (.blk [.const crP 0, .const crWA (toWord wB), .const crNp (toWord (2 ^ 15))])
-    (.loopK crCp crNp (toWord (2 ^ 15)) (crPos bX pL capW))
 
 /-! ## Well formed, frames, cost -/
 
@@ -395,58 +287,11 @@ theorem cr_loK_look (bX pL : ℕ) : LoK (lookIR4 bX pL) := by
     LoK, Prim.dst, regs, rQ0, rQ1, rQ2, rQ3, rLo, rLn, rHf, rMd, rCB, rNB, rFd, rA, rN, rQL, rT2,
     rKc, rAd, rX, rPa, rKa, rG, rH, rF, and_true, List.cons_append, List.nil_append]
 
-theorem wf_readIR (bX pL capW wB : ℕ) : WF (readIR bX pL capW wB) := by
-  have h1 := cr_wf_look bX pL
-  have h2 : ¬ Writes (lookIR4 bX pL) 130 := cr_look_nw bX pL (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
-  have h3 : ¬ Writes (lookIR4 bX pL) 119 := cr_look_nw bX pL (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
-  simp +decide [readIR, crPos, crLd4, crCapPs, crGet, crChkPs, crChildPs, crNode, crLeaf,
-    crCopyBody, crCopy, crZero, crZeroBody, WF, Writes, Prim.dst, crP, crOk, crHc, crNH, crX, crQn,
-    crB, crTA, crWA, cr8, crMk, crCw, crNw, crCp, crNp, crV, crK, crQe, crAd, rQ0, rQ1, rQ2, rQ3,
-    cTmp, regs, h1, h2, h3]
-
-/-- No tape-length loop: the read's loops are all `loopK`. -/
-theorem noLoopT_readIR (bX pL capW wB : ℕ) : NoLoopT (readIR bX pL capW wB) := by
-  simp [readIR, crPos, crLd4, crGet, crNode, crLeaf, crCopyBody, crCopy, crZero, crZeroBody,
-    lookIR4, bsBody4, ansLtIR, cmpTWord, eqTWord, foundIR4, aposIR, readAt, NoLoopT]
-
-/-- The compiled statement count (`progCap` is `2^20`). -/
-theorem sizeIR_readIR (bX pL capW wB : ℕ) : sizeIR (readIR bX pL capW wB) = 563 := by
-  simp only [readIR, crPos, crLd4, crCapPs, crGet, crChkPs, crChildPs, crNode, crLeaf, crCopyBody,
-    crCopy, crZero, crZeroBody, lookIR4, bsBody4, ansLtIR, cmpTWord, eqTWord, foundIR4, aposIR,
-    ceil8Ps, readAt, sizeIR, blkSteps, List.length_cons, List.length_nil, List.length_append]
-  norm_num
-
-theorem outs_readIR (bX pL capW wB t : ℕ) : outs (readIR bX pL capW wB) t = 0 := by
-  simp [readIR, crPos, crLd4, crGet, crNode, crLeaf, crCopyBody, crCopy, crZero, crZeroBody,
-    lookIR4, bsBody4, ansLtIR, cmpTWord, eqTWord, foundIR4, aposIR, readAt, outs]
-
 /-- The lookup's cost (`LvmXModel`'s `cost_lookIR4`, proved again). -/
 theorem cr_cost_look (bX pL t : ℕ) : cost (lookIR4 bX pL) t = 6486 := by
   simp only [lookIR4, bsBody4, foundIR4, ansLtIR, cmpTWord, eqTWord, aposIR, ceil8Ps, readAt, cost,
     blkSteps, List.length_append, List.length_cons, List.length_nil]
   norm_num
-
-/-- **One position's cost**: 8 node steps (`8 + 8 · (6,529 + 3)`), the leaf (`6,500`), the row
-(`1,163`: the zero prefix `273` and the copy of `crOcc` words), the cap node and the rest. -/
-theorem cost_crPos (bX pL capW t : ℕ) : cost (crPos bX pL capW) t = 59961 := by
-  have a1 : (toWord 8).toNat = 8 := toNat_toWord (by norm_num)
-  have a2 : (toWord crOcc).toNat = 35 := toNat_toWord (by decide)
-  have a3 : (toWord (64 - crOcc)).toNat = 29 := toNat_toWord (by decide)
-  simp only [crPos, crCapPs, crLd4, crNode, crGet, crChkPs, crChildPs, crLeaf, crCopy, crZero,
-    crZeroBody, crCopyBody, cost, cr_cost_look, blkSteps, List.length_cons, List.length_nil, a1, a2,
-    a3]
-  norm_num
-
-/-- **The read's cost**: `14 + 2^15 · (59,961 + 3) = 1,964,900,366 ≈ 2^30.87` steps, on every
-tape. -/
-theorem cost_readIR (bX pL capW wB t : ℕ) :
-    cost (readIR bX pL capW wB) t = 14 + 2 ^ 15 * (cost (crPos bX pL capW) t + 3) ∧
-    cost (readIR bX pL capW wB) t = 1964900366 := by
-  have a1 : (toWord (2 ^ 15)).toNat = 2 ^ 15 := toNat_toWord (by norm_num)
-  have e : cost (readIR bX pL capW wB) t = 14 + 2 ^ 15 * (cost (crPos bX pL capW) t + 3) := by
-    simp only [readIR, cost, blkSteps, List.length_cons, List.length_nil, a1]
-    norm_num <;> (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
-  exact ⟨e, by rw [e, cost_crPos]; norm_num⟩
 
 end Lvm.X
 end
@@ -521,16 +366,6 @@ theorem cr_ld4_sem (I : Array Word) (s : St) (hM : Inv s.M) {a : ℕ} (ha : a + 
   rw [hA, h1, add_one_toWord, add_one_toWord, add_one_toWord, toNat_toWord (by (clear * - ha; omega)),
     toNat_toWord (by (clear * - ha; omega)), toNat_toWord (by (clear * - ha; omega)), toNat_toWord (by omega)]
 
-/-- The node test `crChkPs`. -/
-theorem cr_chk_sem (I : Array Word) (s : St) (hM : Inv s.M) :
-    rd (semXIR I (.blk crChkPs) s).M crB = bW (decide (rd s.M crQn = toWord 64)) := by
-  have hs := hM.1
-  simp only [regs] at hs
-  simp only [crChkPs, semXIR, runPrims, List.foldl, Prim.run]
-  simp (disch := first | decide | (simp only [size_set, crK, crB]; (clear * - s hs; omega))) only
-    [rd_set_self, rd_set_ne]
-  rw [eq_bW]; rfl
-
 /-- **The child's offset**: `crTA := X + 1 + 4 · bit_h(p)` at height `h + 1`. -/
 theorem cr_child_sem (I : Array Word) (s : St) (hM : Inv s.M) {x p h : ℕ} (hp : p < 2 ^ 64)
     (hh : h + 1 < 64) (hX : rd s.M crX = toWord x) (hP : rd s.M crP = toWord p)
@@ -551,14 +386,8 @@ theorem cr_child_sem (I : Array Word) (s : St) (hM : Inv s.M) {x p h : ℕ} (hp 
   congr 1
   (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
 
-theorem cr_wf_chk : WF (.blk crChkPs) := by
-  simp +decide only [crChkPs, WF, Prim.dst, crK, crB, List.mem_cons, List.mem_nil_iff,
-    forall_eq_or_imp, forall_eq, or_false, and_true]
-
 theorem cr_wf_child : WF (.blk crChildPs) := by
   simp +decide only [crChildPs, WF, Prim.dst, crK, crB, crTA]
-
-/-! ## The walk's state -/
 
 /-! ## The copy's word -/
 
@@ -613,36 +442,6 @@ theorem cr_tp_q (hD : RdDom pL c π L) {k : ℕ} (hk : k < L.length) {j : ℕ}
     (crTape c π L).getD (posE4 pL L k + 1 + j) 0 = (packBytes L[k].1.data.toList).getD j 0 := by
   rw [crTape, getD_toArray]; exact cr_tape_query c π L hD.hs hk hj
 
-/-- **The machine's node test is WP-5's `e.1.size = 64`.** -/
-theorem cr_nodeFlag (hD : RdDom pL c π L) {k : ℕ} (hk : k < L.length) :
-    decide ((crTape c π L).getD (posE4 pL L k) 0 = toWord 64) = decide (L[k].1.size = 64) := by
-  have hq := hD.hq _ (List.getElem_mem hk)
-  rw [cr_tp_len hD hk]
-  exact decide_eq_decide.mpr ⟨fun e => by
-    have := congrArg BitVec.toNat e
-    rwa [toNat_toWord hq, toNat_toWord (by norm_num)] at this, fun e => by rw [e]⟩
-
-/-- **The child's words**: on a 64-byte node query, the tape words at `X + 1 + 4 b` are the
-half `b` picks (WP-5's `win e.1 0` or `win e.1 32`). -/
-theorem cr_child_words (hD : RdDom pL c π L) {k : ℕ} (hk : k < L.length)
-    (h64 : L[k].1.size = 64) {b : ℕ} (hb : b ≤ 1) :
-    [(crTape c π L).getD (posE4 pL L k + 1 + 4 * b) 0,
-      (crTape c π L).getD (posE4 pL L k + 1 + 4 * b + 1) 0,
-      (crTape c π L).getD (posE4 pL L k + 1 + 4 * b + 2) 0,
-      (crTape c π L).getD (posE4 pL L k + 1 + 4 * b + 3) 0] =
-      packBytes (if b = 0 then xWin L[k].1 0 else xWin L[k].1 32).toList := by
-  have e : (if b = 0 then xWin L[k].1 0 else xWin L[k].1 32) = xWin L[k].1 (8 * (4 * b)) := by
-    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hb with rfl | rfl <;> rfl
-  rw [e, cr_pk_digest_eq4]
-  have w : ∀ m < 4, (crTape c π L).getD (posE4 pL L k + 1 + 4 * b + m) 0 =
-      (packBytes (xWin L[k].1 (8 * (4 * b))).toList).getD m 0 := fun m hm => by
-    rw [cr_win_getD L[k].1 (a := 4 * b) (by (clear * - hk h64 hb; omega)) hm,
-      ← cr_tp_q hD hk (j := 4 * b + m) (by (clear * - hk h64 hb hm; omega))]
-    congr 1
-    (clear * - hk; omega)
-  rw [← w 0 (by decide), ← w 1 (by decide), ← w 2 (by decide), ← w 3 (by decide)]
-  simp only [Nat.add_zero]
-
 /-- **The copy of a found leaf is its packed words.** -/
 theorem cr_cpW_entry (hD : RdDom pL c π L) {k : ℕ} (hk : k < L.length) (t : ℕ) :
     crCpW (crTape c π L) (toWord (posE4 pL L k)) L[k].1.size t =
@@ -656,50 +455,6 @@ theorem cr_cpW_entry (hD : RdDom pL c π L) {k : ℕ} (hk : k < L.length) (t : �
 
 theorem cr_wf_get : WF (crGet bX) := by
   simp +decide [crGet, WF, Prim.dst, crK, crAd, crX, crQn, and_true]
-
-theorem cr_wf_node : WF (crNode bX pL) := by
-  have := cr_wf_look bX pL
-  simp +decide only [crNode, crGet, crChkPs, crChildPs, crLd4, WF, Prim.dst, crK, crAd, crX, crQn,
-    crTA, crB, crOk, rQ0, rQ1, rQ2, rQ3, this, List.mem_cons, List.mem_nil_iff,
-    forall_eq_or_imp, forall_eq, or_false, and_true]
-
-theorem cr_loK_node : LoK (crNode bX pL) := by
-  have := cr_loK_look bX pL
-  simp +decide only [crNode, crGet, crChkPs, crChildPs, crLd4, LoK, Prim.dst, regs, crK, crAd,
-    crX, crQn, crTA, crB, crOk, rQ0, rQ1, rQ2, rQ3, this, List.mem_cons, List.mem_nil_iff,
-    forall_eq_or_imp, forall_eq, or_false, and_true]
-
-/-- The registers the walk keeps across a node step. -/
-theorem cr_node_nw {r : ℕ} (hr : r = crP ∨ r = crWA ∨ r = crHc) : ¬ Writes (crNode bX pL) r := by
-  have hl : ¬ Writes (lookIR4 bX pL) r :=
-    cr_look_nw bX pL (.inl (by rcases hr with rfl | rfl | rfl <;> decide))
-  simp only [crNode, Writes, not_or]
-  refine ⟨⟨hl, ?_⟩, ?_⟩ <;>
-  rcases hr with rfl | rfl | rfl <;>
-  simp +decide only [crGet, crChkPs, crChildPs, crLd4, Writes, Prim.dst, crK, crAd, crX, crQn,
-    crTA, crB, crOk, rQ0, rQ1, rQ2, rQ3, crP, crWA, crHc, List.mem_cons, List.mem_nil_iff,
-    exists_eq_or_imp, exists_eq_left, or_false, and_true, not_or, exists_false, not_false_eq_true,
-    and_self]
-
-theorem cr_wf_leaf : WF (crLeaf bX pL) := by
-  have := cr_wf_look bX pL
-  simp +decide only [crLeaf, crGet, WF, Prim.dst, crK, crAd, crX, crQn, crQe, this,
-    List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, forall_eq, or_false, and_true]
-
-theorem cr_loK_leaf : LoK (crLeaf bX pL) := by
-  have := cr_loK_look bX pL
-  simp +decide only [crLeaf, crGet, LoK, Prim.dst, regs, crK, crAd, crX, crQn, crQe, this,
-    List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, forall_eq, or_false, and_true]
-
-theorem cr_leaf_nw {r : ℕ} (hr : r = crP ∨ r = crWA) : ¬ Writes (crLeaf bX pL) r := by
-  have hl : ¬ Writes (lookIR4 bX pL) r :=
-    cr_look_nw bX pL (.inl (by rcases hr with rfl | rfl <;> decide))
-  simp only [crLeaf, Writes, not_or]
-  refine ⟨?_, ⟨hl, ?_⟩, ?_⟩ <;>
-  rcases hr with rfl | rfl <;>
-  simp +decide only [crGet, Writes, Prim.dst, crK, crAd, crX, crQn, crQe, crP, crWA,
-    List.mem_cons, List.mem_nil_iff, exists_eq_or_imp, exists_eq_left, or_false, and_true, not_or,
-    exists_false, not_false_eq_true, and_self]
 
 variable (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
 include hbX hbX2 hpL
@@ -752,103 +507,6 @@ theorem cr_get_sem (I : Array Word) (s : St) (hM : Inv s.M) {b x : ℕ} (hb : b 
     rw [hL, add_toWord, toNat_toWord (by (clear * - hbX2 hb; omega)), rd_set_ne (by simp only [crAd, regs] at hbX ⊢; (clear * - hbX hbX2 hb; omega)),
       rd_set_ne (by simp only [crK, regs] at hbX ⊢; (clear * - hbX hbX2 hb; omega)), show b + bX = bX + b by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega), hX]
   rw [toNat_toWord hx]
-
-/-- **One machine step down the tree is `xStep`**: from `crOk = 1` with the digest `d` in
-`rQ0 … rQ3` at height `h + 1`, the step leaves `crOk = 1` and the child's digest, or `crOk = 0`
-when the descent stops. -/
-theorem cr_node_sem (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
-    (s : St) (hM : Inv s.M) (hXs : ∀ a < L.length, rd s.M (bX + a) = Xi a) {p h : ℕ}
-    (hp : p < 2 ^ 62) (hh : h + 1 < 64) (hP : rd s.M crP = toWord p)
-    (hH : rd s.M crHc = toWord (h + 1)) (hOk : rd s.M crOk = 1) {d : Digest}
-    (hT : [rd s.M rQ0, rd s.M rQ1, rd s.M rQ2, rd s.M rQ3] = packBytes d.toList) :
-    (∀ d', xStep L p h d = some d' → rd (semXIR (crTape c π L) (crNode bX pL) s).M crOk = 1 ∧
-      [rd (semXIR (crTape c π L) (crNode bX pL) s).M rQ0,
-        rd (semXIR (crTape c π L) (crNode bX pL) s).M rQ1,
-        rd (semXIR (crTape c π L) (crNode bX pL) s).M rQ2,
-        rd (semXIR (crTape c π L) (crNode bX pL) s).M rQ3] = packBytes d'.toList) ∧
-    (xStep L p h d = none → rd (semXIR (crTape c π L) (crNode bX pL) s).M crOk = 0) := by
-  set I := crTape c π L with hI
-  have hs := hM.1
-  simp only [regs] at hs
-  rw [crNode, semXIR_ite, hOk, if_neg (by decide), semXIR_seq]
-  obtain ⟨lk1, lk2, lk3, lk4, lk5⟩ := cr_look_spec hbX hbX2 hpL hD hX s hM hXs d hT
-  have hP1 := (lk5 crP (by decide) (by decide)).trans hP
-  have hH1 := (lk5 crHc (by decide) (by decide)).trans hH
-  have hO1 := (lk5 crOk (by decide) (by decide)).trans hOk
-  generalize semXIR I (lookIR4 bX pL) s = s1 at lk1 lk2 lk3 lk4 hP1 hH1 hO1
-  have hs1 := lk4.1
-  simp only [regs] at hs1
-  rw [semXIR_ite]
-  cases hk : ansIdx L d with
-  | none =>
-    have hn : xStep L p h d = none := by simp [xStep, xFindA_none hk]
-    rw [lk2 hk, if_pos rfl]
-    refine ⟨fun d' h' => (by rw [hn] at h'; cases h'), fun _ => ?_⟩
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    exact rd_set_self (by simp only [crOk]; (clear * - hs1; omega))
-  | some k =>
-    obtain ⟨b, hb, hlo, hfd, hxb⟩ := lk1 k hk
-    obtain ⟨hkL, hpre⟩ := xFindA_some hk
-    rw [hfd, if_neg (by decide)]
-    have hxl := hD.posE_lt hkL
-    have hsm := hD.small
-    obtain ⟨g1, g2⟩ := cr_get_sem hbX hbX2 hpL I s1 lk4 (b := b) (x := posE4 pL L k) (by (clear * - hb hkL hsm; omega))
-      (by (clear * - hkL hxl; omega)) hlo (by rw [lk3 _ (by simp only [regs] at hbX ⊢; (clear * - hbX hbX2 hkL; omega)), hXs b hb, hxb])
-    have fG : ∀ r, r = crOk ∨ r = crP ∨ r = crHc → rd (semXIR I (crGet bX) s1).M r = rd s1.M r :=
-      fun r hr => frame I _ s1 (cr_wf_get (bX := bX)) lk4 r
-        (by rcases hr with rfl | rfl | rfl <;> decide)
-        (by rcases hr with rfl | rfl | rfl <;>
-          simp +decide [crGet, Writes, Prim.dst, crK, crAd, crX, crQn, crOk, crP, crHc, or_false])
-    have hM2 := inv_sem I (cr_wf_get (bX := bX)) lk4
-    rw [semXIR_seq]
-    generalize semXIR I (crGet bX) s1 = s2 at g1 g2 fG hM2
-    have hB := cr_chk_sem I s2 hM2
-    rw [g2, cr_nodeFlag hD hkL] at hB
-    have fC : ∀ r, r = crOk ∨ r = crP ∨ r = crHc ∨ r = crX →
-        rd (semXIR I (.blk crChkPs) s2).M r = rd s2.M r :=
-      fun r hr => frame I _ s2 cr_wf_chk hM2 r
-        (by rcases hr with rfl | rfl | rfl | rfl <;> decide)
-        (by rcases hr with rfl | rfl | rfl | rfl <;>
-          simp +decide only [crChkPs, Writes, Prim.dst, crK, crB, crOk, crP, crHc, crX,
-            List.mem_cons, List.mem_nil_iff, exists_eq_or_imp, exists_eq_left, or_false])
-    have hM3 := inv_sem I cr_wf_chk hM2
-    rw [semXIR_seq]
-    generalize semXIR I (.blk crChkPs) s2 = s3 at hB fC hM3
-    have hs3 := hM3.1
-    simp only [regs] at hs3
-    rw [semXIR_ite, hB]
-    by_cases hC : L[k].1.size = 64
-    · rw [decide_eq_true hC, if_neg bW_ne_zero]
-      have hsome : xStep L p h d =
-          some (if p / 2 ^ h % 2 = 0 then xWin L[k].1 0 else xWin L[k].1 32) := by
-        simp only [xStep, hpre, Option.bind_some, if_pos hC]
-      refine ⟨fun d' h' => ?_, fun h' => by rw [hsome] at h'; cases h'⟩
-      rw [hsome] at h'
-      cases h'
-      rw [semXIR_seq]
-      have hA := cr_child_sem I s3 hM3 (x := posE4 pL L k) (p := p) (h := h) (by (clear * - hp hkL; omega)) hh
-        (by rw [fC _ (.inr (.inr (.inr rfl))), g1])
-        (by rw [fC _ (.inr (.inl rfl)), fG _ (.inr (.inl rfl)), hP1])
-        (by rw [fC _ (.inr (.inr (.inl rfl))), fG _ (.inr (.inr rfl)), hH1])
-      have hM4 := inv_sem I cr_wf_child hM3
-      have hO4 : rd (semXIR I (.blk crChildPs) s3).M crOk = 1 := by
-        rw [frame I _ s3 cr_wf_child hM3 crOk (by decide) (by
-          simp +decide only [crChildPs, Writes, Prim.dst, crK, crB, crTA, crOk]), fC _ (.inl rfl),
-          fG _ (.inl rfl), hO1]
-      generalize semXIR I (.blk crChildPs) s3 = s4 at hA hM4 hO4
-      have hbt : p / 2 ^ h % 2 ≤ 1 := by (clear * - hkL; omega)
-      refine ⟨by
-        rw [frame I _ s4 cr_wf_ld4 hM4 crOk (by decide) (by
-          simp +decide only [crLd4, Writes, Prim.dst, rQ0, rQ1, rQ2, rQ3, crTA, crOk, or_false])]
-        exact hO4, ?_⟩
-      rw [cr_ld4_sem I s4 hM4 (by (clear * - hkL hxl hC hbt; omega)) hA]
-      exact cr_child_words hD hkL hC hbt
-    · rw [decide_eq_false hC, if_pos bW_false]
-      have hnone : xStep L p h d = none := by
-        simp only [xStep, hpre, Option.bind_some, if_neg hC]
-      refine ⟨fun d' h' => (by rw [hnone] at h'; cases h'), fun _ => ?_⟩
-      simp only [semXIR, runPrims, List.foldl, Prim.run]
-      exact rd_set_self (by simp only [crOk]; (clear * - hkL hs3; omega))
 
 end Read
 
@@ -1025,319 +683,3 @@ end Read2
 end Lvm.X
 
 end ScopeLvmXRead2
-
-section ScopeLvmXRead1Defs
--- lvm2 X-REC2 (helper DEC): the column reads of `C_rec`'s level-1 word (tree height 12, 48-word leaves,
--- cap level 7). Adapted from this entry's `LvmXReadDefs.lean` (v1's reads at (15, 64, 7): `xLeafBytes`,
--- `readRow`, `readWd`, `crRd`, `crCapPs`, `crCopy`, `crPos`, `readIR`, their WF/cost); the walk's
--- pieces (`xDescend`, `xFindA`, `crNode`, `crLeaf`, `crCopyBody`, `lookIR4`) are v1's, unchanged.
-
-
--- (GOLF2: 2 declarations that `certified` does not use moved verbatim to `LvmMPXNodeSemOff`, outside its import closure.)
-
-/-!
-# The column reads of `C_rec`'s level 1: the pure reading and the program
-
-The level-1 word's Merkle tree has `2^12` leaves (positions `p < 2^12`), its cap at level 7
-(`2^7 = 128` cap nodes, carried by π), so 5 levels separate a cap node from a leaf; a leaf is the
-answer of a 384-byte query (48 little-endian `K` words).
-
-**The reading** (`readRow1 L cap p`, WP-5's `wordOf` at `ht = 12`, `wd = 48`, `lv = 7`): from the
-cap node `cap[p / 2^5]`, 5 first-preimage steps down (`xDescend`), then the first entry answering
-the leaf digest; its query's bytes as 48 little-endian words, missing bytes zero; a missing entry
-anywhere is an erasure (48 zero words).
-
-**WP-14's obligation** (as v1's): `readRow1 L cap p = S.wordOf L ⟨12, 48, 7, cap⟩ p` with
-`S.decK = decLE`, by unfolding.
-
-**The program** `read1IR bX pL capW wB`: for every `p < 2^12` it writes leaf word `t < 48` of
-position `p` at `wB + 48 p + t`; the sorted index at `bX`, `|L|` at tape word `pL`, cap node `c`'s
-four words at tape word `capW + 4 c`. Registers as v1's `readIR` (`117 … 135`, the lookup's).
--/
-
-namespace Lvm.X
-
-open RecursionFast
-
-/-! ## The pure reading (WP-5's, at `ht = 12`, `wd = 48`, `lv = 7`) -/
-
-/-- The leaf bytes the log holds under the cap `cap` of `C_rec`'s level 1 at position `p`
-(`none`: an erasure); WP-5's `leafBytes L ⟨12, 48, 7, cap⟩ p`. -/
-def xLeafBytes1 (L : Log) (cap : List Digest) (p : ℕ) : Option (List UInt8) :=
-  (cap[p % 2 ^ 12 / 2 ^ (12 - 7)]?).bind fun v =>
-    (xDescend L (12 - 7) v (p % 2 ^ 12)).bind fun d => (xFindA L d).map fun e => xQb e.1
-
-/-- **The row the log holds under the level-1 cap at position `p`**: 48 words; an erasure reads
-as the row of the empty byte string. -/
-def readRow1 (L : Log) (cap : List Digest) (p : ℕ) : List BF64 :=
-  xRowOf decLE 48 ((xLeafBytes1 L cap p).getD [])
-
-@[simp] theorem readRow1_length (L : Log) (cap : List Digest) (p : ℕ) :
-    (readRow1 L cap p).length = 48 := by
-  simp only [readRow1, xRowOf, List.length_map, List.length_range]
-
-/-! ## The program -/
-
-/-- The cap node of position `p`: `crTA := capW + 4 (p >> 5)`. -/
-def cr1CapPs (capW : ℕ) : List Prim :=
-  [.const crK 5, .op .shr crB crP crK, .const crK 2, .op .shl crB crB crK,
-   .const crK (toWord capW), .op .add crTA crB crK]
-
-/-- **The copy**: the 48 leaf words from tape word `X + 1` (`0` past the query). -/
-def cr1Copy : XIR :=
-  .seq (.blk [.op .add crTA crX cOne, .const cr8 0, .const crNw (toWord 48)])
-    (.loopK crCw crNw (toWord 48) crCopyBody)
-
-/-- **One position**: the cap node, 5 steps down, the leaf, the copy of its 48 words, `p += 1`. -/
-def cr1Pos (bX pL capW : ℕ) : XIR :=
-  .seq (.seq (.blk (cr1CapPs capW)) crLd4) (.seq (.blk [.const crOk 1, .const crNH (toWord 5)])
-    (.seq (.loopK crHc crNH (toWord 5) (crNode bX pL)) (.seq (crLeaf bX pL) (.seq cr1Copy
-      (.blk [.op .add crP crP cOne])))))
-
-/-- **The column reads of `C_rec`'s level 1**: positions `0 … 2^12 − 1`, leaf word `t` of
-position `p` at `wB + 48 p + t`. -/
-def read1IR (bX pL capW wB : ℕ) : XIR :=
-  .seq (.blk [.const crP 0, .const crWA (toWord wB), .const crNp (toWord (2 ^ 12))])
-    (.loopK crCp crNp (toWord (2 ^ 12)) (cr1Pos bX pL capW))
-
-/-! ## Well formed, frames, cost -/
-
-theorem wf_read1IR (bX pL capW wB : ℕ) : WF (read1IR bX pL capW wB) := by
-  have h1 := cr_wf_look bX pL
-  have h2 : ¬ Writes (lookIR4 bX pL) 130 := cr_look_nw bX pL (by omega)
-  have h3 : ¬ Writes (lookIR4 bX pL) 119 := cr_look_nw bX pL (by omega)
-  simp +decide only [read1IR, crP, BitVec.ofNat_eq_ofNat, crWA, crNp, Nat.reducePow, crCp, cr1Pos, cr1CapPs, crK, crB, crTA, crLd4, rQ0, rQ1, rQ2, rQ3, crOk, crNH, crHc, crNode, crGet, crAd, crX, crQn, crChkPs, crChildPs, crLeaf, crQe, cr1Copy, cr8, crNw, crCw, crCopyBody, crV, crMk, WF, List.mem_cons, List.not_mem_nil, or_false, Prim.dst, forall_eq_or_imp, Nat.reduceLeDiff, forall_eq, and_self, Writes, exists_eq_or_imp, Nat.reduceEqDiff, ↓existsAndEq, and_false, or_self, h2, not_false_eq_true, h3, h1]
-
-theorem noLoopT_read1IR (bX pL capW wB : ℕ) : NoLoopT (read1IR bX pL capW wB) := by
-  simp only [read1IR, BitVec.ofNat_eq_ofNat, Nat.reducePow, cr1Pos, crLd4, crNode, lookIR4, readAt, bsBody4, ansLtIR, aposIR, cmpTWord, foundIR4, eqTWord, crGet, crLeaf, cr1Copy, crCopyBody, NoLoopT, and_self]
-
-theorem outs_read1IR (bX pL capW wB t : ℕ) : outs (read1IR bX pL capW wB) t = 0 := by
-  simp only [read1IR, BitVec.ofNat_eq_ofNat, Nat.reducePow, cr1Pos, crLd4, crNode, lookIR4, readAt, bsBody4, ansLtIR, aposIR, cmpTWord, foundIR4, eqTWord, crGet, crLeaf, cr1Copy, crCopyBody, outs, add_zero, BitVec.toNat_ofNat, Nat.reduceMod, max_self, mul_zero]
-
-/-- **One position's cost**: 5 node steps (`8 + 5 · (6,529 + 3)`), the leaf (`6,500`), the copy
-(`1,214`), the cap node and the rest. -/
-theorem cost_cr1Pos (bX pL capW t : ℕ) : cost (cr1Pos bX pL capW) t = 40416 := by
-  have a1 : (toWord 5).toNat = 5 := toNat_toWord (by norm_num)
-  have a2 : (toWord 48).toNat = 48 := toNat_toWord (by norm_num)
-  simp only [cr1Pos, cr1CapPs, crLd4, crNode, crGet, crChkPs, crChildPs, crLeaf, cr1Copy,
-    crCopyBody, cost, cr_cost_look, blkSteps, List.length_cons, List.length_nil, a1, a2]
-  norm_num
-
-/-- **The read's exact cost**: `14 + 2^12 · (40,416 + 3) = 165,556,238 ≈ 2^27.30` steps, on every
-tape. -/
-theorem cost_read1IR (bX pL capW wB t : ℕ) :
-    cost (read1IR bX pL capW wB) t = 14 + 2 ^ 12 * (cost (cr1Pos bX pL capW) t + 3) ∧
-    cost (read1IR bX pL capW wB) t = 165556238 := by
-  have a1 : (toWord (2 ^ 12)).toNat = 2 ^ 12 := toNat_toWord (by norm_num)
-  have e : cost (read1IR bX pL capW wB) t = 14 + 2 ^ 12 * (cost (cr1Pos bX pL capW) t + 3) := by
-    simp only [read1IR, cost, blkSteps, List.length_cons, List.length_nil, a1]
-    norm_num; omega
-  exact ⟨e, by rw [e, cost_cr1Pos]; norm_num⟩
-
-/-- **The read's cost** (`2^12` positions). -/
-theorem cost_read1IR_le (bX pL capW wB t : ℕ) : cost (read1IR bX pL capW wB) t ≤ 2 ^ 28 := by
-  rw [(cost_read1IR bX pL capW wB t).2]; norm_num
-
-end Lvm.X
-
-end ScopeLvmXRead1Defs
-
-section ScopeLvmXRead1
--- lvm2 X-REC2 (helper DEC): the semantics of the level-1 column reads. Adapted from this entry's
--- `LvmXRead.lean`/`LvmXRead2.lean` (v1's `cr_capLd_sem`, `cr_nodeLoop`, `cr_copy_sem`, `cr_pos_sem`,
--- `cr_posLoop`, `readIR_sem4`, `readIR_sem`, `readIR_readWd`) at tree (12, 48, 7).
-
-
--- (GOLF2: 11 declarations that `certified` does not use moved verbatim to `LvmMPXNodeSemOff`, outside its import closure.)
-
-/-!
-# `read1IR_sem`: the level-1 column reads compute `readRow1`
-
-After the index (`idxIR4`), `read1IR bX pL capW wB` stores `readRow1 L cap p` at `wB + 48p + t`
-(`p < 2^12`, `t < 48`); the index and the heap outside `[wB, wB + 48·2^12)` are kept.
--/
-
-namespace Lvm.X
-
-open RecursionFast
-
-attribute [local irreducible] entryK storeM
-
-/-! ## The pure reading at level 1 -/
-
-/-- The reading under a cap node `d0` after `n` steps down: the leaf's bytes. -/
-def crRdN (n : ℕ) (L : Log) (d0 : Digest) (p : ℕ) : Option (List UInt8) :=
-  (xDescend L n d0 p).bind fun d => (xFindA L d).map fun e => xQb e.1
-
-/-! ## The cap node at level 1 -/
-
-/-! ## The walk of `n` steps -/
-
-/-- **The walk's state at height `h`** for a walk of `n` steps from the cap node `d₀` (v1's
-`crWalk` at `n = 8`). -/
-def crWalkN (n : ℕ) (L : Log) (d0 : Digest) (p h : ℕ) (M : Mem) : Prop :=
-  (rd M crOk = 1 ∧ ∃ d : Digest, [rd M rQ0, rd M rQ1, rd M rQ2, rd M rQ3] = packBytes d.toList ∧
-    xDescend L n d0 p = xDescend L h d p) ∨
-  (rd M crOk = 0 ∧ xDescend L n d0 p = none)
-
-section Read1
-
-variable {c : Digest} {π : Proof} {L : Log} {bX pL : ℕ}
-variable (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
-include hbX hbX2 hpL
-
-/-- **One node step keeps the walk's state**, one level down. -/
-theorem cr_nodeWalkN (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
-    (s : St) (hM : Inv s.M) (hXs : ∀ a < L.length, rd s.M (bX + a) = Xi a) {n : ℕ} {d0 : Digest}
-    {p h : ℕ} (hp : p < 2 ^ 62) (hh : h + 1 < 64) (hP : rd s.M crP = toWord p)
-    (hH : rd s.M crHc = toWord (h + 1)) (hW : crWalkN n L d0 p (h + 1) s.M) :
-    crWalkN n L d0 p h (semXIR (crTape c π L) (crNode bX pL) s).M := by
-  rcases hW with ⟨hOk, d, hT, hc⟩ | ⟨hOk, hc⟩
-  · obtain ⟨n1, n2⟩ := cr_node_sem hbX hbX2 hpL hD hX s hM hXs hp hh hP hH hOk hT
-    rw [xDescend_succ L h d p] at hc
-    cases hn : xStep L p h d with
-    | none =>
-      rw [hn] at hc
-      exact .inr ⟨n2 hn, hc⟩
-    | some d' =>
-      rw [hn] at hc
-      obtain ⟨o1, o2⟩ := n1 d' hn
-      exact .inl ⟨o1, d', o2, hc⟩
-  · have e : semXIR (crTape c π L) (crNode bX pL) s = s := by
-      rw [crNode, semXIR_ite, hOk, if_pos rfl]; rfl
-    rw [e]; exact .inr ⟨hOk, hc⟩
-
-/-- **The height loop**: `m` node steps from height `m` reach height `0`; the heap, `crP` and
-`crWA` are kept. -/
-theorem cr_nodeLoopN (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
-    {n : ℕ} {d0 : Digest} {p : ℕ} (hp : p < 2 ^ 62) :
-    ∀ (m : ℕ) (s : St), m < 64 → Inv s.M → (∀ a < L.length, rd s.M (bX + a) = Xi a) →
-      rd s.M crP = toWord p → rd s.M crHc = toWord m → crWalkN n L d0 p m s.M →
-      crWalkN n L d0 p 0 (iterL (semXIR (crTape c π L) (crNode bX pL)) crHc m s).M ∧
-      Inv (iterL (semXIR (crTape c π L) (crNode bX pL)) crHc m s).M ∧
-      (∀ x, regs ≤ x → rd (iterL (semXIR (crTape c π L) (crNode bX pL)) crHc m s).M x = rd s.M x) ∧
-      rd (iterL (semXIR (crTape c π L) (crNode bX pL)) crHc m s).M crP = rd s.M crP ∧
-      rd (iterL (semXIR (crTape c π L) (crNode bX pL)) crHc m s).M crWA = rd s.M crWA
-  | 0, s, _, hM, _, _, _, hW => ⟨hW, hM, fun _ _ => rfl, rfl, rfl⟩
-  | m + 1, s, hm, hM, hXs, hP, hH, hW => by
-    set I := crTape c π L
-    have h1 := cr_nodeWalkN hbX hbX2 hpL hD hX s hM hXs (h := m) hp (by omega) hP hH hW
-    have hM1 := inv_sem I (cr_wf_node (bX := bX) (pL := pL)) hM
-    have hH1 := hframeK I (crNode bX pL) s cr_loK_node
-    have fr : ∀ r, (r = crP ∨ r = crWA ∨ r = crHc) →
-        rd (semXIR I (crNode bX pL) s).M r = rd s.M r :=
-      fun r hr => frame I _ s (cr_wf_node (bX := bX) (pL := pL)) hM r
-        (by rcases hr with rfl | rfl | rfl <;> decide) (cr_node_nw hr)
-    have hM' : Inv (decS crHc (semXIR I (crNode bX pL) s)).M := inv_decS hM1 (by decide)
-    have hHc : rd (decS crHc (semXIR I (crNode bX pL) s)).M crHc = toWord m :=
-      rd_decS_self hM1 (by decide) (by rw [fr _ (.inr (.inr rfl)), hH]) (by (clear * - hm; omega))
-    have dk : ∀ r, r ≠ crHc → rd (decS crHc (semXIR I (crNode bX pL) s)).M r =
-        rd (semXIR I (crNode bX pL) s).M r := fun r hr => rd_decS (Ne.symm hr) _
-    have hW' : crWalkN n L d0 p m (decS crHc (semXIR I (crNode bX pL) s)).M := by
-      unfold crWalkN at h1 ⊢
-      rw [dk crOk (by decide), dk rQ0 (by decide), dk rQ1 (by decide), dk rQ2 (by decide),
-        dk rQ3 (by decide)]
-      exact h1
-    have hHp : ∀ x, regs ≤ x → rd (decS crHc (semXIR I (crNode bX pL) s)).M x = rd s.M x :=
-      fun x hx => (dk x (by simp only [crHc, regs] at *; (clear * - hx; omega))).trans (hH1 x hx)
-    obtain ⟨a1, a2, a3, a4, a5⟩ := cr_nodeLoopN hD hX hp m _ (by (clear * - hm; omega)) hM'
-      (fun a ha => by rw [hHp _ (by simp only [regs] at hbX ⊢; (clear * - hbX hbX2; omega)), hXs a ha])
-      (by rw [dk _ (by decide), fr _ (.inl rfl), hP]) hHc hW'
-    simp only [iterL]
-    refine ⟨a1, a2, fun x hx => (a3 x hx).trans (hHp x hx), ?_, ?_⟩
-    · rw [a4, dk _ (by decide), fr _ (.inl rfl)]
-    · rw [a5, dk _ (by decide), fr _ (.inr (.inl rfl))]
-
-/-- **The leaf**: after `crLeaf`, `crX` and `crQe` are such that the copy stores the leaf words of
-the reading under the cap node `d₀` after `n` steps (`crRdN`). -/
-theorem cr_leaf_semN (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
-    (s : St) (hM : Inv s.M) (hXs : ∀ a < L.length, rd s.M (bX + a) = Xi a) {n : ℕ} {d0 : Digest}
-    {p : ℕ} (hW : crWalkN n L d0 p 0 s.M) :
-    ∃ ql < 2 ^ 64, rd (semXIR (crTape c π L) (crLeaf bX pL) s).M crQe = toWord ql ∧
-      ∀ t, crCpW (crTape c π L) (rd (semXIR (crTape c π L) (crLeaf bX pL) s).M crX) ql t =
-        crLeafW (crRdN n L d0 p) t := by
-  set I := crTape c π L with hI
-  have hs := hM.1
-  simp only [regs] at hs
-  rw [crLeaf, semXIR_seq]
-  have hM0 := inv_sem I (P := .blk [.const crQe 0]) (by simp +decide only [WF, Prim.dst, crQe]) hM
-  have hQ0 : rd (semXIR I (.blk [.const crQe 0]) s).M crQe = toWord 0 := by
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    exact rd_set_self (by simp only [crQe]; (clear * - hs; omega))
-  have fr0 : ∀ r, r ≠ crQe → rd (semXIR I (.blk [.const crQe 0]) s).M r = rd s.M r :=
-    fun r hr => by
-      simp only [semXIR, runPrims, List.foldl, Prim.run]; exact rd_set_ne (Ne.symm hr)
-  have hXs0 : ∀ a < L.length, rd (semXIR I (.blk [.const crQe 0]) s).M (bX + a) = Xi a :=
-    fun a ha => by rw [fr0 _ (by simp only [crQe, regs] at hbX ⊢; (clear * - hbX hbX2; omega)), hXs a ha]
-  have hW0 : crWalkN n L d0 p 0 (semXIR I (.blk [.const crQe 0]) s).M := by
-    unfold crWalkN at hW ⊢
-    rw [fr0 crOk (by decide), fr0 rQ0 (by decide), fr0 rQ1 (by decide), fr0 rQ2 (by decide),
-      fr0 rQ3 (by decide)]
-    exact hW
-  generalize semXIR I (.blk [.const crQe 0]) s = s0 at hM0 hQ0 hXs0 hW0
-  have hs0 := hM0.1
-  simp only [regs] at hs0
-  rw [semXIR_ite]
-  rcases hW0 with ⟨hOk, d, hT, hc⟩ | ⟨hOk, hc⟩
-  · rw [hOk, if_neg (by decide), semXIR_seq]
-    have hrd : crRdN n L d0 p = (xFindA L d).map fun e => xQb e.1 := by
-      rw [crRdN, hc]; rfl
-    rw [hrd]
-    obtain ⟨lk1, lk2, lk3, lk4, lk5⟩ := cr_look_spec hbX hbX2 hpL hD hX s0 hM0 hXs0 d hT
-    have hQ1 := (lk5 crQe (by decide) (by decide)).trans hQ0
-    generalize semXIR I (lookIR4 bX pL) s0 = s1 at lk1 lk2 lk3 lk4 hQ1
-    have hs1 := lk4.1
-    simp only [regs] at hs1
-    rw [semXIR_ite]
-    cases hk : ansIdx L d with
-    | none =>
-      rw [lk2 hk, if_pos rfl, xFindA_none hk]
-      refine ⟨0, by norm_num, hQ1, fun t => ?_⟩
-      simp [crCpW_zero, crLeafW_none]
-    | some k =>
-      obtain ⟨b, hb, hlo, hfd, hxb⟩ := lk1 k hk
-      obtain ⟨hkL, hpre⟩ := xFindA_some hk
-      rw [hfd, if_neg (by decide), hpre, Option.map_some]
-      have hxl := hD.posE_lt hkL
-      have hsm := hD.small
-      have hq := hD.hq _ (List.getElem_mem hkL)
-      obtain ⟨g1, g2⟩ := cr_get_sem hbX hbX2 hpL I s1 lk4 (b := b) (x := posE4 pL L k) (by (clear * - hb hkL hsm; omega))
-        (by (clear * - hkL hxl hq; omega)) hlo (by rw [lk3 _ (by simp only [regs] at hbX ⊢; (clear * - hbX hbX2 hkL; omega)), hXs0 b hb, hxb])
-      have hM2 := inv_sem I (cr_wf_get (bX := bX)) lk4
-      rw [semXIR_seq]
-      generalize semXIR I (crGet bX) s1 = s2 at g1 g2 hM2
-      have hs2 := hM2.1
-      simp only [regs] at hs2
-      refine ⟨L[k].1.size, hq, ?_, fun t => ?_⟩
-      · simp only [semXIR, runPrims, List.foldl, Prim.run]
-        rw [rd_set_self (by simp only [crQe]; (clear * - hkL hs2; omega)), g2, cr_tp_len hD hkL, or_self_eval]
-      · have e : rd (semXIR I (.blk [.op .or crQe crQn crQn]) s2).M crX =
-            toWord (posE4 pL L k) := by
-          simp only [semXIR, runPrims, List.foldl, Prim.run]
-          rw [rd_set_ne (by decide), g1]
-        rw [e, cr_cpW_entry hD hkL t]
-  · rw [hOk, if_pos rfl]
-    have hrd : crRdN n L d0 p = none := by rw [crRdN, hc]; rfl
-    rw [hrd]
-    refine ⟨0, by norm_num, by
-      show rd (runPrims [] s0.M) crQe = _
-      rw [runPrims_nil, hQ0], fun t => ?_⟩
-    rw [crCpW_zero, crLeafW_none]
-
-end Read1
-
-/-! ## The copy of 48 words -/
-
-/-! ## One position, the position loop -/
-
-section Pos1
-
-variable {c : Digest} {π : Proof} {L : Log} {bX pL : ℕ}
-variable (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
-include hbX hbX2 hpL
-
-end Pos1
-
-end Lvm.X
-
-end ScopeLvmXRead1

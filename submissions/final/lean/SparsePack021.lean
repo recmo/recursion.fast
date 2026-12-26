@@ -214,26 +214,6 @@ theorem partPrepared_eq (cols : Columns) (sp : KClaimF × KClaimF) (o : Wire.Fas
       partBank cols sp o μ k (dotRunsContext lo.tail hi vs) lo hi vs := by
   simp only [partPrepared,partBank,physicalPrepared_eq _ _ _ _ lo hi vs hlo]
 
-def dotPrepared (_x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (_ts : List FE2) (ds : List Digest) (cols : Columns) : Dot7 :=
-  let out := ringOutB1F ds
-  let cache := Array.ofFn fun k : Fin 32 =>
-    (out.1.1.getD (k.val/8) 0 * out.1.2.getD (k.val%8) 0, partPrepared cols sp o μ k)
-  fun lo hi _ vs =>
-    let ctx := prepared lo.tail hi vs
-    scalarCache o ctx.ctx lo + out.2 * (∑ i : Fin 4, ∑ j : Fin 8,
-      let term := cache[8*i.val+j.val]'(by simp only [cache,Array.size_ofFn]; omega)
-      term.1 * term.2 ctx lo hi vs)
-
-theorem dotPrepared_eq (x : Hdr) (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2)
-    (ts : List FE2) (ds : List Digest) (lo hi : List FE2) (vs : Array FE2)
-    (hlo : lo.length = 8) (hhi : hi.length = 6) :
-    dotPrepared x sp o μ ts ds (bank sp) lo hi vs.toList vs =
-      dot7 (claimOfBHF (bundleBank sp o μ ts (bank sp)) [scalarOpt x o] (ringOutB1F ds)).f lo hi vs.toList := by
-  rw [← dotBank_eq x sp o μ ts ds lo hi vs hlo hhi]
-  have hctx : (prepared lo.tail hi vs).ctx = dotRunsContext lo.tail hi vs := rfl
-  simp only [dotPrepared,dotBank,Array.getElem_ofFn,partPrepared_eq _ _ _ _ _ lo hi vs hlo,hctx]
-
 end Packed674.Unified.Terminal.Grid
 end ScopeUnifiedDotPrepared
 

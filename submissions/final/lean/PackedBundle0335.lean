@@ -4,7 +4,6 @@ import PackedBundle0331
 
 section ScopePackedBEEPTriples
 
-
 -- Adapted from the #901 BEEP proofs (3d5149f), using the packed verifier sample.
 namespace Lvm6.Balanced.Adaptive
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6.X Lvm6.V LeanVM.Parameters Polynomial Finset
@@ -29,14 +28,6 @@ theorem probe_power (k : Nat) (P : Tup E2 m) (deg : DegLE (d+1) P) (nz : P ≠ 0
     (probeZeros k P).card ≤ ((d+1+m) * Fintype.card E2 ^ m)^k := by
   rw [probeZeros,Fintype.card_piFinset_const]
   exact Nat.pow_le_pow_left (tensor_bound P deg nz) k
-
-/-- Cross-multiplied probability bound, including the empty sequence. -/
-theorem probe_power_rate (k : Nat) (P : Tup E2 m) (deg : DegLE (d+1) P) (nz : P ≠ 0) :
-    (probeZeros k P).card * Fintype.card E2 ^ k ≤
-      (d+1+m)^k * Fintype.card (Fin k → Probe m) := by
-  refine (Nat.mul_le_mul_right _ (probe_power k P deg nz)).trans_eq ?_
-  rw [Fintype.card_fun,Fintype.card_fin,probe_card,pow_succ,
-    ← mul_pow,← mul_pow,mul_assoc]
 
 end
 end Lvm6.Balanced.Adaptive
@@ -179,17 +170,6 @@ theorem triple_zero (hp : Updated (sampleAt m cs advice) a P)
     (j : LiveIndex cs) :
     tensor j.val.1.z.toE2 (axes m j.val.1.weights.tail) (triplePoly a b c P Q R) = 0 :=
   triple_read (sampleAt m cs advice j) a b c P Q R (hp j) (hq j) (hr j)
-
-theorem triple_zero_mem (hp : Updated (sampleAt m cs advice) a P)
-    (hq : Updated (sampleAt m cs advice) b Q) (hr : Updated (sampleAt m cs advice) c R)
-    (j : LiveIndex cs) :
-    (j.val.1.z.toE2,axes m j.val.1.weights.tail) ∈ tensorZeros (triplePoly a b c P Q R) :=
-  mem_filter.mpr ⟨mem_univ _,triple_zero hp hq hr j⟩
-
-theorem triple_zero_count (hp : DegLE d P) (hq : DegLE d Q) (hr : DegLE d R)
-    (nz : triplePoly a b c P Q R ≠ 0) :
-    (tensorZeros (triplePoly a b c P Q R)).card ≤ (d+1+m) * Fintype.card E2 ^ m :=
-  tensor_bound _ (triple_degree a b c hp hq hr) nz
 
 end
 end Lvm6.Balanced.Adaptive
@@ -403,7 +383,6 @@ end ScopePackedBEEPTriples
 
 section ScopePackedBEEPProbes
 
-
 -- Adapted from the #901 BEEP proofs (3d5149f), using the packed verifier sample.
 namespace Lvm6.Balanced.Adaptive
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6.X Lvm6.V LeanVM.Parameters Polynomial Finset
@@ -500,14 +479,6 @@ theorem shift_preimage_card (m k j : Nat) (S : Finset (ProbeVector m (k+j))) :
       simp only [shiftPreimage,mem_filter,mem_product,mem_univ,true_and,and_true,
         probeShiftEquiv,Equiv.coe_fn_mk]
     _ = _ := by rw [card_product,card_univ,Fintype.card_fun,Fintype.card_fin]
-
-theorem shift_uniform (m k j : Nat) (S : Finset (ProbeVector m (k+j))) :
-    (shiftPreimage m k j S).card * Fintype.card (ProbeVector m (k+j)) =
-      S.card * Fintype.card (ProbeVector (m+1) k × ProbeVector m j) := by
-  have extra : Fintype.card (Fin k → E2) = Fintype.card E2 ^ k := by
-    rw [Fintype.card_fun,Fintype.card_fin]
-  rw [shift_preimage_card,Fintype.card_congr (probeShiftEquiv m k j),Fintype.card_prod,extra]
-  ring
 
 end
 end Lvm6.Balanced.Adaptive
@@ -781,7 +752,6 @@ end ScopePackedBEEPProbes
 
 section ScopePackedLayerRun
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
@@ -821,8 +791,6 @@ end Packed674.Machine
 end ScopePackedLayerRun
 
 section ScopePackedChartAgreement
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -898,8 +866,6 @@ end ScopePackedChartAgreement
 
 section ScopePackedBEEPOverflow
 
-
-
 namespace Packed674.BEEP
 open Lvm Lvm6.Subfield32.Whir LeanVM.Parameters Polynomial Lvm6.Balanced
 set_option maxHeartbeats 450000
@@ -940,7 +906,6 @@ end Packed674.BEEP
 end ScopePackedBEEPOverflow
 
 section ScopePackedExtReverse
-
 
 -- Adapted from #901 CombinedCert by ext_transform.py.
 namespace Lvm6.Balanced.Basis
@@ -1130,7 +1095,6 @@ end ScopePackedExtReverse
 
 section ScopePackedExtTransfer
 
-
 namespace Packed674.Machine.Transfer
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
 set_option autoImplicit false
@@ -1207,8 +1171,6 @@ end Packed674.Machine.Transfer
 end ScopePackedExtTransfer
 
 section ScopePackedAccepted
-
-
 
 namespace Packed674.Front
 open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V Lvm6.CompactB Lvm6.Subfield32.Fast
@@ -1287,49 +1249,12 @@ structure LiveTranscript (book : Log → Ledger) (L : Log) (vk c : Digest) (pi :
       (∀ P ∈ C, LeanVM.Protocol.Whir.AffineCombiner.DegLE (Recovery.degree k) P ∧
         agreement k + 15 ≤ (matchesAt (x k) rows P).card) → C.card ≤ 2^listBits k
 
-def Recovers (terminal : XIR) (book : Log → Ledger) (vk : Digest) : Prop :=
-  ∀ L c pi, LiveTranscript book L vk c pi →
-    ∃ w, Rel (accV succinct vk) c w ∧
-      (InDomFinal c pi L →
-        decodeWit (semXIR (extractorInput c pi L).toArray terminal
-          (initStFinal (extractorInput c pi L))).o.toList = some w)
-
-theorem Recovers.extract {terminal : XIR} {book : Log → Ledger} {vk : Digest}
-    (h : Recovers terminal book vk) :
-    TerminalExtraction terminal (withDomain risk (fun L => (book L).value)) vk := by
-  intro L c pi hl hb hf hs hS hB flag hv
-  have front := Front.accepted hv
-  have ne : L ≠ [] := by
-    obtain ⟨_,_,_,_,_,_,_,_,hm,_⟩ := front.start
-    intro he
-    rw [he] at hm
-    cases hm
-  rw [withDomain,ite_eq_right ne] at hs
-  have hu : (L.map Prod.fst).Nodup := by
-    by_contra e
-    exact hf (.inl e)
-  exact h L c pi ⟨hl,hb,hf,hu,(Ledger.live (lt_of_le_of_lt le_self_add hs)).1,
-    front,⟨hS,hB,flag⟩,logged_lists (L := L) (lt_of_le_of_lt le_add_self hs)⟩
-
-theorem certificate_of_ledger (setup : Fin 3 → XIR) (finish : XIR)
-    (hs : ∀ i, SafeStage (setup i)) (ho : ∀ i, hasOut (setup i) = false)
-    (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
-    (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 250000000000000 + 309*t)
-    (book : Digest → Log → Ledger) (law : ∀ vk, Accounted (book vk))
-    (recover : ∀ vk, Recovers (indexed (ingest setup) finish) (book vk) vk) :
-    CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) :=
-  certificate_of_probe setup finish hs ho hf hout hz hc (fun vk L => (book vk L).value)
-    (fun vk => (law vk).law) (fun vk => (recover vk).extract)
-
 end
 end Packed674.Machine
 
 end ScopePackedAccepted
 
 section ScopePackedCoverage
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -1416,20 +1341,7 @@ theorem raw_eq (s : St) (hs : X.Inv s.M) (st : Staged k r root s.M)
     · exact eq
     · have := entryOff_lt L gt hi.le; omega
   subst m
-  have equal := congrArg (fun q : ByteArray => q.extract 0 256) (eqi.symm.trans eqm)
-  rw [ByteArray.extract_append_left_exact _ _ _ _ read.size.ge,
-    ByteArray.extract_append_left_exact _ _ _ _ op.size.ge] at equal
-  have e (x : ByteArray) (h : x.size = 256) : x.extract 0 256 = x := by
-    rw [← h,ByteArray.extract_self]
-  rwa [e _ read.size,e _ op.size] at equal
-
-theorem raw_authenticated (s : St) (hs : X.Inv s.M) (st : Staged k r root s.M)
-    (j : Position k) {row : ByteArray} (op : (tree k).Opened root (L.take r.cutoff) j.val row)
-    (clear : (tree k).Clear r root j.val) (point : (DomainLog.point s.M k.val j.val).isSome) :
-    present k r root s.M j = true ∧ rawRow k r root j = row := by
-  have read := reads_of_opened _ r _ _ _ op clear
-  have hit := raw_eq s hs st j read
-  simp [present,point,readable,hit,rawRow]
+  exact Layer.row_of_query_eq read.size op.size (eqi.symm.trans eqm)
 
 end
 end Packed674.Machine
@@ -1437,7 +1349,6 @@ end Packed674.Machine
 end ScopePackedCoverage
 
 section ScopePackedBEEPSplit
-
 
 namespace Packed674.BEEP
 open Lvm Lvm6.Subfield32.Whir LeanVM.Parameters Polynomial Lvm6.Balanced
@@ -1462,7 +1373,6 @@ end Packed674.BEEP
 end ScopePackedBEEPSplit
 
 section ScopePackedExtShift
-
 
 -- Adapted from #901 CombinedCert by ext_transform.py.
 namespace Lvm6.Balanced.Basis
@@ -1788,24 +1698,11 @@ theorem Layer.pair (layer : Layer M src h v a) (hv : v < h)
     rw [h1,mul_add,mul_add] at e
     simpa only [Nat.add_assoc] using e
 
-/-- The blockwise merge equations suffice for the next layer without
-any assumption on cells outside the destination. -/
-theorem Layer.of_merges (read : ∀ b < 2^(h-(v+1)),
-    let p := src+2*(b*2^(v+1))
-    let lo := forward v (fun j => a (b*2^(v+1)+j))
-    let hi := forward v (fun j => a (b*2^(v+1)+(2^v+j)))
-    ∀ i < 2^(v+1), rdE2 M (p+2*i) = merge v lo hi i) :
-    Layer M src h (v+1) a := by
-  intro b hb i hi
-  rw [mul_add,← Nat.add_assoc,forward]
-  exact read b hb i hi
-
 end Lvm6.Balanced.Basis
 
 end ScopePackedExtShift
 
 section ScopePackedExtColumns
-
 
 namespace Packed674.Machine.Transfer
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
@@ -1883,7 +1780,6 @@ end ScopePackedExtColumns
 
 section ScopePackedFrontPrefix
 
-
 namespace Packed674.Front
 open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V Lvm6.CompactB Lvm6.Subfield32.Fast
 set_option maxRecDepth 7000
@@ -1940,7 +1836,6 @@ end Packed674.Front
 end ScopePackedFrontPrefix
 
 section ScopePackedSeed
-
 
 namespace Packed674.Wire
 open RecursionFast Lvm Packed674.Machine
@@ -2059,9 +1954,6 @@ end ScopePackedSeed
 
 section ScopePackedScanLive
 
-
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.Balanced Lvm6.Balanced.DomainLog
 open Layer Adaptive.DensePruning
@@ -2089,26 +1981,11 @@ theorem scan_exact (r : Reader c π L) (hp : π.size < 2^64) (hd : (L.map Prod.f
     fold_lookup _ _ _ _ hd,fold_lookup _ _ _ _ hd,clear _ hg]
   cases lookup L k.val (j.val/4) <;> simp [show j.val%4 ≠ 4 by omega]
 
-theorem scan_live {book : Log → Ledger} {vk : Digest} (live : LiveTranscript book L vk c π)
-    (r : Reader c π L) (hp : π.size < 2^64) :
-    ∃ x : ∀ l, Position l → Word, (∀ l, ¬ Repeats 16 (x l)) ∧ (∀ l, ¬ MarkedFamily (x l)) ∧
-      ∀ (l : Fin 3) (s : St), Inv s.M → XB.mem6B ≤ s.M.size →
-      (∀ g < groups l.val, rd s.M (DomainLog.slot l.val g + 4) = 0) →
-      ∀ M : Mem, (∀ j : Position l, DomainLog.point M l.val j.val =
-        DomainLog.point (semXIR (extractorInput c π L).toArray (scan l.val) s).M l.val j.val) →
-      ∀ j : Position l, ∀ z, DomainLog.point M l.val j.val = some z → z = (x l j).toNat := by
-  obtain ⟨x,hr,hm,read,_⟩ := live.domain
-  refine ⟨x,hr,hm,?_⟩
-  intro l s hs hz clear M keep j z h
-  rw [keep j,scan_exact r hp live.unique s hs hz clear] at h
-  exact (read (tree l) l (by fin_cases l <;> decide) j z h).symm
-
 end Packed674.Machine
 
 end ScopePackedScanLive
 
 section ScopePackedExtPasses
-
 
 -- Adapted from #901 CombinedCert by ext_transform.py.
 namespace Lvm6.Balanced.Basis
@@ -2183,7 +2060,6 @@ open RecursionFast Lvm Lvm.T Lvm.X Lvm6.X Lvm6.CompactB LeanVM.Parameters Binary
 set_option autoImplicit false
 set_option maxHeartbeats 450000
 set_option maxRecDepth 10000
-
 
 /-- The first pass copies the low half into an empty window. Subsequent
 passes add the high half shifted by each power of two in the sparse basis. -/
@@ -2278,7 +2154,6 @@ end ScopePackedExtPasses
 
 section ScopePackedExtChildren
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
 open Lvm6.Tower32 Lvm6.NodeB LeanVM.Parameters
@@ -2294,23 +2169,6 @@ def childColumn (i : Nat) : Layout :=
 
 def install := many childColumn 16
 
-theorem child_valid : Valid childColumn 16 8192 := by
-  constructor
-  · intro i hi
-    constructor <;> norm_num [childColumn,origin,Transfer.address,Basis.slot,Basis.dim,Basis.bits,Basis.buffer,
-      XB.mem6B,XB.tBA,regs] <;> omega
-  · intro i _; rfl
-  · intro i hi j hj k hk l hl
-    norm_num [childColumn,Transfer.address,origin,Basis.slot,Basis.dim,Basis.bits,Basis.buffer,XB.tBA]
-    omega
-  · intro i hi j hj k hk l hl
-    simp only [Transfer.address,childColumn]; omega
-
-theorem install_static (t : Nat) :
-    WF install ∧ NoLoopT install ∧ hasOut install = false ∧
-      sizeIR install ≤ 786 ∧ cost install t ≤ 4194834 :=
-  many_static child_valid (by decide) t 16 le_rfl
-
 -- It is enough to reconstruct one K word per adjacent q32 pair.
 -- The output routine combines the pair as lo + g*hi.
 def padded (q : Stack) : Stack :=
@@ -2322,49 +2180,11 @@ theorem padded_unpack (q : Stack) : unpackStack32 (padded q) = unpackStack32 q :
   rw [padded,ite_eq_left (by omega),padded,ite_eq_right (by omega),
     show 2*i/2 = i by omega,mul_zero,add_zero]
 
-theorem padded_wit (q : Stack) (h : Hdr) : witOfB h (padded q) = witOfB h q := by
-  simp only [witOfB,childB0,childB1,wsB0,wsB1,sigB0,sigB1,padded_unpack]
-
-def ChildData (q : Stack) (M : Mem) :=
-  ∀ i < 8, ∀ j < 8192,
-    rdK M (Basis.slot 0 (20+i)+(4*j+3)) =
-      unpackStack32 q (29*32768 + i/2*16384 + 2*j + i%2)
-
-theorem install_sem (q : Stack) (I : Array Word) (s : St) (hs : X.Inv s.M)
-    (hz : XB.mem6B ≤ s.M.size) (data : ChildData q s.M) :
-    let t := semXIR I install s
-    X.Inv t.M ∧ XB.HeapHoldsB t.M (padded q) := by
-  obtain ⟨hi,out,_⟩ := many_sem child_valid I s hs hz 16 le_rfl
-  refine ⟨hi,?_⟩
-  intro w lo high
-  unfold XB.halfStrideB at lo high
-  let i := 4 * (w / 32768 - 58) + w % 4
-  let j := w % 32768 / 4
-  have b : i < 16 := by unfold i; omega
-  have c : j < 8192 := by unfold j; omega
-  have eq : colB6 + w = Transfer.address (childColumn i) j := by
-    rw [Transfer.address,childColumn,XB.tBA_eq]
-    dsimp only [i,j,XB.halfStrideB]; omega
-  rw [install,eq,out i b j c]
-  simp only [value,childColumn,origin,beq_iff_eq,stW,padded]
-  have ix : i%2 = w%2 := by unfold i; omega
-  by_cases even : w%2 = 0
-  · rw [ite_eq_right (show ¬i%2 = 1 by omega),ite_eq_left even]
-    have h := data (i/2) (by omega) j c
-    rw [show 29*32768 + i/2/2*16384 + 2*j + i/2%2 = w/2 by unfold i j; omega,
-      show 4*j+3 = 3+4*j by omega,← Nat.add_assoc] at h
-    rw [← h]
-    rfl
-  · rw [ite_eq_left (show i%2 = 1 by omega),ite_eq_right even]
-    rfl
-
 end Packed674.Machine
 
 end ScopePackedExtChildren
 
 section ScopePackedExtChainTab
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced

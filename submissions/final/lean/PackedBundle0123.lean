@@ -7,324 +7,10 @@ import PackedBundle0043
 import ProjectedTapeWords
 import LvmXOutSeg
 
-section ScopeProjectedReadResource
-
-set_option maxRecDepth 1200
-
-namespace Multiproof.TruncatedMerkle
-
-open RecursionFast Lvm.X
-
-theorem wf_walkPath (bX pL : Nat) (mode : Bool) (D : Nat) : WF (walkPath bX pL mode D) := by
-  induction D generalizing mode with
-  | zero => simp [walkPath, WF]
-  | succ n ih => simp +decide [walkPath, WF, Prim.dst, crHc, wf_readNode, ih]
-
-theorem nw_walkPath_counter (bX pL : Nat) (mode : Bool) (D : Nat) :
-    ¬ Writes (walkPath bX pL mode D) crCp := by
-  induction D generalizing mode with
-  | zero => simp [walkPath, Writes]
-  | succ n ih =>
-    have hl := nw_readLook mode bX pL (show 117 ≤ crCp by decide)
-    simp +decide [walkPath, Writes, Prim.dst, readNode, crGet, crChkPs, crChildPs, crLd4,
-      trimRegister, crAd, crX, crQn, crTA, crB, crOk, rQ0, rQ1, rQ2, rQ3, crHc, crK, crCp]
-    exact ⟨hl, ih true⟩
-
-theorem wf_projectedReadIR (bX pL capW wB nPos D z occ : Nat) :
-    WF (projectedReadIR bX pL capW wB nPos D z occ) := by
-  have hl := nw_readLook (decide (0 < D)) bX pL (show 117 ≤ crCp by decide)
-  simp +decide [projectedReadIR, projectedPos, crLd4, crCapGPs, readLeaf, crGet,
-    crCopyBody, crCopyG, crZeroG, crZeroBody, WF, Writes, Prim.dst, crP, crOk, crX, crQn,
-    crB, crTA, crWA, cr8, crMk, crCw, crNw, crCp, crNp, crV, crK, crQe, crAd, rQ0, rQ1, rQ2, rQ3,
-    cTmp, regs, wf_readLook, wf_walkPath]
-  exact ⟨nw_walkPath_counter bX pL false D, hl⟩
-
-theorem noLoop_readLook (mode : Bool) (bX pL : Nat) : NoLoopT (readLook mode bX pL) := by
-  cases mode <;> simp [readLook, lookIR4, lookProjectedIR, lookPre4, bsBody4, ansLtIR, cmpTWord,
-    eqTWord, foundIR4, foundProjectedIR, eqProjectedWord, aposIR, readAt, NoLoopT]
-
-theorem noLoop_walkPath (bX pL : Nat) (mode : Bool) (D : Nat) : NoLoopT (walkPath bX pL mode D) := by
-  induction D generalizing mode with
-  | zero => simp [walkPath, NoLoopT]
-  | succ n ih => simp [walkPath, readNode, crLd4, crGet, trimRegister, NoLoopT, noLoop_readLook, ih]
-
-theorem noLoop_projectedReadIR (bX pL capW wB nPos D z occ : Nat) :
-    NoLoopT (projectedReadIR bX pL capW wB nPos D z occ) := by
-  simp [projectedReadIR, projectedPos, crLd4, crGet, readLeaf, crCopyBody, crCopyG, crZeroG,
-    crZeroBody, NoLoopT, noLoop_walkPath, noLoop_readLook]
-
-theorem outs_readLook (mode : Bool) (bX pL t : Nat) : outs (readLook mode bX pL) t = 0 := by
-  cases mode <;> simp [readLook, lookIR4, lookProjectedIR, lookPre4, bsBody4, ansLtIR, cmpTWord,
-    eqTWord, foundIR4, foundProjectedIR, eqProjectedWord, aposIR, readAt, outs]
-
-theorem outs_walkPath (bX pL : Nat) (mode : Bool) (D t : Nat) : outs (walkPath bX pL mode D) t = 0 := by
-  induction D generalizing mode with
-  | zero => simp [walkPath, outs]
-  | succ n ih => simp [walkPath, readNode, crLd4, crGet, trimRegister, outs, outs_readLook, ih]
-
-theorem outs_projectedReadIR (bX pL capW wB nPos D z occ t : Nat) :
-    outs (projectedReadIR bX pL capW wB nPos D z occ) t = 0 := by
-  simp [projectedReadIR, projectedPos, crLd4, crGet, readLeaf, crCopyBody, crCopyG, crZeroG,
-    crZeroBody, outs, outs_walkPath, outs_readLook]
-
-
-theorem sizes_readNode (bX pL : Nat) (mode : Bool) :
-    sizeIR (readNode mode bX pL) = (if mode then 246 else 240) := by
-  cases mode <;> rfl
-
-theorem costs_readLook (bX pL t : Nat) (mode : Bool) :
-    cost (readLook mode bX pL) t = (if mode then 6492 else 6486) := by
-  cases mode
-  · exact cr_cost_look bX pL t
-  · simp only [readLook, if_true, lookProjectedIR, lookPre4, foundProjectedIR, eqProjectedWord,
-      bsBody4, ansLtIR, cmpTWord, eqTWord, aposIR, ceil8Ps, readAt, cost, blkSteps,
-      List.length_append, List.length_cons, List.length_nil]
-    decide
-
-theorem costs_readNode (bX pL t : Nat) (mode : Bool) :
-    cost (readNode mode bX pL) t = (if mode then 6541 else 6535) := by
-  simp only [readNode, costs_readLook, crLd4, crGet, crChkPs, crChildPs, trimRegister,
-    cost, blkSteps, List.length_cons, List.length_nil]
-  cases mode <;> decide
-
-theorem sizes_readLeaf (bX pL : Nat) (mode : Bool) :
-    sizeIR (readLeaf mode bX pL) = (if mode then 210 else 204) := by
-  cases mode <;> rfl
-
-theorem costs_readLeaf (bX pL t : Nat) (mode : Bool) :
-    cost (readLeaf mode bX pL) t = (if mode then 6506 else 6500) := by
-  simp only [readLeaf, costs_readLook, crGet, cost, blkSteps, List.length_cons, List.length_nil]
-  cases mode <;> decide
-
-theorem size_walkPath (bX pL D : Nat) (mode : Bool) :
-    sizeIR (walkPath bX pL mode D) = 1 + 249 * D - (if D = 0 ∨ mode = true then 0 else 6) := by
-  induction D generalizing mode with
-  | zero => simp [walkPath,sizeIR,blkSteps]
-  | succ n ih =>
-    simp only [walkPath,sizeIR,sizes_readNode,ih, List.length_cons,List.length_nil,blkSteps]
-    cases mode <;> simp <;> omega
-
-theorem cost_walkPath (bX pL D t : Nat) (mode : Bool) :
-    cost (walkPath bX pL mode D) t = 1 + 6544 * D - (if D = 0 ∨ mode = true then 0 else 6) := by
-  induction D generalizing mode with
-  | zero => simp [walkPath,cost,blkSteps]
-  | succ n ih =>
-    simp only [walkPath,cost,costs_readNode,ih,List.length_cons,List.length_nil,blkSteps]
-    cases mode <;> simp <;> omega
-
-theorem size_projectedReadIR (bX pL capW wB nPos D z occ : Nat) :
-    sizeIR (projectedReadIR bX pL capW wB nPos D z occ) = 317 + 249 * D := by
-  simp only [projectedReadIR,projectedPos,sizeIR,size_walkPath,sizes_readLeaf,crCapGPs,
-    crLd4,crCopyG,crZeroG,crZeroBody,crCopyBody,blkSteps,List.length_cons,List.length_nil]
-  cases D <;> simp <;> omega
-
-theorem cost_projectedReadIR (bX pL capW wB nPos D z occ t : Nat)
-    (hn : nPos < 2^64) (hz : z < 2^64) (ho : occ < 2^64) :
-    cost (projectedReadIR bX pL capW wB nPos D z occ) t =
-      14 + nPos * (6563 + 6544 * D + 9 * z + 25 * occ) := by
-  simp only [projectedReadIR,projectedPos,cost,cost_walkPath,costs_readLeaf,crCapGPs,
-    crLd4,crCopyG,crZeroG,crZeroBody,crCopyBody,blkSteps,List.length_cons,List.length_nil,
-    toNat_toWord hn,toNat_toWord hz,toNat_toWord ho]
-  cases D with
-  | zero => simp; ring
-  | succ n =>
-    simp
-    ring_nf
-    rw [show 6545 + n * 6544 - 6 = 6539 + n * 6544 by omega]
-    ring
-
-end Multiproof.TruncatedMerkle
-
-end ScopeProjectedReadResource
-
-section ScopeLvm6XRead
--- lvm6 X2 (BLUEPRINT v3 §3 step 1; FORMAT6 v2 §5): the v6 extractor's Merkle inversion, the five trees of the
--- opening read off the log from their caps with season 1's generic first-preimage reader (`readGIR`,
--- `Lvm6XReadG`), at the geometry of FORMAT6 §5; the caps read from `π` at a byte offset.
-
-
-set_option maxRecDepth 4000
-set_option maxHeartbeats 3000000
-
-/-!
-# Reading the committed rows from the extractor log
-
-At each level the cap carries full digests. The reader locates the cap digest
-with the full sorted-log lookup, then follows projected children to the row.
-A missing step yields an erasure. Each position contributes its row in hashed
-word order, with no output or change to the rest of the heap.
-
-For depth `D` and `nPos` positions with `occ` row words, the program uses
-`317 + 249 * D` statements and `14 + nPos * (6563 + 6544 * D + 25 * occ)` steps.
--/
-
-namespace Lvm6.X
-
-open RecursionFast Lvm.X Multiproof.TruncatedMerkle
-
-/-! ## The geometry of FORMAT6 §5 -/
-
-/-- Level `i`'s tree height: `2^ht` positions. -/
-def ht6 : ℕ → ℕ
-  | 0 => 21
-  | 1 => 19
-  | 2 => 17
-  | 3 => 17
-  | _ => 16
-
-/-- Level `i`'s cap level: `2^lv` cap nodes. -/
-def lv6 : ℕ → ℕ
-  | 0 => 2
-  | 1 => 2
-  | 2 => 2
-  | _ => 5
-
-/-- Level `i`'s leaf words: 32 at level 0 (256 bytes), 32 at level 1 (256 bytes), 64 at level 2 (512 bytes). -/
-def occ6 : ℕ → ℕ
-  | 0 => 32
-  | 2 => 64
-  | _ => 32
-
-/-! ## The pure reading -/
-
-/-- **The row the log holds at position `p` of level `i`** under the cap `cap` (`occ6 i` words, hashed order;
-the zero row for an erasure). -/
-def rows6 (i : ℕ) (L : Log) (cap : List Digest) (p : ℕ) : List BF64 :=
-  projectedRow (ht6 i) (lv6 i) 0 (occ6 i) L cap p
-
-/-- **The symbol of slot `s < 32`** in a level-0 row (FORMAT6 §5: word `j` of the leaf is slot `31 − j`). -/
-def slot6 (row : List BF64) (s : ℕ) : BF64 := row.getD (31 - s) 0
-
-/-- **The cap carried by `π`** at byte offset `off`: `2^lv` digests, node 0 first. -/
-def capOf6 (π : Proof) (off lv : ℕ) : List Digest :=
-  (List.range (2 ^ lv)).map fun e => xWin π (off + 32 * e)
-
-@[simp] theorem capOf6_length (π : Proof) (off lv : ℕ) : (capOf6 π off lv).length = 2 ^ lv := by
-  simp [capOf6]
-
-/-! ## The program -/
-
-/-- **The reads of level `i`**: row word `t` of position `p` at `wB + occ6 i · p + t`. -/
-def read6IR (i bX pL capW wB : ℕ) : XIR :=
-  projectedReadIR bX pL capW wB (2 ^ ht6 i) (ht6 i - lv6 i) 0 (occ6 i)
-
-theorem wf_read6IR (i bX pL capW wB : ℕ) : WF (read6IR i bX pL capW wB) :=
-  wf_projectedReadIR ..
-
-theorem noLoopT_read6IR (i bX pL capW wB : ℕ) : NoLoopT (read6IR i bX pL capW wB) :=
-  noLoop_projectedReadIR ..
-
-theorem outs_read6IR (i bX pL capW wB t : ℕ) : outs (read6IR i bX pL capW wB) t = 0 :=
-  outs_projectedReadIR ..
-
-def readSize6 : Nat → Nat
-  | 0 => 5048
-  | 1 => 4550
-  | 2 => 4052
-  | 3 => 3305
-  | _ => 3056
-
-theorem sizeIR_read6IR (i bX pL capW wB : ℕ) : sizeIR (read6IR i bX pL capW wB) = readSize6 i := by
-  rw [read6IR, size_projectedReadIR]
-  rcases i with _ | _ | _ | _ | i <;> simp [ht6,lv6,readSize6]
-
-theorem ht6_le (i : ℕ) : ht6 i ≤ 21 := by
-  unfold ht6; split <;> omega
-
-theorem lv6_le_ht6 (i : ℕ) : lv6 i ≤ ht6 i := by
-  unfold lv6 ht6; split <;> split <;> omega
-
-theorem occ6_le (i : ℕ) : occ6 i ≤ 64 := by
-  unfold occ6; split <;> omega
-
-def readCost6 : Nat → Nat
-  | 0 => 276192821262
-  | 1 => 62186323982
-  | 2 => 13935968270
-  | 3 => 11257905166
-  | _ => 5200085006
-
-theorem cost_read6IR (i bX pL capW wB t : ℕ) :
-    cost (read6IR i bX pL capW wB) t = readCost6 i := by
-  have h1 : 2 ^ ht6 i ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) (ht6_le i)
-  have h2 := occ6_le i
-  rw [read6IR, cost_projectedReadIR _ _ _ _ _ _ _ _ _ (by omega) (by decide) (by omega)]
-  rcases i with _ | _ | _ | _ | i <;> simp [ht6,lv6,occ6,readCost6]
-
-theorem cost6_reads (bX pL : ℕ) (capW wB : ℕ → ℕ) (t : ℕ) :
-    (List.range 3).foldr (fun i a => cost (read6IR i bX pL (capW i) (wB i)) t + a) 0 = 352315113514 := by
-  simp only [List.range_succ, List.range_zero, List.nil_append, List.cons_append, List.foldr_cons,
-    List.foldr_nil, cost_read6IR]
-  decide
-
-/-! ## The caps on the tape -/
-
-/-- **The cap's words on the tape**: entry `e`'s packed word `m` is tape word `5 + a + 4e + m`, for a cap at byte
-`8a` of `π` that `π` holds whole. -/
-theorem capOf6_tape (c : Digest) (π : Proof) (L : Log) {a lv : ℕ} (hπ : 8 * a + 32 * 2 ^ lv ≤ π.size)
-    (e : ℕ) (he : e < (capOf6 π (8 * a) lv).length) (m : ℕ) (hm : m < 4) :
-    (extractorInput c π L).toArray.getD (5 + a + 4 * e + m) 0 =
-      (packBytes (capOf6 π (8 * a) lv)[e].toList).getD m 0 := by
-  rw [capOf6_length] at he
-  have hw : 8 * (a + 4 * e) + 32 ≤ π.size := by
-    have : 32 * (e + 1) ≤ 32 * 2 ^ lv := Nat.mul_le_mul_left _ he
-    omega
-  have hj : a + 4 * e + m < (π.size + 7) / 8 := by omega
-  simp only [capOf6, List.getElem_map, List.getElem_range]
-  rw [show 8 * a + 32 * e = 8 * (a + 4 * e) by ring, cr_win_getD π hw hm, Array.getD_eq_getD_getElem?,
-    List.getElem?_toArray, ← List.getD_eq_getElem?_getD, show 5 + a + 4 * e + m = 5 + (a + 4 * e + m) by ring,
-    tape_getD_proof c π L hj, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem]
-  rfl
-
-/-! ## The semantics -/
-
-/-- **The reads of level `i` compute `rows6`**: after the index (`idxIR4`), `read6IR i` stores row word `t` of
-position `p` as `rows6 i L cap p`'s word `t` at `wB + occ6 i · p + t`, for the cap `cap` at tape word `capW`; the
-index and every heap cell outside the rows are kept. -/
-theorem read6IR_sem {i bX pL : ℕ} (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
-    (c : Digest) (π : Proof) (L : Log) (hlabels : (L.map logicalAnswer).Nodup) (hs : 5 + (π.size + 7) / 8 = pL)
-    (hq : ∀ e ∈ L, e.1.size < 2 ^ 64) (ht : (extractorInput c π L).length ≤ 2 ^ 64)
-    (s : St) (hM : Inv s.M) (hsz : bX + L.length + L.length ≤ s.M.size)
-    (s₂ : St) (hM₂ : Inv s₂.M) (hsz₂ : bX ≤ s₂.M.size)
-    (hX₂ : ∀ a < L.length, rd s₂.M (bX + a) =
-      rd (semXIR (extractorInput c π L).toArray (idxIR4 bX pL) s).M (bX + a))
-    {capW wB : ℕ} {cap : List Digest} (hcl : cap.length = 2 ^ lv6 i)
-    (hcw : capW + 4 * 2 ^ lv6 i < 2 ^ 62)
-    (hcap : ∀ e (he : e < cap.length), ∀ m < 4,
-      (extractorInput c π L).toArray.getD (capW + 4 * e + m) 0 = (packBytes cap[e].toList).getD m 0)
-    (hwB : regs ≤ wB) (hwB2 : wB + occ6 i * 2 ^ ht6 i ≤ bX) :
-    (∀ p < 2 ^ ht6 i, ∀ t < occ6 i,
-      rdK (semXIR (extractorInput c π L).toArray (read6IR i bX pL capW wB) s₂).M (wB + occ6 i * p + t) =
-        (rows6 i L cap p).getD t 0) ∧
-    (∀ y, regs ≤ y → (y < wB ∨ wB + occ6 i * 2 ^ ht6 i ≤ y) →
-      rd (semXIR (extractorInput c π L).toArray (read6IR i bX pL capW wB) s₂).M y = rd s₂.M y) ∧
-    (∀ a < L.length,
-      rd (semXIR (extractorInput c π L).toArray (read6IR i bX pL capW wB) s₂).M (bX + a) = rd s₂.M (bX + a)) ∧
-    Inv (semXIR (extractorInput c π L).toArray (read6IR i bX pL capW wB) s₂).M := by
-  have hlh := lv6_le_ht6 i
-  have hh := ht6_le i
-  have hh2 : 2 ^ ht6 i ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hh
-  have hcl' : ∀ q < 2 ^ ht6 i, q / 2 ^ (ht6 i - lv6 i) < cap.length := fun q hq => by
-    rw [hcl, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.add_sub_cancel' hlh]
-    exact hq
-  have r := projectedReadIR_sem hbX hbX2 hpL c π L hlabels hs hq ht s hM hsz s₂ hM₂ hsz₂ hX₂ (ht' := ht6 i) (lv := lv6 i) (z := 0)
-    (occ := occ6 i) (capW := capW) (wB := wB) hcl' (by rw [hcl]; exact hcw) (by omega) (by omega)
-    (by have := occ6_le i; omega) hcap hwB (by simpa using hwB2)
-  simp only [Nat.zero_add] at r
-  exact r
-
-end Lvm6.X
-
-end ScopeLvm6XRead
-
 section ScopeLvm6XLeaf
 -- lvm6 X2 (BLUEPRINT v3 §2.3, §3 step 3; FORMAT6 v2 §2.2, §6.2): the tree inversion. From the decoded tree
 -- block (slots 0–7 of the `2^19` heap rows) rebuild the leaf data `xs` (leaf rows' slots 0–3), prove it is the
 -- witness under the tree relation (T1's `tree_sound`), and output `Wit.leaf xs` (`2 + 4n` words).
-
-
-
-
 
 /-!
 # The tree inversion and the leaf witness
@@ -363,19 +49,11 @@ def xs6 (n : ℕ) (q : Cols) : List Digest := (List.range n).map fun i => digW (
 def leafWords (n : ℕ) (q : Cols) : List Word :=
   toWord 0 :: toWord n :: (List.range n).flatMap (blkW n q)
 
-@[simp] theorem xs6_length (n : ℕ) (q : Cols) : (xs6 n q).length = n := by simp [xs6]
-
 /-- **The leaf witness's words** are `leafWords`. -/
 theorem witWords_xs6 (n : ℕ) (q : Cols) : witWords (.leaf (xs6 n q)) = leafWords n q := by
   simp only [witWords, leafWords, xs6, List.length_map, List.length_range, List.flatMap_map]
   refine congrArg (fun l => toWord 0 :: toWord n :: l) ?_
   exact List.flatMap_congr fun i _ => packBytes_digW (by simp [blkW])
-
-/-- **The leaf witness is read back** from `leafWords`. -/
-theorem decodeWit_leafWords {n : ℕ} (hn : n < 2 ^ 64) (q : Cols) :
-    decodeWit (leafWords n q) = some (.leaf (xs6 n q)) := by
-  rw [← witWords_xs6]
-  exact decodeWit_witWords _ (by simpa [Wit.Fits] using hn)
 
 /-! ## Digests as four words (the bridge to T1's lanes) -/
 
@@ -400,58 +78,6 @@ theorem dLane_digW {ws : List Word} (hl : ws.length = 4) {j : ℕ} (hj : j < 4) 
   rw [Array.getD_eq_getD_getElem?, Vector.getElem?_toArray, digW]
   rw [Vector.getElem?_ofFn, dif_pos h32, Option.getD_some, ← wordByte_eq_getD, wordByte,
     show (8 * j + k) / 8 = j by omega, show (8 * j + k) % 8 = k by omega]
-
-theorem itemLanes_congr {w w' : ℕ → UInt64} (h : ∀ j < 4, w j = w' j) : itemLanes w = itemLanes w' := by
-  simp only [itemLanes, h 0 (by norm_num), h 1 (by norm_num), h 2 (by norm_num), h 3 (by norm_num)]
-
-theorem nodeLanes_congr {l l' r r' : ℕ → UInt64} (hl : ∀ j < 4, l j = l' j) (hr : ∀ j < 4, r j = r' j) :
-    nodeLanes l r = nodeLanes l' r' := by
-  simp only [nodeLanes, hl 0 (by norm_num), hl 1 (by norm_num), hl 2 (by norm_num), hl 3 (by norm_num),
-    hr 0 (by norm_num), hr 1 (by norm_num), hr 2 (by norm_num), hr 3 (by norm_num)]
-
-/-! ## The tree relation on the columns -/
-
-/-- **Row `κ`'s input lanes** (BLUEPRINT §2.3): a parent row `κ < n` hashes `0x44 ‖ slots 0–3 ‖ slots 4–7`, a
-leaf row `κ ≥ n` hashes `0x48 ‖ slots 0–3` (T1's `nodeLanes`, `itemLanes`). -/
-def inLanes6 (n : ℕ) (q : Cols) (κ : ℕ) : State :=
-  if κ < n then nodeLanes (fun j => u64 (q j κ)) (fun j => u64 (q (4 + j) κ))
-  else itemLanes (fun j => u64 (q j κ))
-
-/-- **Row `κ`'s output digest** `D(κ)`: output lanes 0–3 of Keccak-f of its input lanes ((G)). -/
-def outD6 (n : ℕ) (q : Cols) (κ : ℕ) : Digest := outDigest (keccakF (inLanes6 n q κ))
-
-/-- **The tree relation** (W), (R) of BLUEPRINT §2.3 on the decoded columns: a parent row `k ≠ 0` holds its
-children's digests in slots 0–3 (left, row `2k`) and 4–7 (right, row `2k + 1`), row 0's slots 4–7 hold `D(1)`,
-and row 0's slots 4–7 are the four words of `h`. -/
-structure ColTreeOk (n : ℕ) (q : Cols) (h : Digest) : Prop where
-  /-- (W), left child, `k ≠ 0`. -/
-  wl : ∀ k, 1 ≤ k → k < n → ∀ m < 4, u64 (q m k) = dLane (outD6 n q (2 * k)) m
-  /-- (W), right child, every `k` (row 0 included). -/
-  wr : ∀ k, k < n → ∀ m < 4, u64 (q (4 + m) k) = dLane (outD6 n q (2 * k + 1)) m
-  /-- (R): row 0's slots 4–7 are `h`. -/
-  root : ∀ m < 4, u64 (q (4 + m) 0) = dLane h m
-
-/-- **The tree inversion is sound**: on `n = 2^k` leaves, the tree relation on the decoded columns makes the
-extracted leaf data a witness of `h`. -/
-theorem colTree_sound {k n : ℕ} (hn : n = 2 ^ k) {q : Cols} {h : Digest} (hT : ColTreeOk n q h) :
-    dataRoot (xs6 n q) = h := by
-  have hn1 : 0 < n := hn ▸ Nat.two_pow_pos k
-  have hH : Lvm6.HeapOk (xs6 n q) (outD6 n q) := by
-    refine ⟨fun i hi => ?_, fun i h1 h2 => ?_⟩
-    · rw [xs6_length] at hi
-      rw [show (xs6 n q).length + i = n + i by simp, Lvm6.leafItem_block, outD6, inLanes6, if_neg (by omega)]
-      congr 2
-      refine itemLanes_congr fun j hj => ?_
-      simp only [xs6, List.getElem_map, List.getElem_range]
-      rw [dLane_digW (by simp [blkW]) hj]
-      interval_cases j <;> rfl
-    · rw [xs6_length] at h2
-      rw [Lvm6.dataNode_block, outD6, inLanes6, if_pos h2]
-      congr 2
-      exact nodeLanes_congr (fun j hj => hT.wl i h1 h2 j hj) (fun j hj => hT.wr i h2 j hj)
-  have h1 := Lvm6.tree_sound (by rw [xs6_length]; exact hn) hH
-  rw [← h1]
-  exact (Lvm6.digest_ext_dLane fun j hj => by rw [← hT.wr 0 hn1 j hj, hT.root j hj]).symm
 
 /-! ## The output program -/
 
@@ -622,8 +248,6 @@ end ScopeLvm6XLeaf
 section ScopeLvm6XBridge
 -- lvm6 X2 (part 2): RV3 M5, the extractor's tree relation is WP S's. New.
 
-
-
 /-!
 # The extractor's columns and S's stack (RV3 M5)
 
@@ -644,50 +268,12 @@ open RecursionFast RecursionFast.Keccak Lvm.X LeanVM.Parameters
 /-- **S's stack as columns**: tree slot `s`'s word at heap row `r`. -/
 def colsOf (k : ℕ) (q : Stack) : Cols := fun s r => (slot k q r s).toBitVec
 
-theorem u64_colsOf (k : ℕ) (q : Stack) (s r : ℕ) : u64 (colsOf k q s r) = slot k q r s := rfl
-
 /-- **The extracted leaf data is S's blocks.** -/
 theorem xs6_colsOf (k : ℕ) (q : Stack) : xs6 (2 ^ k) (colsOf k q) = blocksOfAt k q := by
   simp only [xs6, blocksOfAt]
   refine List.map_congr_left fun i _ => digest_ext_dLane fun j hj => ?_
   rw [dLane_digW (by simp [blkW]) hj, dLane_ofWords _ hj]
   interval_cases j <;> rfl
-
-/-- At `N★ = 2^17` (`blocksOf = blocksOfAt 17`), tree slots start at 0. -/
-theorem xs6_blocksOf (q : Stack) :
-    xs6 (2 ^ 17) (fun s r => (K.lane (q (r + 2 ^ 18 * s))).toBitVec) = blocksOf q :=
-  xs6_colsOf 17 q
-
-theorem inLanes6_colsOf (k : ℕ) (q : Stack) (κ : ℕ) : inLanes6 (2 ^ k) (colsOf k q) κ = rowIn k q κ := by
-  simp only [inLanes6, rowIn, u64_colsOf]
-
-theorem dLane_outD6 (k : ℕ) (q : Stack) (κ : ℕ) {m : ℕ} (hm : m < 4) :
-    dLane (outD6 (2 ^ k) (colsOf k q) κ) m = rowOut k q κ m := by
-  rw [outD6, dLane_outDigest _ hm, inLanes6_colsOf, rowOut, laneOf]
-  simp [Array.getD, show m < 25 by omega]
-
-/-- **The extractor's tree relation is S's.** -/
-theorem colTreeOk_iff (k : ℕ) (q : Stack) (h : Digest) : ColTreeOk (2 ^ k) (colsOf k q) h ↔ TreeOkAt k q h := by
-  constructor
-  · intro H
-    refine ⟨fun r h1 h2 m hm => (H.wl r h1 h2 m hm).trans (dLane_outD6 k q _ hm),
-      fun r h2 m hm => ?_, fun m hm => ?_⟩
-    · have h0 := (H.wr r h2 m hm).trans (dLane_outD6 k q _ hm)
-      rwa [u64_colsOf] at h0
-    · have h0 := H.root m hm
-      rwa [u64_colsOf] at h0
-  · intro H
-    refine ⟨fun r h1 h2 m hm => (H.left r h1 h2 m hm).trans (dLane_outD6 k q _ hm).symm,
-      fun r h2 m hm => ?_, fun m hm => ?_⟩
-    · have h0 := (H.right r h2 m hm).trans (dLane_outD6 k q _ hm).symm
-      rwa [u64_colsOf]
-    · have h0 := H.root m hm
-      rwa [u64_colsOf]
-
-/-- `colTree_sound` on S's stack: the blocks of a stack satisfying `TreeOkAt` have root `h`. -/
-theorem dataRoot_blocksOfAt {k : ℕ} {q : Stack} {h : Digest} (hT : TreeOkAt k q h) :
-    dataRoot (blocksOfAt k q) = h := by
-  rw [← xs6_colsOf]; exact colTree_sound rfl ((colTreeOk_iff k q h).2 hT)
 
 end Lvm6.X
 
@@ -698,8 +284,6 @@ section ScopeLvm6XChild
 -- off the decoded `STREAM` window. The right child (the witness-sending leaf `⟨encode (leaf xs), [], σ_leaf⟩`)
 -- and both signatures are output here, with exact cost; the left child's trace and proof are specified (season 1's
 -- stream reading and length-classifier reassembly, made generic in the schedule's lengths) for the next part.
-
-
 
 /-!
 # The children of the node witness
@@ -861,111 +445,6 @@ theorem outCpIR_sem (s : St) (hM : Inv s.M) {src n : ℕ} (hsrcr : regs ≤ src)
 
 end Sem
 
-/-! ## The right child -/
-
-/-- **The right child** of the node witness (BLUEPRINT §2.1): the witness-sending leaf proof of the extracted data,
-the empty trace, the leaf signature. -/
-def rightOf (n : ℕ) (q : Cols) (σ : Sig) : Signed := ⟨WitnessSending.encode (.leaf (xs6 n q)), [], σ⟩
-
-theorem length_leafWords (n : ℕ) (q : Cols) : (leafWords n q).length = 2 + 4 * n := by
-  simp only [leafWords, List.length_cons, List.length_flatMap, List.length_range, blkW, List.length_nil,
-    List.map_const', List.sum_replicate, smul_eq_mul]
-  ring
-
-/-- **The right child's words**: the proof's length `16 + 32n` and its words (the leaf witness's), the empty
-trace, the signature. -/
-theorem signedWords_rightOf (n : ℕ) (q : Cols) (σ : Sig) :
-    signedWords (rightOf n q σ) = toWord (16 + 32 * n) :: leafWords n q ++ [toWord 0] ++ sigWords σ := by
-  simp only [signedWords, rightOf, bytesWords, WitnessSending.encode_data, packBytes_wordsBytes, witWords_xs6,
-    wordsBytes_length, length_leafWords, logWords, List.length_nil, List.flatMap_nil, List.cons_append,
-    List.append_assoc, List.singleton_append]
-  rw [show 8 * (2 + 4 * n) = 16 + 32 * n by ring]
-
-/-- **The right child's output**: `16 + 32n`, the leaf witness from the columns at `colB` (stride `S`), `0`, then
-the 597 window words of `σ_leaf` from `sLB`. -/
-def rightOutIR (n colB S sLB : ℕ) : XIR :=
-  .seq (.blk [.const rLV (toWord (16 + 32 * n))]) (.seq (.out rLV) (.seq (leafOutIR n colB S)
-    (.seq (.blk [.const rLV 0]) (.seq (.out rLV) (outCpIR sLB 597)))))
-
-theorem wf_rightOutIR (n colB S sLB : ℕ) : WF (rightOutIR n colB S sLB) :=
-  ⟨by simp +decide [WF, Prim.dst, rLV], trivial, wf_leafOutIR n colB S, by simp +decide [WF, Prim.dst, rLV],
-    trivial, wf_outCpIR sLB 597⟩
-
-theorem noLoopT_rightOutIR (n colB S sLB : ℕ) : NoLoopT (rightOutIR n colB S sLB) :=
-  ⟨trivial, trivial, noLoopT_leafOutIR n colB S, trivial, trivial, noLoopT_outCpIR sLB 597⟩
-
-/-- **The exact cost**: `4819 + 28 n` steps. -/
-theorem cost_rightOutIR (n colB S sLB t : ℕ) (hn : n < 2 ^ 64) :
-    cost (rightOutIR n colB S sLB) t = 4819 + 28 * n := by
-  simp [rightOutIR, cost, cost_leafOutIR n colB S t hn, cost_outCpIR sLB 597 t (by norm_num), blkSteps]
-  omega
-
-theorem outs_rightOutIR (n colB S sLB t : ℕ) (hn : n < 2 ^ 64) :
-    outs (rightOutIR n colB S sLB) t = 601 + 4 * n := by
-  simp only [rightOutIR, outs, outs_leafOutIR n colB S t hn, outs_outCpIR sLB 597 t (by norm_num)]
-  omega
-
-/-- **The right child's run**: it appends `signedWords (rightOf n q (sigOf M sLB))` for the columns
-`q m r = M[colB + m·S + r]`, and writes registers only. -/
-theorem rightOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {n colB S sLB : ℕ} (hcol : regs ≤ colB)
-    (hS : colB + 2 * n + 3 * S < 2 ^ 64) (hslr : regs ≤ sLB) (hsl : sLB + 597 < 2 ^ 64) :
-    (semXIR I (rightOutIR n colB S sLB) s).o.toList = s.o.toList ++
-      signedWords (rightOf n (fun m r => rd s.M (colB + m * S + r)) (sigOf (rd s.M) sLB)) ∧
-    (∀ x, regs ≤ x → rd (semXIR I (rightOutIR n colB S sLB) s).M x = rd s.M x) ∧
-    Inv (semXIR I (rightOutIR n colB S sLB) s).M := by
-  have hs := hM.1
-  simp only [regs] at hs
-  rw [signedWords_rightOf, sigWords_sigOf]
-  simp only [rightOutIR, semXIR_seq]
-  -- the length word
-  have hM1 := inv_sem I (P := .blk [.const rLV (toWord (16 + 32 * n))]) (by simp +decide [WF, Prim.dst, rLV]) hM
-  have k1 : ∀ x, regs ≤ x → rd (semXIR I (.blk [.const rLV (toWord (16 + 32 * n))]) s).M x = rd s.M x :=
-    fun x hx => by
-      simp only [regs] at hx
-      simp only [semXIR, runPrims, List.foldl, Prim.run]
-      exact rd_set_ne (by simp only [rLV]; omega)
-  have v1 : rd (semXIR I (.blk [.const rLV (toWord (16 + 32 * n))]) s).M rLV = toWord (16 + 32 * n) := by
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    exact rd_set_self (by simp only [rLV]; omega)
-  have o1 : (semXIR I (.blk [.const rLV (toWord (16 + 32 * n))]) s).o = s.o := rfl
-  generalize semXIR I (.blk [.const rLV (toWord (16 + 32 * n))]) s = s1 at hM1 k1 v1 o1
-  have e2 : semXIR I (.out rLV) s1 = ⟨s1.M, s1.o.push (toWord (16 + 32 * n))⟩ := by
-    simp only [semXIR, v1]
-  rw [e2]
-  -- the leaf witness
-  obtain ⟨l1, l2, l3⟩ := leafOutIR_sem I ⟨s1.M, s1.o.push (toWord (16 + 32 * n))⟩ hM1 hcol hS
-  dsimp only at l1 l2 l3
-  generalize semXIR I (leafOutIR n colB S) ⟨s1.M, s1.o.push (toWord (16 + 32 * n))⟩ = s2 at l1 l2 l3
-  have hcolr : ∀ m r, rd s1.M (colB + m * S + r) = rd s.M (colB + m * S + r) :=
-    fun m r => k1 _ (by simp only [regs] at hcol ⊢; omega)
-  simp only [hcolr] at l1
-  -- the zero word
-  have hs2 := l3.1
-  simp only [regs] at hs2
-  have hM3 := inv_sem I (P := .blk [.const rLV 0]) (by simp +decide [WF, Prim.dst, rLV]) l3
-  have k3 : ∀ x, regs ≤ x → rd (semXIR I (.blk [.const rLV 0]) s2).M x = rd s2.M x := fun x hx => by
-    simp only [regs] at hx
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    exact rd_set_ne (by simp only [rLV]; omega)
-  have v3 : rd (semXIR I (.blk [.const rLV 0]) s2).M rLV = 0 := by
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    exact rd_set_self (by simp only [rLV]; omega)
-  have o3 : (semXIR I (.blk [.const rLV 0]) s2).o = s2.o := rfl
-  generalize semXIR I (.blk [.const rLV 0]) s2 = s3 at hM3 k3 v3 o3
-  have e4 : semXIR I (.out rLV) s3 = ⟨s3.M, s3.o.push 0⟩ := by simp only [semXIR, v3]
-  rw [e4]
-  -- the signature
-  obtain ⟨c1, c2, c3⟩ := outCpIR_sem I ⟨s3.M, s3.o.push 0⟩ hM3 hslr hsl
-  dsimp only at c1 c2 c3
-  have hsig : wsAt (rd s3.M) sLB 597 = wsAt (rd s.M) sLB 597 := by
-    simp only [wsAt]
-    refine List.map_congr_left fun j _ => ?_
-    have hx : regs ≤ sLB + j := by simp only [regs] at hslr ⊢; omega
-    exact (k3 _ hx).trans ((l2 _ hx).trans (k1 _ hx))
-  refine ⟨?_, fun x hx => (c2 x hx).trans ((k3 x hx).trans ((l2 x hx).trans (k1 x hx))), c3⟩
-  rw [c1, Array.toList_push, o3, l1, Array.toList_push, o1, hsig]
-  simp [toWord_zero', witWords_xs6]
-
 /-! ## The left child (specification) -/
 
 /-- **The trace on the stream lanes `W`** (FORMAT6 v2 §T, with the tag byte; season 1's `readTraceL` with the
@@ -973,43 +452,6 @@ schedule's query lengths `lens` of entries `1 … qS − 1`): `q₀` from lane 1
 entry `|q|, q, a` from lane 6 on at its static lane (the length lanes are not read). -/
 def readTrace6 (lens : List ℕ) (W : ℕ → Word) : Trace :=
   q0Ent W :: (walk 6 lens).map fun x => entAt W x.1 x.2
-
-/-- One entry's contribution to the proof after the previous answer `prev`: a node query its half that is not
-`prev`, a leaf query (a length in `leafLs`) its bytes, any other query its message after the 32-byte state. -/
-def piece6 (leafLs : List ℕ) (prev : Digest) (e : ByteArray × Digest) : List UInt8 :=
-  if e.1.data.toList.length = 64 then
-    (if e.1.data.toList.take 32 = (Multiproof.TruncatedMerkle.trimDigest prev).toList then e.1.data.toList.drop 32 else e.1.data.toList.take 32)
-  else if e.1.data.toList.length ∈ leafLs then e.1.data.toList
-  else e.1.data.toList.drop 32
-
-/-- The contributions of a run of entries. -/
-def pieces6 (leafLs : List ℕ) : Digest → Trace → List UInt8
-  | _, [] => []
-  | prev, e :: tr => piece6 leafLs prev e ++ pieces6 leafLs e.2 tr
-
-/-- **The proof a trace spells** (FORMAT6 v2.5 §3, §6): `HDR` from the seed `a₀ ‖ HDR` (its first 32 bytes
-dropped), then every later entry's contribution; `q₀` contributes nothing. -/
-def reassemble6 (leafLs : List ℕ) : Trace → Proof
-  | _ :: sd :: tr => bArr (sd.1.data.toList.drop 32 ++ pieces6 leafLs sd.2 tr)
-  | _ => bArr []
-
-/-- **The left child**: the proof the stream's trace spells, the trace, the signature `σ'` at `sB`. The stream's
-lanes are window words from `tB`. -/
-def leftOf6 (lens leafLs : List ℕ) (W : ℕ → Word) (tB sB : ℕ) : Signed :=
-  ⟨reassemble6 leafLs (readTrace6 lens fun u => W (tB + u)), readTrace6 lens (fun u => W (tB + u)), sigOf W sB⟩
-
-/-- **The node witness** of BLUEPRINT §2.1 from the child's statement `c'`, the leaf statement `L`, the decoded tree
-columns `q` and the decoded window `W`. -/
-def nodeWit6 (lens leafLs : List ℕ) (c' L : Digest) (n : ℕ) (q : Cols) (W : ℕ → Word) (tB sB sLB : ℕ) : Wit :=
-  .node c' L (leftOf6 lens leafLs W tB sB) (rightOf n q (sigOf W sLB))
-
-/-- **The node witness's words**, in output order: tag, `c'`, `L`, the left child, the right child. -/
-theorem witWords_nodeWit6 (lens leafLs : List ℕ) (c' L : Digest) (n : ℕ) (q : Cols) (W : ℕ → Word)
-    (tB sB sLB : ℕ) :
-    witWords (nodeWit6 lens leafLs c' L n q W tB sB sLB) = toWord 1 :: packBytes c'.toList ++
-      packBytes L.toList ++ signedWords (leftOf6 lens leafLs W tB sB) ++
-      (toWord (16 + 32 * n) :: leafWords n q ++ [toWord 0] ++ wsAt W sLB 597) := by
-  rw [nodeWit6, witWords, signedWords_rightOf, sigWords_sigOf]
 
 end Lvm6.X
 
@@ -1019,9 +461,6 @@ section ScopeLvm6XLeft
 -- lvm6 X3 (extractor): the left child's output from the `STREAM` window (FORMAT6 v2.5.2 §T: slot 33, stride 1,
 -- `tB = 0`, `sB = 2^18`). New; the output segments and their compiled code are season 1's (`LvmXOutSeg`: `Seg`,
 -- `segIR`, `segIR_sem`), the segments are generic in the trace's query lengths.
-
-
-
 
 /-!
 # The left child's signed file
@@ -1112,34 +551,11 @@ def trSegs6 : ℕ → List ℕ → Seg
 def trSeg6 (lens : List ℕ) : Seg :=
   .cat (.wd (toWord (lens.length + 1))) (.cat (.wd (toWord 7)) (.cat (.sh8 1) (.cat (.cp 2 4) (trSegs6 6 lens))))
 
-/-- An entry's proof words at lane `u`, by its length: a node's sibling, a leaf's lanes, a message's lanes. -/
-def pieceSeg (leafLs : List ℕ) (u len : ℕ) : Seg :=
-  if len = 64 then .sibc u else if len ∈ leafLs then .cp (u + 1) (len / 8) else .cp (u + 5) ((len - 32) / 8)
-
-/-- The proof words of the entries from lane `u`. -/
-def pSegs6 (leafLs : List ℕ) : ℕ → List ℕ → Seg
-  | _, [] => .nil
-  | u, len :: r => .cat (pieceSeg leafLs u len) (pSegs6 leafLs (u + 5 + len / 8) r)
-
-/-- **The proof's segment**: the seed's message (lane 6's entry after its state), then the later entries. -/
-def pSeg6 (leafLs : List ℕ) : List ℕ → Seg
-  | [] => .nil
-  | len :: r => .cat (.cp (6 + 5) ((len - 32) / 8)) (pSegs6 leafLs (6 + 5 + len / 8) r)
-
-/-- **The left child's segment**: the proof's byte length, the proof, the trace. -/
-def leftSeg (leafLs lens : List ℕ) : Seg :=
-  .cat (.wd (toWord (8 * segLen false (pSeg6 leafLs lens)))) (.cat (pSeg6 leafLs lens) (trSeg6 lens))
-
 /-! ## Their words -/
 
 section Words
 
 variable (W : ℕ → Word)
-
-theorem segOut_cp0 (o n : ℕ) : segOut W false 0 (.cp o n) = wsAt W o n := by
-  simp only [segOut, wsAt, Nat.zero_add]
-
-theorem segOut_cat (x y : Seg) : segOut W false 0 (.cat x y) = segOut W false 0 x ++ segOut W false 0 y := rfl
 
 theorem trW6 : ∀ (u : ℕ) (r : List ℕ), (∀ len ∈ r, len % 8 = 0) →
     ((walk u r).map fun x => entAt W x.1 x.2).flatMap
@@ -1157,93 +573,6 @@ theorem logWords_readTrace6 (lens : List ℕ) (h8 : ∀ len ∈ lens, len % 8 = 
   rw [logWords, readTrace6, List.flatMap_cons, entryWords_q0, trW6 W 6 lens h8]
   simp only [trSeg6, segOut, List.length_cons, List.length_map, length_walk, wsAt, Nat.zero_add,
     List.cons_append, List.nil_append]
-
-/-- One entry's contribution, after the previous entry's answer (lanes `u − 4 … u − 1`). -/
-theorem piece6_entAt (leafLs : List ℕ) (u len : ℕ) (h8 : len % 8 = 0) :
-    piece6 leafLs (digW (wsAt W (u - 4) 4)) (entAt W u len) =
-      wordsBytes (segOut W false 0 (pieceSeg leafLs u len)) := by
-  have hq : (entAt W u len).1.data.toList = wordsBytes (wsAt W (u + 1) (len / 8)) := rfl
-  have hl : (wordsBytes (wsAt W (u + 1) (len / 8))).length = len := by
-    rw [wordsBytes_length, length_wsAt]; omega
-  rw [piece6, hq, hl, pieceSeg]
-  by_cases h64 : len = 64
-  · subst h64
-    have e8 : (64 : ℕ) / 8 = 8 := rfl
-    simp only [e8, ↓reduceIte]
-    have t1 : (wordsBytes (wsAt W (u + 1) 8)).take 32 = wordsBytes (wsAt W (u + 1) 4) := by
-      rw [show (32 : ℕ) = 8 * 4 from rfl, wordsBytes_take, wsAt_take _ _ _ _ (by norm_num)]
-    have t2 : (wordsBytes (wsAt W (u + 1) 8)).drop 32 = wordsBytes (wsAt W (u + 5) 4) := by
-      rw [show (32 : ℕ) = 8 * 4 from rfl, wordsBytes_drop, wsAt_drop, show u + 1 + 4 = u + 5 by omega]
-    let d := digW (wsAt W (u - 4) 4)
-    let projected := (List.range 4).map (fun j => projectSiblingWord j (W (u - 4 + j)))
-    have full : packBytes d.toList = wsAt W (u - 4) 4 := by
-      rw [show d.toList = wordsBytes (wsAt W (u - 4) 4) from digW_toList (length_wsAt _ _ _),
-        packBytes_wordsBytes]
-    have pack : packBytes (Multiproof.TruncatedMerkle.trimDigest d).toList = projected := by
-      apply List.ext_getElem
-      · simp [projected, packBytes_digest_length]
-      · intro k hk hk'
-        have k4 : k < 4 := by simpa [projected] using hk'
-        have eq := Multiproof.TruncatedMerkle.packed_trim_lane d k k4
-        rw [full, List.getD_eq_getElem _ _ hk] at eq
-        simp only [projected, List.getElem_map,List.getElem_range,projectSiblingWord]
-        rw [eq]
-        congr 1
-        simp [wsAt,List.getD_eq_getElem?_getD,k4,Multiproof.TruncatedMerkle.projectLane]
-    have t3 : (Multiproof.TruncatedMerkle.trimDigest d).toList = wordsBytes projected := by
-      rw [← pack, Multiproof.TruncatedMerkle.wordsBytes_pack_digest]
-    have hsib : segOut W false 0 (.sibc u) =
-        if wsAt W (u + 1) 4 = projected then wsAt W (u + 5) 4 else wsAt W (u + 1) 4 := by
-      simp only [segOut, wsAt, Nat.zero_add, projected]
-      rfl
-    rw [t1, t2, t3, hsib]
-    by_cases he : wsAt W (u + 1) 4 = projected
-    · rw [if_pos (congrArg wordsBytes he), if_pos he]
-    · rw [if_neg (fun e => he (wordsBytes_inj e)), if_neg he]
-  · simp only [h64, ↓reduceIte]
-    by_cases hL : len ∈ leafLs
-    · simp only [hL, ↓reduceIte, segOut_cp0]
-    · simp only [hL, ↓reduceIte, segOut_cp0]
-      rw [show (32 : ℕ) = 8 * 4 from rfl, wordsBytes_drop, wsAt_drop]
-      congr 2 <;> omega
-
-theorem pieces6_walk (leafLs : List ℕ) : ∀ (u : ℕ) (r : List ℕ), 4 ≤ u → (∀ len ∈ r, len % 8 = 0) →
-    pieces6 leafLs (digW (wsAt W (u - 4) 4)) ((walk u r).map fun x => entAt W x.1 x.2) =
-      wordsBytes (segOut W false 0 (pSegs6 leafLs u r))
-  | _, [], _, _ => rfl
-  | u, len :: r, hu, h8 => by
-    have hn : (entAt W u len).2 = digW (wsAt W (u + 5 + len / 8 - 4) 4) := by
-      rw [show u + 5 + len / 8 - 4 = u + 1 + len / 8 by omega]; rfl
-    simp only [walk, List.map_cons]
-    rw [pieces6, hn, pieces6_walk leafLs _ r (by omega) (fun l hl => h8 l (List.mem_cons_of_mem _ hl)),
-      piece6_entAt W leafLs u len (h8 len (by simp)), pSegs6, segOut_cat, wordsBytes_append]
-
-/-- **The proof's words**: the reassembled proof is the proof segment's words. -/
-theorem reassemble6_words (leafLs lens : List ℕ) (h8 : ∀ len ∈ lens, len % 8 = 0) :
-    (reassemble6 leafLs (readTrace6 lens W)).data.toList = wordsBytes (segOut W false 0 (pSeg6 leafLs lens)) := by
-  cases lens with
-  | nil => rfl
-  | cons len0 r =>
-    show (bArr ((entAt W 6 len0).1.data.toList.drop 32 ++ pieces6 leafLs (entAt W 6 len0).2
-        ((walk (6 + 5 + len0 / 8) r).map fun x => entAt W x.1 x.2))).data.toList = _
-    have hs : (entAt W 6 len0).1.data.toList.drop 32 = wordsBytes (wsAt W (6 + 5) ((len0 - 32) / 8)) := by
-      rw [show (entAt W 6 len0).1.data.toList = wordsBytes (wsAt W (6 + 1) (len0 / 8)) from rfl,
-        show (32 : ℕ) = 8 * 4 from rfl, wordsBytes_drop, wsAt_drop]
-      congr 2 <;> omega
-    have hp : pieces6 leafLs (entAt W 6 len0).2 ((walk (6 + 5 + len0 / 8) r).map fun x => entAt W x.1 x.2) =
-        wordsBytes (segOut W false 0 (pSegs6 leafLs (6 + 5 + len0 / 8) r)) := by
-      rw [← pieces6_walk W leafLs _ r (by omega) (fun l hl => h8 l (List.mem_cons_of_mem _ hl)),
-        show 6 + 5 + len0 / 8 - 4 = 6 + 1 + len0 / 8 by omega]
-      rfl
-    rw [bArr_data, hs, hp, pSeg6, segOut_cat, segOut_cp0, wordsBytes_append]
-
-/-- **The left child's words** from the segment (the proof's length, the proof, the trace). -/
-theorem segOut_leftSeg (leafLs lens : List ℕ) (h8 : ∀ len ∈ lens, len % 8 = 0) :
-    segOut W false 0 (leftSeg leafLs lens) =
-      bytesWords (reassemble6 leafLs (readTrace6 lens W)).data.toList ++ logWords (readTrace6 lens W) := by
-  rw [logWords_readTrace6 W lens h8, bytesWords, reassemble6_words W leafLs lens h8, packBytes_wordsBytes,
-    wordsBytes_length, segOut_length]
-  simp only [leftSeg, segOut, List.cons_append, List.nil_append]
 
 end Words
 
@@ -1274,10 +603,6 @@ def segsF (f : ℕ → ℕ → Seg) : ℕ → List ℕ → Seg
 theorem trSegs6_eq : ∀ (u : ℕ) (r : List ℕ), trSegs6 u r = segsF entSeg u r
   | _, [] => rfl
   | u, len :: r => by rw [trSegs6, segsF, trSegs6_eq _ r]
-
-theorem pSegs6_eq (leafLs : List ℕ) : ∀ (u : ℕ) (r : List ℕ), pSegs6 leafLs u r = segsF (pieceSeg leafLs) u r
-  | _, [] => rfl
-  | u, len :: r => by rw [pSegs6, segsF, pSegs6_eq leafLs _ r]
 
 /-- `x` `c` times at stride `s`; once without a loop. -/
 def rep1 (c s : ℕ) (x : Seg) : Seg := if c = 1 then x else .rep c s x
@@ -1321,13 +646,6 @@ theorem shift_entSeg : Shift W entSeg := fun b u len => by
   simp only [entSeg, segOut, Nat.zero_add, List.cons_append, List.nil_append, List.cons.injEq, true_and]
   exact List.map_congr_left fun j _ => by rw [Nat.add_assoc b u 1]
 
-theorem shift_pieceSeg (leafLs : List ℕ) : Shift W (pieceSeg leafLs) := fun b u len => by
-  unfold pieceSeg
-  split_ifs
-  · simp only [segOut, Nat.zero_add, Nat.add_assoc]
-  · simp only [segOut, Nat.zero_add, Nat.add_assoc]
-  · simp only [segOut, Nat.zero_add, Nat.add_assoc]
-
 theorem segOut_rep_succ (b c s : ℕ) (x : Seg) :
     segOut W false b (.rep (c + 1) s x) = segOut W false b x ++ segOut W false (b + s) (.rep c s x) := by
   simp only [segOut]
@@ -1350,13 +668,6 @@ theorem segOut_segsF_append (f : ℕ → ℕ → Seg) : ∀ (u : ℕ) (l₁ l₂
     simp only [lanesOf, List.map_cons, List.sum_cons]
     rw [show u + 5 + len / 8 + (List.map (fun len => 5 + len / 8) r).sum =
       u + (5 + len / 8 + (List.map (fun len => 5 + len / 8) r).sum) by omega]
-
-theorem segOut_segsF_shift {f : ℕ → ℕ → Seg} (hf : Shift W f) : ∀ (b u : ℕ) (L : List ℕ),
-    segOut W false b (segsF f u L) = segOut W false 0 (segsF f (b + u) L)
-  | _, _, [] => rfl
-  | b, u, len :: r => by
-    rw [segsF, segsF, segOut, segOut, hf, segOut_segsF_shift hf b _ r,
-      show b + (u + 5 + len / 8) = b + u + 5 + len / 8 by omega]
 
 theorem segOut_rep_run {f : ℕ → ℕ → Seg} (hf : Shift W f) (u len : ℕ) : ∀ (c b : ℕ),
     segOut W false b (.rep c (5 + len / 8) (f u len)) = segOut W false 0 (segsF f (b + u) (List.replicate c len))
@@ -1392,95 +703,10 @@ theorem segOut_blksF {f : ℕ → ℕ → Seg} (hf : Shift W f) : ∀ (bs : List
 
 end Comp
 
-/-- **The compressed proof segment**: the seed's message, then the blocks' pieces. -/
-def pSegB (leafLs : List ℕ) (len0 : ℕ) (bs : List (ℕ × List (ℕ × ℕ))) : Seg :=
-  .cat (.cp (6 + 5) ((len0 - 32) / 8)) (blksF (pieceSeg leafLs) (6 + 5 + len0 / 8) bs)
-
-/-- **The compressed trace segment**: the count, `q₀`'s entry, the seed's entry, the blocks' entries. -/
-def trSegB (len0 : ℕ) (bs : List (ℕ × List (ℕ × ℕ))) : Seg :=
-  .cat (.wd (toWord ((len0 :: blkLens bs).length + 1))) (.cat (.wd (toWord 7)) (.cat (.sh8 1) (.cat (.cp 2 4)
-    (.cat (entSeg 6 len0) (blksF entSeg (6 + 5 + len0 / 8) bs)))))
-
-/-- **The compressed left segment**: the proof's byte length, the proof, the trace. -/
-def leftSegB (leafLs : List ℕ) (len0 : ℕ) (bs : List (ℕ × List (ℕ × ℕ))) : Seg :=
-  .cat (.wd (toWord (8 * segLen false (pSegB leafLs len0 bs)))) (.cat (pSegB leafLs len0 bs) (trSegB len0 bs))
-
-/-- **`segOut_leftSegB`**: the compressed segment denotes `leftSeg` of the unrolled lengths. -/
-theorem segOut_leftSegB (W : ℕ → Word) (leafLs : List ℕ) (len0 : ℕ) (bs : List (ℕ × List (ℕ × ℕ))) :
-    segOut W false 0 (leftSegB leafLs len0 bs) = segOut W false 0 (leftSeg leafLs (len0 :: blkLens bs)) := by
-  have hp : ∀ W, segOut W false 0 (pSegB leafLs len0 bs) = segOut W false 0 (pSeg6 leafLs (len0 :: blkLens bs)) :=
-    fun W => by
-      rw [pSegB, pSeg6, segOut, segOut, segOut_blksF W (shift_pieceSeg W leafLs), pSegs6_eq]
-  have ht : segOut W false 0 (trSegB len0 bs) = segOut W false 0 (trSeg6 (len0 :: blkLens bs)) := by
-    simp only [trSegB, trSeg6, segOut_cat, trSegs6_eq, segsF, segOut_blksF W (shift_entSeg W)]
-  have hl : segLen false (pSegB leafLs len0 bs) = segLen false (pSeg6 leafLs (len0 :: blkLens bs)) := by
-    rw [← segOut_length (fun _ => 0) false _ 0, ← segOut_length (fun _ => 0) false _ 0, hp]
-  rw [leftSegB, leftSeg, segOut_cat, segOut_cat, segOut_cat, segOut_cat, ht, hp, hl]
-
 /-! ## The program -/
 
 /-- The source base `oR := tB`, the segment base `0`, the kind flag `0`. -/
 def leftPre (tB : ℕ) : XIR := .blk [.const oR (toWord tB), .const (oBd 0) (toWord 0), .const oKF 0]
-
-/-- **The left child's output**: the segment `sg` over the stream from `tB` (at `P18` the compressed
-`leftSegB`, which denotes `leftSeg`), then `σ'`'s 597 words from `sB`. -/
-def leftOutIR (sg : Seg) (tB sB : ℕ) : XIR :=
-  .seq (leftPre tB) (.seq (segIR apC 0 sg) (outCpIR sB 597))
-
-/-- **`leftOutIR_sem`**: for a segment `sg` that denotes `leftSeg leafLs lens`, the program appends the left child's
-signed file `signedWords (leftOf6 …)` and writes registers only. -/
-theorem leftOutIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {sg : Seg} {lens leafLs : List ℕ} {tB sB : ℕ}
-    (hX : okX sg = true) (hD : depthSeg sg ≤ 9)
-    (hsg : ∀ W, segOut W false 0 sg = segOut W false 0 (leftSeg leafLs lens))
-    (hl : ∀ len ∈ lens, len % 8 = 0 ∧ len < 2 ^ 32) (htr : regs ≤ tB) (htw : tB + (6 + lanesOf lens) < 2 ^ 40)
-    (hsr : regs ≤ sB) (hsw : sB + 597 < 2 ^ 64) :
-    (semXIR I (leftOutIR sg tB sB) s).o.toList =
-      s.o.toList ++ signedWords (leftOf6 lens leafLs (rd s.M) tB sB) ∧
-    (∀ x, regs ≤ x → rd (semXIR I (leftOutIR sg tB sB) s).M x = rd s.M x) ∧
-    Inv (semXIR I (leftOutIR sg tB sB) s).M := by
-  have hs := hM.1
-  simp only [regs] at hs
-  have wpre : WF (leftPre tB) := by simp +decide [leftPre, WF, Prim.dst, oR, oBd, oKF]
-  have r0 : rd (semXIR I (leftPre tB) s).M oR = toWord tB ∧ rd (semXIR I (leftPre tB) s).M (oBd 0) = toWord 0 ∧
-      rd (semXIR I (leftPre tB) s).M oKF = 0 ∧ (semXIR I (leftPre tB) s).o = s.o ∧
-      ∀ x, regs ≤ x → rd (semXIR I (leftPre tB) s).M x = rd s.M x := by
-    simp only [leftPre, semXIR, runPrims, List.foldl, Prim.run]
-    refine ⟨?_, ?_, ?_, trivial, fun x hx => ?_⟩
-    · simp (disch := first | decide | (simp only [Array.size_setIfInBounds, oR, oBd, oKF]; omega))
-        only [rd_set_self, rd_set_ne]
-    · simp (disch := first | decide | (simp only [Array.size_setIfInBounds, oR, oBd, oKF]; omega))
-        only [rd_set_self, rd_set_ne]
-    · simp (disch := first | decide | (simp only [Array.size_setIfInBounds, oR, oBd, oKF]; omega))
-        only [rd_set_self, rd_set_ne]
-    · simp only [regs] at hx
-      simp (disch := first | decide | (simp only [oR, oBd, oKF]; omega)) only [rd_set_ne]
-  obtain ⟨p0, b0, k0, o0, h0⟩ := r0
-  have hc1 : Ctx s.M tB false (semXIR I (leftPre tB) s) :=
-    ⟨inv_sem I wpre hM, size_sem I _ s, h0, p0, by simp [k0]⟩
-  have hd : depthSeg sg + 0 ≤ 9 := hD
-  have e2 := segIR_sem I apC (hA_apC htr (by omega)) sg 0 0 _ (okSeg_of_okX _ hX) hd hc1 b0
-  have hc2 := ctx_segIR I apC sg 0 hd hc1
-  simp only [leftOutIR, semXIR_seq]
-  generalize semXIR I (segIR apC 0 sg) (semXIR I (leftPre tB) s) = s2 at e2 hc2
-  obtain ⟨c1, c2, c3⟩ := outCpIR_sem I s2 hc2.inv hsr hsw
-  refine ⟨?_, fun x hx => (c2 x hx).trans (hc2.heap x hx), c3⟩
-  have hsig : wsAt (rd s2.M) sB 597 = wsAt (rd s.M) sB 597 := by
-    simp only [wsAt]
-    exact List.map_congr_left fun j _ => hc2.heap _ (by simp only [regs] at hsr ⊢; omega)
-  have htr' : readTrace6 lens (src s.M apC tB) = readTrace6 lens fun u => rd s.M (tB + u) :=
-    readTrace6_congr lens fun v hv => src_apC s.M (by omega)
-  rw [c1, e2, o0, hsig, hsg, segOut_leftSeg _ leafLs lens fun len h => (hl len h).1, htr']
-  simp only [signedWords, leftOf6, sigWords_sigOf, List.append_assoc]
-
-/-! ## The exact cost -/
-
-/-- **The exact cost**: the setup, the segment, `σ'`'s copy. -/
-theorem cost_leftOutIR (sg : Seg) (tB sB t : ℕ) (hX : okX sg = true) :
-    cost (leftOutIR sg tB sB) t = 4795 + segCost sg := by
-  simp only [leftOutIR, leftPre, cost, cost_segIR_okX apC t _ 0 hX,
-    cost_outCpIR sB 597 t (by norm_num), blkSteps, List.length_cons, List.length_nil]
-  have h5 : (if 0 + 1 + 1 + 1 = 0 then 1 else 2 * (0 + 1 + 1 + 1) - 1) = 5 := rfl
-  omega
 
 end Lvm6.X
 

@@ -15,8 +15,6 @@ section ScopeLvm6WhirMsg
 -- leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Tuple.lean` (`vanE`, `lowMsg`,
 -- `msgPoly_lowMsg`, `lowMsg_msgPoly_add`) @ fdb317982, with the field a parameter.
 
-
-
 /-!
 # Messages, low parts and OOD functionals (W1)
 
@@ -271,7 +269,6 @@ end ScopeLvm6WhirMsg
 
 section ScopeSubfield32Basis
 
-
 set_option autoImplicit false
 namespace Lvm6.Subfield32
 open LeanVM.Parameters
@@ -340,7 +337,6 @@ end Lvm6.Subfield32
 end ScopeSubfield32Basis
 
 section ScopeSubfield32Domain
-
 
 set_option autoImplicit false
 set_option maxRecDepth 10000
@@ -460,8 +456,6 @@ section ScopeLvmCompileCodec
 -- WP-5 (FS). New for lvm (BLUEPRINT §2.2): the byte decoders of the compiled verifier and the
 -- uniformity of challenges.
 
-
-
 /-!
 # Byte decoders and uniform challenges
 
@@ -545,7 +539,6 @@ section ScopeFullMerkleLog
 -- WP-5 (FS). New for lvm (BLUEPRINT §7.3, A8). After FR's `FRLog` (`FullBad`, `full_bad_step_le`), with
 -- every 32-byte window of every query as the referenced digests.
 
-
 /-!
 # The bad events of a log
 
@@ -575,8 +568,6 @@ def refOffsets (n : ℕ) : List ℕ :=
 
 theorem mem_refOffsets_zero (n : ℕ) : 0 ∈ refOffsets n := by simp [refOffsets]
 
-theorem mem_refOffsets_32 (n : ℕ) : 32 ∈ refOffsets n := by simp [refOffsets]
-
 /-- `v` is one of the structured 32-byte reference windows (`refOffsets q.size`, `K_ref = 7`) of
 the query `q`, of at most `queryCap` bytes. -/
 def InWins (v : Digest) (q : ByteArray) : Prop :=
@@ -591,9 +582,6 @@ def FullBad (L : Log) : Prop := ¬ (L.map Prod.fst).Nodup ∨ ¬ (L.map Prod.snd
 
 /-- The bad-answer count below `logCap`: `|L| + (|L| + 1)·18 ≤ 19·logCap`. -/
 def fullBadCount : ℕ := 19 * logCap
-
-/-- Units of `2^-139` charged to `fullBadCount / 2^256`: `1` at `logCap = 2^96`, `152` at `logCap = 2^120`. -/
-def fullBadUnits : ℕ := if logCap ≤ 2 ^ 96 then 1 else 152
 
 theorem not_fullBad_nil : ¬ FullBad [] := by
   rintro (h | h | ⟨i, j, -, hj, -⟩)
@@ -703,33 +691,11 @@ theorem full_bad_step_frac {L : Log} {q : ByteArray} (hb : ¬ FullBad L) (hq : q
     (Finset.univ.filter fun a : Digest => FullBad (L ++ [(q, a)])).card ≤ fullBadCount :=
   (full_bad_step_le hb hq).trans (by unfold fullBadCount; omega)
 
-/-- The hash term in units of `2^-139` (`1` at `logCap = 2^96`, `152` at `logCap = 2^120`). -/
-theorem full_badCount_div_le_units :
-    (fullBadCount : ℝ≥0) / 2 ^ 256 ≤ (fullBadUnits : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
-  unfold fullBadCount fullBadUnits
-  split_ifs with h
-  · rw [div_le_iff₀ (by positivity)]
-    have h1 : (logCap : ℝ≥0) ≤ 2 ^ 96 := by exact_mod_cast h
-    calc ((19 * logCap : ℕ) : ℝ≥0) = (19 : ℝ≥0) * logCap := by push_cast; rfl
-      _ ≤ 19 * 2 ^ 96 := mul_le_mul_of_nonneg_left h1 (by positivity)
-      _ ≤ 1 * (2 : ℝ≥0)⁻¹ ^ 139 * 2 ^ 256 := by norm_num
-  · unfold logCap
-    rw [div_le_iff₀ (by positivity)]
-    norm_num
-
-/-- The hash term is at most `152·2^-139` (holds for both `logCap = 2^96` and `logCap = 2^120`). -/
-theorem full_badCount_div_le : (fullBadCount : ℝ≥0) / 2 ^ 256 ≤ 152 * (2 : ℝ≥0)⁻¹ ^ 139 := by
-  unfold fullBadCount logCap
-  rw [div_le_iff₀ (by positivity)]
-  norm_num
-
 end Lvm.FS
 
 end ScopeFullMerkleLog
 
 section ScopeSubfield32Inverse
-
-
 
 set_option autoImplicit false
 namespace Lvm6.Subfield32
@@ -771,8 +737,6 @@ end Lvm6.Subfield32
 end ScopeSubfield32Inverse
 
 section ScopeTruncatedMerkleCollision
-
-
 
 set_option autoImplicit false
 set_option maxRecDepth 1500
@@ -820,44 +784,10 @@ theorem card_trim_fiber (target : Digest) :
       id (fun _ => ()) target (fun _ _ h _ => h)).trans (by simp)
 
 open Classical in
-theorem card_project_fiber (q : ByteArray) (target : Digest) :
-    (satisfying fun a : Digest => projectAnswer q a = target).card ≤ trimFiberCap :=
-  card_trim_fiber target
-
-open Classical in
 /-- A projected preimage is referenced only as one of the children of a
 64-byte query. -/
 noncomputable def referenced (q : ByteArray) : Finset Digest :=
   if q.size = 64 then {trimDigest (win q 0), trimDigest (win q 32)} else ∅
-
-theorem card_referenced (q : ByteArray) : (referenced q).card ≤ 2 := by
-  classical
-  unfold referenced
-  split
-  · exact (Finset.card_insert_le _ _).trans (by simp)
-  · simp
-
-open Classical in
-noncomputable def exposed (L : Log) (q : ByteArray) : Finset Digest :=
-  ((L.map fun e => projectAnswer e.1 e.2).toFinset ∪
-    L.toFinset.biUnion fun e => referenced e.1) ∪ referenced q
-
-theorem card_exposed (L : Log) (q : ByteArray) :
-    (exposed L q).card ≤ L.length + (L.length + 1) * 2 := by
-  classical
-  have ans : ((L.map fun e => projectAnswer e.1 e.2).toFinset).card ≤ L.length :=
-    (List.toFinset_card_le _).trans (by simp)
-  have refs : (L.toFinset.biUnion fun e => referenced e.1).card ≤ L.length * 2 :=
-    (Finset.card_biUnion_le_card_mul _ _ _ fun e _ => card_referenced e.1).trans
-      (Nat.mul_le_mul_right _ (List.toFinset_card_le L))
-  have union := Finset.card_union_le ((L.map fun e => projectAnswer e.1 e.2).toFinset)
-    (L.toFinset.biUnion fun e => referenced e.1)
-  have final := Finset.card_union_le
-    ((L.map fun e => projectAnswer e.1 e.2).toFinset ∪ L.toFinset.biUnion fun e => referenced e.1)
-    (referenced q)
-  unfold exposed
-  have own := card_referenced q
-  omega
 
 open Classical in
 theorem card_filter_mem_le {A B : Type} [Fintype A] (project : A → B)
@@ -872,189 +802,16 @@ theorem card_filter_mem_le {A B : Type} [Fintype A] (project : A → B)
     exact ⟨project a, h, by simp⟩
   exact (Finset.card_le_card incl).trans (Finset.card_biUnion_le_card_mul _ _ _ fun v _ => arity v)
 
-open Classical in
-theorem card_projected_exposures (L : Log) (q : ByteArray) (hlen : L.length < logCap) :
-    (satisfying fun a : Digest => projectAnswer q a ∈ exposed L q).card ≤ 3 * logCap * trimFiberCap := by
-  have cap : (exposed L q).card ≤ 3 * logCap := by
-    have := card_exposed L q
-    omega
-  calc
-    _ ≤ (exposed L q).card * trimFiberCap :=
-      card_filter_mem_le (A := Digest) (B := Digest) (projectAnswer q) (exposed L q)
-        trimFiberCap (card_project_fiber q)
-    _ ≤ 3 * logCap * trimFiberCap := Nat.mul_le_mul_right _ cap
-
 end Multiproof.TruncatedMerkle
 
 end ScopeTruncatedMerkleCollision
 
-section ScopeTruncatedMerkleBad
-
-
-set_option autoImplicit false
-set_option maxRecDepth 1500
-attribute [local irreducible] Finset.univ
-
-namespace Multiproof.TruncatedMerkle
-
-open RecursionFast
-open scoped NNReal
-
-/-- An interior answer hits a logical child value that was referenced
-before or by the entry itself. -/
-def ChildHit (L : Log) : Prop :=
-  ∃ i j : Nat, ∃ (hij : i ≤ j) (hj : j < L.length),
-    logicalAnswer L[j] ∈ referenced (L[i]'(by omega)).1
-
-def ProjectedBad (L : Log) : Prop := ¬ (L.map logicalAnswer).Nodup ∨ ChildHit L
-
-def Bad (L : Log) : Prop := Lvm.FS.FullBad L ∨ ProjectedBad L
-
-theorem not_projectedBad_nil : ¬ ProjectedBad [] := by
-  rintro (h | ⟨i,j,hij,hj,_⟩)
-  · exact h List.nodup_nil
-  · simp at hj
-
-theorem not_bad_nil : ¬ Bad [] := fun h =>
-  h.elim Lvm.FS.not_fullBad_nil not_projectedBad_nil
-
-theorem not_projectedBad_of_append {L suffix : Log} (h : ¬ ProjectedBad (L ++ suffix)) :
-    ¬ ProjectedBad L := by
-  rintro (dup | ⟨i,j,hij,hj,hit⟩)
-  · apply h
-    left
-    rw [List.map_append]
-    exact fun nd => dup nd.of_append_left
-  · have hi : i < L.length := hij.trans_lt hj
-    apply h
-    right
-    refine ⟨i,j,hij,by simp only [List.length_append]; omega,?_⟩
-    rwa [List.getElem_append_left hj,List.getElem_append_left hi]
-
-theorem not_bad_of_append {L suffix : Log} (h : ¬ Bad (L ++ suffix)) : ¬ Bad L :=
-  fun pref => pref.elim
-    (Lvm.FS.not_fullBad_of_append (fun full => h (Or.inl full)))
-    (not_projectedBad_of_append (fun full => h (Or.inr full)))
-
-open Classical in
-theorem projectedBad_snoc_exposed {L : Log} {q : ByteArray} {a : Digest}
-    (old : ¬ ProjectedBad L) (new : ProjectedBad (L ++ [(q,a)])) :
-    projectAnswer q a ∈ exposed L q := by
-  unfold exposed
-  simp only [Finset.mem_union]
-  rcases new with dup | ⟨i,j,hij,hj,hit⟩
-  · left
-    left
-    by_contra miss
-    apply dup
-    rw [List.map_append,List.nodup_append]
-    refine ⟨Classical.byContradiction (fun h => old (Or.inl h)),by simp,?_⟩
-    intro x hx y hy xy
-    simp only [List.map_cons,List.map_nil,List.mem_singleton] at hy
-    subst hy; subst xy
-    exact miss (List.mem_toFinset.mpr hx)
-  · have len : (L ++ [(q,a)]).length = L.length + 1 := by simp
-    by_cases oldAnswer : j < L.length
-    · have hi : i < L.length := hij.trans_lt oldAnswer
-      apply (old (Or.inr ⟨i,j,hij,oldAnswer,?_⟩)).elim
-      rwa [List.getElem_append_left oldAnswer,List.getElem_append_left hi] at hit
-    · have last : j = L.length := by omega
-      subst j
-      rw [List.getElem_concat_length rfl] at hit
-      by_cases oldQuery : i < L.length
-      · rw [List.getElem_append_left oldQuery] at hit
-        left
-        right
-        exact Finset.mem_biUnion.mpr ⟨L[i],List.mem_toFinset.mpr (List.getElem_mem oldQuery),hit⟩
-      · have last : i = L.length := by omega
-        subst i
-        rw [List.getElem_concat_length rfl] at hit
-        exact Or.inr hit
-
-theorem card_added_bad {L : Log} {q : ByteArray} (old : ¬ ProjectedBad L) (hlen : L.length < logCap) :
-    (satisfying fun a : Digest => ProjectedBad (L ++ [(q,a)])).card ≤ 3 * logCap * trimFiberCap := by
-  refine (Finset.card_le_card ?_).trans (card_projected_exposures L q hlen)
-  intro a h
-  exact (mem_satisfying (fun b : Digest => projectAnswer q b ∈ exposed L q) a).mpr
-    (projectedBad_snoc_exposed old ((mem_satisfying (fun b : Digest => ProjectedBad (L ++ [(q,b)])) a).mp h))
-
-open Classical in
-theorem card_declared_bad {L : Log} {q : ByteArray} (old : ¬ Bad L)
-    (fresh : q ∉ L.map Prod.fst) (hlen : L.length < logCap) :
-    (satisfying fun a : Digest => Bad (L ++ [(q,a)])).card ≤ Lvm.FS.fullBadCount + 3 * logCap * trimFiberCap := by
-  let regular : Finset Digest := satisfying fun a => Lvm.FS.FullBad (L ++ [(q,a)])
-  let extra : Finset Digest := satisfying fun a => ProjectedBad (L ++ [(q,a)])
-  have both : (satisfying fun a : Digest => Bad (L ++ [(q,a)])) = regular ∪ extra := by
-    ext a
-    simp only [mem_satisfying, Finset.mem_union, regular, extra, Bad]
-  have left : regular.card ≤ Lvm.FS.fullBadCount := by
-    change (Finset.univ.filter fun a : Digest => Lvm.FS.FullBad (L ++ [(q,a)])).card ≤ Lvm.FS.fullBadCount
-    exact Lvm.FS.full_bad_step_frac (fun h => old (Or.inl h)) fresh hlen
-  rw [both]
-  exact (Finset.card_union_le regular extra).trans
-    (Nat.add_le_add left (card_added_bad (fun h => old (Or.inr h)) hlen))
-
-theorem ledger_slack :
-    (25 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 133 + (0 : ℝ≥0) +
-      ((Lvm.FS.fullBadCount + 3 * logCap * trimFiberCap : Nat) : ℝ≥0) / 2 ^ 256 ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
-  have hlog : logCap ≤ 2 ^ Lvm6.Params17BS.logCapBits := by
-    unfold logCap Lvm6.Params17BS.logCapBits; norm_num
-  have hbound : Lvm.FS.fullBadCount + 3 * logCap * trimFiberCap ≤
-      19 * 2 ^ Lvm6.Params17BS.logCapBits + 3 * 2 ^ Lvm6.Params17BS.logCapBits * trimFiberCap := by
-    unfold Lvm.FS.fullBadCount
-    exact Nat.add_le_add (Nat.mul_le_mul_left 19 hlog) (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 3 hlog))
-  have hboundR : ((Lvm.FS.fullBadCount + 3 * logCap * trimFiberCap : Nat) : ℝ≥0) ≤
-      ((19 * 2 ^ Lvm6.Params17BS.logCapBits + 3 * 2 ^ Lvm6.Params17BS.logCapBits * trimFiberCap : Nat) : ℝ≥0) :=
-    Nat.cast_le.mpr hbound
-  calc (25 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 133 + (0 : ℝ≥0) +
-        ((Lvm.FS.fullBadCount + 3 * logCap * trimFiberCap : Nat) : ℝ≥0) / 2 ^ 256
-      ≤ (25 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 133 + (0 : ℝ≥0) +
-        ((19 * 2 ^ Lvm6.Params17BS.logCapBits + 3 * 2 ^ Lvm6.Params17BS.logCapBits * trimFiberCap : Nat) : ℝ≥0) / 2 ^ 256 := by
-          gcongr
-    _ ≤ (2 : ℝ≥0)⁻¹ ^ 128 := by
-          rw [div_eq_mul_inv]
-          norm_num [trimFiberCap, Lvm6.Params17BS.logCapBits, ← NNReal.coe_le_coe]
-
-end Multiproof.TruncatedMerkle
-
-end ScopeTruncatedMerkleBad
 end BroadPackedBundle0078
 
 section BroadLvmLog
 namespace Lvm.FS
 
 open RecursionFast
-
-abbrev Bad := Multiproof.TruncatedMerkle.Bad
-
-def badCount : Nat := fullBadCount + 3 * logCap * Multiproof.TruncatedMerkle.trimFiberCap
-
-theorem not_bad_nil : ¬ Bad [] := Multiproof.TruncatedMerkle.not_bad_nil
-
-theorem not_bad_of_append {L L₂ : Log} (h : ¬ Bad (L ++ L₂)) : ¬ Bad L :=
-  Multiproof.TruncatedMerkle.not_bad_of_append h
-
-open Classical in
-theorem bad_step_frac {L : Log} {q : ByteArray}
-    (h : ¬ Bad L) (fresh : q ∉ L.map Prod.fst) (hlen : L.length < logCap) :
-    (Finset.univ.filter fun a : Digest => Bad (L ++ [(q, a)])).card ≤ badCount :=
-  Multiproof.TruncatedMerkle.card_declared_bad h fresh hlen
-
-open scoped NNReal in
-theorem badCount_div_le : (badCount : ℝ≥0) / 2 ^ 256 ≤ 7 * (2 : ℝ≥0)⁻¹ ^ 133 := by
-  have hlog : logCap ≤ 2 ^ Lvm6.Params17BS.logCapBits := by
-    unfold logCap Lvm6.Params17BS.logCapBits; norm_num
-  have hbound : badCount ≤
-      19 * 2 ^ Lvm6.Params17BS.logCapBits + 3 * 2 ^ Lvm6.Params17BS.logCapBits * Multiproof.TruncatedMerkle.trimFiberCap := by
-    unfold badCount fullBadCount
-    exact Nat.add_le_add (Nat.mul_le_mul_left 19 hlog) (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 3 hlog))
-  rw [div_le_iff₀ (by positivity)]
-  calc (badCount : ℝ≥0)
-      ≤ ((19 * 2 ^ Lvm6.Params17BS.logCapBits + 3 * 2 ^ Lvm6.Params17BS.logCapBits * Multiproof.TruncatedMerkle.trimFiberCap : Nat) : ℝ≥0) :=
-        Nat.cast_le.mpr hbound
-    _ ≤ 7 * (2 : ℝ≥0)⁻¹ ^ 133 * 2 ^ 256 := by
-        unfold Multiproof.TruncatedMerkle.trimFiberCap Lvm6.Params17BS.logCapBits
-        norm_num
 
 end Lvm.FS
 end BroadLvmLog

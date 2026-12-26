@@ -50,13 +50,6 @@ theorem table_sem (I : Array Word) (s : St) (hs : Inv s.M) (hz : XB.mem6B ≤ s.
   exact ⟨hi,ht,hf,frame I table s table_static.1 hs 209 (by decide)
     (table_static.2.2.2.2.2 209 (by decide))⟩
 
-theorem table_normW (I : Array Word) (s : St) (hs : Inv s.M) (hz : XB.mem6B ≤ s.M.size) :
-    let t := semXIR I table s
-    ∀ v < 16, ∀ i < 16, rdK t.M (tableBase+16*v+i) =
-      Polynomial.eval (Lvm6.Subfield32.point (2^i)) (Lvm.Nb.normW Lvm6.Subfield32.point v) :=
-  Lvm6.Subfield32.NTT.wtabNIR_normW (N := 16) I s hs (by decide) (by decide)
-    (tb := tableBase) (by decide) (by decide) (le_trans (by decide) hz)
-
 end Lvm6.Balanced.Basis
 
 namespace Lvm6.Balanced.Basis
@@ -65,58 +58,6 @@ open Finset Polynomial
 set_option autoImplicit false
 set_option maxHeartbeats 450000
 set_option maxRecDepth 10000
-
-/-- Identify the reference inverse transform's basis with the normalized
-basis used by the terminal polynomial commitments. -/
-theorem grid_poly {ℓ : Nat} (hℓ : ℓ ≤ 64) (msg : Nat → K) :
-    encPoly Lvm6.Subfield32.point (fun j : Fin (2^ℓ) => msg j.val) =
-      ∑ j ∈ Finset.range (2^ℓ), C (msg j) * novel j := by
-  rw [← Fin.sum_univ_eq_sum_range (fun j => C (msg j) * novel j) (2^ℓ),encPoly]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  have hj : j.val < 2^64 := j.isLt.trans_le (Nat.pow_le_pow_right (by decide) hℓ)
-  rw [Lvm6.Subfield32.X.novelX_ptK hj]
-  simp
-
-/-- Only the evaluations inside the grid are used. -/
-theorem grid_coeffs_of_values {N ℓ : Nat} (hN : N ≤ 64) (hℓ : ℓ ≤ N)
-    (P : K[X]) (msg y : Nat → K)
-    (hp : P = ∑ j ∈ Finset.range (2^ℓ), C (msg j) * novel j)
-    (hy : ∀ i < 2^ℓ, y i = P.eval (Lvm6.Subfield32.point i)) (j : Nat) (hj : j < 2^ℓ) :
-    coeffsAt Lvm6.Subfield32.point N ℓ 0 y j = msg j := by
-  let c : Fin (2^ℓ) → K := fun i => msg i.val
-  have he : encPoly Lvm6.Subfield32.point c = P := (grid_poly (hℓ.trans hN) msg).trans hp.symm
-  have hc : ∀ i < 2^ℓ, encN Lvm6.Subfield32.point c i = y i := by
-    intro i hi
-    rw [← Lvm6.Subfield32.FD.encPoly_eval_K,he,hy i hi]
-  exact congrFun (coeffs_unique Lvm6.Subfield32.point_xor (Lvm6.Subfield32.point_injOn_N hN) hℓ y c hc) ⟨j,hj⟩
-
-theorem grid_coeffs {ℓ : Nat} (hℓ : ℓ ≤ 16) (P : K[X]) (msg : Nat → K)
-    (hp : P = ∑ j ∈ Finset.range (2^ℓ), C (msg j) * novel j) (j : Nat) (hj : j < 2^ℓ) :
-    coeffsAt Lvm6.Subfield32.point 16 ℓ 0 (fun i => P.eval (Lvm6.Subfield32.point i)) j = msg j :=
-  grid_coeffs_of_values (by decide) hℓ P msg _ hp (fun _ _ => rfl) j hj
-
-/-- Arbitrary degree-bounded inputs have an exact normalized expansion
-given by interpolation on the first additive grid. -/
-theorem grid_expansion_of_values {N ℓ : Nat} (hN : N ≤ 64) (hℓ : ℓ ≤ N)
-    (P : K[X]) (hp : P.natDegree < 2^ℓ) (y : Nat → K)
-    (hy : ∀ i < 2^ℓ, y i = P.eval (Lvm6.Subfield32.point i)) :
-    P = ∑ j ∈ Finset.range (2^ℓ), C (coeffsAt Lvm6.Subfield32.point N ℓ 0 y j) * novel j := by
-  rw [← grid_poly (hℓ.trans hN) (coeffsAt Lvm6.Subfield32.point N ℓ 0 y)]
-  let c := coeffsOfValues Lvm6.Subfield32.point N ℓ y
-  change P = encPoly Lvm6.Subfield32.point c
-  have hk : 2^ℓ ≤ 2^N := Nat.pow_le_pow_right (by decide) hℓ
-  refine Polynomial.eq_of_degrees_lt_of_eval_index_eq (s := Finset.range (2^ℓ)) (v := Lvm6.Subfield32.point)
-    (Lvm6.Subfield32.FD.ptK_injOn_range (hℓ.trans hN)) ?_ ?_ fun i hi => ?_
-  · rw [Finset.card_range]
-    exact degree_le_natDegree.trans_lt (by exact_mod_cast hp)
-  · rw [Finset.card_range]; exact mem_degreeLT.1 (encPoly_mem (Lvm6.Subfield32.point_injOn_N hN) hk c)
-  · rw [Lvm6.Subfield32.FD.encPoly_eval_K,← hy i (Finset.mem_range.mp hi)]
-    exact (coeffs_spec Lvm6.Subfield32.point_xor (Lvm6.Subfield32.point_injOn_N hN) hℓ y (Finset.mem_range.mp hi)).symm
-
-theorem grid_expansion {ℓ : Nat} (hℓ : ℓ ≤ 16) (P : K[X]) (hp : P.natDegree < 2^ℓ) :
-    P = ∑ j ∈ Finset.range (2^ℓ),
-      C (coeffsAt Lvm6.Subfield32.point 16 ℓ 0 (fun i => P.eval (Lvm6.Subfield32.point i)) j) * novel j :=
-  grid_expansion_of_values (by decide) hℓ P hp _ (fun _ _ => rfl)
 
 end Lvm6.Balanced.Basis
 
@@ -169,7 +110,7 @@ theorem butterfly_sem (ℓ tb A : Nat) (I : Array Word) (s : St) (hs : Inv s.M)
     he.2 z (by unfold regs at h; unfold rA0; omega)
   have bound : XB.mem6B < 2^64 := by decide
   have limit : A < 2^64 := (Nat.le_add_right A (2^ℓ)).trans_lt (hb.trans_lt bound)
-  obtain ⟨ht,hf,hi⟩ := Lvm6.Subfield32.NTT.bflyNIR_sem I u hu (N := 16) (Y := Y) (A := A) (tb := tb)
+  obtain ⟨ht,hf,hi⟩ := Lvm.X.bflyNIR_sem (point := Lvm6.Subfield32.point) I u hu (N := 16) (Y := Y) (A := A) (tb := tb)
     (by decide) hl (by omega) (by omega) (by omega) htb (by omega) (.inl hdisj) he.1
     (fun v hv i hi => (congrArg wK (heap _ (by omega))).trans (hW v hv i hi))
     (fun i hi => (congrArg wK (heap _ (by omega))).trans (hY i hi))

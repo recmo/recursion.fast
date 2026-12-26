@@ -131,7 +131,6 @@ def typed (bound : ∀ i < 2^yVars, ∀ j ∈ cols i, j < 2^yVars) (ly : Lay) (o
     (fun _ _ hp => hp.2 () (Set.mem_univ _))
     Params17BS.eps25_le_εIB le_rfl le_rfl
 
-
 def front (ly : Lay) (x : Hdr) : VerifierProgram StackClaim6 :=
   SPB.spongeBodyB >>= fun spongeClaims =>
   Wire.phaseOn (substitute cols (Ty.entsE Packed674.Unified.Terminal.program ly)) >>= fun result =>

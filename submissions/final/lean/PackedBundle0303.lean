@@ -6,10 +6,12 @@ import BipartiteRead
 
 section ScopePackedTapeKeys
 
-
-
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle Lvm6.Params17BS
+
+/-- Match the generic index machine's first three sort tags. -/
+theorem _root_.Packed674.IsMerkleSize.index_sizes {n : Nat} (h : IsMerkleSize n) :
+    n = 69 ∨ n = 181 ∨ n = 261 := h
 
 theorem tape_answer {pL : Nat} (c : Digest) (π : Proof) (L : Log)
     (hs : 5 + (π.size + 7) / 8 = pL) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
@@ -45,30 +47,28 @@ theorem tape_keys {pL : Nat} (c : Digest) (π : Proof) (L : Log)
     (hs : 5 + (π.size + 7) / 8 = pL) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) {k : Nat} (hk : k < L.length)
     (l : Layer) (i : Nat) (hi : i < 2*l.count) (q : ByteArray)
-    (he : L[k].1 = q ++ l.header i) (hlen : q.size = if i < l.count then 64 else 256) :
+    (he : L[k].1 = q ++ l.header i) (hlen : q.size = if i < l.count then 64 else l.payloadSize) :
     sortTagW ((extractorInput c π L).toArray.getD (toWord (posE4 pL L k)).toNat 0) =
-      toWord (if i < l.count then 0 else 2) ∧
+      toWord (if i < l.count then 0 else l.sortLeaf) ∧
     mchgHdrKey (extractorInput c π L).toArray (toWord (posE4 pL L k)) =
       hdr5Word (l.nodeTag i) (l.idx * 2^29 + i) ∧
     ansWMchg (extractorInput c π L).toArray (toWord (posE4 pL L k)) =
       lanes (trimMchg (l.width i) L[k].2) := by
   have sz : (l.header i).size = 5 := by simp [header,ByteArray.size]
-  have hsz : L[k].1.size = (if i < l.count then 64 else 256) + 5 := by
+  have hsz : L[k].1.size = (if i < l.count then 64 else l.payloadSize) + 5 := by
     rw [he,ByteArray.size_append,hlen,sz]
-  have hlen' : L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 261 := by
-    rw [hsz]; split <;> decide
+  have hlen' : IsMerkleSize L[k].1.size := by
+    rw [hsz]; exact l.merkleSize i
   have hHdr := mchgHdrKey_entry4 c π L hs hq ht hk
-  rw [ite_eq_left hlen',he,(index_keys l i hi q).1] at hHdr
+  rw [ite_eq_left hlen'.index_sizes,he,(index_keys l i hi q).1] at hHdr
   refine ⟨?_,hHdr,?_⟩
-  · rw [tagW_entry4 c π L hs hq ht hk,hsz]; split <;> rfl
+  · rw [tagW_entry4 c π L hs hq ht hk,hsz]; split <;> cases l <;> rfl
   exact tape_answer c π L hs hq ht hk l i hHdr
 end Packed674.Layer
 
 end ScopePackedTapeKeys
 
 section ScopePackedSearch
-
-
 
 -- Adapted from #674 BipartiteIndex.lookMchgDyn_spec. The binary
 -- search needs the sorted tape keys, independent of the tree height.
@@ -320,10 +320,10 @@ theorem lookup_present {bX pL pLAddr : Nat} {c : Digest} {π : Proof} {L : Log}
     (hXs : ∀ a < L.length, rd s.M (bX+a) = Xi a)
     (k : Nat) (hkj : k < jSep) (q : ByteArray)
     (he : (L[k]'(lt_trans hkj hjSep)).1 = q ++ l.header i)
-    (hlen : q.size = if i < l.count then 64 else 256)
+    (hlen : q.size = if i < l.count then 64 else l.payloadSize)
     (hT : [rd s.M rQ0, rd s.M rQ1, rd s.M rQ2, rd s.M rQ3] =
       lanes (trimMchg (l.width i) (L[k]'(lt_trans hkj hjSep)).2)) :
-    let st := if i < l.count then 0 else 2
+    let st := if i < l.count then 0 else l.sortLeaf
     let s' := semXIR (crTape c π L) (lookMchgDyn st bX pLAddr) s
     ∃ j ≤ k, ∃ b < L.length,
       rd s'.M rLo = toWord b ∧ rd s'.M rFd = 1 ∧ Xi b = toWord (posE4 pL L j) ∧
@@ -331,7 +331,7 @@ theorem lookup_present {bX pL pLAddr : Nat} {c : Digest} {π : Proof} {L : Log}
         keyPrefixT (crTape c π L) (toWord (posE4 pL L k)) := by
   classical
   have hk := lt_trans hkj hjSep
-  let st := if i < l.count then 0 else 2
+  let st := if i < l.count then 0 else l.sortLeaf
   let hdr := hdr5Word (l.nodeTag i) (l.idx * 2^29+i)
   let t := trimMchg (l.width i) L[k].2
   let key := fun j => keyPrefixT (crTape c π L) (toWord (posE4 pL L j))
@@ -349,7 +349,7 @@ theorem lookup_present {bX pL pLAddr : Nat} {c : Digest} {π : Proof} {L : Log}
     rw [← target]
     exact Nat.find_min existsKey hlt
   obtain ⟨⟨b,hb,hlo,hfd,hpos⟩,_⟩ := packed_lookup_first hbX hbX2 hpL hpR hp64 hD hX
-    st (by unfold st; split <;> decide) hdr jSep hjSep s hM hPL hSep hHdr hXs t hT
+    st (by unfold st; split <;> cases l <;> decide) hdr jSep hjSep s hM hPL hSep hHdr hXs t hT
     j (lt_of_le_of_lt hj hkj) (matchKey.trans target) first
   exact ⟨j,hj,b,hb,hlo,hfd,hpos,matchKey⟩
 
@@ -364,7 +364,7 @@ theorem key_match {pL : Nat} {c : Digest} {π : Proof} {L : Log}
     (hD : RdDom pL c π L) (l : Layer) (i : Nat) (hi : i < 2*l.count)
     {j k : Nat} (hj : j < L.length) (hk : k < L.length) (q : ByteArray)
     (he : L[k].1 = q ++ l.header i)
-    (hlen : q.size = if i < l.count then 64 else 256)
+    (hlen : q.size = if i < l.count then 64 else l.payloadSize)
     (hm : keyPrefixT (crTape c π L) (toWord (posE4 pL L j)) =
         keyPrefixT (crTape c π L) (toWord (posE4 pL L k))) :
     L[j].1.size = L[k].1.size ∧ mchgHdr5OfQuery L[j].1 = mchgHdr5OfQuery L[k].1 ∧
@@ -375,18 +375,19 @@ theorem key_match {pL : Nat} {c : Digest} {π : Proof} {L : Log}
   rw [tagW_entry4 c π L hD.hs hD.hq hD.ht hj,ht] at st
   have htj := congrArg BitVec.toNat st
   rw [toNat_toWord (by have := sortTagLen_lt L[j].1.size; omega),
-      toNat_toWord (by split <;> decide)] at htj
+      toNat_toWord (by split <;> cases l <;> decide)] at htj
   have sz : (l.header i).size = 5 := by simp [header,ByteArray.size]
   have len : L[j].1.size = L[k].1.size := by
     rw [he,ByteArray.size_append,hlen,sz]
     split at htj
     · simpa [targetLenMchg, *] using (sortTagLen_eq_mchg (st := 0) (by decide) _).mp htj
-    · simpa [targetLenMchg, *] using (sortTagLen_eq_mchg (st := 2) (by decide) _).mp htj
-  have hs : L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 261 := by
-    rw [he,ByteArray.size_append,hlen,sz]; split <;> decide
+    · have h := (sortTagLen_eq_mchg (st := l.sortLeaf) (by cases l <;> decide) _).mp htj
+      cases l <;> simpa [targetLenMchg, sortLeaf, payloadSize, *] using h
+  have hs : IsMerkleSize L[k].1.size := by
+    rw [he,ByteArray.size_append,hlen,sz]; exact l.merkleSize i
   refine ⟨len,?_,?_⟩
   · rw [mchgHdrKey_entry4 c π L hD.hs hD.hq hD.ht hj,
-        mchgHdrKey_entry4 c π L hD.hs hD.hq hD.ht hk,len,ite_eq_left hs,ite_eq_left hs] at hdr
+        mchgHdrKey_entry4 c π L hD.hs hD.hq hD.ht hk,len,ite_eq_left hs.index_sizes,ite_eq_left hs.index_sizes] at hdr
     exact hdr
   · rw [tape_answer c π L hD.hs hD.hq hD.ht hj l i (hdr.trans hh),ha] at ans
     exact packBytes_digest_inj ans
@@ -414,12 +415,12 @@ theorem lookup_exact {bX pL pLAddr : Nat} {c : Digest} {π : Proof} {L : Log}
     (hXs : ∀ a < L.length, rd s.M (bX+a) = Xi a)
     (k : Nat) (hkj : k < jSep) (q : ByteArray)
     (he : (L[k]'(lt_trans hkj hjSep)).1 = q ++ l.header i)
-    (hlen : q.size = if i < l.count then 64 else 256)
+    (hlen : q.size = if i < l.count then 64 else l.payloadSize)
     (hT : [rd s.M rQ0, rd s.M rQ1, rd s.M rQ2, rd s.M rQ3] =
       lanes (trimMchg (l.width i) (L[k]'(lt_trans hkj hjSep)).2))
     (hd : (L.map Prod.fst).Nodup)
     (hu : ¬ l.Competing i (L.take k) (q ++ l.header i) (L[k]'(lt_trans hkj hjSep)).2) :
-    let st := if i < l.count then 0 else 2
+    let st := if i < l.count then 0 else l.sortLeaf
     let s' := semXIR (crTape c π L) (lookMchgDyn st bX pLAddr) s
     ∃ b < L.length,
       rd s'.M rLo = toWord b ∧ rd s'.M rFd = 1 ∧ Xi b = toWord (posE4 pL L k) := by
@@ -446,9 +447,6 @@ end Packed674.Layer
 end ScopePackedSearch
 
 section ScopePackedHeapAddress
-
-
-
 
 set_option maxRecDepth 5000
 namespace Packed674.Layer
@@ -496,8 +494,6 @@ end ScopePackedHeapAddress
 
 section ScopePackedSeek
 
-
-
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle
 
@@ -526,11 +522,11 @@ theorem seek_exact {bX pL pLAddr : Nat} {c : Digest} {π : Proof} {L : Log}
     (p shift : Nat) (hp : p < l.count) (hshift : shift < 64)
     (hreg : rd s.M crP = toWord (l.leaf p)) (hid : l.leaf p / 2^shift = i)
     (tag : UInt8) (htag : tag = l.nodeTag i)
-    (st : Nat) (hst : st = if i < l.count then 0 else 2)
+    (st : Nat) (hst : st = if i < l.count then 0 else l.sortLeaf)
     (hXs : ∀ a < L.length, rd s.M (bX+a) = Xi a)
     (k : Nat) (hkj : k < jSep) (q : ByteArray)
     (he : (L[k]'(lt_trans hkj hjSep)).1 = q ++ l.header i)
-    (hlen : q.size = if i < l.count then 64 else 256)
+    (hlen : q.size = if i < l.count then 64 else l.payloadSize)
     (hT : [rd s.M rQ0, rd s.M rQ1, rd s.M rQ2, rd s.M rQ3] =
       lanes (trimMchg (l.width i) (L[k]'(lt_trans hkj hjSep)).2))
     (hd : (L.map Prod.fst).Nodup)
@@ -566,7 +562,6 @@ end Packed674.Layer
 end ScopePackedSeek
 
 section ScopePackedFetch
-
 
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle
@@ -620,10 +615,10 @@ theorem fetch_static (l : Layer) (shift : Nat) (tag : UInt8) (st b slot t : Nat)
 theorem fetch_exact (l : Layer) (r : Reader c π L) (s : St) (p shift i : Nat)
     (hp : p < l.count) (hshift : shift < 64) (hid : l.leaf p / 2^shift = i)
     (h : Ready r (l.leaf p) s) (tag : UInt8) (htag : tag = l.nodeTag i)
-    (st : Nat) (hst : st = if i < l.count then 0 else 2)
+    (st : Nat) (hst : st = if i < l.count then 0 else l.sortLeaf)
     (k : Nat) (hk : k < r.cutoff) (q : ByteArray)
     (he : (L[k]'(lt_trans hk r.hc)).1 = q ++ l.header i)
-    (hlen : q.size = if i < l.count then 64 else 256)
+    (hlen : q.size = if i < l.count then 64 else l.payloadSize)
     (ht : target s = lanes (trimMchg (l.width i) (L[k]'(lt_trans hk r.hc)).2))
     (hu : ¬ l.Competing i (L.take k) (q ++ l.header i) (L[k]'(lt_trans hk r.hc)).2) :
     let t := semXIR (crTape c π L) (l.fetch shift tag st r.base r.slot) s

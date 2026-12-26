@@ -45,7 +45,6 @@ private theorem vInner4_runSeq_accept_hdr {F : ByteArray → List NV4 → Bool} 
       · rw [hhdr] at h; simp only [Bool.not_false, ↓reduceIte] at h; exact absurd h hretF
       · exact ⟨Nat.le_of_not_lt hsz, rfl⟩
 
-
 theorem legacy_tag {vk c : Digest} {π : Proof} {tr : Trace}
     (ok : (sparseV vk c π).runSeq tr = some true) : tag π = false := by
   cases hb : Cert.isB π
@@ -422,14 +421,6 @@ theorem joint_from {vk c : Digest} {π : Proof} {L : Log}
         exact projection false hfb hμ a sz hd z hz ho hm
     · simp [OProg.runLog] at ok
 
-theorem joint_in_domain {vk c : Digest} {π : Proof} {L : Log}
-    (hfb : ¬ FullBad L) (hμ : μI_inner4 L < 1)
-    (ok : (verify vk c π).runLog L = some true) (hd : InDomFinal c π L) :
-    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder
-      (initStFinal (extractorInput c π L))).o.toList = some w ∧ Rel (accV sparseV vk) c w :=
-  (joint_from hfb hμ ok hd _ (initStFinal_inv _) (initStFinal_o _)
-    (initStFinal_size _).symm.le).2
-
 theorem ordinary_from {vk c : Digest} {π : Proof} {L : Log}
     (hfb : ¬ FullBad L) (hμ : μI_inner4 L < 1)
     (ok : (inner vk c π).runLog L = some true) (hd : InDomFinal c π L)
@@ -449,14 +440,6 @@ theorem ordinary_from {vk c : Digest} {π : Proof} {L : Log}
     (lt_of_le_of_lt hd.1 (by unfold outCap; decide))).mp ne.1)
   rw [decoder,semXIR_seq,semXIR_ite,ite_eq_left zero]
   exact done
-
-theorem ordinary_in_domain {vk c : Digest} {π : Proof} {L : Log}
-    (hfb : ¬ FullBad L) (hμ : μI_inner4 L < 1)
-    (ok : (inner vk c π).runLog L = some true) (hd : InDomFinal c π L) :
-    ∃ w, decodeWit (semXIR (extractorInput c π L).toArray decoder
-      (initStFinal (extractorInput c π L))).o.toList = some w ∧ Rel (accV sparseV vk) c w :=
-  (ordinary_from hfb hμ ok hd _ (initStFinal_inv _) (initStFinal_o _)
-    (initStFinal_size _).symm.le).2
 
 end Packed674.JointInner.View
 end ScopeJointXDecode

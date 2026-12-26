@@ -150,7 +150,6 @@ theorem term_eq (m b : List FE2) (fa : Nat → FE2) (hm : 11 ≤ m.length) (hb :
     eq_add b _ j k hb hk ha.2 hj']
   ring
 
-
 theorem fixed_eq (m b : List FE2) (fa : Nat → FE2) (hm : 11 ≤ m.length) (hb : 11 ≤ b.length)
     (k : Nat) (hk : k ≤ 11) (a : Q4) (hx : a.2.2.1 % 2^k = 0) :
     term m b fa (item k 0 a) = ((diag k 0 a).map (qv fa (eqAtF m) (eqAtF b))).sum := by
@@ -252,7 +251,6 @@ theorem evaluate_eq (P : PT) (m b : List FE2) (fa : Nat → FE2) (hm : 11 ≤ m.
   ac_rfl
 
 theorem reorder (a b c d e f : FE2) : a+b+c+d+e+f = a+f+b+c+d+e := by ac_rfl
-
 
 private def prep (t : Array FE2 × Nat) :=
   if t.1.size = 0 then #[] else prepareGather t.1.size fun i => t.1.getD i 0

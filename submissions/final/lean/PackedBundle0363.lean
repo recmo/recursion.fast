@@ -2,7 +2,6 @@ import PackedBundle0362
 
 section ScopePackedOpeningLaw
 
-
 namespace Packed674.Binding
 open RecursionFast Lvm Lvm.FS Lvm.Bip Multiproof.TruncatedMerkle Machine Machine.Chain BEEP Layer Finset
 open scoped NNReal Classical
@@ -13,7 +12,6 @@ set_option maxRecDepth 7000
 variable {L pre tail t : Log} {q : ByteArray} {a root : Digest} {k : Fin 3} {i : Nat}
     {req : Request} {v : Proof} {initial : Digest × Array Packed674.Sample} {c w : Wire.Cursor}
     {j : Fin L.length}
-
 
 attribute [local irreducible] bankMchg ragMTop PTop ragBadTop28 retro
 theorem opening (vk : Digest) :

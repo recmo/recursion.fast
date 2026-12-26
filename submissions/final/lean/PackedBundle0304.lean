@@ -5,8 +5,6 @@ import Batteries.Tactic.OpenPrivate
 section BroadPackedBundle0303Part1
 section ScopePackedRagged
 
-
-
 namespace Packed674.Binding
 open RecursionFast Lvm.Bip Lvm6.Params17BS Lvm6.Whir
 open Lvm.FS (Bytes qb toQ dg win FullBad fullBadCount not_fullBad_nil not_fullBad_of_append
@@ -27,7 +25,7 @@ def bytes (t d : Nat) :=
   else if height t - d < (if t = 0 then 6 else if t = 1 then 3 else 2) then 30 else 31
 
 def classify (q : ByteArray) : Option (Bool × Nat × Nat × Nat × Nat) := do
-  guard (q.size = 69 ∨ q.size = 261)
+  guard (IsMerkleSize q.size)
   let (_,n) ← mchgHdr5Parts q
   let t := n / 2^29
   let i := n % 2^29
@@ -38,15 +36,10 @@ def classify (q : ByteArray) : Option (Bool × Nat × Nat × Nat × Nat) := do
 theorem classify_bounds {q : ByteArray} {isInt : Bool} {tree d j bw : ℕ}
     (h : classify q = some (isInt, tree, d, j, bw)) :
     tree < 3 ∧ d ≤ height tree ∧ j < 2 ^ d ∧ bw = bytes tree d ∧
-      (q.size = 69 ∨ q.size = 261) := by
+      (IsMerkleSize q.size) := by
   simp only [classify,guard,bind,Option.bind_eq_some_iff,pure,Option.some.injEq] at h
   split_ifs at h <;> simp_all [Prod.mk.injEq]
   grind
-
-theorem bytes_range {tree d : ℕ} (_ht : tree < 3) (_hd : d ≤ height tree) :
-    23 ≤ bytes tree d ∧ bytes tree d ≤ 32 := by
-  unfold bytes
-  split_ifs <;> decide
 
 theorem parent_top : ∀ tree d, tree < 3 → 1 ≤ d → d ≤ height tree →
     bytes tree d = mchgTopBytes → mchgTopBytes ≤ bytes tree (d - 1) := by
@@ -61,8 +54,6 @@ end Packed674.Binding
 end ScopePackedRagged
 
 section ScopePackedRaggedTop
-
-
 
 -- Specialized from #674 BipartiteMerkle for the packed heap addresses.
 namespace Packed674.Binding
@@ -258,8 +249,6 @@ end ScopePackedRaggedTop
 
 section ScopePackedRaggedPool
 
-
-
 -- Specialized from #674 BipartiteMerkle for the packed heap addresses.
 namespace Packed674.Binding
 open RecursionFast Lvm.Bip Lvm6.Params17BS Lvm6.Whir
@@ -364,8 +353,6 @@ def ragMchgNodePool (tree d j : ℕ) (L : Log) : ℕ :=
   (L.filter fun e => match classify e.1 with
     | some (true, t, d', j', _) => decide (t = tree ∧ d' = d - 1 ∧ j' = j / 2)
     | _ => false).length
-
-theorem ragMchgNodePool_nil (tree d j : ℕ) : ragMchgNodePool tree d j [] = 0 := rfl
 
 open Classical in
 theorem ragCard_exposedMchg_le_nodePool {L : Log} {tree d j : ℕ} :
@@ -839,7 +826,6 @@ end BroadPackedBundle0303Part1
 section BroadPackedBundle0304
 section ScopePackedJointCharge
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm.FS Lvm.Bip Lvm6.Params17BS Binding Finset
 open Multiproof.TruncatedMerkle (satisfying mem_satisfying)
@@ -891,7 +877,6 @@ end Packed674.Machine
 end ScopePackedJointCharge
 
 section ScopePackedJointChargeStep
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm.FS Lvm.Bip Lvm6.Params17BS Binding Finset

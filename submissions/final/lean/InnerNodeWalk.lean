@@ -1798,5 +1798,4 @@ theorem VInner4Fast_runSeq_of_walk4 {F : ByteArray → List NV4 → Bool} {P : L
     rw [ite_eq_right (by simp [hnot0]), ite_eq_left h12b]
     exact hrunW
 
-
 end Lvm6.Inner4Ary.Node

@@ -16,10 +16,6 @@ def logical (q : Stack) : Stack := fun i => q (move dst 8192 i)
 theorem logical_low (z : Idx → E2) (i : Nat) :
     logical (stackOf z) i ∈ Lvm6.Subfield32.low := stackOf_low _ _
 
-theorem restore_limb (q : Stack) (i : Nat) (hi : i < 2^21) :
-    logical (fun j => q (move src 8192 j)) i = q i := by
-  rw [logical,SparsePages.restore _ _ (by decide) hi]
-
 /-- Every K page consists of two interleaved components of one column.
     The two low page bits determine the 2048-coefficient slice. -/
 def column (d b : Nat) := 2*(d/4%16)+b

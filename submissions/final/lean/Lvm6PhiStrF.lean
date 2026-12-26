@@ -208,7 +208,6 @@ theorem m2Prepared_eq (a b : FE2) : m2Prepared (prepareField a) b = m2B a b := r
 theorem m2Prepared_comm (a b : FE2) : m2Prepared (prepareField a) b = m2B b a := by
   rw [m2Prepared_eq, m2B_eq, m2B_eq, Lvm.Typed.KT.m2_eq, Lvm.Typed.KT.m2_eq, mul_comm]
 
-
 private theorem u64_shl_xor (x y k : UInt64) : (x ^^^ y) <<< k = (x <<< k) ^^^ (y <<< k) := by
   apply UInt64.toBitVec_inj.mp
   simp [BitVec.shiftLeft_xor_distrib]
@@ -423,8 +422,6 @@ theorem m2PreparedAddLeft_eq (x : FE2) (p : PreparedField) (y : FE2) :
   m2PreparedAdd4 w p1 x p2 y p3 z p4
 @[noinline] private def m2PairVal (py : @& PreparedField) (v0 v1 : @& FE2) : FE2 :=
   m2PreparedAddLeft v0 py (a2 v0 v1)
-@[noinline] private def m2PairStep (px py : @& PreparedField) (v0 v1 : @& FE2) : FE2 :=
-  m2Prepared px (m2PreparedAddLeft v0 py (a2 v0 v1))
 @[noinline] private def m2MergeSame (px : @& PreparedField) (a b : @& FE2) : FE2 :=
   m2PreparedAddLeft a px (a2 a b)
 
@@ -442,9 +439,6 @@ private theorem m2PreparedAdd4_ni_eq (w : FE2) (p1 : PreparedField) (x : FE2) (p
 private theorem m2PairVal_eq (py : PreparedField) (v0 v1 : FE2) :
     m2PairVal py v0 v1 = a2 v0 (m2Prepared py (a2 v0 v1)) :=
   m2PreparedAddLeft_eq v0 py (a2 v0 v1)
-private theorem m2PairStep_eq (px py : PreparedField) (v0 v1 : FE2) :
-    m2PairStep px py v0 v1 = m2Prepared px (a2 v0 (m2Prepared py (a2 v0 v1))) := by
-  unfold m2PairStep; rw [m2PreparedAddLeft_eq]
 private theorem m2MergeSame_eq (px : PreparedField) (a b : FE2) :
     m2MergeSame px a b = a2 a (m2Prepared px (a2 a b)) :=
   m2PreparedAddLeft_eq a px (a2 a b)
@@ -3013,105 +3007,6 @@ theorem hgGoCS_eq (lo hi : ℕ → FE2) (M : ℕ) (cs : Array ℕ) (vs : Array F
   simp only [Nat.sub_zero, ← List.range_eq_range', Array.toList_map, Array.toList_range,
     List.map_map, Function.comp_def]
 
-/-- Closure-free, div/mod-free `hgGoCS` when `F.n ≤ 11` (`M = 1 <<< sh`) using prebuilt `loArr`/`hiArr`. -/
-@[specialize] def hgGoCSSh (lo hi : ℕ → FE2) (loArr hiArr : Array FE2)
-    (loLim hiLim sh mask : ℕ) (hLo : loLim ≤ loArr.size) (hHi : hiLim ≤ hiArr.size)
-    (cs : Array ℕ) (vs : Array FE2) (hsz : cs.size = vs.size)
-    (i : ℕ) (h : ℕ) (g s : FE2) : FE2 :=
-  if hc : i < cs.size then
-    let c := cs[i]
-    let v := vs[i]'(by omega)
-    let cHi := c >>> sh
-    let cLo := c &&& mask
-    let loV := if hlo : cLo < loLim then loArr[cLo]'(Nat.lt_of_lt_of_le hlo hLo) else lo cLo
-    let term := mulE v loV
-    if cHi = h then
-      hgGoCSSh lo hi loArr hiArr loLim hiLim sh mask hLo hHi cs vs hsz (i + 1) h (g + term) s
-    else
-      let hiV := if hhi : h < hiLim then hiArr[h]'(Nat.lt_of_lt_of_le hhi hHi) else hi h
-      hgGoCSSh lo hi loArr hiArr loLim hiLim sh mask hLo hHi cs vs hsz (i + 1) cHi term (s + mulE hiV g)
-  else
-    let hiV := if hhi : h < hiLim then hiArr[h]'(Nat.lt_of_lt_of_le hhi hHi) else hi h
-    s + mulE hiV g
-termination_by cs.size - i
-
-private theorem hgGoCSSh_eq (lo hi : ℕ → FE2) (loArr hiArr : Array FE2)
-    (loLim hiLim sh mask : ℕ) (hLo : loLim ≤ loArr.size) (hHi : hiLim ≤ hiArr.size)
-    (hMask : mask = (1 <<< sh) - 1)
-    (hloEq : ∀ j (hj : j < loLim), loArr[j]'(Nat.lt_of_lt_of_le hj hLo) = lo j)
-    (hhiEq : ∀ j (hj : j < hiLim), hiArr[j]'(Nat.lt_of_lt_of_le hj hHi) = hi j)
-    (cs : Array ℕ) (vs : Array FE2) (hsz : cs.size = vs.size) :
-    ∀ (d i : ℕ) (h : ℕ) (g s : FE2), cs.size - i = d →
-      hgGoCSSh lo hi loArr hiArr loLim hiLim sh mask hLo hHi cs vs hsz i h g s =
-        hgGoCS lo hi (1 <<< sh) cs vs i h g s
-  | 0, i, h, g, s, hd => by
-    rw [hgGoCSSh, hgGoCS, dite_eq_right (by omega), if_neg (by omega)]
-    dsimp only
-    by_cases hhi : h < hiLim
-    · rw [dite_eq_left hhi, hhiEq h hhi]
-    · rw [dite_eq_right hhi]
-  | d + 1, i, h, g, s, hd => by
-    have his : i < cs.size := by omega
-    have hiv : i < vs.size := by omega
-    rw [hgGoCSSh, hgGoCS, dite_eq_left his, if_pos his]
-    dsimp only
-    have hcs : cs[i] = cs.getD i 0 := by
-      simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem his]
-    have hvs : vs[i]'hiv = vs.getD i 0 := by
-      simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hiv]
-    have hdiv : cs[i] >>> sh = cs[i] / (1 <<< sh) := by
-      rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, one_mul]
-    have hmod : cs[i] &&& mask = cs[i] % (1 <<< sh) := by
-      rw [hMask, Nat.shiftLeft_eq, one_mul, Nat.and_two_pow_sub_one_eq_mod]
-    have hloV : (if hlo : cs[i] &&& mask < loLim then
-          loArr[cs[i] &&& mask]'(Nat.lt_of_lt_of_le hlo hLo)
-        else lo (cs[i] &&& mask)) = lo (cs[i] % (1 <<< sh)) := by
-      rw [hmod]
-      by_cases hlo : cs[i] % (1 <<< sh) < loLim
-      · rw [dite_eq_left hlo, hloEq _ hlo]
-      · rw [dite_eq_right hlo]
-    rw [hloV, hdiv, hcs, hvs]
-    by_cases hceq : cs.getD i 0 / (1 <<< sh) = h
-    · rw [ite_eq_left hceq, ite_eq_left hceq]
-      exact hgGoCSSh_eq lo hi loArr hiArr loLim hiLim sh mask hLo hHi hMask hloEq hhiEq cs vs hsz
-        d (i + 1) h _ s (by omega)
-    · rw [ite_eq_right hceq, ite_eq_right hceq]
-      have hhiV : (if hhi : h < hiLim then hiArr[h]'(Nat.lt_of_lt_of_le hhi hHi) else hi h) = hi h := by
-        by_cases hhi : h < hiLim
-        · rw [dite_eq_left hhi, hhiEq h hhi]
-        · rw [dite_eq_right hhi]
-      rw [hhiV]
-      exact hgGoCSSh_eq lo hi loArr hiArr loLim hiLim sh mask hLo hHi hMask hloEq hhiEq cs vs hsz
-        d (i + 1) _ _ _ (by omega)
-
-@[inline] def hgGoCSFast (lo hi : ℕ → FE2) (loArr hiArr : Array FE2)
-    (loLim hiLim sh M : ℕ) (hLo : loLim ≤ loArr.size) (hHi : hiLim ≤ hiArr.size)
-    (le11 : Bool) (cs : Array ℕ) (vs : Array FE2) : FE2 :=
-  if hsz : cs.size = vs.size then
-    if le11 then
-      hgGoCSSh lo hi loArr hiArr loLim hiLim sh ((1 <<< sh) - 1) hLo hHi cs vs hsz 0 0 0 0
-    else
-      hgGoCS lo hi M cs vs 0 0 0 0
-  else
-    hgGoCS lo hi M cs vs 0 0 0 0
-
-theorem hgGoCSFast_eq (lo hi : ℕ → FE2) (loArr hiArr : Array FE2)
-    (loLim hiLim sh M : ℕ) (hLo : loLim ≤ loArr.size) (hHi : hiLim ≤ hiArr.size)
-    (le11 : Bool) (hM : le11 = true → M = 1 <<< sh)
-    (hloEq : le11 = true → ∀ j (hj : j < loLim), loArr[j]'(Nat.lt_of_lt_of_le hj hLo) = lo j)
-    (hhiEq : le11 = true → ∀ j (hj : j < hiLim), hiArr[j]'(Nat.lt_of_lt_of_le hj hHi) = hi j)
-    (cs : Array ℕ) (vs : Array FE2) :
-    hgGoCSFast lo hi loArr hiArr loLim hiLim sh M hLo hHi le11 cs vs =
-      hgGoCS lo hi M cs vs 0 0 0 0 := by
-  unfold hgGoCSFast
-  split
-  · rename_i hsz
-    by_cases h11 : le11 = true
-    · rw [ite_eq_left h11, hgGoCSSh_eq lo hi loArr hiArr loLim hiLim sh ((1 <<< sh) - 1) hLo hHi rfl
-        (hloEq h11) (hhiEq h11) cs vs hsz _ 0 0 0 0 rfl, hM h11]
-    · rw [ite_eq_right h11]
-  · rfl
-
 /-- **The grouped value off a shared row table** (`initS`). -/
 @[specialize] def SRunF.valGS (F : SRunF) (fa fx lo hi : ℕ → FE2) (M : ℕ) (m b : List FE2) : FE2 :=
   hgGo lo hi M (runAuto2B ⟨#[], m.toArray, b.toArray⟩ F.toSRun.xs F.R (F.initS fa fx m)).toList 0 0 0
@@ -3121,22 +3016,6 @@ theorem SRunF.valGS_eq (F : SRunF) (hok : F.okB = true) (fa fx lo hi : ℕ → F
     F.valGS fa fx lo hi M m b = F.valG fa lo hi M m b := by
   unfold SRunF.valGS SRunF.valG
   rw [runAuto2B_eq, F.initS_eq hok fa fx m hm hfx]
-
-/-! ## The finals' weights -/
-
-/-- **`eq(b[n…], ·)` off kernels**: `lo` over `b[n, 11)` (built per `n`), `hi` over `b[11, 21)` (shared). -/
-def yTab (lo hi : Array FE2) (b : List FE2) (n z : ℕ) : FE2 :=
-  lo.getD (z % 2 ^ (11 - n)) 0 * klF hi (2 ^ 10) (b.drop 11) (z / 2 ^ (11 - n))
-
-theorem yTab_eq (b : List FE2) (hb : b.length = 21) (n : ℕ) (hn : n ≤ 11) (z : ℕ) :
-    yTab (kerF ((b.drop n).take (11 - n))) (kerF (b.drop 11)) b n z = eqAtF (b.drop n) z := by
-  have hl : ((b.drop n).take (11 - n)).length = 11 - n := by simp; omega
-  have hd : (b.drop n).drop (11 - n) = b.drop 11 := by rw [List.drop_drop]; congr 1; omega
-  unfold yTab
-  rw [kerF_getD _ _ (by rw [hl]; exact Nat.mod_lt _ (by positivity)),
-    klF_eq _ _ _ (Or.inl ⟨kerF_eq _, by simp [hb]⟩)]
-  conv_rhs => rw [← List.take_append_drop (11 - n) (b.drop n), eqAtF_append, hl, hd,
-    eqAtF_mod ((b.drop n).take (11 - n)), hl]
 
 /-! ## A loop's factored run (a hint; `ptsCheck` checks the expansion) -/
 

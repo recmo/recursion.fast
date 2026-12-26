@@ -42,8 +42,6 @@ theorem GK.valW_factored_eq (g : GK) (hok : g.okB = true) (fa : ℕ → FE2)
   simp only [Function.comp_apply, GK.cmul_eq, qv, hlo, hhi, hx', ← hy']
   ring
 
-
-
 /-- Both terms use the same selector and row. The first word index may
 be even or odd, with the second word always immediately after it. -/
 def expandTwins (odd : Bool) (q : Q4) : List Q4 :=
@@ -921,7 +919,6 @@ theorem evalTwin_eq (odd : Bool) (g : GK) (h : twinOK odd g = true)
     | cons b₀ bs => exact twinWeight_split odd b₀ bs hbs w _ hw' hcarry
   · rw [sum_map_flatMap]
     exact congrArg List.sum (List.map_congr_left fun q _ => (expandTwins_val odd b fa (eqAtF m) q).symm)
-
 
 /-- Attach a list of exact monomials to the table that the existing circuit
 guard checks. The packed evaluator below uses the corresponding gathered twins. -/

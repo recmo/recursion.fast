@@ -97,21 +97,5 @@ theorem bundleOpt_eq (sp : KClaimF × KClaimF) (o : Wire.FastResult) (μ : FE2) 
   simp only [bundleOpt, bundleF, adjustedOpt, adjusted, paddingOpt_eq,
     physicalOpt_eq inputOpt_eq, planeOpt_eq]
 
-def endOpt (sp : KClaimF × KClaimF) (o : Wire.FastResult) : VF FrobBundleF32 :=
-  VF.bind (fE2Sample 2) fun μ =>
-  VF.bind (fE2Reads 31) fun ts =>
-  VF.pure (bundleOpt sp o μ ts)
-
-def fastOpt (ev ev0 ev1 : List FE2 → FE2) (x : Hdr) : VF FClaim :=
-  VF.bind fSpongeBodyB fun sp =>
-  VF.bind (Wire.fast ev) fun o =>
-  VF.bind (fAccProgBoth ev0 ev1 (x.accIn.1.map FE2.ofE2, FE2.ofE2 x.accIn.2)) fun _ =>
-  VF.bind (endOpt sp o) fun fb =>
-  fRingPhaseB P17B fb [scalarOpt x o]
-
-theorem fastOpt_eq (ev ev0 ev1 : List FE2 → FE2) (x : Hdr) :
-    fastOpt ev ev0 ev1 x = fast ev ev0 ev1 x := by
-  simp only [fastOpt, fast, endOpt, endF, bundleOpt_eq, scalarOpt_eq]
-
 end Packed674.Unified.Terminal.Grid
 end ScopeUnifiedOptimized

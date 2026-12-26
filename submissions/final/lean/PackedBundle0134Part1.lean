@@ -9,10 +9,6 @@ section ScopeLvm6VFast
 -- with word-field arithmetic (`FE2`), and is proved to agree with `replayP` up to a value relation (`Twin`).
 -- Twins compose along `bind`, so the decision `F` is the composition of the phase twins.
 
-
-
-
-
 /-!
 # Fast twins of phase programs
 
@@ -231,7 +227,6 @@ section ScopeLvm6VFastW
 -- New for lvm6 (WP-V1, part 2): the twin combinators on top of the frame (`Lvm6VFast`): the decoding of a read in the
 -- word field, `twin_map`, and the twins of a read and of `k` draws. (W1's round twins at `chalE2`, written against
 -- the earlier opening programs, were removed when W1's deployed opening replaced them; V1b twins `whirP`.)
-
 
 /-!
 # Fast twins: combinators

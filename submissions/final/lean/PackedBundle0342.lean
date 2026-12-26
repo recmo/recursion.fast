@@ -5,7 +5,6 @@ import Batteries.Tactic.OpenPrivate
 
 section ScopePackedRootSearch
 
-
 namespace Packed674.Layer
 open RecursionFast Lvm.FS Lvm.X Lvm.Bip Multiproof.TruncatedMerkle Packed674.Machine
 set_option maxRecDepth 5000
@@ -52,7 +51,7 @@ theorem RootEntry.search {c : Digest} {π : Proof} (e : RootEntry l L root j)
   obtain ⟨a,b,he⟩ := e.query
   let q := ByteArray.mk (trimMchg (l.width (2*1)) a).toArray ++ ByteArray.mk (trimMchg (l.width (2*1)) b).toArray
   have big : 1 < l.count := by cases l <;> decide
-  have len : q.size = if 1 < l.count then 64 else 256 := by
+  have len : q.size = if 1 < l.count then 64 else l.payloadSize := by
     have size (d : Digest) : (ByteArray.mk d.toArray).size = 32 := d.size_toArray
     simp only [q,ByteArray.size_append,size,ite_eq_left big]
   have key : L[j.val].1 = q ++ l.header 1 := by rw [he]; rfl
@@ -77,8 +76,6 @@ end Packed674.Layer
 end ScopePackedRootSearch
 
 section ScopePackedBEEPJointPrice
-
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm6 Lvm6.Balanced Adaptive Adaptive.DensePruning
@@ -127,7 +124,6 @@ end Packed674.BEEP
 end ScopePackedBEEPJointPrice
 
 section ScopePackedCutoff
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -209,131 +205,11 @@ open Lvm6.Balanced Layer Multiproof.TruncatedMerkle
 open Lvm6.Balanced.Rows (cursor)
 set_option maxRecDepth 5000
 
-theorem findCut_lookup {c : Digest} {π : Proof} {L : Log} {root : Digest} {k : Fin 3}
-    {j : Fin L.length} (r : Reader c π L) (entry : RootEntry (tree k) L root j)
-    (bound : j.val < r.cutoff) (s : St) (ready : Ready r ((tree k).leaf 0) s)
-    (ht : Layer.target s = lanes root) (base : r.base = XB.mem6B) (slot : r.slot = pLSlot)
-    (mem : XB.mem6B ≤ s.M.size) (stored : storedRoot k s.M = lanes root)
-    {p : Nat} {row : ByteArray} (op : (tree k).Opened root L p row)
-    (hc : (tree k).Clear {r with cutoff := j.val+1, hc := entry.successor} root p)
-    (early : ∀ shift i, (tree k).leaf p / 2^shift = i → 0 < i →
-      ¬ (tree k).LateEdge root L (j.val+1) i)
-    (position : rd (semXIR (crTape c π L) (findCut k) s).M cursor = toWord p) :
-    let v := semXIR (crTape c π L) (.seq (findCut k) (locate k)) s
-    rd v.M crOk = 1 ∧ ∃ a, ∃ ha : a < L.length,
-      L[a].1 = row ++ (tree k).header ((tree k).leaf p) ∧
-      rd v.M crX = toWord (posE4 r.start L a) ∧ rd v.M crQn = toWord L[a].1.size := by
-  obtain ⟨inv,stage,_⟩ := findCut_sem r entry bound s ready ht base slot mem stored
-  rw [semXIR_seq]
-  exact locate_sem _ inv stage p position row (op.freeze entry.early early) hc
-
 end Packed674.Machine
 
 end ScopePackedCutoff
 
-section ScopePackedBook
-
-
-namespace Packed674.Machine
-open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset
-open scoped NNReal Classical
-noncomputable section
-set_option maxRecDepth 5000
-
-def blank : Ledger := ⟨false,[]⟩
-
--- A choice is made from the prefix and current request, before seeing
--- its answer. The first request is reserved for the domain charge.
-structure Action (L : Log) (q : ByteArray) where
-  response : Digest → Ledger
-  price : Issued L q (fun a => (response a).value)
-
-abbrev Policy := ∀ L q, Action L q
-
-def Action.skip (L : Log) (q : ByteArray) : Action L q :=
-  ⟨fun _ => blank,by simpa [blank,Ledger.value,reserve] using (Issued.none (L := L) (q := q))⟩
-
-def Action.field {L q} (chain : Chain L q) (price : Nat) (bad : Finset E2)
-    (bound : bad.card ≤ price) : Action L q :=
-  ⟨fun a => ⟨decide (a ∈ Wire.charged price bad),[]⟩,by
-    simpa [Ledger.value,reserve] using Issued.field chain price bad bound⟩
-
-def Action.pair {L q} (chain : Chain L q) (price : Nat) (bad : Finset (E2 × E2))
-    (bound : bad.card ≤ price*2^128) : Action L q :=
-  ⟨fun a => ⟨false,[pairPending (digestBytes a ++ ByteArray.empty) (Wire.pairCharge price bad) a]⟩,
-    by simpa [Ledger.value,reserve,pending_pair] using Issued.pair chain price bad bound⟩
-
-def due (ps : List Pending) (q : ByteArray) (a : Digest) :=
-  ∃ p ∈ ps, q = p.query ∧ 1 ≤ p.loss a
-
-def unpaid (ps : List Pending) (q : ByteArray) :=
-  ps.filter (fun p => decide (q ≠ p.query))
-
-def post (b : Ledger) (q : ByteArray) (a : Digest) (new : Ledger) : Ledger :=
-  ⟨b.failed || new.failed || decide (due b.pending q a),unpaid b.pending q ++ new.pending⟩
-
-theorem due_cost {ps : List Pending} {q : ByteArray} {a : Digest}
-    (h : due ps q a) : 1 ≤ settle ps q a := by
-  obtain ⟨p,hp,rfl,hp'⟩ := h
-  induction ps with
-  | nil => cases hp
-  | cons x xs ih =>
-    rw [settle,List.map_cons,List.sum_cons]
-    rcases List.mem_cons.mp hp with rfl|hm
-    · exact le_trans (by simpa [Pending.after] using hp') le_self_add
-    · exact (ih hm).trans le_add_self
-
-theorem unpaid_cost (ps : List Pending) (q : ByteArray) (a : Digest) :
-    reserve (unpaid ps q) ≤ settle ps q a := by
-  induction ps with
-  | nil => simp [unpaid,reserve,settle]
-  | cons p ps ih =>
-    by_cases h : q = p.query
-    · simpa [unpaid,reserve,settle,h] using (ih.trans (show settle ps q a ≤ p.after q a + settle ps q a from le_add_self))
-    · simpa [unpaid,reserve,settle,h,Pending.after] using add_le_add_right ih p.mean
-
-theorem post_bound (b : Ledger) (q : ByteArray) (a : Digest) (new : Ledger)
-    (hb : b.failed = false) :
-    (post b q a new).value ≤ settle b.pending q a + new.value := by
-  by_cases hn : new.failed = true
-  · simp [post,Ledger.value,hn]
-  by_cases hd : due b.pending q a
-  · simpa [post,Ledger.value,hd,hn,hb] using
-      (due_cost hd).trans (show settle b.pending q a ≤ settle b.pending q a + reserve new.pending from le_self_add)
-  · simpa [post,Ledger.value,hd,hn,hb,reserve] using
-      add_le_add_left (unpaid_cost b.pending q a) (reserve new.pending)
-
-def account (policy : Policy) (L : Log) : Ledger :=
-  L.reverseRecOn blank fun prev e b =>
-    if prev = [] then blank else post b e.1 e.2 ((policy prev e.1).response e.2)
-
-theorem account_add (policy : Policy) (L : Log) (q : ByteArray) (a : Digest) :
-    account policy (L ++ [(q,a)]) =
-      if L = [] then blank else post (account policy L) q a ((policy L q).response a) := by
-  simp [account,List.reverseRecOn]
-
-attribute [local irreducible] Lvm6.Balanced.PackedTable.risk
-set_option linter.constructorNameAsVariable false in
-theorem accounted (policy : Policy) : Accounted (account policy) where
-  initial := by simp [account,List.reverseRecOn,blank,Ledger.value,reserve]
-  seed := by
-    intro q a _
-    simpa only [List.nil_append] using
-      (show (account policy ([] ++ [(q,a)])).value = 0 by rw [account_add]; simp [blank,Ledger.value,reserve])
-  transition := by
-    intro L q ne _ _ h _
-    refine ⟨_,(policy L q).price,fun a _ => ?_⟩
-    rw [account_add,ite_eq_right ne]
-    exact post_bound _ _ _ _ (Ledger.live (lt_of_le_of_lt le_self_add h)).1
-
-end
-end Packed674.Machine
-
-end ScopePackedBook
-
 section ScopePackedExtRoot
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -394,98 +270,7 @@ end Packed674.Machine
 
 end ScopePackedExtRoot
 
-section ScopePackedPayment
-
-
-namespace Packed674.Machine
-open RecursionFast Lvm Lvm.FS Lvm.X Lvm6 Lvm6.CompactB Lvm6.CombinedCert LeanVM.Parameters Finset
-open scoped NNReal Classical
-noncomputable section
-set_option maxRecDepth 5000
-
-variable {policy : Policy} {L tail : Log} {q : ByteArray} {a : Digest}
-
-theorem account_live (h : (account policy (L ++ [(q,a)])).failed = false) (ne : L ≠ []) :
-    (account policy L).failed = false ∧ ((policy L q).response a).failed = false ∧
-    ¬ due (account policy L).pending q a := by
-  rw [account_add,ite_eq_right ne] at h
-  simpa [post,and_assoc] using h
-
-theorem prefix_live (h : (account policy (L ++ tail)).failed = false) :
-    (account policy L).failed = false := by
-  induction tail using List.reverseRecOn with
-  | nil => simpa using h
-  | append_singleton tail e ih =>
-    rw [← List.append_assoc] at h
-    obtain ⟨q,a⟩ := e
-    by_cases ne : L ++ tail = []
-    · simp [account,List.reverseRecOn,blank] at ne ⊢
-      simp [ne.1]
-    · exact ih (account_live h ne).1
-
-theorem pending_through (ne : L ≠ []) {p : Pending} (mem : p ∈ (account policy L).pending)
-    (fresh : p.query ∉ tail.map Prod.fst) : p ∈ (account policy (L ++ tail)).pending := by
-  induction tail using List.reverseRecOn with
-  | nil => simpa using mem
-  | append_singleton tail e ih =>
-    obtain ⟨q,a⟩ := e
-    simp only [List.map_append,List.map_cons,List.map_nil,List.mem_append,List.mem_singleton,
-      not_or] at fresh
-    rw [← List.append_assoc,account_add,ite_eq_right (by simp [ne])]
-    exact List.mem_append_left _ (List.mem_filter.mpr ⟨ih fresh.1,decide_eq_true (Ne.symm fresh.2)⟩)
-
-theorem pending_safe (ne : L ≠ []) {p : Pending} (mem : p ∈ (account policy L).pending)
-    (h : (account policy (L ++ tail)).failed = false)
-    (unique : ((L ++ tail).map Prod.fst).Nodup) {b : Digest} (seen : (p.query,b) ∈ tail) :
-    p.loss b < 1 := by
-  obtain ⟨xs,ys,rfl⟩ := List.append_of_mem seen
-  have fresh : p.query ∉ xs.map Prod.fst := by
-    simp only [List.map_append,List.map_cons,List.nodup_append,List.nodup_cons] at unique
-    exact fun hm => unique.2.1.2.2 _ hm _ (List.mem_cons_self ..) rfl
-  have pay := pending_through ne mem fresh
-  rw [← List.append_assoc,show (p.query,b)::ys = [(p.query,b)] ++ ys from rfl,← List.append_assoc] at h
-  have hl := account_live (prefix_live h) (by simp [ne])
-  exact lt_of_not_ge (fun bad => hl.2.2 ⟨p,pay,rfl,bad⟩)
-
-attribute [local irreducible] Wire.fieldOf Wire.ticket Wire.fee account Wire.pairCharge Wire.charged
-theorem field_safe (ne : L ≠ []) (h : (account policy ((L ++ [(q,a)]) ++ tail)).failed = false)
-    {chain : Chain L q} {price : Nat} {bad : Finset E2} {bound : bad.card ≤ price}
-    (issue : policy L q = Action.field chain price bad bound) (paid : Wire.ticket a < Wire.fee price) :
-    Wire.fieldOf a ∉ bad := by
-  have live := (account_live (prefix_live h) ne).2.1
-  rw [issue] at live
-  change decide (a ∈ Wire.charged price bad) = false at live
-  intro hit
-  have badmem : a ∈ Wire.charged price bad := by unfold Wire.charged; exact Finset.mem_filter.mpr ⟨mem_univ _,paid,hit⟩
-  exact of_decide_eq_false live badmem
-
-theorem pair_safe (ne : L ≠ []) (h : (account policy ((L ++ [(q,a)]) ++ tail)).failed = false)
-    (unique : (((L ++ [(q,a)]) ++ tail).map Prod.fst).Nodup)
-    {chain : Chain L q} {price : Nat} {bad : Finset (E2 × E2)} {bound : bad.card ≤ price*2^128}
-    (issue : policy L q = Action.pair chain price bad bound) (paid : Wire.ticket a < Wire.fee price)
-    {b : Digest} (seen : (digestBytes a ++ ByteArray.empty,b) ∈ tail) :
-    (Wire.fieldOf a,Wire.fieldOf b) ∉ bad := by
-  let p := pairPending (digestBytes a ++ ByteArray.empty) (Wire.pairCharge price bad) a
-  have mem : p ∈ (account policy (L ++ [(q,a)])).pending := by
-    rw [account_add,ite_eq_right ne,issue]
-    exact List.mem_append_right _ (.head _)
-  have safe := pending_safe (p := p) (L := L ++ [(q,a)]) (tail := tail) (by simp) mem h unique (b := b) seen
-  intro hit
-  have hit' : (a,b) ∈ Wire.pairCharge price bad := by
-    simp [Wire.pairCharge,paid,hit]
-  change (if (a,b) ∈ Wire.pairCharge price bad then (1 : ℝ≥0) else 0) < 1 at safe
-  rw [ite_eq_left hit'] at safe
-  exact (lt_irrefl _) safe
-
-end
-end Packed674.Machine
-
-end ScopePackedPayment
-
 section ScopePackedOrdered
-
-
-open private Lvm6.Inner4Ary.Whir4Ext.win_digestBytes_append from Lvm6Inner4Whir4Ext
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.X Lvm6 Lvm6.CompactB Lvm6.CombinedCert LeanVM.Parameters Finset
@@ -510,44 +295,8 @@ theorem answer_later {L tail : Log} {q : ByteArray} {a b : Digest}
     have sz : (digestBytes a ++ ByteArray.empty).size = 32 := by
       rw [ByteArray.append_empty]; exact a.size_toArray
     exact ⟨by rw [sz]; decide,0,mem_refOffsets_zero _,by rw [sz],
-      (Lvm6.Inner4Ary.Whir4Ext.win_digestBytes_append _ _).symm⟩
+      (Lvm6.Inner4Ary.Whir4Ext.Transcript.win_digestBytes_append _ _).symm⟩
   · exact h
-
-attribute [local irreducible] Wire.fieldOf account
-theorem live_pair {policy : Policy} {L : Log} {price : Nat} {ab : FE2 × FE2}
-    (clean : ¬FullBad L) (live : (account policy L).failed = false)
-    (logged : Wire.LoggedPair L price ab) :
-    ∃ pre q a tail b, L = (pre ++ [(q,a)]) ++ tail ∧ Chain L q ∧
-      (digestBytes a ++ ByteArray.empty,b) ∈ tail ∧ Wire.ticket a < Wire.fee price ∧
-      Wire.fieldOf a = ab.1.toE2 ∧ Wire.fieldOf b = ab.2.toE2 ∧
-      ∀ (chain : Chain pre q) (bad : Finset (E2 × E2)) (bound : bad.card ≤ price*2^128),
-        policy pre q = Action.pair chain price bad bound → (ab.1.toE2,ab.2.toE2) ∉ bad := by
-  obtain ⟨q,a,b,hq,ha,hb,paid,e,f⟩ := logged
-  obtain ⟨pre,tail,eq⟩ := List.append_of_mem ha
-  rw [show (q,a)::tail = [(q,a)] ++ tail from rfl,← List.append_assoc] at eq
-  subst L
-  have seen := answer_later clean hb
-  refine ⟨pre,q,a,tail,b,rfl,hq,seen,paid,e,f,?_⟩
-  intro chain bad bound issue
-  have ne : pre ≠ [] := by
-    rintro rfl
-    cases chain with
-    | start h _ => simp at h
-    | next _ h _ => simp at h
-  rw [← e,← f]
-  exact pair_safe ne live (Classical.byContradiction fun e => clean (.inl e)) issue paid seen
-
-theorem certificate_of_policy (setup : Fin 3 → XIR) (finish : XIR)
-    (hs : ∀ i, SafeStage (setup i)) (ho : ∀ i, hasOut (setup i) = false)
-    (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
-    (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 250000000000000 + 309*t)
-    (policy : Digest → Policy)
-    (recover : ∀ vk, Recovers (indexed (ingest setup) finish) (account (policy vk)) vk) :
-    CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) :=
-  certificate_of_ledger setup finish hs ho hf hout hz hc (fun vk => account (policy vk))
-    (fun vk => accounted (policy vk)) recover
 
 end
 end Packed674.Machine
@@ -555,7 +304,6 @@ end Packed674.Machine
 end ScopePackedOrdered
 
 section ScopePackedFuture
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset
@@ -590,44 +338,6 @@ def hit : Future → Bool
 def ledger (xs : List Future) : Ledger :=
   ⟨xs.any hit,xs.flatMap pending⟩
 
-theorem single (x : Future) : (ledger [x]).value = x.risk := by
-  cases x <;> simp [ledger,Ledger.value,hit,pending,reserve,Pending.mean,risk]
-
-theorem join (x : Future) (xs : List Future) :
-    (ledger (x::xs)).value ≤ x.risk + (ledger xs).value := by
-  cases x with
-  | done b => cases b <;> simp [ledger,Ledger.value,hit,pending,reserve,risk]
-  | ask k f =>
-    by_cases h : xs.any hit = true
-    · simp [ledger,Ledger.value,hit,h]
-    · simp [ledger,Ledger.value,hit,h,pending,reserve,risk,Pending.mean]
-
-theorem step (x : Future) (q : ByteArray) (a : Digest) (hx : x.hit = false) :
-    (x.advance q a).risk = settle x.pending q a := by
-  cases x with
-  | done b => cases b <;> simp_all [hit,advance,risk,pending,settle]
-  | ask k f =>
-    by_cases h : q = k
-    · simp [advance,h,pending,settle,Pending.after]
-    · simp [advance,h,pending,settle,Pending.after,risk,Pending.mean]
-
-theorem step_all (xs : List Future) (q : ByteArray) (a : Digest)
-    (live : (ledger xs).failed = false) :
-    (ledger (xs.map (advance q a))).value ≤ settle (ledger xs).pending q a := by
-  induction xs with
-  | nil => simp [ledger,Ledger.value,reserve,settle]
-  | cons x xs ih =>
-    change (x::xs).any hit = false at live
-    rw [List.any_cons,Bool.or_eq_false_iff] at live
-    rw [List.map_cons]
-    apply (join _ _).trans
-    rw [step x q a live.1]
-    have eq : settle (ledger (x::xs)).pending q a =
-        settle x.pending q a + settle (ledger xs).pending q a := by
-      simp [settle,ledger]
-    rw [eq]
-    exact add_le_add le_rfl (ih live.2)
-
 structure Plan where
   issue : Log → ByteArray → Digest → Future
   excess : Log → ByteArray → ℝ≥0 := fun _ _ => 0
@@ -646,23 +356,6 @@ theorem track_add (p : Plan) (L : Log) (q : ByteArray) (a : Digest) :
 
 def book (p : Plan) (L : Log) := ledger (track p L)
 
-attribute [local irreducible] Lvm6.Balanced.PackedTable.risk
-set_option linter.constructorNameAsVariable false in
-theorem accounted (p : Plan) (hp : ∀ L q, Issued L q (fun a => (p.issue L q a).risk)) :
-    Accounted (book p) where
-  initial := by simp [book,track,List.reverseRecOn,ledger,Ledger.value,reserve]
-  seed := by
-    intro q a _
-    have nil : track p [(q,a)] = [] := by simpa using track_add p [] q a
-    simp [book,nil,ledger,Ledger.value,reserve]
-  transition := by
-    intro L q ne _ _ h _
-    refine ⟨_,hp L q,fun a _ => ?_⟩
-    rw [book,track_add,ite_eq_right ne]
-    apply (join _ _).trans
-    rw [add_comm]
-    exact add_le_add (step_all _ _ _ (Ledger.live (lt_of_le_of_lt le_self_add h)).1) le_rfl
-
 end Future
 end
 end Packed674.Machine
@@ -670,7 +363,6 @@ end Packed674.Machine
 end ScopePackedFuture
 
 section ScopePackedFutureRun
-
 
 namespace Packed674.Machine.Future
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset
@@ -731,28 +423,6 @@ theorem safe {p : Plan} {L tail : Log} {q : ByteArray} {a : Digest} (ne : L ≠ 
   rw [live] at bad
   contradiction
 
-def field (price : Nat) (bad : Finset E2) (a : Digest) : Future :=
-  .done (decide (a ∈ Wire.charged price bad))
-
-def pair (price : Nat) (bad : Finset (E2 × E2)) (a : Digest) : Future :=
-  .ask (digestBytes a ++ ByteArray.empty) fun b => .done (decide ((a,b) ∈ Wire.pairCharge price bad))
-
-theorem field_cost {L q} (chain : Chain L q) (price : Nat) (bad : Finset E2)
-    (bound : bad.card ≤ price) :
-    Issued L q (fun a => (field price bad a).risk) := by
-  simpa [field,risk] using Issued.field chain price bad bound
-
-theorem pair_cost {L q} (chain : Chain L q) (price : Nat) (bad : Finset (E2 × E2))
-    (bound : bad.card ≤ price*2^128) :
-    Issued L q (fun a => (pair price bad a).risk) := by
-  have generic (S : Finset (Digest × Digest)) (a : Digest) :
-      (Future.ask (digestBytes a ++ ByteArray.empty) (fun b => .done (decide ((a,b) ∈ S)))).risk =
-        Wire.credit S a := by
-    simp only [risk,Wire.credit,decide_eq_true_eq]
-  have he : (fun a => (pair price bad a).risk) = Wire.credit (Wire.pairCharge price bad) :=
-    funext fun a => generic _ a
-  rw [he]
-  exact Issued.pair chain price bad bound
 end
 end Packed674.Machine.Future
 

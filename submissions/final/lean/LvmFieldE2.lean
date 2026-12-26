@@ -119,19 +119,4 @@ theorem card_E2 : Fintype.card E2 = 2 ^ 128 := by
   rw [Quad.card_quad, BF64.card_bf64]
   norm_num
 
-/-! ## `Quad Ext3` -/
-
-/-- **`Quad Ext3 = E3[X]/(X² + xX + 1)`**, a commutative ring (no field proof is used). -/
-abbrev E6 : Type := Quad E (ofK g)
-
-/-- `E2 → Quad Ext3`, coefficientwise. -/
-def e2ToE6 : E2 →+* E6 := Quad.map (algebraMap K E) (ofK g) rfl
-
-theorem e2ToE6_injective : Function.Injective e2ToE6 := by
-  intro z w h
-  have h0 := congrArg QuadraticAlgebra.re h
-  have h1 := congrArg QuadraticAlgebra.im h
-  simp only [e2ToE6] at h0 h1
-  exact QuadraticAlgebra.ext ((algebraMap K E).injective h0) ((algebraMap K E).injective h1)
-
 end LeanVM.Parameters

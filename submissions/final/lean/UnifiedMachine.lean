@@ -95,15 +95,6 @@ def leaf : XIR :=
 def output : XIR := .seq selectA (.ite 80 node leaf)
 def decoder : XIR := .seq front (.seq descent output)
 
-theorem transcript_offsets :
-    messages.length + 1 = 1182 ∧
-    message 2 = (952,512) ∧ message 1118 = (68864,128) ∧
-    message 1119 = (68992,512) ∧ message 1168 = (134088,8272) ∧
-    (∀ k : Fin 8, (message (1102 + 2*k.val)).2 = 72 ∧
-      (message (1103 + 2*k.val)).2 = 0) ∧
-    (∀ k : Fin 5, (message (1158 + 2*k.val)).2 = 72 ∧
-      (message (1159 + 2*k.val)).2 = 0) := by decide +kernel
-
 theorem layout : logWord = posL 166408 ∧ wB4 1 + 64 * 2^20 ≤ rows ∧
     rows + 194 * 2^22 ≤ cutoff ∧ cutoff ≤ buffer 0 ∧
     columns1 + 64 * 2^20 ≤ buffer 0 ∧

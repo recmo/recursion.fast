@@ -8,9 +8,6 @@ import Mathlib.Algebra.Polynomial.Roots
 section BroadPackedBundle0103
 section ScopeSubfield32Low0
 
-
-
-
 set_option autoImplicit false
 set_option maxRecDepth 10000
 set_option maxHeartbeats 100000000
@@ -47,8 +44,6 @@ section ScopeSubfield32Message
 -- `LvmNovelBasis` (`msgPoly`, `range_msgPoly`, `msgPoly_injective`; there over season 1's `E`) and
 -- leanVM `formal/lean_vm/LeanVM/Protocol/Whir/Sound/Tuple.lean` (`vanE`, `lowMsg`,
 -- `msgPoly_lowMsg`, `lowMsg_msgPoly_add`) @ fdb317982, with the field a parameter.
-
-
 
 /-!
 # Messages, low parts and OOD functionals (W1)
@@ -216,87 +211,9 @@ theorem lowMsgF_vanF_mul {κ : ℕ} (hκ : κ ≤ 64) (H : F[X]) : lowMsgF κ (v
   have := lowMsgF_msgPolyF_add hκ (0 : (Fin κ → Bool) → F) H
   rwa [map_zero, zero_add] at this
 
-/-! ## The OOD functional: the multilinear extension -/
-
-/-- The multilinear extension of a message on `ν` variables. -/
-noncomputable def mlePoly {ν : ℕ} (g : (Fin ν → Bool) → F) : MvPolynomial (Fin ν) F :=
-  ∑ x, MvPolynomial.C (g x) *
-    ∏ i, (if x i then MvPolynomial.X i else 1 - MvPolynomial.X i)
-
-/-- The multilinear extension at a point, linear in the message. -/
-noncomputable def mleEval {ν : ℕ} (z : Fin ν → F) : ((Fin ν → Bool) → F) →ₗ[F] F where
-  toFun g := MvPolynomial.eval z (mlePoly g)
-  map_add' g h := by simp [mlePoly, add_mul, Finset.sum_add_distrib]
-  map_smul' c g := by simp [mlePoly, Finset.mul_sum, mul_assoc]
-
-omit [Algebra K F] in
-theorem mlePoly_sub {ν : ℕ} (g h : (Fin ν → Bool) → F) : mlePoly (g - h) = mlePoly g - mlePoly h := by
-  simp [mlePoly, sub_mul, Finset.sum_sub_distrib]
-
-omit [Algebra K F] in
-/-- The extension at a cube point is the message's value. -/
-theorem eval_mlePoly_bool {ν : ℕ} (g : (Fin ν → Bool) → F) (y : Fin ν → Bool) :
-    MvPolynomial.eval (fun i ↦ if y i then (1 : F) else 0) (mlePoly g) = g y := by
-  classical
-  simp only [mlePoly, map_sum, map_mul, MvPolynomial.eval_C, map_prod]
-  rw [Finset.sum_eq_single y]
-  · rw [Finset.prod_eq_one, mul_one]
-    intro i _
-    by_cases h : y i <;> simp [h]
-  · intro x _ hxy
-    obtain ⟨i, hi⟩ : ∃ i, x i ≠ y i := by
-      by_contra hc
-      exact hxy (funext fun i ↦ not_not.mp ((not_exists.mp hc) i))
-    rw [Finset.prod_eq_zero (Finset.mem_univ i), mul_zero]
-    cases hx : x i <;> cases hy : y i <;> simp_all
-  · simp
-
-omit [Algebra K F] in
-theorem mlePoly_ne_zero {ν : ℕ} {g : (Fin ν → Bool) → F} (hg : g ≠ 0) : mlePoly g ≠ 0 := by
-  intro h
-  apply hg
-  funext y
-  rw [← eval_mlePoly_bool g y, h, map_zero, Pi.zero_apply]
-
-omit [Algebra K F] in
-theorem totalDegree_mlePoly_le {ν : ℕ} (g : (Fin ν → Bool) → F) : (mlePoly g).totalDegree ≤ ν := by
-  classical
-  refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun x _ ↦ ?_)
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  rw [MvPolynomial.totalDegree_C, zero_add]
-  refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
-  calc ∑ i, (if x i then MvPolynomial.X i else 1 - MvPolynomial.X i : MvPolynomial (Fin ν) F).totalDegree
-      ≤ ∑ _i : Fin ν, 1 := Finset.sum_le_sum fun i _ ↦ by
-        split
-        · exact (MvPolynomial.totalDegree_X i).le
-        · refine (MvPolynomial.totalDegree_sub _ _).trans
-            (max_le (by simp) (MvPolynomial.totalDegree_X i).le)
-    _ = ν := by simp
-
-/-- **OOD separation** (Schwartz–Zippel): two distinct messages on `ν = k + 1` variables have equal
-extensions at at most `(k + 1) · |F|^k` points. -/
-theorem card_mle_eq_le [Fintype F] [DecidableEq F] {k : ℕ} {g h : (Fin (k + 1) → Bool) → F} (hgh : g ≠ h) :
-    (univ.filter fun z : Fin (k + 1) → F ↦ mleEval z g = mleEval z h).card ≤
-      (k + 1) * Fintype.card F ^ k := by
-  have hp : mlePoly (g - h) ≠ 0 := mlePoly_ne_zero (sub_ne_zero.mpr hgh)
-  have hz := MvPolynomial.schwartz_zippel_totalDegree hp (univ : Finset F)
-  rw [Fintype.piFinset_univ, card_univ] at hz
-  have hF : (0 : ℚ≥0) < (Fintype.card F : ℚ≥0) := by exact_mod_cast Fintype.card_pos
-  rw [div_le_div_iff₀ (by positivity) hF] at hz
-  have hset : (univ.filter fun z : Fin (k + 1) → F ↦ mleEval z g = mleEval z h) =
-      univ.filter fun z ↦ MvPolynomial.eval z (mlePoly (g - h)) = 0 := by
-    ext z
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    simp [mleEval, mlePoly_sub, sub_eq_zero]
-  rw [hset]
-  have h1 : ((univ.filter fun z : Fin (k + 1) → F ↦
-      MvPolynomial.eval z (mlePoly (g - h)) = 0).card : ℚ≥0) * Fintype.card F ≤
-      ((k + 1) * Fintype.card F ^ k : ℕ) * Fintype.card F := by
-    calc _ ≤ ((mlePoly (g - h)).totalDegree : ℚ≥0) * (Fintype.card F : ℚ≥0) ^ (k + 1) := hz
-      _ ≤ ((k + 1 : ℕ) : ℚ≥0) * (Fintype.card F : ℚ≥0) ^ (k + 1) := by
-          gcongr; exact_mod_cast totalDegree_mlePoly_le _
-      _ = _ := by push_cast; ring
-  exact_mod_cast le_of_mul_le_mul_right h1 hF
+-- Multilinear extension and its separation bound are independent of the basis.
+export Lvm6.Whir (mlePoly mleEval mlePoly_sub eval_mlePoly_bool mlePoly_ne_zero
+  totalDegree_mlePoly_le card_mle_eq_le)
 
 end Lvm6.Subfield32.Deployed
 
@@ -329,7 +246,6 @@ theorem coord_low (i : Nat) (hi : i < 32) : Lvm.FK.toBF64 (coord i) ∈ low := b
     rw [e, Lvm.FK.toBF64_mul]
     exact low.mul_mem (ih (by omega)) gen_low
 
-
 end Lvm6.Subfield32
 
 end ScopeSubfield32Low1
@@ -345,7 +261,6 @@ theorem point_pow_mem {i : Nat} (h : i < 32) : point (2^i) ∈ low := by
   change Lvm.FK.toBF64 ⟨(encode (2^i)).toUInt64⟩ ∈ low
   rw [e]
   exact coord_low i h
-
 
 end Lvm6.Subfield32
 
@@ -371,58 +286,11 @@ private theorem point_mem_of_basis (S : Subfield K) (hb : ∀ c, c < 32 → Whir
 theorem point_mem {x : Nat} (h : x < 2^32) : point x ∈ low :=
   point_mem_of_basis low (fun _ hj => point_pow_mem hj) h
 
-theorem vanishingAt_mem {i : Nat} (hi : i ≤ 32) {x : K} (hx : x ∈ low) :
-    Whir.vanishingAt i x ∈ low := by
-  unfold Whir.vanishingAt
-  exact low.prod_mem fun v hv => low.add_mem hx (point_mem
-    (lt_of_lt_of_le (Finset.mem_range.mp hv) (Nat.pow_le_pow_right (by decide) hi)))
-
-theorem normVanishingAt_mem {i : Nat} (hi : i < 32) {x : K} (hx : x ∈ low) :
-    Whir.normVanishingAt i x ∈ low := by
-  unfold Whir.normVanishingAt
-  exact low.mul_mem (vanishingAt_mem (by omega) hx)
-    (low.inv_mem (vanishingAt_mem (by omega) (point_pow_mem hi)))
-
 end Lvm6.Subfield32
 end BroadSubfield32Low3
 
 section BroadPackedBundle0120Part2
-section ScopeSubfield32Low4
 
-set_option maxRecDepth 6000
-set_option maxHeartbeats 4000000
-namespace Lvm6.Subfield32
-open LeanVM.Parameters
-theorem encK_mem {κ R : Nat} (hin : κ+R ≤ 32) (g : (Fin κ → Bool) → K)
-    (hg : ∀ u, g u ∈ low) (v : Fin (2^(κ+R))) : Whir.encK κ R g v ∈ low := by
-  unfold Whir.encK
-  refine low.sum_mem fun u _ => low.mul_mem (hg u) ?_
-  rw [Whir.novelAt_bitsToNat (by omega)]
-  refine low.prod_mem fun j _ => ?_
-  split
-  · apply normVanishingAt_mem (by omega)
-    exact point_mem (lt_of_lt_of_le v.isLt (Nat.pow_le_pow_right (by decide) hin))
-  · exact low.one_mem
-
-
-end Lvm6.Subfield32
-
-end ScopeSubfield32Low4
-
-section ScopeSubfield32Low5
-
-set_option maxRecDepth 6000
-set_option maxHeartbeats 4000000
-namespace Lvm6.Subfield32
-open LeanVM.Parameters
-theorem boolean_encK_mem {κ R : Nat} (hin : κ+R ≤ 32) (g : (Fin κ → Bool) → Bool)
-    (v : Fin (2^(κ+R))) : Whir.encK κ R (fun u => if g u then 1 else 0) v ∈ low :=
-  encK_mem hin _ (fun u => by split <;> simp) v
-
-
-end Lvm6.Subfield32
-
-end ScopeSubfield32Low5
 end BroadPackedBundle0120Part2
 
 section BroadSubfield32Wire
@@ -475,12 +343,6 @@ theorem decode_low {x : K} (hx : x ∈ low) :
   obtain ⟨i,rfl⟩ := index_of_low hx
   rw [decode_point ((lt_of_lt_of_le i.isLt (by decide : 2^32 ≤ 2^64)))]
   exact ⟨i.isLt,rfl⟩
-
-theorem binary_symbol_roundtrip {κ R : Nat} (hin : κ+R ≤ 32) (g : (Fin κ → Bool) → Bool)
-    (v : Fin (2^(κ+R))) :
-    let x := Whir.encK κ R (fun u => if g u then 1 else 0) v
-    decode x.toBitVec.toNat < 2^32 ∧ point (decode x.toBitVec.toNat) = x :=
-  decode_low (boolean_encK_mem hin g v)
 
 end Lvm6.Subfield32
 end BroadSubfield32Wire

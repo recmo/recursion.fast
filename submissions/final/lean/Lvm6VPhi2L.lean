@@ -1479,12 +1479,6 @@ theorem evalLoPatGF_eq (wLo : Array FE2) (p : LoPat2L) :
               USize.toNat_zero]; exact hmain
           · exact hmain
 
-private theorem nat_and_63 (n : ℕ) : n &&& 63 = n % 64 := by
-  simpa using Nat.and_two_pow_sub_one_eq_mod n 6
-
-private theorem nat_shr_6 (n : ℕ) : n >>> 6 = n / 64 := by
-  simpa using Nat.shiftRight_eq_div_pow n 6
-
 private def mkWLoYl (xf : @& GatherFactor) (ylp : @& Array GatherFactor) (yl : ℕ) (acc : Array FE2) : Array FE2 :=
   if yl < 64 then
     mkWLoYl xf ylp (yl + 1) (acc.push (multiplyGatherFactors xf (ylp.getD yl defaultGF)).fin)
@@ -2171,14 +2165,6 @@ private theorem evalGroup2LFast_eq (wMidP loVals : Array GatherFactor) (hw : 512
   · rw [evalGroup2LGo_eq wMidP loVals hw ms _ 0 0 0 0 0 0 0 rfl,
       evalGroup2L, sumArrU_eq, List.drop_zero, show U6.mk 0 0 0 0 0 0 = U6.zero from rfl, fin_zero, zero_add]
 
-/-- Shift every column index `cw` of a `GK` by `+1` (`twinOK true odd` guarantees `w + 1 < 2048`). -/
-def shiftGKCols1 (g : GK) : GK := { g with cw := g.cw.map (· + 1) }
-
-/-- Startup check that every column index referenced by `g`'s rows/groups is in-bounds of `g.cw`. -/
-def gkColsInBounds (g : GK) : Bool :=
-  g.rows.all (fun r => decide (r.2.2.2 ≤ g.gh.size)) &&
-    (List.range g.gh.size).all fun h => decide (g.go.getD (h + 1) 0 ≤ g.cw.size)
-
 /-- Evaluate a `GK` given precomputed `loVals` (inlines `evalGroup2LFast` over packed `Array ℕ`). -/
 @[specialize] def evalGK2LWithLoVals (g : GK) (plan : GK2L) (fa xhi yhi : ℕ → FE2)
     (wMidP loVals : Array GatherFactor) : FE2 :=
@@ -2536,61 +2522,6 @@ theorem evalGK2LWithTables_eq (g : GK) (plan : GK2L) (hok : gk2lOk g plan = true
       g.valW fa xlo xhi ylo yhi :=
   evalGK2L_eq g plan hok fa xlo xhi ylo yhi xlo7 xmid4 ylo6 ymid5 hx hy
 
-/-- Evaluate an odd-twin `GK` using 2-level `(7+4) × (6+5)` plans on `odd` and `odd1 = shiftGKCols1 odd`,
-reusing already-built `(wLoEven, wMidPEven)` tables (zero extra `mkWLo` / `mkWMidP` multiplies). -/
-@[specialize] def evalOdd2L (odd odd1 : GK) (oddPlan odd1Plan : GK2L) (fa xhi yhi : ℕ → FE2)
-    (b0 : FE2) (wLoEven : Array FE2) (wMidPEven : Array GatherFactor) : FE2 :=
-  mulE b0 (evalGK2LWithTables odd oddPlan fa xhi yhi wLoEven wMidPEven) +
-  KT.mX (mulE (1 + b0) (evalGK2LWithTables odd1 odd1Plan fa xhi yhi wLoEven wMidPEven))
-
-private theorem list_sum_add {α : Type} (L : List α) (f g : α → FE2) :
-    (L.map f).sum + (L.map g).sum = (L.map fun x => f x + g x).sum := by
-  induction L with
-  | nil => simp
-  | cons x xs ih => simp only [List.map_cons, List.sum_cons, ← ih]; ring
-
-theorem shiftGKCols1_valW (g : GK) (hcb : gkColsInBounds g = true) (fa xlo xhi ylo yhi : ℕ → FE2) :
-    (shiftGKCols1 g).valW fa xlo xhi ylo yhi = g.valW fa xlo xhi (fun w => ylo (w + 1)) yhi := by
-  simp only [gkColsInBounds, Bool.and_eq_true, ← Array.all_toList, List.all_eq_true, decide_eq_true_eq] at hcb
-  obtain ⟨hRows, hGo⟩ := hcb
-  unfold GK.valW shiftGKCols1
-  dsimp only
-  rw [← Array.foldl_toList, ← Array.foldl_toList, foldl_add_eq, foldl_add_eq, zero_add, zero_add]
-  refine congrArg List.sum (List.map_congr_left fun r hr => ?_)
-  rw [goSum_zero, goSum_zero]
-  refine congrArg (mulE (mulE (fa r.2.1) (xhi (r.1 / 2 ^ g.l))) ·) ?_
-  refine congrArg List.sum (List.map_congr_left fun h hh => ?_)
-  have hlt : h < g.gh.size := by have := List.mem_range'_1.mp hh; have := hRows r hr; omega
-  have hcle : g.go.getD (h + 1) 0 ≤ g.cw.size := hGo h (List.mem_range.mpr hlt)
-  rw [goSum_zero, goSum_zero]
-  refine congrArg (mulE (yhi (g.gh.getD h 0)) ·) ?_
-  refine congrArg List.sum (List.map_congr_left fun c hc => ?_)
-  have hclt : c < g.cw.size := by have := List.mem_range'_1.mp hc; omega
-  have hcw : (g.cw.map (· + 1)).getD c 0 = g.cw.getD c 0 + 1 := by
-    simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_eq_getElem hclt,
-      Option.map_some, Option.getD_some]
-  rw [hcw]
-  rfl
-
-theorem GK.valW_lin_ylo (g : GK) (fa xlo xhi ylo1 ylo2 yhi : ℕ → FE2) (c1 c2 : FE2) :
-    c1 * g.valW fa xlo xhi ylo1 yhi + c2 * g.valW fa xlo xhi ylo2 yhi =
-      g.valW fa xlo xhi (fun w => c1 * ylo1 w + c2 * ylo2 w) yhi := by
-  unfold GK.valW
-  rw [← Array.foldl_toList, ← Array.foldl_toList, ← Array.foldl_toList,
-    foldl_add_eq, foldl_add_eq, foldl_add_eq, zero_add, zero_add, zero_add,
-    ← List.sum_map_mul_left, ← List.sum_map_mul_left, list_sum_add]
-  refine congrArg List.sum (List.map_congr_left fun r _ => ?_)
-  simp only [mulE_eq, goSum_zero]
-  rw [mul_left_comm c1, mul_left_comm c2, ← mul_add]
-  refine congrArg (fa r.2.1 * xhi (r.1 / 2 ^ g.l) * ·) ?_
-  rw [← List.sum_map_mul_left, ← List.sum_map_mul_left, list_sum_add]
-  refine congrArg List.sum (List.map_congr_left fun h _ => ?_)
-  rw [mul_left_comm c1, mul_left_comm c2, ← mul_add]
-  refine congrArg (yhi (g.gh.getD h 0) * ·) ?_
-  rw [← List.sum_map_mul_left, ← List.sum_map_mul_left, list_sum_add]
-  refine congrArg List.sum (List.map_congr_left fun c _ => ?_)
-  ring
-
 /-! ## Shared-kernel evaluation of `Plain + Even + Odd + Diag` -/
 
 private def mkTwinLowOddGo (b0P b1P : PreparedField) (ly : Array FE2) (w : ℕ)
@@ -2626,12 +2557,6 @@ private theorem mkTwinLowOdd_eq (b0 : FE2) (ly : Array FE2) :
   · intro i h1 h2
     simp only [List.getElem_map, List.getElem_range', Nat.zero_add, Nat.one_mul, List.getElem_ofFn]
 
-/-- `evalTwinShared` reusing caller-computed `low` table for `odd = true` (zero closure / `Array.ofFn`). -/
-@[specialize] def evalTwinSharedWithLow (g : GK) (fa : ℕ → FE2) (b m : List FE2)
-    (lx hx hy low : Array FE2) : FE2 :=
-  g.valWUnit fa (cubeAt (m.take 11) lx) (cubeAt (m.drop 11) hx)
-    (fun w => low.getD w 0) (cubeAt (b.tail.drop 11) hy)
-
 /-- `evalTwinSharedWithLow` reusing caller-prepared `xp` and `yp` (`Pure4` + `Leaf4` share `twinOddXP`/`twinOddYP`). -/
 @[specialize] def evalTwinSharedWithLowXY (g : GK) (fa : ℕ → FE2) (b m : List FE2)
     (lx hx hy low : Array FE2) (xp yp : Array GatherFactor) : FE2 :=
@@ -2644,15 +2569,6 @@ private theorem mkTwinLowOdd_eq (b0 : FE2) (ly : Array FE2) :
   let low := Array.ofFn (fun i : Fin 2048 => twinLow odd (b.headD 0) (fun j => ly.getD j 0) i)
   g.valWUnit fa (cubeAt (m.take 11) lx) (cubeAt (m.drop 11) hx)
     (fun w => low.getD w 0) (cubeAt (b.tail.drop 11) hy)
-
-theorem evalTwinShared_eq (odd : Bool) (g : GK) (fa : ℕ → FE2) (m b : List FE2) :
-    evalTwinShared odd g fa b m (kerF (m.take 11)) (kerF (m.drop 11))
-      (kerF (b.tail.take 11)) (kerF (b.tail.drop 11)) =
-      evalTwin odd g fa m b := rfl
-
-/-- `phiDiagValue6` reusing caller-computed `mh = kerF (m.drop 11)` and `bh = kerF (b.drop 11)`. -/
-def phiDiagValueShared (dgs : List DiagGroup) (a m b : List FE2) (mh bh : Array FE2) : FE2 :=
-  (dgs.map fun g => g.val (eqAtF a) m b mh bh).sum
 
 /-- Precomputed 2-level outer-product & `kerF` context for a 41-var point `rxy = m ++ b` (`20 + 21`),
 shared across `Plain`, `Even`, `Odd`, `Diag` and across Copy 0 (`phiFast6G`) + Copy 1 (`phiFastLeafG`). -/
@@ -2697,21 +2613,6 @@ def mkPaired2LFaCtx (rxy : List FE2) : Paired2LFaCtx :=
     twinOddXP,
     twinOddYP }
 
-/-- **Shared-context 2-level evaluator with caller-supplied `loValsPlain` and prebuilt `PTTabs`** (shares one
-`mkPTTabs` build across both `phiPlainNoGK6` and `phiPlainNoGKLeaf` inside `phiFastPairG`). -/
-@[specialize] def evalPaired2LFaCtxWithLoTabs (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
-    (even : GK) (evenPlan : GK2L) (odd odd1 : GK) (oddPlan odd1Plan : GK2L)
-    (dgs : List DiagGroup) (fa : ℕ → FE2) (ctx : Paired2LFaCtx) (tabs : PTTabs) (loValsPlain : Array GatherFactor) : FE2 :=
-  let xhi := cubeAt (ctx.m.drop 11) ctx.sm.hi
-  let yhiB := cubeAt (ctx.b.drop 11) ctx.sb.hi
-  let yhiT := cubeAt (ctx.b.tail.drop 11) ctx.st.hi
-  plainNoGK.evalW8With ctx.m ctx.b fa (fun x => ctx.sm.atI ctx.m x) (fun c => ctx.st.atI ctx.b.tail c)
-    (fun y => ctx.sb.atI ctx.b y) tabs ctx.sb.lo ctx.sm.hi ctx.sb.hi +
-  evalGK2LWithLoVals plainGK plainPlan fa xhi yhiB ctx.wMidPPlain loValsPlain +
-  mulE (twT ctx.b) (evalGK2LWithTables even evenPlan fa xhi yhiT ctx.wLoEven ctx.wMidPEven) +
-  evalOdd2L odd odd1 oddPlan odd1Plan fa xhi yhiT (ctx.b.headD 0) ctx.wLoEven ctx.wMidPEven +
-  (dgs.map fun g => g.val fa ctx.m ctx.b ctx.sm.hi ctx.sb.hi).sum
-
 /-- **Shared-context 2-level evaluator with `evalTwinShared` for small `Odd`, caller-supplied `loValsPlain` and `PTTabs`**. -/
 @[specialize] def evalPaired2LFaCtxSharedWithLoTabs (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
     (even : GK) (evenPlan : GK2L) (odd : GK)
@@ -2744,21 +2645,6 @@ def mkPaired2LFaCtx (rxy : List FE2) : Paired2LFaCtx :=
     ctx.twinOddXP ctx.twinOddYP +
   (dgs.map fun g => g.val fa ctx.m ctx.b ctx.sm.hi ctx.sb.hi).sum
 
-/-- **Shared-context 2-level evaluator with caller-supplied `loValsPlain`** (enables cross-circuit reuse
-of identical `plain6 ∩ plainL` `LoPat2L` entries inside `phiFastPairG`). -/
-@[specialize] def evalPaired2LFaCtxWithLo (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
-    (even : GK) (evenPlan : GK2L) (odd odd1 : GK) (oddPlan odd1Plan : GK2L)
-    (dgs : List DiagGroup) (fa : ℕ → FE2) (ctx : Paired2LFaCtx) (loValsPlain : Array GatherFactor) : FE2 :=
-  let xhi := cubeAt (ctx.m.drop 11) ctx.sm.hi
-  let yhiB := cubeAt (ctx.b.drop 11) ctx.sb.hi
-  let yhiT := cubeAt (ctx.b.tail.drop 11) ctx.st.hi
-  plainNoGK.evalW8 ctx.m ctx.b fa (fun x => ctx.sm.atI ctx.m x) (fun c => ctx.st.atI ctx.b.tail c)
-    (fun y => ctx.sb.atI ctx.b y) ctx.sm.lo ctx.st.lo ctx.sb.lo ctx.sm.hi ctx.sb.hi +
-  evalGK2LWithLoVals plainGK plainPlan fa xhi yhiB ctx.wMidPPlain loValsPlain +
-  mulE (twT ctx.b) (evalGK2LWithTables even evenPlan fa xhi yhiT ctx.wLoEven ctx.wMidPEven) +
-  evalOdd2L odd odd1 oddPlan odd1Plan fa xhi yhiT (ctx.b.headD 0) ctx.wLoEven ctx.wMidPEven +
-  (dgs.map fun g => g.val fa ctx.m ctx.b ctx.sm.hi ctx.sb.hi).sum
-
 /-- **Shared-context 2-level evaluator with `evalTwinShared` for small `Odd` and caller-supplied `loValsPlain`** (`Copy 0`). -/
 @[specialize] def evalPaired2LFaCtxSharedWithLo (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
     (even : GK) (evenPlan : GK2L) (odd : GK)
@@ -2773,14 +2659,6 @@ of identical `plain6 ∩ plainL` `LoPat2L` entries inside `phiFastPairG`). -/
   evalTwinShared true odd fa ctx.b ctx.m ctx.sm.lo ctx.sm.hi ctx.st.lo ctx.st.hi +
   (dgs.map fun g => g.val fa ctx.m ctx.b ctx.sm.hi ctx.sb.hi).sum
 
-/-- **Shared-context 2-level evaluator** for `Plain + Even + Odd + Diag`, running 2-level `(7+4) × (6+5)`
-on `Plain.gk[0]`, `Even`, AND `Odd` (`odd + oddPlus1` reusing `(ctx.wLoEven, ctx.wMidPEven)`). -/
-@[specialize] def evalPaired2LFaCtx (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
-    (even : GK) (evenPlan : GK2L) (odd odd1 : GK) (oddPlan odd1Plan : GK2L)
-    (dgs : List DiagGroup) (fa : ℕ → FE2) (ctx : Paired2LFaCtx) : FE2 :=
-  let loValsPlain := Array.ofFn (n := plainPlan.loPats.size) fun i => prepareGatherFactor (evalLoPat ctx.wLoPlain plainPlan.loPats[i.1])
-  evalPaired2LFaCtxWithLo plainNoGK plainGK plainPlan even evenPlan odd odd1 oddPlan odd1Plan dgs fa ctx loValsPlain
-
 /-- **Shared-context 2-level evaluator with `evalTwinShared` for small `Odd`** (Copy 0 `phiOdd6`: `21k` entries
 runs `2×` faster via `evalTwinShared` than 2-level `evalOdd2L`, with zero `odd1Plan` CAF). -/
 @[specialize] def evalPaired2LFaCtxShared (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
@@ -2788,16 +2666,6 @@ runs `2×` faster via `evalTwinShared` than 2-level `evalOdd2L`, with zero `odd1
     (dgs : List DiagGroup) (fa : ℕ → FE2) (ctx : Paired2LFaCtx) : FE2 :=
   let loValsPlain := Array.ofFn (n := plainPlan.loPats.size) fun i => prepareGatherFactor (evalLoPat ctx.wLoPlain plainPlan.loPats[i.1])
   evalPaired2LFaCtxSharedWithLo plainNoGK plainGK plainPlan even evenPlan odd dgs fa ctx loValsPlain
-
-/-- **Combined 2-level evaluator for `phiFast6` / `phiFastLeaf`** using `evalPaired2LFaCtx` (`Plain + Even + Odd2L + Diag`). -/
-def evalPaired2L (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
-    (even : GK) (evenPlan : GK2L) (odd odd1 : GK) (oddPlan odd1Plan : GK2L)
-    (dgs : List DiagGroup) (pt : List FE2) : FE2 :=
-  let a := pt.take 2
-  let at4 := ((List.range 4).map fun o => eqAtF a o).toArray
-  let fa : ℕ → FE2 := fun o => if h : o < at4.size then at4[o] else eqAtF a o
-  evalPaired2LFaCtx plainNoGK plainGK plainPlan even evenPlan odd odd1 oddPlan odd1Plan dgs fa
-    (mkPaired2LFaCtx (pt.drop 2))
 
 /-- **Combined 2-level evaluator using `evalTwinShared` for `Odd`** (`Copy 0`). -/
 def evalPaired2LShared (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
@@ -2860,373 +2728,6 @@ private theorem eqAtF_take11_split (p : List FE2) (k u v : ℕ) (hk : k ≤ 11) 
 private theorem pt_noGK_okB (P : PT) (h : P.okB = true) : ({ P with gk := #[] } : PT).okB = true := by
   simp only [PT.okB, PT.kok, Bool.and_eq_true] at h ⊢
   exact ⟨h.1, ⟨⟨⟨h.2.1.1.1, h.2.1.1.2⟩, by simp⟩, h.2.2⟩⟩
-
-theorem evalOdd2L_eq (odd : GK) (oddPlan odd1Plan : GK2L)
-    (hOdOk : twinOK true odd = true) (hCb : gkColsInBounds odd = true)
-    (hOd2L : gk2lOk odd oddPlan = true) (hOd12L : gk2lOk (shiftGKCols1 odd) odd1Plan = true)
-    (fa : ℕ → FE2) (m b : List FE2) (hm : m.length = 20) (hb : b.length = 21) :
-    evalOdd2L odd (shiftGKCols1 odd) oddPlan odd1Plan fa
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (cubeAt (b.tail.drop 11) (mkSEqF b.tail).hi)
-      (b.headD 0)
-      (mkWLo (prepareGather 128 fun i => (kerMargHi (mkSEqF m).lo 128 16).getD i 0)
-        (kerMargHi (mkSEqF b.tail).lo 64 32))
-      (mkWMidP (kerMargLo (mkSEqF m).lo 7 16) (kerMargLo (mkSEqF b.tail).lo 6 32)) =
-    ((odd.ents.flatMap (expandTwins true)).map (qv fa (eqAtF m) (eqAtF b))).sum := by
-  have hodO := hOdOk
-  simp only [twinOK, Bool.and_eq_true, beq_iff_eq] at hodO
-  have hbt : b.tail.length = 20 := by simp [hb]
-  unfold evalOdd2L
-  rw [mulE_eq, mX_xF, mulE_eq, ← mul_assoc]
-  rw [evalGK2LWithTables_eq odd oddPlan hOd2L fa (eqAtF (m.take 11))
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (eqAtF (b.tail.take 11)) (cubeAt (b.tail.drop 11) (mkSEqF b.tail).hi)
-      (kerMargHi (mkSEqF m).lo 128 16) (kerMargLo (mkSEqF m).lo 7 16)
-      (kerMargHi (mkSEqF b.tail).lo 64 32) (kerMargLo (mkSEqF b.tail).lo 6 32)
-      (fun xl xm hxl hxm => eqAtF_take11_split m 7 xl xm (by omega) (by omega) hxl hxm)
-      (fun yl ym hyl hym => eqAtF_take11_split b.tail 6 yl ym (by omega) (by omega) hyl hym)]
-  rw [evalGK2LWithTables_eq (shiftGKCols1 odd) odd1Plan hOd12L fa (eqAtF (m.take 11))
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (eqAtF (b.tail.take 11)) (cubeAt (b.tail.drop 11) (mkSEqF b.tail).hi)
-      (kerMargHi (mkSEqF m).lo 128 16) (kerMargLo (mkSEqF m).lo 7 16)
-      (kerMargHi (mkSEqF b.tail).lo 64 32) (kerMargLo (mkSEqF b.tail).lo 6 32)
-      (fun xl xm hxl hxm => eqAtF_take11_split m 7 xl xm (by omega) (by omega) hxl hxm)
-      (fun yl ym hyl hym => eqAtF_take11_split b.tail 6 yl ym (by omega) (by omega) hyl hym)]
-  rw [shiftGKCols1_valW odd hCb, GK.valW_lin_ylo]
-  have hlow : (fun w => b.headD 0 * eqAtF (b.tail.take 11) w +
-        xF * (1 + b.headD 0) * eqAtF (b.tail.take 11) (w + 1)) =
-      twinLow true (b.headD 0) (eqAtF (b.tail.take 11)) := by
-    funext w; simp only [twinLow, ite_true, mulE_eq, mX_xF]; ring
-  rw [hlow]
-  refine (GK.valW_factored_eq odd hodO.1.1.1 fa m hm _ _ _ _ (twinWeight true b)
-    (fun j => by rw [hodO.1.1.2])
-    (fun v => by rw [hodO.1.1.2]; exact cubeAt_ker (m.drop 11) v) ?_).trans ?_
-  · intro c h hw
-    let w := odd.cw.getD c 0
-    have hw' : w < 2048 := by simpa [w] using hw
-    have hcarry : w + 1 < 2048 := by
-      have hall : odd.cw.all (fun v => decide (v + 1 < 2048)) = true := by simpa using hodO.1.2
-      by_cases hc : c < odd.cw.size
-      · have hmem : odd.cw[c] ∈ odd.cw.toList := by simp
-        have hcheck := List.all_eq_true.mp (by simpa only [Array.all_toList] using hall) odd.cw[c] hmem
-        change odd.cw.getD c 0 + 1 < 2048
-        rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hc, Option.getD_some]
-        exact of_decide_eq_true hcheck
-      · dsimp only [w]
-        rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (Nat.le_of_not_gt hc)]
-        decide
-    simp only [mkSEqF, cubeAt_ker]
-    cases b with
-    | nil => simp at hb
-    | cons b0 bs => exact twinWeight_split true b0 bs (by simp at hb; omega) w _ hw' (fun _ => hcarry)
-  · rw [sum_map_flatMap]
-    exact congrArg List.sum (List.map_congr_left fun q _ => (expandTwins_val true b fa (eqAtF m) q).symm)
-
-theorem evalPaired2L_eq (P : PT) (plainPlan : GK2L) (even : GK) (evenPlan : GK2L)
-    (odd : GK) (oddPlan odd1Plan : GK2L) (dgs : List DiagGroup) (pt : List FE2)
-    (hlen : pt.length = 43)
-    (hPok : P.okB = true) (hPgk : P.gk.size = 1) (hPgl : (P.gk.getD 0 default).l = 11)
-    (hP2L : gk2lOk (P.gk.getD 0 default) plainPlan = true)
-    (hEvOk : twinOK false even = true) (hEv2L : gk2lOk even evenPlan = true)
-    (hOdOk : twinOK true odd = true) (hOdCb : gkColsInBounds odd = true)
-    (hOd2L : gk2lOk odd oddPlan = true) (hOd12L : gk2lOk (shiftGKCols1 odd) odd1Plan = true) :
-    evalPaired2L { P with gk := #[] } (P.gk.getD 0 default) plainPlan even evenPlan
-        odd (shiftGKCols1 odd) oddPlan odd1Plan dgs pt =
-      evalPaired P even odd pt +
-        (dgs.map fun g => g.val (eqAtF (pt.take 2)) ((pt.drop 2).take 20) (pt.drop 22)
-          (kerF (((pt.drop 2).take 20).drop 11)) (kerF ((pt.drop 22).drop 11))).sum := by
-  let a := pt.take 2
-  let m := (pt.drop 2).take 20
-  let b := pt.drop 22
-  have hm : m.length = 20 := by simp [m, hlen]
-  have hb : b.length = 21 := by simp [b, hlen]
-  have hbt : b.tail.length = 20 := by simp [hb]
-  have hbne : b ≠ [] := by intro h; rw [h] at hb; simp at hb
-  have hd22 : (pt.drop 2).drop 20 = b := by simp [b, List.drop_drop]
-  have hfa : (fun o => if h : o < (((List.range 4).map fun o => eqAtF a o).toArray).size then
-      (((List.range 4).map fun o => eqAtF a o).toArray)[o] else eqAtF a o) = eqAtF a := by
-    funext o; split <;> simp
-  have hfaC : cubeAt a (kerF a) = eqAtF a := funext (cubeAt_ker a)
-  unfold evalPaired2L evalPaired2LFaCtx evalPaired2LFaCtxWithLo mkPaired2LFaCtx evalPaired
-  rw [ite_eq_left hlen]
-  dsimp only
-  rw [hd22]
-  -- 1. `plainNoGK.evalW8` = `({P with gk := #[]}).eval8 pt`
-  have hP0 : ({ P with gk := #[] } : PT).evalW8 m b
-      (fun o => if h : o < (((List.range 4).map fun o => eqAtF a o).toArray).size then
-        (((List.range 4).map fun o => eqAtF a o).toArray)[o] else eqAtF a o)
-      (fun x => (mkSEqF m).atI m x) (fun c => (mkSEqF b.tail).atI b.tail c) (fun y => (mkSEqF b).atI b y)
-      (mkSEqF m).lo (mkSEqF b.tail).lo (mkSEqF b).lo (mkSEqF m).hi (mkSEqF b).hi =
-      (({ P with gk := #[] } : PT).ents.map (qv (eqAtF a) (eqAtF m) (eqAtF b))).sum := by
-    have he8 : ({ P with gk := #[] } : PT).eval8 pt = ({ P with gk := #[] } : PT).eval pt := PT.eval8_eq _ _
-    unfold PT.eval8 PT.eval at he8
-    rw [ite_eq_left hlen, ite_eq_left hlen] at he8
-    dsimp only at he8
-    rw [he8]
-    exact evalW_eq _ (pt_noGK_okB P hPok) pt hlen _ _ _ _
-      (fun o => by split <;> simp)
-      (fun x => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-      (fun c => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-      (fun y => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-      _ _ _ _ _ rfl (by show kerF ((pt.drop 22).tail.take 11) = kerF ((pt.drop 22).take 12).tail; cases pt.drop 22 <;> simp) rfl rfl rfl
-  -- 2. `P.eval8 pt` = `(P.ents.map qv).sum`
-  have hPfull : P.eval8 pt = (P.ents.map (qv (eqAtF a) (eqAtF m) (eqAtF b))).sum := by
-    rw [PT.eval8_eq]
-    unfold PT.eval
-    rw [ite_eq_left hlen]
-    dsimp only
-    exact evalW_eq P hPok pt hlen _ _ _ _
-      (fun o => by split <;> simp)
-      (fun x => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-      (fun c => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-      (fun y => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-      _ _ _ _ _ rfl (by show kerF ((pt.drop 22).tail.take 11) = kerF ((pt.drop 22).take 12).tail; cases pt.drop 22 <;> simp) rfl rfl rfl
-  -- 3. `evalGK2LWithTables plainGK` = `(plainGK.ents.map qv).sum`
-  have hPlainGK : evalGK2LWithTables (P.gk.getD 0 default) plainPlan
-      (fun o => if h : o < (((List.range 4).map fun o => eqAtF a o).toArray).size then
-        (((List.range 4).map fun o => eqAtF a o).toArray)[o] else eqAtF a o)
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (cubeAt (b.drop 11) (mkSEqF b).hi)
-      (mkWLo (prepareGather 128 fun i => (kerMargHi (mkSEqF m).lo 128 16).getD i 0)
-        (kerMargHi (mkSEqF b).lo 64 32))
-      (mkWMidP (kerMargLo (mkSEqF m).lo 7 16) (kerMargLo (mkSEqF b).lo 6 32)) =
-      ((P.gk.getD 0 default).ents.map (qv (eqAtF a) (eqAtF m) (eqAtF b))).sum := by
-    rw [hfa]
-    rw [evalGK2LWithTables_eq (P.gk.getD 0 default) plainPlan hP2L (eqAtF a) (eqAtF (m.take 11))
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (eqAtF (b.take 11)) (cubeAt (b.drop 11) (mkSEqF b).hi)
-      (kerMargHi (mkSEqF m).lo 128 16) (kerMargLo (mkSEqF m).lo 7 16)
-      (kerMargHi (mkSEqF b).lo 64 32) (kerMargLo (mkSEqF b).lo 6 32)
-      (fun xl xm hxl hxm => eqAtF_take11_split m 7 xl xm (by omega) (by omega) hxl hxm)
-      (fun yl ym hyl hym => eqAtF_take11_split b 6 yl ym (by omega) (by omega) hyl hym)]
-    have hgkOk : (P.gk.getD 0 default).okB = true := by
-      simp only [PT.okB, PT.kok, Bool.and_eq_true, List.all_eq_true] at hPok
-      have h0 : 0 < P.gk.size := by omega
-      rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h0, Option.getD_some]
-      exact hPok.2.1.2 P.gk[0] (by simp)
-    exact (P.gk.getD 0 default).valW_eq hgkOk (eqAtF a) m b hm hb _ _ _ _
-      (fun j => by rw [hPgl]) (fun v => by rw [hPgl]; exact cubeAt_ker (m.drop 11) v)
-      (fun w _ => rfl) (fun v => cubeAt_ker (b.drop 11) v)
-  -- 4. `P0 + plainGK = P`
-  have hPsplit : (({ P with gk := #[] } : PT).ents.map (qv (eqAtF a) (eqAtF m) (eqAtF b))).sum +
-      ((P.gk.getD 0 default).ents.map (qv (eqAtF a) (eqAtF m) (eqAtF b))).sum =
-      (P.ents.map (qv (eqAtF a) (eqAtF m) (eqAtF b))).sum := by
-    have hgl : P.gk.toList = [P.gk.getD 0 default] := by
-      have h0 : 0 < P.gk.size := by omega
-      cases hL : P.gk.toList with
-      | nil => have := congrArg List.length hL; simp [hPgk] at this
-      | cons g rest =>
-        cases rest with
-        | nil =>
-          have hg0 : P.gk.getD 0 default = g := by
-            rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h0, Option.getD_some,
-              ← Array.getElem_toList h0]
-            simp [hL]
-          rw [hg0]
-        | cons _ _ => have := congrArg List.length hL; simp [hPgk] at this
-    unfold PT.ents PT.kents
-    simp only [hgl, List.flatMap_nil, List.flatMap_cons, List.append_nil,
-      List.map_append, List.sum_append]
-    abel
-  -- 5. `mulE (twT b) (evalGK2LWithTables even)` = `evalTwin false even`
-  have hEven : mulE (twT b) (evalGK2LWithTables even evenPlan
-      (fun o => if h : o < (((List.range 4).map fun o => eqAtF a o).toArray).size then
-        (((List.range 4).map fun o => eqAtF a o).toArray)[o] else eqAtF a o)
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (cubeAt (b.tail.drop 11) (mkSEqF b.tail).hi)
-      (mkWLo (prepareGather 128 fun i => (kerMargHi (mkSEqF m).lo 128 16).getD i 0)
-        (kerMargHi (mkSEqF b.tail).lo 64 32))
-      (mkWMidP (kerMargLo (mkSEqF m).lo 7 16) (kerMargLo (mkSEqF b.tail).lo 6 32))) =
-      evalTwin false even (cubeAt a (kerF a)) m b := by
-    rw [hfa, hfaC, mulE_eq, evalTwin_eq false even hEvOk (eqAtF a) m b hm hb]
-    have hevO := hEvOk
-    simp only [twinOK, Bool.and_eq_true, beq_iff_eq] at hevO
-    rw [evalGK2LWithTables_eq even evenPlan hEv2L (eqAtF a) (eqAtF (m.take 11))
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (eqAtF (b.tail.take 11)) (cubeAt (b.tail.drop 11) (mkSEqF b.tail).hi)
-      (kerMargHi (mkSEqF m).lo 128 16) (kerMargLo (mkSEqF m).lo 7 16)
-      (kerMargHi (mkSEqF b.tail).lo 64 32) (kerMargLo (mkSEqF b.tail).lo 6 32)
-      (fun xl xm hxl hxm => eqAtF_take11_split m 7 xl xm (by omega) (by omega) hxl hxm)
-      (fun yl ym hyl hym => eqAtF_take11_split b.tail 6 yl ym (by omega) (by omega) hyl hym)]
-    rw [GK.valW_factored_eq even hevO.1.1.1 (eqAtF a) m hm _ _ _ _ (eqAtF b.tail)
-      (fun j => by rw [hevO.1.1.2])
-      (fun v => by rw [hevO.1.1.2]; exact cubeAt_ker (m.drop 11) v)
-      (fun c h hw => by
-        simp only [mkSEqF, cubeAt_ker]
-        exact (eq_split b.tail 11 _ _ (by omega) hw).symm)]
-    rw [sum_map_flatMap, ← List.sum_map_mul_left]
-    refine congrArg List.sum (List.map_congr_left fun q _ => ?_)
-    rw [expandTwins_val false b (eqAtF a) (eqAtF m) q]
-    simp only [qv, twinWeight, Bool.toNat_false, add_zero, twin_al b hbne]
-    ring
-  -- 6. `evalOdd2L odd` = `evalTwin true odd`
-  have hOdd : evalOdd2L odd (shiftGKCols1 odd) oddPlan odd1Plan
-      (fun o => if h : o < (((List.range 4).map fun o => eqAtF a o).toArray).size then
-        (((List.range 4).map fun o => eqAtF a o).toArray)[o] else eqAtF a o)
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (cubeAt (b.tail.drop 11) (mkSEqF b.tail).hi)
-      (b.headD 0)
-      (mkWLo (prepareGather 128 fun i => (kerMargHi (mkSEqF m).lo 128 16).getD i 0)
-        (kerMargHi (mkSEqF b.tail).lo 64 32))
-      (mkWMidP (kerMargLo (mkSEqF m).lo 7 16) (kerMargLo (mkSEqF b.tail).lo 6 32)) =
-      evalTwin true odd (cubeAt a (kerF a)) m b := by
-    rw [hfa, hfaC, evalOdd2L_eq odd oddPlan odd1Plan hOdOk hOdCb hOd2L hOd12L (eqAtF a) m b hm hb,
-      evalTwin_eq true odd hOdOk (eqAtF a) m b hm hb]
-  -- 7. Combine
-  dsimp only [evalGK2LWithTables] at hPlainGK
-  rw [hP0, hPlainGK, hPsplit, ← hPfull, hEven, hOdd, hfa]
-  rfl
-
-/-- **Combined 2-level evaluator with arbitrary 4-matrix weight vector `fa : ℕ → FE2`** (eliminates `vs` + `κ` in `typedProgB`). -/
-def evalPaired2LFa (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
-    (even : GK) (evenPlan : GK2L) (odd odd1 : GK) (oddPlan odd1Plan : GK2L)
-    (dgs : List DiagGroup) (fa : ℕ → FE2) (rxy : List FE2) : FE2 :=
-  evalPaired2LFaCtx plainNoGK plainGK plainPlan even evenPlan odd odd1 oddPlan odd1Plan dgs fa
-    (mkPaired2LFaCtx rxy)
-
-theorem evalPaired2LFaCtx_eq_sum (P : PT) (plainPlan : GK2L) (even : GK) (evenPlan : GK2L)
-    (odd : GK) (oddPlan odd1Plan : GK2L)
-    (dgs : List DiagGroup) (fa : ℕ → FE2) (rxy : List FE2)
-    (hlen : rxy.length = 41)
-    (hPok : P.okB = true) (hPgk : P.gk.size = 1) (hPgl : (P.gk.getD 0 default).l = 11)
-    (hP2L : gk2lOk (P.gk.getD 0 default) plainPlan = true)
-    (hEvOk : twinOK false even = true) (hEv2L : gk2lOk even evenPlan = true)
-    (hOdOk : twinOK true odd = true) (hOdCb : gkColsInBounds odd = true)
-    (hOd2L : gk2lOk odd oddPlan = true) (hOd12L : gk2lOk (shiftGKCols1 odd) odd1Plan = true)
-    (hDg : ∀ g ∈ dgs, g.log ≤ 20) :
-    evalPaired2LFaCtx { P with gk := #[] } (P.gk.getD 0 default) plainPlan even evenPlan
-        odd (shiftGKCols1 odd) oddPlan odd1Plan dgs fa (mkPaired2LFaCtx rxy) =
-      (P.ents.map (qv fa (eqAtF (rxy.take 20)) (eqAtF (rxy.drop 20)))).sum +
-      ((even.ents.flatMap (expandTwins false)).map (qv fa (eqAtF (rxy.take 20)) (eqAtF (rxy.drop 20)))).sum +
-      ((odd.ents.flatMap (expandTwins true)).map (qv fa (eqAtF (rxy.take 20)) (eqAtF (rxy.drop 20)))).sum +
-      ((dgs.flatMap DiagGroup.ents).map (qv fa (eqAtF (rxy.take 20)) (eqAtF (rxy.drop 20)))).sum := by
-  let m := rxy.take 20
-  let b := rxy.drop 20
-  have hm : m.length = 20 := by simp [m, hlen]
-  have hb : b.length = 21 := by simp [b, hlen]
-  have hbne : b ≠ [] := by intro h; rw [h] at hb; simp at hb
-  have hB12 : (mkSEqF b.tail).lo = kerF (b.take 12).tail := by
-    show kerF (b.tail.take 11) = kerF (b.take 12).tail; cases b <;> simp
-  unfold evalPaired2LFaCtx evalPaired2LFaCtxWithLo mkPaired2LFaCtx
-  dsimp only
-  -- 1. `plainNoGK.evalW8`
-  have hP0 : ({ P with gk := #[] } : PT).evalW8 m b fa
-      (fun x => (mkSEqF m).atI m x) (fun c => (mkSEqF b.tail).atI b.tail c) (fun y => (mkSEqF b).atI b y)
-      (mkSEqF m).lo (mkSEqF b.tail).lo (mkSEqF b).lo (mkSEqF m).hi (mkSEqF b).hi =
-      (({ P with gk := #[] } : PT).ents.map (qv fa (eqAtF m) (eqAtF b))).sum := by
-    refine (PT.evalW8_eq _ m b fa _ _ _ _ _ _ _ _ rfl hB12 rfl rfl rfl).trans ?_
-    refine (PT.evalW7_eq _ m b fa _ _ _ _ _ _ _ _ fun y => ?_).trans ?_
-    · have hat : (mkSEqF b).atI b y = eqAtF b y := by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at]
-      rw [hat]; exact eq_split11 b (by omega) _ _ rfl rfl y
-    exact evalW_eq_fa _ (pt_noGK_okB P hPok) m b hm hb fa _ _ _
-      (fun x => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-      (fun c => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-      (fun y => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-      _ _ _ _ _ rfl hB12 rfl rfl rfl
-  -- 2. `evalGK2LWithTables plainGK`
-  have hPlainGK : evalGK2LWithTables (P.gk.getD 0 default) plainPlan fa
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (cubeAt (b.drop 11) (mkSEqF b).hi)
-      (mkWLo (prepareGather 128 fun i => (kerMargHi (mkSEqF m).lo 128 16).getD i 0)
-        (kerMargHi (mkSEqF b).lo 64 32))
-      (mkWMidP (kerMargLo (mkSEqF m).lo 7 16) (kerMargLo (mkSEqF b).lo 6 32)) =
-      ((P.gk.getD 0 default).ents.map (qv fa (eqAtF m) (eqAtF b))).sum := by
-    rw [evalGK2LWithTables_eq (P.gk.getD 0 default) plainPlan hP2L fa (eqAtF (m.take 11))
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (eqAtF (b.take 11)) (cubeAt (b.drop 11) (mkSEqF b).hi)
-      (kerMargHi (mkSEqF m).lo 128 16) (kerMargLo (mkSEqF m).lo 7 16)
-      (kerMargHi (mkSEqF b).lo 64 32) (kerMargLo (mkSEqF b).lo 6 32)
-      (fun xl xm hxl hxm => eqAtF_take11_split m 7 xl xm (by omega) (by omega) hxl hxm)
-      (fun yl ym hyl hym => eqAtF_take11_split b 6 yl ym (by omega) (by omega) hyl hym)]
-    have hgkOk : (P.gk.getD 0 default).okB = true := by
-      simp only [PT.okB, PT.kok, Bool.and_eq_true, List.all_eq_true] at hPok
-      have h0 : 0 < P.gk.size := by omega
-      rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h0, Option.getD_some]
-      exact hPok.2.1.2 P.gk[0] (by simp)
-    exact (P.gk.getD 0 default).valW_eq hgkOk fa m b hm hb _ _ _ _
-      (fun j => by rw [hPgl]) (fun v => by rw [hPgl]; exact cubeAt_ker (m.drop 11) v)
-      (fun w _ => rfl) (fun v => cubeAt_ker (b.drop 11) v)
-  -- 3. `P0 + plainGK = P`
-  have hPsplit : (({ P with gk := #[] } : PT).ents.map (qv fa (eqAtF m) (eqAtF b))).sum +
-      ((P.gk.getD 0 default).ents.map (qv fa (eqAtF m) (eqAtF b))).sum =
-      (P.ents.map (qv fa (eqAtF m) (eqAtF b))).sum := by
-    have hgl : P.gk.toList = [P.gk.getD 0 default] := by
-      have h0 : 0 < P.gk.size := by omega
-      cases hL : P.gk.toList with
-      | nil => have := congrArg List.length hL; simp [hPgk] at this
-      | cons g rest =>
-        cases rest with
-        | nil =>
-          have hg0 : P.gk.getD 0 default = g := by
-            rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h0, Option.getD_some,
-              ← Array.getElem_toList h0]
-            simp [hL]
-          rw [hg0]
-        | cons _ _ => have := congrArg List.length hL; simp [hPgk] at this
-    unfold PT.ents PT.kents
-    simp only [hgl, List.flatMap_nil, List.flatMap_cons, List.append_nil,
-      List.map_append, List.sum_append]
-    abel
-  -- 4. `Even`
-  have hEven : mulE (twT b) (evalGK2LWithTables even evenPlan fa
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (cubeAt (b.tail.drop 11) (mkSEqF b.tail).hi)
-      (mkWLo (prepareGather 128 fun i => (kerMargHi (mkSEqF m).lo 128 16).getD i 0)
-        (kerMargHi (mkSEqF b.tail).lo 64 32))
-      (mkWMidP (kerMargLo (mkSEqF m).lo 7 16) (kerMargLo (mkSEqF b.tail).lo 6 32))) =
-      ((even.ents.flatMap (expandTwins false)).map (qv fa (eqAtF m) (eqAtF b))).sum := by
-    rw [mulE_eq]
-    have hevO := hEvOk
-    simp only [twinOK, Bool.and_eq_true, beq_iff_eq] at hevO
-    rw [evalGK2LWithTables_eq even evenPlan hEv2L fa (eqAtF (m.take 11))
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (eqAtF (b.tail.take 11)) (cubeAt (b.tail.drop 11) (mkSEqF b.tail).hi)
-      (kerMargHi (mkSEqF m).lo 128 16) (kerMargLo (mkSEqF m).lo 7 16)
-      (kerMargHi (mkSEqF b.tail).lo 64 32) (kerMargLo (mkSEqF b.tail).lo 6 32)
-      (fun xl xm hxl hxm => eqAtF_take11_split m 7 xl xm (by omega) (by omega) hxl hxm)
-      (fun yl ym hyl hym => eqAtF_take11_split b.tail 6 yl ym (by omega) (by simp [hb]) hyl hym)]
-    rw [GK.valW_factored_eq even hevO.1.1.1 fa m hm _ _ _ _ (eqAtF b.tail)
-      (fun j => by rw [hevO.1.1.2])
-      (fun v => by rw [hevO.1.1.2]; exact cubeAt_ker (m.drop 11) v)
-      (fun c h hw => by
-        simp only [mkSEqF, cubeAt_ker]
-        exact (eq_split b.tail 11 _ _ (by simp [hb]) hw).symm)]
-    rw [sum_map_flatMap, ← List.sum_map_mul_left]
-    refine congrArg List.sum (List.map_congr_left fun q _ => ?_)
-    rw [expandTwins_val false b fa (eqAtF m) q]
-    simp only [qv, twinWeight, Bool.toNat_false, add_zero, twin_al b hbne]
-    ring
-  -- 5. `Odd` (via 2-level `evalOdd2L`)
-  have hOdd : evalOdd2L odd (shiftGKCols1 odd) oddPlan odd1Plan fa
-      (cubeAt (m.drop 11) (mkSEqF m).hi) (cubeAt (b.tail.drop 11) (mkSEqF b.tail).hi)
-      (b.headD 0)
-      (mkWLo (prepareGather 128 fun i => (kerMargHi (mkSEqF m).lo 128 16).getD i 0)
-        (kerMargHi (mkSEqF b.tail).lo 64 32))
-      (mkWMidP (kerMargLo (mkSEqF m).lo 7 16) (kerMargLo (mkSEqF b.tail).lo 6 32)) =
-      ((odd.ents.flatMap (expandTwins true)).map (qv fa (eqAtF m) (eqAtF b))).sum :=
-    evalOdd2L_eq odd oddPlan odd1Plan hOdOk hOdCb hOd2L hOd12L fa m b hm hb
-  -- 6. `Diag`
-  have hDiag : (dgs.map fun g => g.val fa m b (mkSEqF m).hi (mkSEqF b).hi).sum =
-      ((dgs.flatMap DiagGroup.ents).map (qv fa (eqAtF m) (eqAtF b))).sum := by
-    rw [sum_map_flatMap]
-    refine congrArg List.sum (List.map_congr_left fun g hg => ?_)
-    have hk := hDg g hg
-    exact g.val_eq fa m b (by omega) (by omega) (by omega) (by omega)
-  dsimp only [evalGK2LWithTables] at hPlainGK
-  rw [hP0, hPlainGK, hPsplit, hEven, hOdd, hDiag]
-
-theorem evalPaired2LFa_eq_sum (P : PT) (plainPlan : GK2L) (even : GK) (evenPlan : GK2L)
-    (odd : GK) (oddPlan odd1Plan : GK2L)
-    (dgs : List DiagGroup) (fa : ℕ → FE2) (rxy : List FE2)
-    (hlen : rxy.length = 41)
-    (hPok : P.okB = true) (hPgk : P.gk.size = 1) (hPgl : (P.gk.getD 0 default).l = 11)
-    (hP2L : gk2lOk (P.gk.getD 0 default) plainPlan = true)
-    (hEvOk : twinOK false even = true) (hEv2L : gk2lOk even evenPlan = true)
-    (hOdOk : twinOK true odd = true) (hOdCb : gkColsInBounds odd = true)
-    (hOd2L : gk2lOk odd oddPlan = true) (hOd12L : gk2lOk (shiftGKCols1 odd) odd1Plan = true)
-    (hDg : ∀ g ∈ dgs, g.log ≤ 20) :
-    evalPaired2LFa { P with gk := #[] } (P.gk.getD 0 default) plainPlan even evenPlan
-        odd (shiftGKCols1 odd) oddPlan odd1Plan dgs fa rxy =
-      (P.ents.map (qv fa (eqAtF (rxy.take 20)) (eqAtF (rxy.drop 20)))).sum +
-      ((even.ents.flatMap (expandTwins false)).map (qv fa (eqAtF (rxy.take 20)) (eqAtF (rxy.drop 20)))).sum +
-      ((odd.ents.flatMap (expandTwins true)).map (qv fa (eqAtF (rxy.take 20)) (eqAtF (rxy.drop 20)))).sum +
-      ((dgs.flatMap DiagGroup.ents).map (qv fa (eqAtF (rxy.take 20)) (eqAtF (rxy.drop 20)))).sum :=
-  evalPaired2LFaCtx_eq_sum P plainPlan even evenPlan odd oddPlan odd1Plan dgs fa rxy hlen
-    hPok hPgk hPgl hP2L hEvOk hEv2L hOdOk hOdCb hOd2L hOd12L hDg
-
-def evalPaired2LFaShared (plainNoGK : PT) (plainGK : GK) (plainPlan : GK2L)
-    (even : GK) (evenPlan : GK2L) (odd : GK)
-    (dgs : List DiagGroup) (fa : ℕ → FE2) (rxy : List FE2) : FE2 :=
-  evalPaired2LFaCtxShared plainNoGK plainGK plainPlan even evenPlan odd dgs fa
-    (mkPaired2LFaCtx rxy)
 
 theorem evalPaired2LFaCtxShared_eq_sum (P : PT) (plainPlan : GK2L) (even : GK) (evenPlan : GK2L)
     (odd : GK) (dgs : List DiagGroup) (fa : ℕ → FE2) (rxy : List FE2)
@@ -3395,29 +2896,6 @@ theorem evalPaired2LShared_eq (P : PT) (plainPlan : GK2L) (even : GK) (evenPlan 
     exact (g.val_eq (eqAtF a) m b (by omega) (by omega) (by omega) (by omega)).symm
   rw [hP8, hfc, evalTwin_eq false even hEvOk (eqAtF a) m b hm hb,
     evalTwin_eq true odd hOdOk (eqAtF a) m b hm hb, hdiag]
-
-theorem evalPaired2LFaCtxWithLoTabs_eq (plainNoGK : PT) (hok : plainNoGK.okB = true) (ks : PTKs)
-    (plainGK : GK) (plainPlan : GK2L) (even : GK) (evenPlan : GK2L) (odd odd1 : GK) (oddPlan odd1Plan : GK2L)
-    (dgs : List DiagGroup) (fa : ℕ → FE2) (rxy : List FE2) (hlen : rxy.length = 41)
-    (loValsPlain : Array GatherFactor) :
-    let ctx := mkPaired2LFaCtx rxy
-    evalPaired2LFaCtxWithLoTabs plainNoGK plainGK plainPlan even evenPlan odd odd1 oddPlan odd1Plan dgs fa ctx
-      (mkPTTabs ks ctx.m ctx.b ctx.sm.lo ctx.st.lo ctx.sb.lo ctx.sm.hi ctx.sb.hi) loValsPlain =
-    evalPaired2LFaCtxWithLo plainNoGK plainGK plainPlan even evenPlan odd odd1 oddPlan odd1Plan dgs fa ctx
-      loValsPlain := by
-  dsimp only [evalPaired2LFaCtxWithLoTabs, evalPaired2LFaCtxWithLo, mkPaired2LFaCtx]
-  have hW := plainNoGK.evalW8With_eq_evalW8 hok ks (rxy.take 20) (rxy.drop 20) (by simp [hlen]) (by simp [hlen])
-    fa (fun x => (mkSEqF (rxy.take 20)).atI (rxy.take 20) x)
-    (fun c => (mkSEqF (rxy.drop 20).tail).atI (rxy.drop 20).tail c)
-    (fun y => (mkSEqF (rxy.drop 20)).atI (rxy.drop 20) y)
-    (fun x => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-    (fun c => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-    (fun y => by rw [SEq.atI_eq, mkSEqF_eq, mkSEq_at])
-    (mkSEqF (rxy.take 20)).lo (mkSEqF (rxy.drop 20).tail).lo (mkSEqF (rxy.drop 20)).lo
-    (mkSEqF (rxy.take 20)).hi (mkSEqF (rxy.drop 20)).hi rfl
-    (by show kerF ((rxy.drop 20).tail.take 11) = kerF ((rxy.drop 20).take 12).tail; cases rxy.drop 20 <;> simp)
-    rfl rfl rfl
-  rw [hW]
 
 theorem evalPaired2LFaCtxSharedWithLoTabs_eq (plainNoGK : PT) (hok : plainNoGK.okB = true) (ks : PTKs)
     (plainGK : GK) (plainPlan : GK2L) (even : GK) (evenPlan : GK2L) (odd : GK)

@@ -124,12 +124,4 @@ end Remap
 
 def sparsePage (hi : List FE2) (vs : Array FE2) (j : Nat) :=
   pageDot hi vs (SparsePages.move SparsePages.dst 32 (j%8192))
-abbrev sparseRow := Remap.sparseRow SparsePages.dst
-
-theorem sparse_projection (f : List FE2 → FE2) (lo hi : List FE2) (vs : Array FE2)
-    (hlo : lo.length = 8) :
-    dot7 (reindex f) lo hi vs.toList =
-      ∑ q ∈ range 64, dot7 f lo (bitsF q 6) (sparseRow hi vs q).toList :=
-  Remap.sparse_projection SparsePages.dst f lo hi vs hlo
-
 end Packed674.Unified.Terminal.Grid

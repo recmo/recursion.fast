@@ -40,25 +40,6 @@ def mOf4 (q : Stack) (t x l : ℕ) : K := q (17 * x + l + 2 ^ 15 * (10 + t))
 /-- WOTS / statement `X` lanes (`j < 1024`, `l < 17`) at `2^10 * (1536 + l)` (`[1572864, 1590272)`). -/
 def xOf4 (q : Stack) (j l : ℕ) : K := q (j + 2 ^ 10 * (1536 + l))
 
-/-- **Zero aliasing on the `M = 21` `Pure4` stack (`98` contiguous `K`-lanes = `[0, 1,605,632)`)**:
-`SP` (`[0, 307200)`), `STREAM_0/1` (`[327680, 393216)` including `σ_0/σ_1`), explicit `Y` (`[393216, 495616)`),
-`Copy 0 com` (`[524288, 1048576)`), `Copy 1 com` (`[1048576, 1572864)`), and `X` (`[1572864, 1590272)`)
-are pairwise disjoint and lie inside `98 * 2 ^ 14 = 1,605,632 < 2 ^ 21`. -/
-theorem pure4_regions_disjoint :
-    (∀ o < 75, ∀ x < 2 ^ 12, x + 2 ^ 12 * o < 2 ^ 15 * 10) ∧
-    (∀ t < 2, ∀ x < 1590, ∀ l < 17,
-      2 ^ 15 * (10 + t) ≤ 17 * x + l + 2 ^ 15 * (10 + t) ∧
-      17 * x + l + 2 ^ 15 * (10 + t) < 2 ^ 15 * (10 + t) + 14 * 2 ^ 11 ∧
-      2 ^ 15 * (10 + t) + 15 * 2 ^ 11 ≤ 2 ^ 15 * (10 + t + 1) ∧
-      2 ^ 15 * (10 + t + 1) ≤ 2 ^ 12 * 96) ∧
-    (∀ l < 25, ∀ x < 2 ^ 12, 2 ^ 12 * 96 ≤ x + 2 ^ 12 * (96 + l) ∧
-      x + 2 ^ 12 * (96 + l) < 1 * 2 ^ 19) ∧
-    (∀ l < 17, ∀ j < 2 ^ 10, 3 * 2 ^ 19 ≤ j + 2 ^ 10 * (1536 + l) ∧
-      j + 2 ^ 10 * (1536 + l) < 98 * 2 ^ 14 ∧
-      98 * 2 ^ 14 < 2 ^ 21) := by
-  refine ⟨fun o ho x hx ↦ by omega, fun t ht x hx l hl ↦ by omega,
-    fun l hl x hx ↦ by omega, fun l hl j hj ↦ by omega⟩
-
 /-! ## 2. `S = 3, D = 8` Multi-Segment Keccak GKR Algebra (`segBits = 2`, `slotBits = 7`, `8` layers) -/
 
 /-- All-zero `KeccakState`, used as the fixed-point dummy 4th segment (`m = 3`) in `2^2 = 4` segment indexing. -/
@@ -1359,11 +1340,6 @@ theorem fq_spCaller6D8 (h : ℕ) :
     (fq_spongeEnd6D8 L h hd.claim).bind_ret (Q := fun _ ↦ True) fun _ _ ↦ trivial).bind_ret (Q := fun _ ↦ True)
     fun _ _ ↦ trivial
 
-/-- `spCaller6D8 h` follows the exact wire schedule `spItemsD8 h`! -/
-theorem spCaller6D8_follows (h : ℕ) :
-    Follows (spCaller6D8 h) (opsOf L (spItemsD8 h)) :=
-  Lvm6.QK.FollowsQ.follows (fq_spCaller6D8 L h)
-
 theorem allS_spItemsD8 (h : ℕ) : AllS (spItemsD8 h) := by
   have hallL : AllS (layerItemsD8 h) :=
     allS_append (allS_append (allS_rep (allS_rnd 2 2) _) (allS_rep (allS_rnd 3 2) _)) (by simp [AllS, simpleB])
@@ -1372,9 +1348,6 @@ theorem allS_spItemsD8 (h : ℕ) : AllS (spItemsD8 h) := by
       (by simp [AllS, simpleB])) (allS_rep hallL _))
       (allS_append (allS_rep (allS_rnd 2 2) _) (by simp [AllS, simpleB])))
       (allS_append (allS_rep (allS_rnd 2 2) _) (by simp [AllS, simpleB]))
-
-theorem spCaller6D8_noCommit (h : ℕ) : Stmt.noCommit (spCaller6D8 h) :=
-  nc_of_follows (spCaller6D8_follows [] h) (ops_nocap [] _ (allS_spItemsD8 h))
 
 end FollowD8
 
@@ -1906,12 +1879,6 @@ theorem fq_ksLinkProg2 (L : List V.Lev) (isB2 : Bool) :
     Lvm6.QK.FollowsQ.bind (fq_sumcheck L _ 2 3 (by norm_num) 12 _) fun _ _ ↦
     (fq_e2Reads L 6).bind_nil fun _ _ ↦ fq_req_ret _ trivial
 
-/-- `ksLinkProg2` commits nothing (`Stmt.noCommit`). -/
-theorem ksLinkProg2_noCommit (isB2 : Bool) : Stmt.noCommit (ksLinkProg2 isB2) := by
-  refine nc_of_follows (Lvm6.QK.FollowsQ.follows (fq_ksLinkProg2 [] isB2)) (ops_nocap [] _ ?_)
-  exact allS_append (allS_rep (by simp [AllS, simpleB]) _)
-    (allS_append (allS_rep (allS_rnd 2 2) _) (by simp [AllS, simpleB]))
-
 /-! ## 5. Combined `Pure4` Sponge Phase (`SGoodInner4`, `spongePhaseInner4_spec`, `spongePhaseInner4_doomSpec`) -/
 
 /-- The 2-half `Pure4` sponge link relation on a `M = 21` stack `q`. -/
@@ -1936,61 +1903,6 @@ def SpPhaseClaimsInner4 (out : SpOut × Link2Out) (q : Stack) : Prop :=
   SpongeClaimsD8 12 25 (spOf4 q) (yOf4 q) out.1 ∧
   KsClaimsInner4 (spOf4 q) (fun i l ↦ yOf4 q l i) (mOf4 q) (xOf4 q)
     (out.2.kchal.drop 12) out.2.shift out.2.vals
-
-/-- **Combined doom-calculus soundness of `spongePhaseInner4`** (Season-1 `Spec` form):
-from doom of `SGoodInner4 isB2` to doom of `SpPhaseClaimsInner4`! -/
-theorem spongePhaseInner4_spec {β : Type} {C : List Ev → Set β} [Finite β]
-    (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (isB2 : Bool)
-    (stk : β → Stack) (R : β → Prop) :
-    Nonempty (Spec (spongePhaseInner4 isB2)
-      (Doomed C (fun q ↦ SGoodInner4 isB2 (stk q) ∧ R q))
-      (fun out hist ↦ Doomed C (fun q ↦ SpPhaseClaimsInner4 out (stk q) ∧ R q) hist)
-      εS 0 0) := by
-  classical
-  obtain ⟨Ssp⟩ := spongeSpecD8 12 25 (by norm_num) (by norm_num) C hst hcard
-    (fun q ↦ spOf4 (stk q)) (fun q ↦ yOf4 (stk q))
-    (fun q ↦ LinkRelInner4 isB2 (stk q) ∧ R q) 0 zero_le
-  refine ⟨?_⟩
-  refine (Ssp.mono
-    (fun _ hd ↦ Doomed.mono hd fun q ⟨h1, h2, h3, hR⟩ ↦ ⟨⟨h1, h2, h3⟩, hR⟩)
-    (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun sp ↦ ?_
-  by_cases hsh : SpongeShapeD8 12 sp
-  · let Slk := (ksLinkSpec2 hst hcard isB2
-      (fun q ↦ spOf4 (stk q)) (fun q i l ↦ yOf4 (stk q) l i)
-      (fun q ↦ mOf4 (stk q)) (fun q ↦ xOf4 (stk q))
-      (fun q ↦ SpongeClaimsD8 12 25 (spOf4 (stk q)) (yOf4 (stk q)) sp ∧ R q)).some
-    refine (Slk.mono
-      (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hlk, hsp, hR⟩ ↦ ⟨hsp, hlk, hR⟩)
-      (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun lk ↦ ?_
-    exact (Spec.ret (sp, lk)).mono
-      (fun _ hd ↦ Doomed.mono hd.2.2.2 fun q ⟨⟨_, _, _, _, hsp, hlk⟩, hR⟩ ↦ ⟨hlk, hsp, hR⟩)
-      (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-  · exact Spec.dead.mono (fun _ hd ↦ hsh hd.1) (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
-
-/-- **S-level `DoomSpec` of `spongePhaseInner4`** (for direct composition into B3-4b's `Lvm6Inner4Node`!). -/
-theorem spongePhaseInner4_doomSpec (isB2 : Bool) :
-    DoomSpec (spongePhaseInner4 isB2) (SGoodInner4 isB2)
-      (fun out q ↦ SpongeClaimsD8 12 25 (spOf4 q) (yOf4 q) out.1 ∧
-        KsClaimsInner4 (spOf4 q) (fun i l ↦ yOf4 q l i) (mOf4 q) (xOf4 q)
-          (out.2.kchal.drop 12) out.2.shift out.2.vals) := by
-  refine doomSpec_of fun C hst hcard stk R ↦ ?_
-  obtain ⟨Ssp⟩ := spongeSpecD8 12 25 (by norm_num) (by norm_num) C hst hcard
-    (fun q ↦ spOf4 (stk q)) (fun q ↦ yOf4 (stk q))
-    (fun q ↦ LinkRelInner4 isB2 (stk q) ∧ R q) 0 zero_le
-  refine ⟨?_⟩
-  refine (Ssp.mono
-    (fun _ hd ↦ Doomed.mono hd fun q ⟨h1, h2, h3, hR⟩ ↦ ⟨⟨h1, h2, h3⟩, hR⟩)
-    (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun sp ↦ ?_
-  let Slk := (ksLinkSpec2 hst hcard isB2
-    (fun q ↦ spOf4 (stk q)) (fun q i l ↦ yOf4 (stk q) l i)
-    (fun q ↦ mOf4 (stk q)) (fun q ↦ xOf4 (stk q))
-    (fun q ↦ SpongeClaimsD8 12 25 (spOf4 (stk q)) (yOf4 (stk q)) sp ∧ R q)).some
-  refine (Slk.mono
-    (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hlk, hsp, hR⟩ ↦ ⟨hsp, hlk, hR⟩)
-    (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl).bind' fun lk ↦ ?_
-  exact (Spec.ret (sp, lk)).mono
-    (fun _ hd ↦ Doomed.mono hd.2.2.2 fun q ⟨⟨hsp, hlk⟩, hR⟩ ↦ ⟨hlk, hsp, hR⟩)
-    (fun _ _ h' ↦ h') le_rfl le_rfl le_rfl
 
 /-- `spongePhaseInner4` commits nothing (`Stmt.noCommit`). -/
 theorem spongePhaseInner4_noCommit (isB2 : Bool) : Stmt.noCommit (spongePhaseInner4 isB2) := by

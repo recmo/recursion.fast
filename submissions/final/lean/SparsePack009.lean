@@ -16,43 +16,11 @@ set_option maxRecDepth 30000
 
 variable (q : Stack) (pub : Nat → K)
 
-theorem stream_view {i : Nat} (hi : i < 34875) :
-    (K.lane (view q pub (trY+i))).toBitVec = Emit.lane q i := by
-  unfold view
-  rw [ite_eq_right (by omega), ite_eq_left (by unfold sigY; omega), Nat.add_sub_cancel_left,
-    stream, ite_eq_left hi]
-  rfl
-
-theorem signature_view :
-    (Emit.packet q).σ = sigAt' (fun y => ⟨K.lane (view q pub y)⟩) sigY := by
-  unfold Emit.packet
-  apply sigOf_eq_sigAt4
-  intro i hi
-  unfold view
-  rw [ite_eq_right (by unfold sigY; omega), ite_eq_right (by omega), ite_eq_left (by unfold pubY; omega),
-    Nat.add_sub_cancel_left, signature, ite_eq_left hi]
-  unfold Emit.lane stW sigBase streamBase
-  rw [Nat.add_assoc]
-  rfl
-
-theorem trace_view :
-    Q.decode6 Emit.plan ((List.range 34875).map (fun i => (K.lane (view q pub (trY+i))).toBitVec)) =
-      (Emit.packet q).tr := by
-  have eq := List.map_congr_left (l := List.range 34875) fun i hi =>
-    stream_view q pub (List.mem_range.mp hi)
-  rw [eq]
-  have f := plan4OutFacts_of_ok Emit.geometry.2.2.2
-  exact decode6_readTrace4 (Emit.lane q) f.hPlens (fun l hl => (f.hLens8 l hl).1) (le_of_eq f.hTot)
-
 /-- The arithmetic verifier and the outer extractor read exactly the same
     proof, including both the ordered authentication trace and its signature. -/
 def decoded (words : Nat → K) : Signed :=
   let tr := Q.decode6 Emit.plan ((List.range 34875).map (fun i => (K.lane (words (trY+i))).toBitVec))
   ⟨Link4.reassemble4 Emit.plan tr, tr, sigAt' (fun y => ⟨K.lane (words y)⟩) sigY⟩
-
-theorem decoded_eq : decoded (view q pub) = Emit.packet q :=
-  congrArg₂ (fun tr sig => (⟨Link4.reassemble4 Emit.plan tr, tr, sig⟩ : Signed))
-    (trace_view q pub) (signature_view q pub).symm
 
 theorem public_view {i : Nat} (hi : i < 1024) : view q pub (pubY+i) = pub i := by
   unfold view

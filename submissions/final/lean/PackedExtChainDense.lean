@@ -233,7 +233,6 @@ theorem DenseState.input {physical virtual : Array Word} {s : St}
   rcases hd with ⟨hp, ht, hA⟩
   exact h.frame hw lo (Ne.symm hp) (Ne.symm ht) (Ne.symm hA)
 
-
 theorem DenseState.block {physical virtual : Array Word} {s : St}
     (h : DenseState physical virtual s) (ps : List Prim)
     (regsOnly : ∀ p ∈ ps, 4 ≤ p.dst ∧ p.dst < regs ∧ separate p.dst) :
@@ -668,12 +667,6 @@ theorem wf_denseChainDyn (n : Nat) (table : List Word) : WF (denseChainDyn n tab
 theorem hasOut_denseChainDyn (n : Nat) (table : List Word) : hasOut (denseChainDyn n table sd6) = false := by
   simp [denseChainDyn, denseCntDyn, denseCntBody, denseReadAtDyn, startDyn, loadPL, denseWord,
     denseInput, denseQuery, hasOut, denseStores_noOut, lenIR, ansIR, lastIR, recIR, recPre, st4IR,
-    nextIR, nextPre, stNext, sd6]
-
-theorem outs_denseChainDyn (n : Nat) (table : List Word) (t : Nat) :
-    outs (denseChainDyn n table sd6) t = 0 := by
-  simp [denseChainDyn, denseCntDyn, denseCntBody, denseReadAtDyn, startDyn, loadPL, denseWord,
-    denseInput, denseQuery, outs, outs_storesIR, lenIR, ansIR, lastIR, recIR, recPre, st4IR,
     nextIR, nextPre, stNext, sd6]
 
 theorem cost_denseChainDyn_le (n : Nat) (table : List Word) (t : Nat) :

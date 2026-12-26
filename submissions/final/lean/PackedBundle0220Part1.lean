@@ -7,7 +7,6 @@ section ScopeLvm6QKEnd
 -- §6.3): gadgets on a represented claim with `lt` weights, and their HARs `treeEnd_har :
 -- TreeEndHarStmt treeEndG`, `spEnd_har : SpEndHarStmt spEndG` (statements frozen in `Lvm6QKClaim`).
 
-
 /-!
 # The input ends (generators and HARs, CB-E)
 
@@ -422,39 +421,6 @@ theorem treeEnd_har : TreeEndHarStmt treeEndG := by
 
 /-! ## Multi-segment (`D = 3, S = 8`, zero-RMFE) sponge input end -/
 
-theorem hs_spTotMultiG {z one : C2} (hz0 : z.val M = 0) (hone : one.val M = 1) (ta bc sl : List C2)
-    (a B : List E2) (hta : ta.map (ev2 M) = eqKernelF a) (hbc : bc.map (ev2 M) = B)
-    (rseg ϱ : List C2) (hr : rseg.length = 3) (hϱ : ϱ.length = 8) :
-    Hs c M (spTotMultiG z one ta bc sl rseg ϱ) fun r ↦ ev2 M r =
-      ∑ x ∈ range 64, Lvm6.KB.spWtB (rseg.map (ev2 M)) (linearTransposeF (prodWG (eqAtG a) B))
-        (ϱ.map (ev2 M)) x * (sl.map (ev2 M)).getD x 0 := by
-  have hz := ev2_of_zero hz0
-  have hA : ∀ k, ev2 M (ta.getD k z) = eqAtG a k := fun k ↦ by rw [ev2_getDz hz, hta]; rfl
-  have hr' : (rseg.map (ev2 M)).length = 3 := by simp [hr]
-  have hϱs : (ϱ.map (ev2 M)).length = 8 := by simp [hϱ]
-  unfold spTotMultiG
-  refine hs_bind (hs_rotTabsG hz sl ta _ hA) fun R hR ↦ ?_
-  obtain ⟨-, -, h3⟩ := hR
-  have hRs : ∀ k, ev2 M (R.2.2.getD (k % 64) z) = rotSumG (uS (sl.map (ev2 M))) (eqAtG a) k :=
-    fun k ↦ by
-      rw [ev2_getDz hz, h3, getD_range_map _ _ (Nat.mod_lt k (by norm_num : (64 : ℕ) > 0)),
-        rotSum_mod']
-  refine hs_bind (hsE_eqTab hz0 hone _) fun te hte ↦ ?_
-  refine hs_bind (hsE_eqTab hz0 hone _) fun segs hsegs ↦ ?_
-  refine hs_bind (hsE_mapB _ (laneFormF B (rotSumG (uS (sl.map (ev2 M))) (eqAtG a))) _ fun l _ ↦
-      hs_mono (hs_laneFormG hz bc _ _ hRs l) fun r hr ↦ by rw [hr, hbc]) fun LS hLS ↦ ?_
-  refine hs_bind (hsE_mapB _ (fun m ↦ ∑ l ∈ range 25,
-      (eqKernelF (ϱ.map (ev2 M))).getD (25 * m + l) 0 *
-        laneFormF B (rotSumG (uS (sl.map (ev2 M))) (eqAtG a)) l) _ fun m _ ↦
-      hs_mono (hsE_dot _ _) fun r hr' ↦ by
-        rw [hr', hz, zero_add, ev2_dot_range]
-        exact Finset.sum_congr rfl fun l hl ↦ by
-          rw [ev2_getDz hz, ev2_getDz hz, hte, hLS, getD_range_map _ _ (Finset.mem_range.mp hl)])
-    fun Sm hSm ↦ hs_mono (hsE_dot _ _) fun r hr'' ↦ ?_
-  rw [hr'', hz, zero_add, ev2_dot_range, spSumMulti _ _ _ _ _ hr' hϱs]
-  exact Finset.sum_congr rfl fun m hm ↦ by
-    rw [ev2_getDz hz, ev2_getDz hz, hsegs, hSm, getD_range_map _ _ (Finset.mem_range.mp hm)]
-
 /-- **The multi-segment sponge end gadget** on a claim with `lt` weights (zero-RMFE: `8` plain rounds). -/
 def spEndMultiCore (h q : ℕ) (claim : ClaimC) (pos : List C2) (β : C2) (gate : Cell) :
     BM (List C2 × List C2 × List C2) :=
@@ -471,56 +437,6 @@ def spEndMultiG (h q : ℕ) (claim : ClaimC) (gate : Cell) : BM (List C2 × List
   | .lt pos β => spEndMultiCore h q claim pos β gate
   | .first _ => pure ([], [], [])
 
-theorem spEndMultiCore_har {h : ℕ} (_hh : 5 ≤ h) (q : ℕ) (claim : ClaimC) (pos : List C2) (β : C2)
-    (gate : Cell) (hg : gate.val M = 1) (hpt : claim.point.length = h + 3)
-    (hw : claim.w = .lt pos β) (hpl : pos.length = 11) (cl : KClaim E2)
-    (hrep : ClaimRep M claim cl) :
-    HsA c M (spEndMultiCore h q claim pos β gate) fun o ↦
-      Runs M (layItems spEndItemsMulti q) (Lvm6.KB.spongeEnd6Multi h cl)
-        (fun en ↦ o.1.map (ev2 M) = en.ϱ ∧ o.2.1.map (ev2 M) = en.pt ∧ o.2.2.map (ev2 M) = en.s) := by
-  obtain ⟨hv, -, hpoint, hwts⟩ := hrep
-  rw [hw, wOf, batchW_eq (by rw [List.length_map, hpl])] at hwts
-  have hrseg : (claim.point.drop h).length = 3 := by simp [hpt]
-  unfold spEndMultiCore
-  refine hsA_bind (hsA_of_hs (hs_g2Zero _)) fun z hz0 ↦ ?_
-  have hz := ev2_of_zero hz0
-  refine hsA_bind (hsA_of_hs (hs_g2One z)) fun one hone ↦ ?_
-  rw [hz0, add_zero] at hone
-  refine hsA_bind (hsA_of_hs (hs_wDataG hz0 hone pos β)) fun wd hwd ↦ ?_
-  obtain ⟨hta, hbc⟩ := hwd
-  refine hsA_bind (hsA_of_hs (hs_and (sc2_runs (c := c) 2 (by norm_num) 8 q claim.value)
-    (hs_sc2 8 q claim.value))) fun lv hlv ↦ ?_
-  obtain ⟨hom, homs, -⟩ := hlv
-  have hlen : lv.1.length = 8 := by rw [homs, List.length_map, sc2Ans_length]
-  refine hsA_bind (hsA_of_hs (hs_spTotMultiG hz0 hone wd.1 wd.2 (slC 8 q) _ _ hta hbc _ lv.1
-      hrseg hlen)) fun tot htot ↦ ?_
-  refine hsA_bind (hsA_of_hs (hs_g2Add _ _)) fun e he ↦
-    hsA_bind (hsA_g2Assert e gate hg) fun _ hE ↦ hsA_pure ?_
-  have hchk := chk_of_add_assert he hE
-  rw [htot, List.map_drop, hpoint, hwts, slC_ev2] at hchk
-  intro hpw evs hev
-  rw [show layItems spEndItemsMulti q = layItems (rep 8 (rnd 2 2)) q ++
-      (layItems [.E 64] (q + 14 * 8) ++ []) by
-    rw [spEndItemsMulti, layItems_append, layEnd_repR', List.append_nil]] at hpw hev
-  rw [hv] at hom
-  refine runs_bind hom (fun lvv hlvv ↦ runs_bind (runs_e2Reads' M 64 (q + 14 * 8)) fun s hs ↦
-    runs_bind' (l₁ := []) (l₂ := []) rfl (runs_require ?_) fun _ _ ↦ runs_pure ⟨?_, ?_, ?_⟩)
-    hpw evs hev
-  · rw [hlvv.1, hlvv.2, hs]
-    exact hchk
-  · exact hlvv.1.symm
-  · simp only [List.map_append, List.map_take, hpoint, hlvv.1]
-  · exact (slC_ev2 8 q).trans hs.symm
-
-/-- **The multi-segment sponge's input end re-executes `KB.spongeEnd6Multi`**, its check included. -/
-theorem spEndMulti_har : SpEndMultiHarStmt spEndMultiG := by
-  intro h hh q claim gate c M hg hpt hex cl hrep
-  obtain ⟨pos, β, hw, hpl⟩ := hex
-  have e : spEndMultiG h q claim gate = spEndMultiCore h q claim pos β gate := by
-    simp only [spEndMultiG, hw]
-  rw [e]
-  exact spEndMultiCore_har hh q claim pos β gate hg hpt hw hpl cl hrep
-
 end Lvm6.QK.En
 
 end ScopeLvm6QKEnd
@@ -530,9 +446,6 @@ section ScopeLvm6QCVals
 -- folded at the domain point `K(p)` by the level's rounds, minus the high part `Ŵ_κ·Σ hi_s X_s`
 -- at `K(p)` (W1's `valsE`), with the subspace polynomials by their recurrence (LvmNovelBasis's
 -- `vanishingAt_succ`), never by their product.
-
-
-
 
 /-!
 # The opened values at a mid level (generator and proof of `ValsEStmt`)

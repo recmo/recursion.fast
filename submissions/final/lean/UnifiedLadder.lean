@@ -38,11 +38,6 @@ def params : Whir4Params where
   batchGrind := 17
   lamGrind := 16
 
-theorem admitted : whirOK4 params epsIBNum4_120 = true := by decide +kernel
-
-theorem list_bounds : listOf4 (params.levels.getD 0 default) = 708 ∧
-    listOf4 (params.levels.getD 1 default) = 599 := by decide +kernel
-
 noncomputable def mid : MidLvS E2 WtE (2 ^ 22) 8 (2 ^ 20) 5 :=
   mid4K lane (2 ^ 48) (2 ^ 64) (2 ^ 43) (2 ^ 48) foldNeedInner4 64
     params.levels 13 8 22 9 5 20 5 27 5 (24137 - 5)

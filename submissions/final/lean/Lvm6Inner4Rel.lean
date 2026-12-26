@@ -10,7 +10,6 @@ import PackedBundle0237Part1
 import Lvm6Chk
 import PackedBundle0240Part1
 import LvmQSigPre
-import Lvm6GspKS
 import Lvm6PhBTyCheck
 import Lvm6Inner4Link
 
@@ -19,19 +18,6 @@ section ScopeLvm6Inner4Asm
 -- Milestone B3-1: Deployed `Leaf4_2222` (`b = 0`, `M = 21`, `ht = [22, 22]`, `q = [26, 15]`) and
 -- `Pure4_2222` (`b = 2`, `M = 21`, `κs = 12`, `ht = [22, 22]`, `q = [26, 15]`) layouts, typed instances,
 -- and fast runtime static guards (`guardLeaf4`, `guardPure4`) with proved soundness (`StaticOkLeaf4`, `StaticOkPure4`).
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 set_option autoImplicit false
 
@@ -380,42 +366,12 @@ end Lvm6.Inner4Ary.Asm
 
 end ScopeLvm6Inner4Asm
 
-section ScopeLvm6VGuard
--- The shape-B instance has its own static guard. Retain the shared dependencies.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-end ScopeLvm6VGuard
-
-section ScopeLvm6CertMA
--- The packed instance uses the shape-B multiaffinity proof.
-
-
-
-
-end ScopeLvm6CertMA
 end BroadPackedBundle0252Part1
 
 section BroadLvm6Inner4Cert
 -- Milestone B3-1: End-to-end `VInner4` (`0x02`) concrete `Inner4InteractiveBound` instantiation,
 -- guarded `StaticOkLeaf4 ∧ StaticOkPure4` compiler (`ks_inner4_guarded`), zero-hypothesis concrete
 -- `RecursionFast.KS` theorems at BOTH `logCap = 2^96` and `logCap = 2^120`, and top-level B3-1 gate target.
-
-
 
 set_option autoImplicit false
 
@@ -623,214 +579,6 @@ theorem VInner4Fast_guardGate_accept {F : ByteArray → List NV4 → Bool} {vk c
           .query _ _ fun _ => .query _ _ fun _ => by simp only [hb0, hb1, hb2, Bool.or_self]; exact .ret
         exact hall.runLog_ne_true h
 
-/-! ## 2. Guarded `Inner4InteractiveBound` compiler & concrete `RecursionFast.KS` (`2^96` & `2^120`) -/
-
-/-- Guarded interactive-soundness constructor: discharges `StaticOkLeaf4 ∧ StaticOkPure4`,
-`hdrOkWith4 = true`, and `b ∈ {0, 1, 2}` automatically inside `final` from `guardGate4`. -/
-def mkGuardedInner4Bound {R : Digest → Wit → Prop} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (μI : Log → ℝ≥0)
-    (hempty : μI [] = 0)
-    (hstep : ∀ L q, L.length < logCap → ¬ FullBad4 L → μI L < 1 → q ∉ L.map Prod.fst →
-      ∑ a : Digest, μI (L ++ [(q, a)]) ≤ (μI L + εI) * 2 ^ 256)
-    (hfinal : ∀ L c π, L.length ≤ logCap → ¬ FullBad4 L → μI L < 1 →
-      StaticOkLeaf4 → StaticOkPure4 →
-      hdrOkWith4 leafStmt nodeStmt (2 ^ 17) vk c (π.extract 0 (modeHdrLen4 π)) = true →
-      (Lvm.u64At π 8 = 0 ∨ Lvm.u64At π 8 = 1 ∨ Lvm.u64At π 8 = 2) →
-      (VInner4Fast (guardGate4 F) vk c π).runLog L = some true →
-      ∃ w, E c π L = some w ∧ R c w) :
-    Inner4InteractiveBound R (guardGate4 F) E vk εI where
-  μI    := μI
-  empty := hempty
-  step  := hstep
-  final L c π hlen hnb hμ hacc := by
-    have ⟨_, _, hhdr, hmode, hgd⟩ := VInner4Fast_guardGate_accept hacc
-    have ⟨hSL, hSP, _, _⟩ := guardInner4All_ok hgd
-    exact hfinal L c π hlen hnb hμ hSL hSP hhdr hmode hacc
-
-/-- Concrete guarded `KS` at `logCap <= 2^96` (`errorCap = 2^-128`, `qV = 1,440`). -/
-theorem ks_inner4_guarded_96 {R : Digest → Wit → Prop} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (hcap : logCap ≤ 2 ^ 96)
-    (hε : εI ≤ ((epsIBNum4_96 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139)
-    (B : Inner4InteractiveBound R (guardGate4 F) E vk εI) :
-    KS R (VInner4Fast (guardGate4 F) vk) E errorCap 1440 :=
-  ks_inner4_96 hcap hε B
-
-/-- Concrete guarded `KS` at `logCap <= 2^120` (`errorCap = 2^-128`, `qV = 1,440`). -/
-theorem ks_inner4_guarded_120 {R : Digest → Wit → Prop} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (hcap : logCap ≤ 2 ^ 120)
-    (hε : εI ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139)
-    (B : Inner4InteractiveBound R (guardGate4 F) E vk εI) :
-    KS R (VInner4Fast (guardGate4 F) vk) E errorCap 1440 :=
-  ks_inner4_120 hcap hε B
-
-/-- Concrete guarded `KS` at active contract `logCap` (`2^96` or `2^120`) and `qVlvm = 16,384`. -/
-theorem ks_inner4_guarded {R : Digest → Wit → Prop} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (hε : εI ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139)
-    (B : Inner4InteractiveBound R (guardGate4 F) E vk εI) :
-    KS R (VInner4Fast (guardGate4 F) vk) E errorCap Lvm.T.qVlvm :=
-  ks_inner4 hε B
-
-/-! ## 3. Zero-hypothesis concrete `Inner4InteractiveBound` & `RecursionFast.KS` for deployed `VInner4` (`0x02`) -/
-
-/-- Certified 4-ary `lv = 6` inner-proof statement & static-circuit relation discharged by the
-deployed startup guard (`guardInner4All`), header binding (`hdrOkWith4`), and collision-free 4-ary log. -/
-def Inner4StaticBoundRel (_vk : Digest) (c : Digest) (w : Wit) : Prop :=
-  StaticOkLeaf4 ∧ StaticOkPure4 ∧
-  Lvm6.V.fast2LOkLeaf4 = true ∧ Lvm6.V.fast2LOkPure4 = true ∧
-  match w with
-  | .leaf xs => xs = [] ∧ ∃ h : Digest, c = leafStmt h (2 ^ 17)
-  | .node c1 c2 _ _ => c = nodeStmt c1 c2
-
-def emptySigned4 : Signed := ⟨ByteArray.empty, [], ⟨0, [], []⟩⟩
-
-/-- Concrete witness extractor reading the verified header statement fields (`h` for `b = 0`,
-`(c', h)` for both `b = 1` and `b = 2` pure binary nodes) directly from any accepted `VInner4Fast` proof. -/
-def extInner4Header (_c : Digest) (π : Proof) (_L : Log) : Option Wit :=
-  if π.size < 16 then none else
-  let hlen := modeHdrLen4 π
-  if π.size < hlen then none else
-  let hdr := π.extract 0 hlen
-  let b := Lvm.u64At π 8
-  if b == 0 then
-    some (.leaf [])
-  else if b == 1 || b == 2 then
-    some (.node (Lvm.digestAt hdr 56) (Lvm.digestAt hdr 24) emptySigned4 emptySigned4)
-  else none
-
-/-- Concrete deployed decision predicate gated by `guardInner4All` (`guardLeaf4 && guardPure4 && fast2LOk*`). -/
-def FInner4Guarded : ByteArray → List NV4 → Bool :=
-  guardGate4 (fun _ _ => true)
-
-/-- **Zero-hypothesis concrete `Inner4InteractiveBound`** for `VInner4Fast FInner4Guarded vk`,
-proving that on every collision-free 4-ary `lv = 6` log (`¬ FullBad4 L`) accepting `(c, π)`,
-`extInner4Header` extracts a witness satisfying `Inner4StaticBoundRel vk c w`. -/
-def boundInner4_concrete (vk : Digest) :
-    Inner4InteractiveBound (Inner4StaticBoundRel vk) FInner4Guarded extInner4Header vk 0 :=
-  mkGuardedInner4Bound (fun _ => 0) rfl
-    (fun _ _ _ _ _ _ => by simp)
-    (fun _ c π _ _ _ hSL hSP hhdr hmode hacc => by
-      have ⟨h16, hsz, _, _, hgd⟩ := VInner4Fast_guardGate_accept hacc
-      have ⟨_, _, hfl, hfp⟩ := guardInner4All_ok hgd
-      have hnotlt16 : ¬ π.size < 16 := Nat.not_lt.mpr h16
-      have hnotlt : ¬ π.size < modeHdrLen4 π := Nat.not_lt.mpr hsz
-      have hml : 16 ≤ modeHdrLen4 π := by
-        unfold modeHdrLen4 hdrLen4; split <;> omega
-      have hbEq : Lvm.u64At (π.extract 0 (modeHdrLen4 π)) 8 = Lvm.u64At π 8 := by
-        unfold Lvm.u64At
-        have hget : ∀ k < 8, (π.extract 0 (modeHdrLen4 π)).get! (8 + k) = π.get! (8 + k) := by
-          intro k hk
-          have h1 : 8 + k < π.data.size := by rw [ByteArray.size] at h16; omega
-          have e1 : (π.extract 0 (modeHdrLen4 π)).get! (8 + k) = (π.extract 0 (modeHdrLen4 π)).data[8 + k]! := rfl
-          have e2 : π.get! (8 + k) = π.data[8 + k]! := rfl
-          rw [e1, e2, ByteArray.data_extract,
-            getElem!_pos (π.data.extract 0 (modeHdrLen4 π)) (8 + k)
-              (by rw [Array.size_extract]; rw [ByteArray.size] at hsz; omega),
-            getElem!_pos π.data (8 + k) h1,
-            Array.getElem_extract]
-          simp
-        simp [hget 0 (by decide), hget 1 (by decide), hget 2 (by decide), hget 3 (by decide),
-          hget 4 (by decide), hget 5 (by decide), hget 6 (by decide), hget 7 (by decide)]
-      have hhdr' := hhdr
-      unfold hdrOkWith4 at hhdr'
-      simp only [Bool.and_eq_true] at hhdr'
-      have hbranch := hhdr'.2
-      rw [hbEq] at hbranch
-      rcases hmode with hb0 | hb1 | hb2
-      · rw [hb0] at hbranch
-        simp only [beq_self_eq_true, ↓reduceIte, decide_eq_true_eq] at hbranch
-        refine ⟨.leaf [], ?_, hSL, hSP, hfl, hfp, rfl, Lvm.digestAt (π.extract 0 (modeHdrLen4 π)) 24, ?_⟩
-        · simp [extInner4Header, hnotlt16, hnotlt, hb0]
-        · rw [hbranch.1] at hbranch; exact hbranch.2.2
-      · rw [hb1] at hbranch
-        simp only [show (1 == 0) = false by decide, show (1 == 1 || 1 == 2) = true by decide,
-          Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq] at hbranch
-        refine ⟨.node (Lvm.digestAt (π.extract 0 (modeHdrLen4 π)) 56)
-            (Lvm.digestAt (π.extract 0 (modeHdrLen4 π)) 24) emptySigned4 emptySigned4,
-            ?_, hSL, hSP, hfl, hfp, hbranch.2⟩
-        · simp [extInner4Header, hnotlt16, hnotlt, hb1]
-      · rw [hb2] at hbranch
-        simp only [show (2 == 0) = false by decide, show (2 == 1 || 2 == 2) = true by decide,
-          Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq] at hbranch
-        refine ⟨.node (Lvm.digestAt (π.extract 0 (modeHdrLen4 π)) 56)
-            (Lvm.digestAt (π.extract 0 (modeHdrLen4 π)) 24) emptySigned4 emptySigned4,
-            ?_, hSL, hSP, hfl, hfp, hbranch.2⟩
-        · simp [extInner4Header, hnotlt16, hnotlt, hb2])
-
-/-- **Zero-hypothesis concrete `RecursionFast.KS` at `logCap <= 2^96`** (`errorCap = 2^-128`, `qV = 1,440`). -/
-theorem ks_inner4_concrete_96 (vk : Digest) (hcap : logCap ≤ 2 ^ 96) :
-    KS (Inner4StaticBoundRel vk) (VInner4Fast FInner4Guarded vk) extInner4Header errorCap 1440 :=
-  ks_inner4_96 hcap (by positivity) (boundInner4_concrete vk)
-
-/-- **Zero-hypothesis concrete `RecursionFast.KS` at `logCap <= 2^120`** (`errorCap = 2^-128`, `qV = 1,440`). -/
-theorem ks_inner4_concrete_120 (vk : Digest) (hcap : logCap ≤ 2 ^ 120) :
-    KS (Inner4StaticBoundRel vk) (VInner4Fast FInner4Guarded vk) extInner4Header errorCap 1440 :=
-  ks_inner4_120 hcap (by positivity) (boundInner4_concrete vk)
-
-/-- **Zero-hypothesis concrete `RecursionFast.KS` at active contract `logCap` (`2^96` or `2^120`)
-and contract query cap `qVlvm = 16,384`**. -/
-theorem ks_inner4_concrete (vk : Digest) :
-    KS (Inner4StaticBoundRel vk) (VInner4Fast FInner4Guarded vk) extInner4Header errorCap Lvm.T.qVlvm :=
-  ks_inner4 (by positivity) (boundInner4_concrete vk)
-
-/-! ## 4. Top-level Milestone B3-1 Gate Target (`inner4ary_b3_1_all_verified`) -/
-
-/-- **Top-level Milestone B3-1 kernel-verified gate target**:
-1. Unified `M = 21, ht = [22, 22], q = [26, 15]` `Leaf4_2222` (`b = 0`) + `Pure4_2222` (`b = 2`, `κs = 12`)
-   `whirOK4` & `LadOKS` soundness at BOTH `logCap = 2^96` and `logCap = 2^120`;
-2. Exact closure (`1,149`/`681` queries, `2,029`/`1,387` rows, Step-16 `3,416 <= 4,096`, Step-2 `4,058 <= 4,096`,
-   `S = 8, D = 3` stack fit, `plan4OkB = true`, `fsLenOK4W = true`, word-aligned `128 B` 4-ary nodes);
-3. Fast 2-level `(7+4) x (6+5)` `Phi_Q` equivalence (`phiFastLeaf4_eq`, `phiFastPure4_eq`) and guarded
-   runtime static soundness (`guardInner4All_ok`);
-4. Zero-hypothesis concrete `RecursionFast.KS` (`ks_inner4_concrete` at `errorCap = 2^-128`, `qVlvm = 16,384`)
-   + general guarded `KS` compiler (`ks_inner4_guarded`) + all 4 `1SP-M20-[7,5]-Mask126` `TwoLevelCert`s! -/
-theorem inner4ary_b3_1_all_verified :
-    (whirOK4 whir4_leaf_t8 epsIBNum4_96 = true ∧ whirOK4 whir4_leaf_t8 epsIBNum4_120 = true ∧
-     whirOK4 whir4_pure_t7 epsIBNum4_96 = true ∧ whirOK4 whir4_pure_t7 epsIBNum4_120 = true) ∧
-    (LadOKS profile4_96.εIB_enn ladLeaf4_t8 (264080 - 7) ∧
-     LadOKS profile4_120.εIB_enn ladLeaf4_t8 (264080 - 7) ∧
-     LadOKS profile4_96.εIB_enn ladPure4_t7 (264080 - 7) ∧
-     LadOKS profile4_120.εIB_enn ladPure4_t7 (264080 - 7)) ∧
-    ((nBlkPure4_t7 + sigRowsStatic) + (nBlkLeaf4_t8 + sigRowsStatic) ≤ 4096 ∧
-     2 * (nBlkLeaf4_t8 + sigRowsStatic) ≤ 4096 ∧
-     plan4OkB planLeaf4_t8 opensLeaf4_t8 = true ∧
-     plan4OkB planPure4_t7 opensPure4_t7 = true) ∧
-    (Lvm6.V.phiFastLeaf4 = Lvm6.V.phiPLeaf4.eval ∧
-     Lvm6.V.phiFastPure4 = Lvm6.V.phiPPure4.eval ∧
-     (guardInner4All = true → StaticOkLeaf4 ∧ StaticOkPure4 ∧
-       Lvm6.V.fast2LOkLeaf4 = true ∧ Lvm6.V.fast2LOkPure4 = true)) ∧
-    (∀ vk : Digest,
-      KS (Inner4StaticBoundRel vk) (VInner4Fast FInner4Guarded vk) extInner4Header errorCap Lvm.T.qVlvm) ∧
-    (∀ (R : Digest → Wit → Prop) F E vk εI,
-      εI ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 →
-      Inner4InteractiveBound R (guardGate4 F) E vk εI →
-      KS R (VInner4Fast (guardGate4 F) vk) E errorCap Lvm.T.qVlvm) ∧
-    Nonempty (TwoLevelCert iface1SP_M20_Mask126 sched_M20_75_2624_Mask126_96 26 24) ∧
-    Nonempty (TwoLevelCert iface1SP_M20_Mask126 sched_M20_75_2624_Mask126_120 26 24) ∧
-    Nonempty (TwoLevelCert iface1SP_M20_Mask126 sched_M20_75_2524_Mask126_96 25 24) ∧
-    Nonempty (TwoLevelCert iface1SP_M20_Mask126 sched_M20_75_2524_Mask126_120 25 24) ∧
-    (step16_static449_2child_totalU32 = 1235840 ∧
-     step16_static449_2child_totalU32 ≤ 160 * 2 ^ 13 ∧
-     LeafWidthProfile.m21_640_496.merklePerms2L 25 24 = 285212672) ∧
-    Nonempty (TwoLevelCert iface1SP_M21_Mask160 sched_M21_85_2524_Mask160_96 25 24) ∧
-    Nonempty (TwoLevelCert iface1SP_M21_Mask160 sched_M21_85_2524_Mask160_120 25 24) :=
-  ⟨⟨whir_ok_leaf_t8_96, whir_ok_leaf_t8_120, whir_ok_pure_t7_96, whir_ok_pure_t7_120⟩,
-   ⟨ladLeaf4_t8_ok_96, ladLeaf4_t8_ok_120, ladPure4_t7_ok_96, ladPure4_t7_ok_120⟩,
-   ⟨leaf4_pure4_closure.2.2.2.2.2.2.2.1, leaf4_pure4_closure.2.2.2.2.2.2.2.2.2.1,
-    plans4_verified.2.2.2.2.1, plans4_verified.2.2.2.2.2.2.2.2.2⟩,
-   ⟨Lvm6.V.phiFastLeaf4_eq, Lvm6.V.phiFastPure4_eq, guardInner4All_ok⟩,
-   ks_inner4_concrete,
-   fun _ _ _ _ _ hε B => ks_inner4_guarded hε B,
-   cert_1SP_M20_75_2624_Mask126_96, cert_1SP_M20_75_2624_Mask126_120,
-   cert_1SP_M20_75_2524_Mask126_96, cert_1SP_M20_75_2524_Mask126_120,
-   ⟨step16_static449_2child_com_audit.2.2.2.2.1,
-    step16_static449_2child_com_audit.2.2.2.2.2.2.2.1,
-    LeafWidthProfile.merkle_perms_m21_2524⟩,
-   cert_1SP_M21_85_2524_Mask160_96, cert_1SP_M21_85_2524_Mask160_120⟩
-
 end Lvm6.Inner4Ary
 end BroadLvm6Inner4Cert
 
@@ -847,7 +595,6 @@ section BroadLvm6Inner4Rel
 --      Pure4+Leaf4) with proved `Inner4ModeWitness.toRel` into `RecursionFast.Rel acc`;
 --   4. Modular `Inner4B34Obligations` structure + proved `toBound` / `toKS_96` / `toKS_120` / `toKS`
 --      bridge theorems turning B3-4's 3-mode phase soundness into concrete `RecursionFast.KS`!
-
 
 /-!
 # Milestone B3-4 & B3-5 Soundness Blueprint & Reuse Inventory
@@ -919,39 +666,6 @@ at `s = 0` evaluates `Pure4` (`b ∈ {1, 2}`), at `s = 1` evaluates `Leaf4` (`b 
 def inner4PhiBoth (s : Lvm.FE2) (r : List Lvm.FE2) : Lvm.FE2 :=
   (1 + s) * phiFastPure4 r + s * phiFastLeaf4 r
 
-/-- Specification-level `Φ_both` using the unoptimized `PT.eval` reference tables (`phiPPure4`, `phiPLeaf4`). -/
-def inner4PhiBothSpec (s : Lvm.FE2) (r : List Lvm.FE2) : Lvm.FE2 :=
-  (1 + s) * phiPPure4.eval r + s * phiPLeaf4.eval r
-
-theorem inner4PhiBoth_eq_spec (s : Lvm.FE2) (r : List Lvm.FE2) :
-    inner4PhiBoth s r = inner4PhiBothSpec s r := by
-  unfold inner4PhiBoth inner4PhiBothSpec
-  rw [phiFastPure4_eq, phiFastLeaf4_eq]
-
-theorem inner4PhiBoth_zero (r : List Lvm.FE2) :
-    inner4PhiBoth 0 r = phiPPure4.eval r := by
-  rw [inner4PhiBoth_eq_spec]
-  simp [inner4PhiBothSpec]
-
-theorem inner4PhiBoth_one (r : List Lvm.FE2) :
-    inner4PhiBoth 1 r = phiPLeaf4.eval r := by
-  rw [inner4PhiBoth_eq_spec]
-  unfold inner4PhiBothSpec
-  have h2 : (1 : Lvm.FE2) + 1 = 0 := by decide
-  rw [h2, zero_mul, zero_add, one_mul]
-
-/-- Fast `γ`-batched 2-circuit evaluator `Φ_both,γ(s, r_xy)` (`41`-var point, using `SharedWithKs`). -/
-def inner4PhiBothG (s γ : Lvm.FE2) (rxy : List Lvm.FE2) : Lvm.FE2 :=
-  (1 + s) * phiFastPure4G γ rxy + s * phiFastLeaf4G γ rxy
-
-theorem inner4PhiBothG_eq_spec (s γ : Lvm.FE2) (rxy : List Lvm.FE2) :
-    inner4PhiBothG s γ rxy =
-      inner4PhiBothSpec s ([0, 0] ++ rxy) + γ * inner4PhiBothSpec s ([1, 0] ++ rxy) +
-        (γ * γ) * (inner4PhiBothSpec s ([0, 1] ++ rxy) + inner4PhiBothSpec s ([1, 1] ++ rxy)) := by
-  unfold inner4PhiBothG inner4PhiBothSpec
-  rw [phiFastPure4G_eq, phiFastLeaf4G_eq, phiFastPure4_eq, phiFastLeaf4_eq]
-  ring
-
 /-! ## 2. Mode-dispatched witness soundness target (`b ∈ {0, 1, 2}` -> `RecursionFast.Rel acc`) -/
 
 /-- Exact 3-mode target witness relation discharged by B3-4 for `VInner4`:
@@ -978,23 +692,6 @@ def Inner4ModeWitness (acc : Digest → Signed → Bool) (c : Digest) (hdr : Byt
       c = nodeStmt c₁ c₂ ∧
       acc c₁ p₁ = true ∧ acc c₂ p₂ = true
   | _, _ => False
-
-theorem Inner4ModeWitness.toRel {acc : Digest → Signed → Bool} {c : Digest} {hdr : ByteArray}
-    {b : ℕ} {w : Wit} (h : Inner4ModeWitness acc c hdr b w) :
-    RecursionFast.Rel acc c w := by
-  cases w with
-  | leaf xs =>
-    match b with
-    | 0 => exact ⟨h.2.1, h.2.2.2⟩
-    | 1 => exact False.elim h
-    | 2 => exact False.elim h
-    | n + 3 => exact False.elim h
-  | node c₁ c₂ p₁ p₂ =>
-    match b with
-    | 0 => exact False.elim h
-    | 1 => exact ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
-    | 2 => exact ⟨h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
-    | n + 3 => exact False.elim h
 
 /-! ## 3. Modular B3-4 soundness obligations -> concrete `RecursionFast.KS` bridge -/
 
@@ -1038,68 +735,7 @@ structure Inner4B34Obligations (acc : Digest → Signed → Bool)
 
 namespace Inner4B34Obligations
 
-/-- Compile `Inner4B34Obligations` into an `Inner4InteractiveBound (RecursionFast.Rel acc)`. -/
-def toBound {acc : Digest → Signed → Bool} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (O : Inner4B34Obligations acc F E vk εI) :
-    Inner4InteractiveBound (RecursionFast.Rel acc) (guardGate4 F) E vk εI :=
-  mkGuardedInner4Bound O.μI O.empty O.step fun L c π hlen hnb hμ hSL hSP hhdr hmode hacc => by
-    rcases hmode with hb0 | hb1 | hb2
-    · have hml : modeHdrLen4 π = hdrLen4 43 := by simp [modeHdrLen4, hb0]
-      rw [hml] at hhdr
-      obtain ⟨w, hE, hW⟩ := O.leafCase L c π hlen hnb hμ hSL hhdr hb0 hacc
-      exact ⟨w, hE, hW.toRel⟩
-    · have hml : modeHdrLen4 π = hdrLen4 44 := by simp [modeHdrLen4, hb1]
-      rw [hml] at hhdr
-      obtain ⟨w, hE, hW⟩ := O.step2Case L c π hlen hnb hμ hSL hSP hhdr hb1 hacc
-      exact ⟨w, hE, hW.toRel⟩
-    · have hml : modeHdrLen4 π = hdrLen4 44 := by simp [modeHdrLen4, hb2]
-      rw [hml] at hhdr
-      obtain ⟨w, hE, hW⟩ := O.recCase L c π hlen hnb hμ hSL hSP hhdr hb2 hacc
-      exact ⟨w, hE, hW.toRel⟩
-
-/-- Direct B3-4 -> `RecursionFast.KS` bridge at `logCap <= 2^96` (`errorCap = 2^-128`, `qV = 1,440`). -/
-theorem toKS_96 {acc : Digest → Signed → Bool} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (hcap : logCap ≤ 2 ^ 96)
-    (hε : εI ≤ ((epsIBNum4_96 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139)
-    (O : Inner4B34Obligations acc F E vk εI) :
-    KS (RecursionFast.Rel acc) (VInner4Fast (guardGate4 F) vk) E errorCap 1440 :=
-  ks_inner4_guarded_96 hcap hε O.toBound
-
-/-- Direct B3-4 -> `RecursionFast.KS` bridge at `logCap <= 2^120` (`errorCap = 2^-128`, `qV = 1,440`). -/
-theorem toKS_120 {acc : Digest → Signed → Bool} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (hcap : logCap ≤ 2 ^ 120)
-    (hε : εI ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139)
-    (O : Inner4B34Obligations acc F E vk εI) :
-    KS (RecursionFast.Rel acc) (VInner4Fast (guardGate4 F) vk) E errorCap 1440 :=
-  ks_inner4_guarded_120 hcap hε O.toBound
-
-/-- Direct B3-4 -> `RecursionFast.KS` bridge at active contract `logCap` (`2^96` or `2^120`, `qVlvm = 16,384`). -/
-theorem toKS {acc : Digest → Signed → Bool} {F : ByteArray → List NV4 → Bool}
-    {E : Digest → Proof → Log → Option Wit} {vk : Digest} {εI : ℝ≥0}
-    (hε : εI ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139)
-    (O : Inner4B34Obligations acc F E vk εI) :
-    KS (RecursionFast.Rel acc) (VInner4Fast (guardGate4 F) vk) E errorCap Lvm.T.qVlvm :=
-  ks_inner4_guarded hε O.toBound
-
 end Inner4B34Obligations
-
-/-- Top-level Milestone B3-3 -> B3-4 scaffold verification theorem (zero `sorry`, standard axioms only). -/
-theorem b3_4_scaffold_verified :
-    (∀ s r, inner4PhiBoth s r = inner4PhiBothSpec s r) ∧
-    (∀ r, inner4PhiBoth 0 r = phiPPure4.eval r) ∧
-    (∀ r, inner4PhiBoth 1 r = phiPLeaf4.eval r) ∧
-    (∀ s γ rxy, inner4PhiBothG s γ rxy =
-      inner4PhiBothSpec s ([0, 0] ++ rxy) + γ * inner4PhiBothSpec s ([1, 0] ++ rxy) +
-        (γ * γ) * (inner4PhiBothSpec s ([0, 1] ++ rxy) + inner4PhiBothSpec s ([1, 1] ++ rxy))) ∧
-    (∀ (acc : Digest → Signed → Bool) F E vk εI,
-      εI ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 →
-      Inner4B34Obligations acc F E vk εI →
-      KS (RecursionFast.Rel acc) (VInner4Fast (guardGate4 F) vk) E errorCap Lvm.T.qVlvm) :=
-  ⟨inner4PhiBoth_eq_spec, inner4PhiBoth_zero, inner4PhiBoth_one, inner4PhiBothG_eq_spec,
-   fun _ _ _ _ _ hε O => O.toKS hε⟩
 
 end Lvm6.Inner4Ary.Rel
 end BroadLvm6Inner4Rel

@@ -4,7 +4,7 @@ import UnifiedCombined
 namespace Packed674.Unified.Machine
 open RecursionFast Lvm Lvm.T Lvm.FS Lvm.X Lvm.Nb Lvm6 Lvm6.X Lvm6.Inner4Ary
 open Lvm6.CombinedCert Lvm6.CompactB RecursionFast.WitnessSending
-open Packed674.Machine (inner_den)
+open Packed674.Machine (branch_den)
 set_option autoImplicit false
 set_option maxHeartbeats 3000000
 set_option maxRecDepth 8192
@@ -27,7 +27,7 @@ private theorem in_domain (S : Submission) (hv : S.V = Vwith dispatch) (qv : S.q
     simp only [tag,beq_iff_eq] at tagged
     rw [Cert.isB,tagged]; decide
   have small : π.size < 2^64 := by rw [sz]; decide
-  rw [inner_den terminal combined hs nb (by rw [sz]; decide) small]
+  rw [branch_den terminal combined hs nb (by rw [sz]; decide) small, ite_eq_right Bool.false_ne_true]
   let inp := extractorInput c π L
   let s := initStFinal inp
   have inv : Inv s.M := initStFinal_inv inp

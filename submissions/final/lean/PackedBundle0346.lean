@@ -7,7 +7,6 @@ import CompactBVerify
 
 section ScopePackedBEEPRound
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6.Balanced Adaptive
 open Machine.Future Wire
@@ -189,7 +188,7 @@ abbrev Dispatch := Log → ByteArray → Log → Test
 def demands (f : Dispatch) : Demand := fun pre q t =>
   -- Only terminal transcript queries may reserve terminal test capital.
   -- In particular, an absent history must not trigger the grid fallback.
-  t = if q.size = 69 ∨ q.size = 261 then Test.skip
+  t = if IsMerkleSize q.size then Test.skip
       else if Chain pre q then f pre q (history pre q) else Test.skip
 
 variable {L t : Log} {q : ByteArray} {a : Digest}
@@ -203,7 +202,7 @@ theorem History.prefix (h : History L q t) (clean : ¬FullBad L)
 
 theorem History.issued (h : History L q t) (clean : ¬FullBad L) (f : Dispatch)
     {pre tail : Log} (eq : L = (pre ++ [(q,a)]) ++ tail)
-    (size : q.size ≠ 69 ∧ q.size ≠ 261) :
+    (size : ¬ IsMerkleSize q.size) :
     pre ≠ [] ∧ (schedule (demands f)).issue pre q = (f pre q t).run := by
   have hp := h.prefix clean eq
   subst L
@@ -211,12 +210,12 @@ theorem History.issued (h : History L q t) (clean : ¬FullBad L) (f : Dispatch)
   refine ⟨hp.ne,schedule_issues ?_ hp.chain ok⟩
   have e : demands f pre q (f pre q t) := by
     unfold demands
-    rw [hp.canonical ok,ite_eq_right (not_or.mpr size),ite_eq_left hp.chain]
+    rw [hp.canonical ok,ite_eq_right size,ite_eq_left hp.chain]
   exact ⟨e,fun _ e' => congrArg Test.run (Eq.trans e' (Eq.symm e))⟩
 
 theorem History.fields {n : Nat} {s : BEEP.Segment (n+1)} (h : History L s.query t)
     (clean : ¬FullBad L) (f : Dispatch) (price : Nat) (bad : Finset (Fin (n+1) → E2))
-    (size : s.query.size ≠ 69 ∧ s.query.size ≠ 261)
+    (size : ¬ IsMerkleSize s.query.size)
     (bound : bad.card * 2^128 ≤ price * (2^128)^(n+1))
     (fixed : ∀ pre tail, L = (pre ++ [(s.query,s.draw 0)]) ++ tail →
       (f pre s.query t).run = (Test.fields price bad bound).run) :
@@ -230,7 +229,6 @@ end Packed674.Machine
 end ScopePackedDispatch
 
 section ScopePackedRaggedParentHitKey
-
 
 open private Lvm.Bip.dg_toList_append_mchg from BipartiteMerkle
 open private Lvm.Bip.dg_drop_32_append_mchg from BipartiteMerkle
@@ -256,6 +254,7 @@ theorem classify_request (pos : 0 < i) (hi : i < 2*l.count) (req : l.NodeRequest
   · apply classify_key pos hi _ (index_keys l i hi _).1
     right
     rw [ByteArray.size_append,len,show (l.header i).size = 5 by simp [Layer.header,ByteArray.size]]
+    cases l <;> decide
 
 theorem pair_child (l : Layer) (p : Nat) (a b : Digest) (bit : Nat) :
     childMchg (l.width (2*p)) (l.pair p a b) bit =
@@ -278,7 +277,6 @@ end Packed674.Binding
 end ScopePackedRaggedParentHitKey
 
 section ScopePackedRaggedParentHitCut
-
 
 namespace Packed674.Binding
 open RecursionFast Lvm.Bip Lvm6.Params17BS Layer Finset
@@ -329,7 +327,6 @@ end Packed674.Binding
 end ScopePackedRaggedParentHitCut
 
 section ScopePackedBEEPWeights
-
 
 -- Endpoint projection and transfer, adapted from #901 BalancedProof4 and 5.
 namespace Packed674.BEEP
@@ -431,7 +428,6 @@ end ScopePackedBEEPWeights
 
 section ScopePackedBEEPLast
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6.Balanced Adaptive
 open Machine.Future Wire
@@ -494,8 +490,6 @@ end Packed674.BEEP
 end ScopePackedBEEPLast
 
 section ScopePackedBEEPSeeds
-
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6.Balanced Adaptive
@@ -580,9 +574,6 @@ end ScopePackedBEEPSeeds
 
 section ScopePackedSeedView
 
-
-
-
 namespace Packed674.Wire
 open RecursionFast Lvm Lvm.FS
 set_option maxRecDepth 6000
@@ -653,8 +644,6 @@ end ScopePackedSeedView
 
 section ScopePackedHistoryAt
 
-
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 set_option autoImplicit false
@@ -700,24 +689,11 @@ theorem At.history (a : At L v p s)
       obtain ⟨t,h,len⟩ := ih (s := d) ⟨a.unique,Nat.succ_pos _,prev⟩
       exact ⟨_,.next h mem (size_target v _ s),congrArg Nat.succ len⟩
 
-theorem At.extends (a : At L v p s) (hp : 2 ≤ p)
-    (ver : (piece v (span 1)).data.getD 7 0 = 3)
-    (b : ByteArray) (cap : (digestBytes s ++ b).size ≤ queryCap) :
-    ∃ t, History L (digestBytes s ++ b) t ∧ t.length = p := by
-  cases p with
-  | zero => omega
-  | succ p =>
-    obtain ⟨d,prev,mem⟩ := a.prev
-    obtain ⟨t,h,len⟩ := At.history (p := p) (L := L) (v := v) (s := d)
-      ⟨a.unique,by omega,prev⟩ ver
-    exact ⟨_,.next h mem cap,congrArg Nat.succ len⟩
-
 end Packed674.Machine.Chain
 
 end ScopePackedHistoryAt
 
 section ScopePackedBEEPGrid
-
 
 -- Grid interpolation and vanishing high coefficients, adapted from #901.
 namespace Packed674.BEEP
@@ -817,8 +793,6 @@ end ScopePackedBEEPGrid
 
 section ScopePackedBEEPCapture
 
-
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6.Balanced Adaptive
 open Machine.Future Wire
@@ -907,7 +881,6 @@ end ScopePackedBEEPCapture
 
 section ScopePackedBEEPLoop
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6.Balanced Adaptive
 open Machine.Future Wire
@@ -920,7 +893,6 @@ open scoped Classical
 noncomputable section
 
 variable {L : Log} {c t : Cursor}
-
 
 def five (ds : Draw 30) (i : Fin 6) : Draw 5 := fun j =>
   ds ⟨i.val * 5 + j.val,by omega⟩
@@ -986,7 +958,6 @@ end ScopePackedBEEPLoop
 
 section ScopePackedSeedTest
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.Balanced
 open Layer Adaptive.DensePruning Finset LeanVM.Parameters Recovery
@@ -1005,64 +976,16 @@ def seedWord (pre : Log) (root : Digest) :=
   lanesWord (Charts.rows x (fun j => ((tree k).prefixRow (frozenPrefix pre root)
     root j.val).getD .empty) R)
 
-def seedTest (hm : ¬ MarkedFamily x) (hr : ¬ Repeats 16 x) (R : Finset (Position k)) :
-    Dispatch := fun pre q _ =>
-  let word := seedWord x R pre (win q (q.size-40))
-  Test.fields (Wire.seedPrice (tree k)) (BEEP.seedWindow x word (BEEP.floor k 0))
-    (BEEP.seed_card x hm hr word _ (by unfold BEEP.floor; omega))
-
 variable {L : Log} {j : Fin L.length} {c : Wire.Cursor} {s : BEEP.Segment 30}
     {d : Digest} {pi : Proof} {r : Reader d pi L}
 
 attribute [local irreducible] seedWord BEEP.seedWindow Charts.rows rawRow Wire.seedRoot Wire.seedQuery tree
-include hm hr in
-theorem seed_assigned (clean : ¬FullBad L) (size : c.k+40 ≤ c.pi.size)
-    (sep : s.query.size ≠ 69 ∧ s.query.size ≠ 261) (query : s.query = Wire.seedQuery c) {t : Log} (hist : History L s.query t)
-    (root : RootEntry (tree k) L (Wire.seedRoot c) j) (cut : r.cutoff = j.val+1)
-    (f : Dispatch)
-    (select : ∀ pre tail, L = (pre ++ [(s.query,s.draw 0)]) ++ tail →
-      (∃ a b, ((tree k).pair 1 a b,Wire.seedRoot c) ∈ pre) →
-      f pre s.query t = seedTest x hm hr R pre s.query t) :
-    s.Assigned L (schedule (demands f)) (Wire.seedPrice (tree k))
-      (BEEP.seedWindow x (lanesWord (Charts.rows x (rawRow k r (Wire.seedRoot c)) R))
-        (BEEP.floor k 0)) := by
-  refine History.fields (n := 29) (s := s) hist clean f (Wire.seedPrice (tree k)) _ sep (BEEP.seed_card x hm hr (lanesWord (Charts.rows x (rawRow k r (Wire.seedRoot c)) R)) (BEEP.floor k 0) (by unfold BEEP.floor; omega)) ?_
-  intro pre tail eq
-  have cap : s.query.size ≤ queryCap := hist.capped
-  have here : pre.length < L.length := by rw [eq]; simp
-  have get : L[pre.length].1 = Wire.seedQuery c := by
-    have e : L[pre.length]? = some (s.query,s.draw 0) := by rw [eq]; simp
-    rw [List.getElem?_eq_getElem here,Option.some.injEq] at e
-    rw [e,query]
-  obtain ⟨a,b,e⟩ := root.query
-  have mem := Wire.seed_before c size (query ▸ cap) clean ⟨pre.length,here⟩ get
-    (List.mem_iff_getElem.mpr ⟨j.val,j.isLt,e⟩)
-  obtain ⟨i,hi,he⟩ := List.mem_iff_getElem.mp mem
-  rw [List.length_take] at hi
-  change i < min pre.length L.length at hi
-  rw [List.getElem_take] at he
-  have same := congrArg Fin.val (root.unique ⟨i,by omega⟩ (congrArg Prod.snd he))
-  change i = j.val at same
-  have early : j.val < pre.length := by omega
-  have word : seedWord x R pre (win s.query (s.query.size-40)) =
-      lanesWord (Charts.rows x (rawRow k r (Wire.seedRoot c)) R) := by
-    rw [query,Wire.seed_suffix c size]
-    unfold seedWord rawRow
-    rw [cut,frozen_prefix root eq early]
-  have sub : L.take pre.length = pre := by rw [eq,List.append_assoc,List.take_left]
-  have hearly : ((tree k).pair 1 a b,Wire.seedRoot c) ∈ pre := by
-    rw [← sub]
-    exact List.mem_iff_getElem.mpr ⟨j.val,by rw [List.length_take]; omega,by rw [List.getElem_take,e]⟩
-  rw [select _ _ eq ⟨a,b,hearly⟩]
-  simp only [seedTest,word]
-
 end
 end Packed674.Machine
 
 end ScopePackedSeedTest
 
 section ScopePackedHistoryTrail
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -1124,7 +1047,6 @@ end Packed674.Machine.Chain
 end ScopePackedHistoryTrail
 
 section ScopePackedBEEPLane
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.Balanced LeanVM.Parameters Polynomial Finset
@@ -1203,8 +1125,6 @@ end ScopePackedBEEPLane
 
 section ScopePackedBEEPTrail
 
-
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.Balanced Adaptive
 open Machine Machine.Future
@@ -1279,8 +1199,6 @@ end Packed674.BEEP
 end ScopePackedBEEPTrail
 
 section ScopePackedBEEPTargets
-
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6.Balanced Adaptive Lvm6.CompactB

@@ -2,7 +2,6 @@
 -- `bflyNIR_sem`, `fwdNIR_sem` (`LvmMPXNtt4`).
 import Lvm6FDCost
 
-
 /-!
 # `lamIR` computes `Λ`
 
@@ -25,9 +24,6 @@ attribute [local irreducible] entryK storeM
 theorem wK_toWord (j : ℕ) : wK (toWord j) = ptK j := rfl
 
 theorem wK_one : wK 1 = 1 := rfl
-
-/-- The registers' bound. -/
-theorem regs_le_size {M : Mem} (hM : Inv M) : 256 ≤ M.size := hM.1
 
 /-! ## The leaves -/
 
@@ -751,15 +747,6 @@ theorem bflyNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (bflyNIR N ℓ tb) rA0 := by
     rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp] at hw
   omega
 
-theorem fwdNIR_nw_rA0 (N ℓ tb : ℕ) : ¬ Writes (fwdNIR N ℓ tb) rA0 := by
-  intro hw
-  simp only [fwdNIR, fStepN, fPreN, flevelNIR, fpairNBody, pairPs, alphaNIR, alphaScanBit, farithIR,
-    addK, mulK, mulKC, redC, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.cons_append,
-    List.nil_append, exists_eq_or_imp, exists_eq_left, or_false] at hw
-  simp only [rLv, rTr, rN3, rC3, rQ, rP2, rN1, rC1, uT1, uX, uT2, rBs, rAL, rAH, rA0, rBit, uI,
-    rTa, rN2, rC2, fAl, fG, fU, fW, fH, fT, fN, cTmp, rKf, rTbf] at hw
-  omega
-
 theorem NN_le {N : ℕ} (hN64 : N ≤ 64) : N * N ≤ 4096 := by
   have := Nat.mul_le_mul hN64 hN64; simpa using this
 
@@ -1468,4 +1455,3 @@ theorem lamIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B : ℕ} {S : 
       w2 x (by simp only [regs]; (clear h64; omega)) hx3]
 
 end Lvm6.FD
-

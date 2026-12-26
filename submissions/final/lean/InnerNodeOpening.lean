@@ -16,9 +16,6 @@ open Lvm6.Inner4Ary Lvm6.Inner4Ary.Asm Lvm6.Inner4Ary.Rel Lvm6.Inner4Ary.Phases
 open Lvm6.Inner4Ary.Link4 Lvm6.Inner4Ary.SpD8 Lvm6.Inner4Ary.Ty2 Lvm6.Inner4Ary.Whir4Ext
 open scoped NNReal ENNReal
 
-
-/-! ## 4. Circuit HARs & `afterV` Replay for `Leaf4` (`b = 0`) and `Pure4` (`b ∈ {1, 2}`) -/
-
 /-! ### 4.1. Primitive `Runs` / `afterV` Bridges (`drawN`, `draws4E2`, `commit4`, `ring4`, `roundsPT`) -/
 
 private theorem afterV_commit (ht wd : ℕ) :
@@ -443,12 +440,6 @@ theorem fpGenHorner10_5_ok : FpAt finLeaf4Std.Fv fpGenHorner10_5 := by
     (Lvm6.Whir.fpolyE 9 5 (sc.map (ev2 M)) Lvm6.Whir.lane0).eval (algebraMap K E2 (K.ofBits (p ⟨k, hk'⟩)))
   rw [eval_fpolyE, ← hpk, ofBits_kToNat]
 
-theorem fv4KStd_eq_fvE20_5 (rs : List (Lvm6.Whir.Rnd E2)) :
-    fv4KStd lane4E2 20 5 (by norm_num) (t := 20) rs =
-      Lvm6.Whir.fvE false 20 5 (by norm_num) (t := 20) rs := by
-  funext ps rows k
-  rfl
-
 /-! ### 4.4. Multi-Group Batch Weight (`wBatchGMulti`), 2-OOD Claim & Weight Glue (`claimGlue2G`, `glueGW2`) -/
 
 theorem hs_eqTreeScaledG {c : Ctx} {M : Mem} {z : C2} (hz : ev2 M z = 0) :
@@ -765,14 +756,14 @@ theorem claimGlue2G_ok {c : Ctx} {M : Mem} (σc : C2) (rc : List RndC)
   rw [hsum]; ring
 
 /-- **2-OOD `glueGW2` HAR**: matches `wGlueE2Std_2L 9 5 13 27 22`! -/
-theorem glueGW2_ok (w : Lvm6.Whir.WtE.Wt (0 + 7)) (Pre : Mem → Prop)
+theorem glueGW2_ok {ℓ : ℕ} (w : Lvm6.Whir.WtE.Wt (0 + ℓ)) (Pre : Mem → Prop)
     (wGp : List RndC → List C2 → Cell → BM C2)
-    (hwok : Lvm6.Whir.wokE 14 7 w) (hwp : WAt Pre w wGp)
+    (hwok : Lvm6.Whir.wokE 14 ℓ w) (hwp : WAt Pre w wGp)
     (rcP : List RndC) (rs : List (Lvm6.Whir.Rnd E2))
     (oc : TailOut2C) (o : Lvm6.Whir.TailOut2 E2 13 27 (2 ^ 22))
-    (wss : List (List C2)) (hlenP : rs.length = 7) :
+    (wss : List (List C2)) (hlenP : rs.length = ℓ) :
     WAt (ℓ := 5) (fun M => Pre M ∧ RndsRep M rcP rs ∧ Tail2Rep M oc o ∧ WsRep M oc.ps wss 15)
-      (wGlueE2Std_2L 9 5 13 27 22 (Lvm6.Whir.wFolds Lvm6.Whir.WtE 7 rs w) o)
+      (wGlueE2Std_2L 9 5 13 27 22 (Lvm6.Whir.wFolds Lvm6.Whir.WtE ℓ rs w) o)
       (glueGW2 wGp rcP oc wss) := by
   intro c M ⟨hP, hrP, hoc, hws⟩ rc rs' hr' hl' τ hτ gate hgate
   obtain ⟨_, hzs, hzs', _, _, hps, hlam, _, _⟩ := hoc
@@ -800,7 +791,7 @@ theorem glueGW2_ok (w : Lvm6.Whir.WtE.Wt (0 + 7)) (Pre : Mem → Prop)
   refine hsA_mono (hsA_colsGW hz hone' oc.lam _ (by omega : oc.z.length ≤ 15) oc.ps wss 1 lam2 acc2 hws (by
     rw [ev2_mul hlam2, Lvm6.QC.ev2_of_zero hz, add_zero, pow_two])) fun r hr => ?_
   have hma : Lvm6.Whir.MA ((rs'.map (·.α)).length + 9)
-      (wGlueE2Std_2L 9 5 13 27 22 (Lvm6.Whir.wFolds Lvm6.Whir.WtE 7 rs w) o).2 := by
+      (wGlueE2Std_2L 9 5 13 27 22 (Lvm6.Whir.wFolds Lvm6.Whir.WtE ℓ rs w) o).2 := by
     rw [List.length_map, hl']
     exact (hglue_E2Std_2L (by norm_num) w hwok rs o).2
   rw [wFolds_snd 5 rs' _ hl', foldsT_MA _ _ 9 hma, hr, ev2_mul hacc2, ev2_mul hacc1, ev2_mul hlam2,
@@ -869,20 +860,27 @@ private theorem hsA_of_ok {α : Type} {c : Ctx} {M : Mem} {m : BM α} {p : Ptr} 
     (h : HsA c M m P) (hok : Ok c M m p) : P (m p).1 := h p hok.1 hok.2
 
 /-- Named `BM Unit` body of the 2-level 4-ary WHIR opening check (`levelGenW4_2` + `claimGlue2G` + `finGen4`). -/
-def open4Prog (isPure : Bool) (B : ℕ) (gate : Cell) (σc : C2)
+def twoLevelOpening (rounds width : ℕ)
+    (values : List RndC → List C2 → List Cell → List (List (Option ℕ)) → Cell →
+      BM (List C2 × List (List C2)))
+    (B : ℕ) (gate : Cell) (σc : C2)
     (w0 : List RndC → List C2 → Cell → BM C2)
     (a0Rnd a0Hi a0Ood a0Y a0Pos a0Lam a1Rnd a1Sc a1Pos a1Sum : ℕ)
     (o0 o1 : Open4Q) (e0 e1 : ℕ) : BM Unit := do
-  let (r0, c0, p0) ← levelGenW4_2 7 13 o0.t
+  let (r0, c0, p0) ← levelGenW4_2 rounds 13 o0.t
     (posGen (bOf4 B 0) 22 5 5 o0.t)
-    (if isPure then valsGenW128N98 22 14 else valsGenW128Tree96 22 14)
-    a0Rnd a0Hi a0Ood a0Y a0Pos a0Lam o0 e0 (if isPure then 98 else 96) gate
+    values
+    a0Rnd a0Hi a0Ood a0Y a0Pos a0Lam o0 e0 width gate
   let s1 ← claimGlue2G σc r0 c0
   let w1 := glueGW2 w0 r0 c0 p0
   let _ ← finGen4 517 9 5 (posGen (bOf4 B 1) 20 6 3 o1.t)
     (fvGen 20 5 9) fpGenHorner10_5 w1
     a1Rnd a1Sc a1Pos a1Sum o1 e1 64 s1 gate
   pure ()
+
+def open4Prog (isPure : Bool) :=
+  twoLevelOpening 7 (if isPure then 98 else 96)
+    (if isPure then valsGenW128N98 22 14 else valsGenW128Tree96 22 14)
 
 /-- **Unified 2-level 4-ary WHIR opening `afterV` theorem**:
 given the circuit assertions for `levelGenW4_2` (L0) + `claimGlue2G` + `finGen4` (L1) and the
@@ -1061,7 +1059,7 @@ theorem open4_afterV_of_cc {c : Ctx} {M : Mem} {P : List PE6} {os : List Open4Q}
               (Lvm6.Whir.gluedCSum (Lvm6.Whir.foldsC 7 rs0 cl.2)
                 o0Out.y o0Out.y' o0Out.lam o0Out.cSum))
             sc1) v1Sum = some (.ret true)) := by
-    unfold open4Prog
+    unfold open4Prog twoLevelOpening
     have hL0Har :
         HsA c M
           (levelGenW4_2 7 13 o0.t (posGen (bOf4 B 0) 22 5 5 o0.t)
@@ -1126,7 +1124,7 @@ theorem open4_afterV_of_cc {c : Ctx} {M : Mem} {P : List PE6} {os : List Open4Q}
     have hw1 : WAt (ℓ := 5) (fun M' => Pre M' ∧ RndsRep M' (roundsCells 7 a0Rnd) rs0 ∧
         Tail2Rep M' c0 o0Out ∧ WsRep M' c0.ps p0 15)
         (wGlueE2Std_2L 9 5 13 27 22 (Lvm6.Whir.wFolds Lvm6.Whir.WtE 7 rs0 (w₀4 cl)) o0Out) w1 :=
-      glueGW2_ok (w₀4 cl) Pre w0 ⟨rfl, MA_w₀4 cl hclMA⟩ hw0 _ rs0 c0 o0Out p0 hrs0Len
+      glueGW2_ok (ℓ := 7) (w₀4 cl) Pre w0 ⟨rfl, MA_w₀4 cl hclMA⟩ hw0 _ rs0 c0 o0Out p0 hrs0Len
     -- Now run `finGen4`!
     refine hsA_bind (P := fun _ => _) ?_ fun _ hfin => hsA_pure hfin
     unfold finGen4
@@ -1258,30 +1256,17 @@ theorem open4_afterV_of_cc {c : Ctx} {M : Mem} {P : List PE6} {os : List Open4Q}
         (v1Rnd ++ v1ScB ++ v1Pos ++
           [V.Val.rows 1 ((List.range o1.t).map fun j => posL6 P ws (o1.pd0 + j / o1.per) (j % o1.per * o1.h) o1.h) rows1] ++
           v1Sum)) = some (.ret true) := by
-    have hvp_assoc : ∀ {α β γ : Type} (p : VerifierProgram α) (f : α → VerifierProgram β) (g : β → VerifierProgram γ),
-        (p >>= f) >>= g = p >>= fun x => f x >>= g := by
-      intro α β γ p f g
-      induction p with
-      | ret a => rfl
-      | fail => rfl
-      | read k ih => exact congrArg VerifierProgram.read (funext ih)
-      | sample k ih => exact congrArg VerifierProgram.sample (funext ih)
-      | commit ht w k ih => exact congrArg (VerifierProgram.commit ht w) ih
-      | query i ps k ih => exact congrArg (VerifierProgram.query i ps) (funext ih)
-      | grind b k ih => exact congrArg (VerifierProgram.grind b) ih
-    have hvp_pure : ∀ {α β : Type} (x : α) (f : α → VerifierProgram β),
-        (pure x >>= f) = f x := fun _ _ => rfl
     have hre1 : ∀ (K : List E2 → VerifierProgram Bool),
         (Lvm6.Whir.readFs Lvm6.Whir.chalE2T.toChalIface 7 >>= fun hi =>
           Lvm6.Whir.chalE2T.sep >>= fun _ => K hi) =
         ((Lvm6.Whir.readFs Lvm6.Whir.chalE2T.toChalIface 7 >>= fun hi =>
           Lvm6.Whir.chalE2T.sep >>= fun _ => pure hi) >>= K) := fun K => by
-      simp only [hvp_assoc, hvp_pure]
+      simp only [hbindA, pure_bind]
     have hre2 : ∀ (K : List E2 → E2 → E2 → VerifierProgram Bool),
         (draws4E2 27 >>= fun zv => e2Read >>= fun y => e2Read >>= fun y' => K zv y y') =
         ((draws4E2 27 >>= fun zv => e2Read >>= fun y => e2Read >>= fun y' => pure (zv, y, y')) >>=
           fun p => K p.1 p.2.1 p.2.2) := fun K => by
-      simp only [hvp_assoc, hvp_pure]
+      simp only [hbindA, pure_bind]
     simp only [hbindA, List.append_assoc]
     rw [hre1, afterV_bind_append _ hHiB2]
     rw [afterV_bind_append _ (afterV_commit 20 64)]
@@ -1302,7 +1287,7 @@ theorem open4_afterV_of_cc {c : Ctx} {M : Mem} {P : List PE6} {os : List Open4Q}
           Lvm6.Whir.chalE2T.sep >>= fun _ => K s) =
         ((Lvm6.Whir.readFs Lvm6.Whir.chalE2T.toChalIface 517 >>= fun s =>
           Lvm6.Whir.chalE2T.sep >>= fun _ => pure s) >>= K) := fun K => by
-      simp only [hvp_assoc, hvp_pure]
+      simp only [hbindA, pure_bind]
     show afterV (Lvm6.Whir.readFs Lvm6.Whir.chalE2T.toChalIface 517 >>= fun s =>
         Lvm6.Whir.chalE2T.sep >>= fun _ => _) _ = _
     rw [hre3, afterV_bind_append _ hScB2, afterV_bind_append _ hqv1V, ← hps1Eq,
@@ -1731,6 +1716,5 @@ private theorem reg2ClaimG_okN (Pre : Mem → Prop) (lyL lyP : Lay)
   · simp only [Bool.false_eq_true, ↓reduceIte, zero_mul, zero_add]; ring
   · simp only [↓reduceIte, one_mul]
     linear_combination (1 + ty) * regWeight4 (tiLeaf4At 0 lyL) s ry X * CharTwo.two_eq_zero (R := E2)
-
 
 end Lvm6.Inner4Ary.Node

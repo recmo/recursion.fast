@@ -55,15 +55,6 @@ def mchgMaskWord (hdrW a3 : Word) : Word :=
 def mchgMask2Word (hdrW a2 : Word) : Word :=
   a2 &&& mchgMask2_64 (hdrW.toNat % 16)
 
-theorem mchgMaskWord_zero (a3 : Word) : mchgMaskWord 0 a3 = a3 := by
-  unfold mchgMaskWord mchgMask64 mchgSubMask3
-  split_ifs <;> (change a3 &&& BitVec.allOnes 64 = a3; exact BitVec.and_allOnes)
-
-theorem mchgMask2Word_zero (a2 : Word) : mchgMask2Word 0 a2 = a2 := by
-  unfold mchgMask2Word mchgMask2_64
-  change a2 &&& BitVec.allOnes 64 = a2
-  exact BitVec.and_allOnes
-
 private theorem and_mask64_eq_shr_shl (k : ℕ) (hk : k ≤ 64) (w : Word)
     (m : Word) (hm : ∀ i : Fin 64, m.getLsbD i.val = decide (k ≤ i.val)) :
     (w >>> k) <<< k = w &&& m := by
@@ -309,11 +300,11 @@ theorem lanesLabelMchg_digest {bw : ℕ} (hbw : 23 ≤ bw) (hbw32 : bw ≤ 32) (
     packed_trimMchg_last hbw hbw32]
   rfl
 
-/-! ## 2. Ten-tag partition (`0 = 69 B`, `1 = 349 B`, `2 = 261 B`, `3 = P17`, `4 = FS/other`, `5 = 245 B`, `6 = 373 B`, `7 = 501 B`, `8 = 645 B`, `9 = 509 B`) -/
+/-! ## 2. Ten-tag partition (`0 = 69 B`, `1 = 181 B`, `2 = 261 B`, `3 = P17`, `4 = FS/other`, `5 = 245 B`, `6 = 373 B`, `7 = 501 B`, `8 = 645 B`, `9 = 509 B`) -/
 
 def sortTagLen (n : ℕ) : ℕ :=
   if n = 69 then 0
-  else if n = 349 then 1
+  else if n = 181 then 1
   else if n = 261 then 2
   else if n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024 then 3
   else if n = 245 then 5
@@ -329,10 +320,10 @@ def sortTagW (w : Word) : Word := toWord (sortTagLen w.toNat)
 def mchgSortTag (isInt : Bool) (_tree : ℕ) : ℕ :=
   if isInt then 0 else 2
 
-/-- Expected query byte length for MCHG sort tags (`0=69, 1=349, 2=261, 5=245, 6=373, 7=501, 8=645, 9=509`). -/
+/-- Expected query byte length for MCHG sort tags (`0=69, 1=181, 2=261, 5=245, 6=373, 7=501, 8=645, 9=509`). -/
 def targetLenMchg : ℕ → ℕ
   | 0 => 69
-  | 1 => 349
+  | 1 => 181
   | 2 => 261
   | 5 => 245
   | 6 => 373
@@ -341,38 +332,10 @@ def targetLenMchg : ℕ → ℕ
   | 9 => 509
   | _ => 261
 
-theorem sortTagLen_eq_3_iff (n : ℕ) : sortTagLen n = 3 ↔ qTagLen n = 0 := by
-  unfold sortTagLen qTagLen
-  by_cases h69 : n = 69; · subst h69; decide
-  by_cases h349 : n = 349; · subst h349; decide
-  by_cases h261 : n = 261; · subst h261; decide
-  by_cases h245 : n = 245; · subst h245; decide
-  by_cases h373 : n = 373; · subst h373; decide
-  by_cases h501 : n = 501; · subst h501; decide
-  by_cases h509 : n = 509; · subst h509; decide
-  by_cases h645 : n = 645; · subst h645; decide
-  by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
-  · rcases h0 with rfl | rfl | rfl | rfl <;> decide
-  · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
-
-theorem sortTagLen_eq_4_iff (n : ℕ) : sortTagLen n = 4 ↔ qTagLen n = 3 := by
-  unfold sortTagLen qTagLen
-  by_cases h69 : n = 69; · subst h69; decide
-  by_cases h349 : n = 349; · subst h349; decide
-  by_cases h261 : n = 261; · subst h261; decide
-  by_cases h245 : n = 245; · subst h245; decide
-  by_cases h373 : n = 373; · subst h373; decide
-  by_cases h501 : n = 501; · subst h501; decide
-  by_cases h509 : n = 509; · subst h509; decide
-  by_cases h645 : n = 645; · subst h645; decide
-  by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
-  · rcases h0 with rfl | rfl | rfl | rfl <;> decide
-  · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
-
-theorem sortTagLen_le_2_iff (n : ℕ) : sortTagLen n ≤ 2 ↔ n = 69 ∨ n = 349 ∨ n = 261 := by
+theorem sortTagLen_le_2_iff (n : ℕ) : sortTagLen n ≤ 2 ↔ n = 69 ∨ n = 181 ∨ n = 261 := by
   unfold sortTagLen
   by_cases h69 : n = 69; · subst h69; decide
-  by_cases h349 : n = 349; · subst h349; decide
+  by_cases h181 : n = 181; · subst h181; decide
   by_cases h261 : n = 261; · subst h261; decide
   by_cases h245 : n = 245; · subst h245; decide
   by_cases h373 : n = 373; · subst h373; decide
@@ -381,14 +344,14 @@ theorem sortTagLen_le_2_iff (n : ℕ) : sortTagLen n ≤ 2 ↔ n = 69 ∨ n = 34
   by_cases h645 : n = 645; · subst h645; decide
   by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
   · rcases h0 with rfl | rfl | rfl | rfl <;> decide
-  · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
+  · simp [h69, h181, h261, h245, h373, h501, h509, h645, h0]
 
 theorem sortTagLen_eq_mchg {st : ℕ} (hst : st ≤ 2) (n : ℕ) :
     sortTagLen n = st ↔ n = targetLenMchg st := by
   rcases (show st = 0 ∨ st = 1 ∨ st = 2 by omega) with rfl | rfl | rfl <;>
   · unfold sortTagLen targetLenMchg
     by_cases h69 : n = 69; · subst h69; decide
-    by_cases h349 : n = 349; · subst h349; decide
+    by_cases h181 : n = 181; · subst h181; decide
     by_cases h261 : n = 261; · subst h261; decide
     by_cases h245 : n = 245; · subst h245; decide
     by_cases h373 : n = 373; · subst h373; decide
@@ -397,23 +360,7 @@ theorem sortTagLen_eq_mchg {st : ℕ} (hst : st ≤ 2) (n : ℕ) :
     by_cases h645 : n = 645; · subst h645; decide
     by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
     · rcases h0 with rfl | rfl | rfl | rfl <;> decide
-    · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
-
-theorem sortTagLen_eq_mchg2L {st : ℕ} (hst : st = 0 ∨ st = 2 ∨ st = 5 ∨ st = 6 ∨ st = 7 ∨ st = 8 ∨ st = 9) (n : ℕ) :
-    sortTagLen n = st ↔ n = targetLenMchg st := by
-  rcases hst with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-  · unfold sortTagLen targetLenMchg
-    by_cases h69 : n = 69; · subst h69; decide
-    by_cases h349 : n = 349; · subst h349; decide
-    by_cases h261 : n = 261; · subst h261; decide
-    by_cases h245 : n = 245; · subst h245; decide
-    by_cases h373 : n = 373; · subst h373; decide
-    by_cases h501 : n = 501; · subst h501; decide
-    by_cases h509 : n = 509; · subst h509; decide
-    by_cases h645 : n = 645; · subst h645; decide
-    by_cases h0 : n = 64 ∨ n = 256 ∨ n = 512 ∨ n = 1024
-    · rcases h0 with rfl | rfl | rfl | rfl <;> decide
-    · simp [h69, h349, h261, h245, h373, h501, h509, h645, h0]
+    · simp [h69, h181, h261, h245, h373, h501, h509, h645, h0]
 
 theorem sortTagLen_lt (n : ℕ) : sortTagLen n < 10 := by
   unfold sortTagLen; split_ifs <;> omega
@@ -429,16 +376,6 @@ def ansWMchg (I : Array Word) (x : Word) : List Word :=
 
 @[simp] theorem ansWMchg_length (I : Array Word) (x : Word) : (ansWMchg I x).length = 4 := by
   simp [ansWMchg, ansW_length]
-
-theorem ansWMchg_of_gt2 {I : Array Word} {x : Word} (h : ¬ sortTagLen (I.getD x.toNat 0).toNat ≤ 2) :
-    mchgHdrKey I x = 0 ∧ ansWMchg I x = ansW I x := by
-  have hh : mchgHdrKey I x = 0 := by unfold mchgHdrKey; rw [ite_eq_right h]
-  refine ⟨hh, ?_⟩
-  unfold ansWMchg
-  rw [hh, mchgMask2Word_zero, mchgMaskWord_zero]
-  have hl := ansW_length I x
-  match hA : ansW I x, hl with
-  | [a0, a1, a2, a3], _ => rfl
 
 /-- 6-word lookup prefix `(sortTagW, mchgHdrKey, a0, a1, a2, a3_masked)`. -/
 def keyPrefixT (I : Array Word) (x : Word) : List Word :=
@@ -483,7 +420,7 @@ private theorem ofLE_five (b0 b1 b2 b3 b4 : UInt8) :
   simp only [ofLE, List.foldr, ofU32LE]; ring
 
 private theorem packBytes_mchgHdr5 (q : ByteArray)
-    (hsz : q.size = 69 ∨ q.size = 349 ∨ q.size = 261) :
+    (hsz : q.size = 69 ∨ q.size = 181 ∨ q.size = 261) :
     (packBytes q.data.toList).getD (q.size / 8) 0 = mchgHdr5OfQuery q := by
   have h5 : 5 ≤ q.size := by rcases hsz with h | h | h <;> omega
   have hdiv : q.size = 8 * (q.size / 8) + 5 := by rcases hsz with h | h | h <;> omega
@@ -526,14 +463,14 @@ theorem mchgHdrKey_entry4 {pL : ℕ} (c : Digest) (π : Proof) (L : Log)
     (hs : 5 + (π.size + 7) / 8 = pL) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) {k : ℕ} (hk : k < L.length) :
     mchgHdrKey (extractorInput c π L).toArray (toWord (posE4 pL L k)) =
-      if L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 261 then mchgHdr5OfQuery L[k].1 else 0 := by
+      if L[k].1.size = 69 ∨ L[k].1.size = 181 ∨ L[k].1.size = 261 then mchgHdr5OfQuery L[k].1 else 0 := by
   have hD : RdDom pL c π L := ⟨hs, hq, ht⟩
   have hxl := hD.posE_lt hk
   have hqk := hq _ (List.getElem_mem hk)
   unfold mchgHdrKey
   rw [toNat_toWord (show posE4 pL L k < 2 ^ 64 by omega), cr_tp_len hD hk, toNat_toWord hqk]
   simp only [sortTagLen_le_2_iff]
-  by_cases hsz : L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 261
+  by_cases hsz : L[k].1.size = 69 ∨ L[k].1.size = 181 ∨ L[k].1.size = 261
   · rw [ite_eq_left hsz, ite_eq_left hsz]
     have hq8 : (L[k].1.size + 7) / 8 = L[k].1.size / 8 + 1 := by rcases hsz with h | h | h <;> omega
     have hap : aposW (crTape c π L) (toWord (posE4 pL L k)) =
@@ -561,139 +498,6 @@ theorem mchgHdrKey_entry4 {pL : ℕ} (c : Digest) (π : Proof) (L : Log)
     exact packBytes_mchgHdr5 L[k].1 hsz
   · rw [ite_eq_right hsz, ite_eq_right hsz]
 
-theorem ansWMchg_entry4_mchg {pL : ℕ} (c : Digest) (π : Proof) (L : Log)
-    (hs : 5 + (π.size + 7) / 8 = pL) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
-    (ht : (extractorInput c π L).length ≤ 2 ^ 64) {k : ℕ} (hk : k < L.length)
-    {isInt : Bool} {tree d j bw : ℕ}
-    (hm : mchgMeta L[k].1 = some (isInt, tree, d, j, bw)) :
-    sortTagW ((extractorInput c π L).toArray.getD (toWord (posE4 pL L k)).toNat 0) =
-      toWord (mchgSortTag isInt tree) ∧
-    mchgHdrKey (extractorInput c π L).toArray (toWord (posE4 pL L k)) =
-      hdr5Word (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree) (mchgNodeId tree d j) ∧
-    ansWMchg (extractorInput c π L).toArray (toWord (posE4 pL L k)) =
-      Multiproof.TruncatedMerkle.lanes (trimMchg bw L[k].2) := by
-  obtain ⟨ht3, hdH, hj2d, rfl, hint, h69, hleaf⟩ := mchgMeta_bounds hm
-  obtain ⟨hhdr, _⟩ := mchgHdr5_of_meta hm
-  have hsz_in : L[k].1.size = 69 ∨ L[k].1.size = 349 ∨ L[k].1.size = 261 := by
-    cases isInt
-    · have hl := (hleaf rfl).2
-      rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;>
-        simp [mchgLeafBytes] at hl <;> omega
-    · exact Or.inl (h69 rfl)
-  have hst : sortTagLen L[k].1.size = mchgSortTag isInt tree := by
-    cases isInt
-    · have hl := (hleaf rfl).2
-      rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;>
-        simp [mchgLeafBytes] at hl <;> simp [sortTagLen, mchgSortTag, hl]
-    · simp [sortTagLen, mchgSortTag, h69 rfl]
-  have hTag := (tagW_entry4 c π L hs hq ht hk).trans (congrArg toWord hst)
-  have hHdr := (mchgHdrKey_entry4 c π L hs hq ht hk).trans (by rw [ite_eq_left hsz_in, hhdr])
-  have hbwV := mchgBytes_valid tree d ht3 hdH
-  have hbwR := mchgBytes_range ht3 hdH
-  have hwcLe : mchgWidthCode (mchgBytes tree d) ≤ 5 := mchgWidthCode_le5 hbwV
-  have hnidLt : mchgNodeId tree d j < 2 ^ 32 :=
-    mchgNodeId_lt tree d j ht3 (le_trans hdH (mchgTreeHt_le26 ht3)) hj2d
-  have htagLow : (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree).toNat % 16 =
-      mchgWidthCode (mchgBytes tree d) := by
-    cases isInt
-    · have hdEq : d = mchgTreeHt tree := (hleaf rfl).1
-      subst hdEq
-      have ht : (hdr5LeafTag tree).toNat = (224 + mchgWidthCode (mchgBytes tree (mchgTreeHt tree))) % 256 := by
-        simp [hdr5LeafTag, Nat.toUInt8]
-      have h256 : (224 + mchgWidthCode (mchgBytes tree (mchgTreeHt tree))) % 256 =
-          224 + mchgWidthCode (mchgBytes tree (mchgTreeHt tree)) := Nat.mod_eq_of_lt (by omega)
-      rw [ite_eq_right (by decide), ht, h256]
-      omega
-    · have ht : (hdr5InternalTag tree d).toNat = (240 + mchgWidthCode (mchgBytes tree d)) % 256 := by
-        simp [hdr5InternalTag, Nat.toUInt8]
-      have h256 : (240 + mchgWidthCode (mchgBytes tree d)) % 256 =
-          240 + mchgWidthCode (mchgBytes tree d) := Nat.mod_eq_of_lt (by omega)
-      rw [ite_eq_left rfl, ht, h256]
-      omega
-  have hmod16 : (hdr5Word (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree)
-      (mchgNodeId tree d j)).toNat % 16 = mchgWidthCode (mchgBytes tree d) := by
-    unfold hdr5Word
-    have hlt64 : (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree).toNat +
-        256 * (mchgNodeId tree d j % 2 ^ 32) < 2 ^ 64 := by
-      have := UInt8.toNat_lt (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree); omega
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt64]
-    omega
-  refine ⟨hTag, hHdr, ?_⟩
-  unfold ansWMchg
-  rw [hHdr, ansW_entry4 c π L hs hq ht hk, ← lanesLabelMchg_digest hbwR.1 hbwR.2]
-  unfold lanesLabelMchg mchgMask2Word mchgMaskWord
-  rw [hmod16, wordLabelMchg2_eq_mask hbwV, wordLabelMchg_eq_mask hbwV]
-  rfl
-
-theorem mchgMeta_of_sortTag_hdr {q : ByteArray} {isInt : Bool} {tree d j : ℕ}
-    (ht : tree < 3) (hd : if isInt then d < mchgTreeHt tree else d = mchgTreeHt tree)
-    (hj : j < 2 ^ d)
-    (hst : sortTagLen q.size = mchgSortTag isInt tree)
-    (hhdr : mchgHdr5OfQuery q =
-      hdr5Word (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree) (mchgNodeId tree d j)) :
-    mchgMeta q = some (isInt, tree, d, j, mchgBytes tree d) := by
-  have hsz : q.size = if isInt then 69 else mchgLeafBytes tree + 5 := by
-    cases isInt
-    · have h := (sortTagLen_eq_mchg (st := 2) (by decide) q.size).mp hst
-      rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;>
-        simpa [targetLenMchg, mchgLeafBytes] using h
-    · have h := (sortTagLen_eq_mchg (st := 0) (by decide) q.size).mp hst
-      simpa [targetLenMchg] using h
-  have hsz_in : q.size = 69 ∨ q.size = 245 ∨ q.size = 261 ∨ q.size = 349 ∨
-      q.size = 373 ∨ q.size = 501 ∨ q.size = 509 ∨ q.size = 645 := by
-    rw [hsz]; cases isInt
-    · rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;> decide
-    · left; rfl
-  have h5 : 5 ≤ q.size := by rcases hsz_in with h | h | h | h | h | h | h | h <;> omega
-  have hds : q.data.size = q.size := ByteArray.size_data
-  have hparts : ∃ tag nid, mchgHdr5Parts q = some (tag, nid) ∧ nid < 2 ^ 32 := by
-    unfold mchgHdr5Parts; rw [dite_eq_left h5]
-    refine ⟨_, _, rfl, ?_⟩
-    unfold ofU32LE
-    have h1 := UInt8.toNat_lt (q.data[q.data.size - 5 + 1]'(by omega))
-    have h2 := UInt8.toNat_lt (q.data[q.data.size - 5 + 2]'(by omega))
-    have h3 := UInt8.toNat_lt (q.data[q.data.size - 5 + 3]'(by omega))
-    have h4 := UInt8.toNat_lt (q.data[q.data.size - 5 + 4]'(by omega))
-    omega
-  obtain ⟨tag, nid, hp, hnid⟩ := hparts
-  unfold mchgHdr5OfQuery at hhdr
-  rw [hp] at hhdr
-  have hdH : d ≤ mchgTreeHt tree := by cases isInt <;> simp at hd <;> omega
-  have hnid2 : mchgNodeId tree d j < 2 ^ 32 :=
-    mchgNodeId_lt tree d j ht (le_trans hdH (mchgTreeHt_le26 ht)) hj
-  have hval := congrArg BitVec.toNat hhdr
-  simp only [hdr5Word, BitVec.toNat_ofNat] at hval
-  have ht1 := UInt8.toNat_lt tag
-  have ht2 := UInt8.toNat_lt (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree)
-  rw [Nat.mod_eq_of_lt hnid, Nat.mod_eq_of_lt hnid2,
-    Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hval
-  have htagEq : tag = if isInt then hdr5InternalTag tree d else hdr5LeafTag tree :=
-    UInt8.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq (by
-      have htn : tag.toNat = (if isInt then hdr5InternalTag tree d else hdr5LeafTag tree).toNat := by omega
-      simpa only [UInt8.toNat] using htn))
-  have hnidEq : nid = mchgNodeId tree d j := by omega
-  subst htagEq; subst hnidEq
-  have hp26 : 2 ^ d ≤ 2 ^ 26 := Nat.pow_le_pow_right (by omega) (le_trans hdH (mchgTreeHt_le26 ht))
-  have hrem_lt : 2 ^ d + j < 2 ^ 29 := by omega
-  have hdiv : mchgNodeId tree d j / 2 ^ 29 = tree := by unfold mchgNodeId; omega
-  have hmod : mchgNodeId tree d j % 2 ^ 29 = 2 ^ d + j := by unfold mchgNodeId; omega
-  have hpos : 1 ≤ 2 ^ d + j := by have := Nat.two_pow_pos d; omega
-  have hlog : Nat.log 2 (2 ^ d + j) = d := by
-    apply le_antisymm
-    · exact Nat.lt_succ_iff.mp ((Nat.log_lt_iff_lt_pow (by omega) (by positivity)).mpr (by rw [Nat.pow_succ]; omega))
-    · exact (Nat.le_log_iff_pow_le (by omega) (by positivity)).mpr (by omega)
-  unfold mchgMeta
-  rw [ite_eq_left hsz_in, hp]
-  dsimp only
-  rw [hdiv, hmod, ite_eq_left ⟨ht, hpos⟩, hlog, Nat.add_sub_cancel_left, ite_eq_left ⟨hdH, hj⟩]
-  cases isInt
-  · simp only [Bool.false_eq_true, ↓reduceIte] at hsz hd ⊢
-    have hne69 : q.size ≠ 69 := by
-      rw [hsz]; rcases (show tree = 0 ∨ tree = 1 ∨ tree = 2 by omega) with rfl | rfl | rfl <;> decide
-    rw [ite_eq_right hne69, ite_eq_left ⟨hd, hsz, trivial⟩]
-  · simp only [↓reduceIte] at hsz hd ⊢
-    rw [ite_eq_left hsz, ite_eq_left ⟨hd, trivial⟩]
-
 /-! ## 4. Dedicated MCHG registers, `tagPs`, `mchgMaskPs`, `loadHdrIR`, and `cmpIRT` -/
 
 /-- Target `hdr5` word for MCHG lookup (`180`). -/ def rHdr : ℕ := 180
@@ -704,11 +508,10 @@ theorem mchgMeta_of_sortTag_hdr {q : ByteArray} {isInt : Bool} {tree d j : ℕ}
 /-- Mask scratch for `mchgMaskPs` (`185`). -/ def rMkM : ℕ := 185
 /-- Commit-freeze tape cutoff `posE4 pL L jSep` (`186`). -/ def crSep : ℕ := 186
 
-
-/-- Branch-free 10-tag computation (`d := sortTagW(M[q]) ∈ {0..9}`, supports exact odd leaf tags `245, 261, 349, 373, 501, 509, 645`). -/
+/-- Branch-free 10-tag computation (`d := sortTagW(M[q]) ∈ {0..9}`, supports exact odd leaf tags `245, 261, 181, 373, 501, 509, 645`). -/
 def tagPs (d q : ℕ) : List Prim :=
   [.const rKc 69, .op .eq rT1 q rKc, .const rKc 4, .op .mul rT2 rT1 rKc, .op .sub d rKc rT2,
-   .const rKc 349, .op .eq rT1 q rKc, .const rKc 3, .op .mul rT2 rT1 rKc, .op .sub d d rT2,
+   .const rKc 181, .op .eq rT1 q rKc, .const rKc 3, .op .mul rT2 rT1 rKc, .op .sub d d rT2,
    .const rKc 261, .op .eq rT1 q rKc, .const rKc 2, .op .mul rT2 rT1 rKc, .op .sub d d rT2,
    .const rKc 64, .op .eq rT1 q rKc,
    .const rKc 256, .op .eq rT2 q rKc, .op .or rT1 rT1 rT2,
@@ -763,22 +566,6 @@ def mchgMask2Ps (d hdr : ℕ) : List Prim :=
    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
    .op .and d d rMkM]
 
-private theorem wf_tagPs (d q : ℕ) (hd : 4 ≤ d) : WF (.blk (tagPs d q)) := by
-  simp only [tagPs, WF, Prim.dst, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, forall_eq,
-    or_false, and_true, rKc, rT1, rT2]
-  omega
-
-private theorem nw_tagPs (d q r : ℕ) (h1 : r ≠ rKc) (h2 : r ≠ rT1) (h3 : r ≠ rT2) (h4 : r ≠ d) :
-    ¬ Writes (.blk (tagPs d q)) r := by
-  simp only [tagPs, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.exists_mem_cons,
-    exists_eq_or_imp, exists_eq_left, or_false, not_or, not_false_eq_true, and_true]
-  exact ⟨h1.symm, h2.symm, h1.symm, h3.symm, h4.symm, h1.symm, h2.symm, h1.symm, h3.symm, h4.symm,
-    h1.symm, h2.symm, h1.symm, h3.symm, h4.symm, h1.symm, h2.symm, h1.symm, h3.symm, h2.symm,
-    h1.symm, h3.symm, h2.symm, h1.symm, h3.symm, h2.symm, h4.symm,
-    h1.symm, h2.symm, h1.symm, h3.symm, h4.symm, h1.symm, h2.symm, h1.symm, h3.symm, h4.symm,
-    h1.symm, h2.symm, h1.symm, h3.symm, h4.symm, h1.symm, h2.symm, h1.symm, h3.symm, h4.symm,
-    h1.symm, h2.symm, h1.symm, h3.symm, h4.symm⟩
-
 private theorem wf_mchgMaskPs (d hdr : ℕ) (hd : 4 ≤ d) : WF (.blk (mchgMaskPs d hdr)) := by
   simp only [mchgMaskPs, WF, Prim.dst, List.mem_cons, List.mem_nil_iff, forall_eq_or_imp, forall_eq,
     or_false, and_true, rKc, rT1, rT2, rMkM]
@@ -811,7 +598,7 @@ private theorem word_eq_of_toNat {v : Word} {n : ℕ} (hn : n < 2 ^ 64) (h : v.t
 
 private theorem tagVal_eq (v : Word) :
     let d1 := XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)
-    let d2 := XOp.sub.eval d1 (XOp.mul.eval (XOp.eq.eval v 349) 3)
+    let d2 := XOp.sub.eval d1 (XOp.mul.eval (XOp.eq.eval v 181) 3)
     let d3 := XOp.sub.eval d2 (XOp.mul.eval (XOp.eq.eval v 261) 2)
     let i3 := XOp.or.eval (XOp.or.eval (XOp.or.eval (XOp.eq.eval v 64) (XOp.eq.eval v 256)) (XOp.eq.eval v 512)) (XOp.eq.eval v 1024)
     let d4 := XOp.sub.eval d3 i3
@@ -822,7 +609,7 @@ private theorem tagVal_eq (v : Word) :
     XOp.add.eval d8 (XOp.mul.eval (XOp.eq.eval v 509) 5) = sortTagW v := by
   dsimp only
   by_cases h69 : v = 69; · subst h69; decide
-  by_cases h349 : v = 349; · subst h349; decide
+  by_cases h181 : v = 181; · subst h181; decide
   by_cases h261 : v = 261; · subst h261; decide
   by_cases h64 : v = 64; · subst h64; decide
   by_cases h256 : v = 256; · subst h256; decide
@@ -834,7 +621,7 @@ private theorem tagVal_eq (v : Word) :
   by_cases h645 : v = 645; · subst h645; decide
   by_cases h509 : v = 509; · subst h509; decide
   have n69 : v.toNat ≠ 69 := fun h => h69 (word_eq_of_toNat (by decide) h)
-  have n349 : v.toNat ≠ 349 := fun h => h349 (word_eq_of_toNat (by decide) h)
+  have n181 : v.toNat ≠ 181 := fun h => h181 (word_eq_of_toNat (by decide) h)
   have n261 : v.toNat ≠ 261 := fun h => h261 (word_eq_of_toNat (by decide) h)
   have n64 : v.toNat ≠ 64 := fun h => h64 (word_eq_of_toNat (by decide) h)
   have n256 : v.toNat ≠ 256 := fun h => h256 (word_eq_of_toNat (by decide) h)
@@ -845,8 +632,8 @@ private theorem tagVal_eq (v : Word) :
   have n501 : v.toNat ≠ 501 := fun h => h501 (word_eq_of_toNat (by decide) h)
   have n645 : v.toNat ≠ 645 := fun h => h645 (word_eq_of_toNat (by decide) h)
   have n509 : v.toNat ≠ 509 := fun h => h509 (word_eq_of_toNat (by decide) h)
-  simp only [XOp.eval, h69, h349, h261, h64, h256, h512, h1024, h245, h373, h501, h645, h509, ↓reduceIte,
-    sortTagW, sortTagLen, n69, n349, n261, n64, n256, n512, n1024, n245, n373, n501, n645, n509, or_self]
+  simp only [XOp.eval, h69, h181, h261, h64, h256, h512, h1024, h245, h373, h501, h645, h509, ↓reduceIte,
+    sortTagW, sortTagLen, n69, n181, n261, n64, n256, n512, n1024, n245, n373, n501, n645, n509, or_self]
   decide
 
 private theorem maskRegVal_eq (hdr : Word) :
@@ -959,7 +746,7 @@ private theorem tagPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {d : ℕ}
   have h4 : d ≠ rQL := by rcases hd with rfl | rfl | rfl <;> decide
   have hs := hM.1
   let c1 : List Prim := [.const rKc 69, .op .eq rT1 rQL rKc, .const rKc 4, .op .mul rT2 rT1 rKc, .op .sub d rKc rT2]
-  let c2 : List Prim := [.const rKc 349, .op .eq rT1 rQL rKc, .const rKc 3, .op .mul rT2 rT1 rKc, .op .sub d d rT2]
+  let c2 : List Prim := [.const rKc 181, .op .eq rT1 rQL rKc, .const rKc 3, .op .mul rT2 rT1 rKc, .op .sub d d rT2]
   let c3 : List Prim := [.const rKc 261, .op .eq rT1 rQL rKc, .const rKc 2, .op .mul rT2 rT1 rKc, .op .sub d d rT2]
   let c4 : List Prim := [.const rKc 64, .op .eq rT1 rQL rKc, .const rKc 256, .op .eq rT2 rQL rKc, .op .or rT1 rT1 rT2]
   let c5 : List Prim := [.const rKc 512, .op .eq rT2 rQL rKc, .op .or rT1 rT1 rT2,
@@ -985,13 +772,13 @@ private theorem tagPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {d : ℕ}
     · simp only [c1, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
   generalize runPrims c1 s.M = M1 at hM1 ⊢
   have hM2 : (runPrims c2 M1).size = M1.size ∧ Lvm.X.rd (runPrims c2 M1) rQL = v ∧
-      Lvm.X.rd (runPrims c2 M1) d = XOp.sub.eval (XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)) (XOp.mul.eval (XOp.eq.eval v 349) 3) := by
-    have h := tagSubStep_sem M1 (by rw [hM1.1]; exact hs) d hd_lt h1 h2 h3 h4 349 3
+      Lvm.X.rd (runPrims c2 M1) d = XOp.sub.eval (XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)) (XOp.mul.eval (XOp.eq.eval v 181) 3) := by
+    have h := tagSubStep_sem M1 (by rw [hM1.1]; exact hs) d hd_lt h1 h2 h3 h4 181 3
     rw [hM1.2.1, hM1.2.2] at h; exact h
   generalize runPrims c2 M1 = M2 at hM2 ⊢
   have hM3 : (runPrims c3 M2).size = M2.size ∧ Lvm.X.rd (runPrims c3 M2) rQL = v ∧
       Lvm.X.rd (runPrims c3 M2) d =
-        XOp.sub.eval (XOp.sub.eval (XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)) (XOp.mul.eval (XOp.eq.eval v 349) 3))
+        XOp.sub.eval (XOp.sub.eval (XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)) (XOp.mul.eval (XOp.eq.eval v 181) 3))
           (XOp.mul.eval (XOp.eq.eval v 261) 2) := by
     have h := tagSubStep_sem M2 (by rw [hM2.1, hM1.1]; exact hs) d hd_lt h1 h2 h3 h4 261 2
     rw [hM2.2.1, hM2.2.2] at h; exact h
@@ -1013,7 +800,7 @@ private theorem tagPs_sem (I : Array Word) (s : St) (hM : Inv s.M) {d : ℕ}
   have hs4 : regs ≤ M4.size := by rw [hM4.1]; exact hs3
   have hM5 : (runPrims c5 M4).size = M4.size ∧ Lvm.X.rd (runPrims c5 M4) rQL = v ∧
       Lvm.X.rd (runPrims c5 M4) d =
-        XOp.sub.eval (XOp.sub.eval (XOp.sub.eval (XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)) (XOp.mul.eval (XOp.eq.eval v 349) 3))
+        XOp.sub.eval (XOp.sub.eval (XOp.sub.eval (XOp.sub.eval 4 (XOp.mul.eval (XOp.eq.eval v 69) 4)) (XOp.mul.eval (XOp.eq.eval v 181) 3))
           (XOp.mul.eval (XOp.eq.eval v 261) 2))
           (XOp.or.eval (XOp.or.eval (XOp.or.eval (XOp.eq.eval v 64) (XOp.eq.eval v 256)) (XOp.eq.eval v 512)) (XOp.eq.eval v 1024)) := by
     simp only [regs] at hs4 hd_lt
@@ -1699,36 +1486,6 @@ theorem wf_idxIR4T (bX pL : ℕ) : WF (idxIR4T bX pL) := by
     rT1, rT2, rKc, rCW, rW2, rSrc, rDst, rI, rIE, rJ, rJE, rKk, rAd, rX, rY, rPa, rPb, rKa, rKb,
     rF, rG, rH, rCP, rNP, rCS, rNS, rV, rTa, rTb, rHa, rHb, rMkM, regs, cTmp, cOne]
 
-theorem outs_idxIR4T (bX pL t : ℕ) : outs (idxIR4T bX pL) t = 0 := by
-  simp [idxIR4T, walkIR4, walkPre4, walkBody, sortIR4T, sortPre4, passIR4T, passPre4, swapPs,
-    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs,
-    loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, outs]
-
-theorem hasOut_idxIR4T (bX pL : ℕ) : hasOut (idxIR4T bX pL) = false := by
-  simp [idxIR4T, walkIR4, walkPre4, walkBody, sortIR4T, sortPre4, passIR4T, passPre4, swapPs,
-    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs,
-    loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, hasOut]
-
-def idxIR4TSize : ℕ := sizeIR (idxIR4T 0 0)
-
-theorem sizeIR_idxIR4T_val (bX pL : ℕ) : sizeIR (idxIR4T bX pL) = idxIR4TSize := by
-  unfold idxIR4TSize
-  simp only [idxIR4T, walkIR4, walkPre4, walkBody, sortIR4T, sortPre4, passIR4T, passPre4, swapPs,
-    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs,
-    loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, sizeIR, blkSteps,
-    List.length_cons, List.length_nil, List.length_append]
-
-theorem sizeIR_idxIR4T_le (bX pL : ℕ) : sizeIR (idxIR4T bX pL) ≤ 800 := by
-  rw [sizeIR_idxIR4T_val]; decide +kernel
-
-theorem cost_idxIR4T (bX pL t : ℕ) : cost (idxIR4T bX pL) t ≤ 2592 + t / 5 * 38000 := by
-  simp only [idxIR4T, walkIR4, walkPre4, walkBody, sortIR4T, sortPre4, passIR4T, passPre4, swapPs,
-    stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, mchgMaskPs, mchgMask2Ps, tagPs,
-    loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAt, cost, blkSteps,
-    List.length_cons, List.length_nil, List.length_append, Aff.eval, Nat.one_mul]
-  norm_num
-  (clear * - t; omega)
-
 private theorem noLoopT_stepIRT : NoLoopT stepIRT := by
   simp [stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg, loadHdrIR,
     cmpWord, aposIR, NoLoopT]
@@ -2062,9 +1819,6 @@ def sortIR4TDyn (bX pLAddr : ℕ) : XIR :=
 /-- Dynamic-`pL` tagged log index (`idxIR4TDyn`), reading `pL` from `M[pLAddr]`. -/
 def idxIR4TDyn (bX pLAddr : ℕ) : XIR := .seq (walkIR4Dyn bX pLAddr) (sortIR4TDyn bX pLAddr)
 
-theorem wf_readAtDyn (d pLAddr : ℕ) (hd : 4 ≤ d) : WF (readAtDyn d pLAddr) := by
-  simp +decide [readAtDyn, WF, Prim.dst, rA, hd]
-
 theorem wf_idxIR4TDyn (bX pLAddr : ℕ) : WF (idxIR4TDyn bX pLAddr) := by
   simp +decide [idxIR4TDyn, walkIR4Dyn, walkPre4Dyn, walkBody, sortIR4TDyn, sortPre4Dyn,
     passIR4TDyn, passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT,
@@ -2072,11 +1826,6 @@ theorem wf_idxIR4TDyn (bX pLAddr : ℕ) : WF (idxIR4TDyn bX pLAddr) := by
     WF, Writes, Prim.dst, rA, rN, rP, rXA, rQL, rT1, rT2, rKc, rCW, rW2, rSrc, rDst, rI, rIE, rJ,
     rJE, rKk, rAd, rX, rY, rPa, rPb, rKa, rKb, rF, rG, rH, rCP, rNP, rCS, rNS, rV, rTa, rTb,
     rHa, rHb, rMkM, regs, cTmp, cOne]
-
-theorem outs_idxIR4TDyn (bX pLAddr t : ℕ) : outs (idxIR4TDyn bX pLAddr) t = 0 := by
-  simp [idxIR4TDyn, walkIR4Dyn, walkPre4Dyn, walkBody, sortIR4TDyn, sortPre4Dyn, passIR4TDyn,
-    passPre4Dyn, swapPs, stepIRT, blockIR, flagsIR, chooseIRT, advIR, tailIR, cmpIRT, cmpWord3Mchg, cmpWord2Mchg,
-    mchgMaskPs, mchgMask2Ps, tagPs, loadHdrIR, cmpWord, aposIR, ceil8Ps, minPs, readAtDyn, outs]
 
 theorem hasOut_idxIR4TDyn (bX pLAddr : ℕ) : hasOut (idxIR4TDyn bX pLAddr) = false := by
   simp [idxIR4TDyn, walkIR4Dyn, walkPre4Dyn, walkBody, sortIR4TDyn, sortPre4Dyn, passIR4TDyn,
@@ -2527,7 +2276,7 @@ def ansLtMchgBody : XIR :=
 def tagLtMchgPs : ℕ → List Prim
   | 0 => [.const rF 0]
   | 1 => [.const rKc 69, .op .eq rF rQL rKc]
-  | _ => [.const rKc 69, .op .eq rF rQL rKc, .const rKc 349, .op .eq rG rQL rKc, .op .or rF rF rG]
+  | _ => [.const rKc 69, .op .eq rF rQL rKc, .const rKc 181, .op .eq rG rQL rKc, .op .or rF rF rG]
 
 def ansLtMchgIR (st : ℕ) : XIR :=
   .seq (.input rQL rX)
@@ -2557,7 +2306,7 @@ def foundMchgIR (st bX : ℕ) : XIR :=
                       (.seq (.blk (mchgMaskPs rKa rHa))
                         (.blk [.op .eq rH rKa rQ3, .op .and rFd rFd rH]))))))))))))))))
 
-/-- Dynamic-`pL` MCHG lookup (`st ∈ {0, 1, 2}`: `0 = 69 B`, `1 = 349 B`, `2 = 261 B`),
+/-- Dynamic-`pL` MCHG lookup (`st ∈ {0, 1, 2}`: `0 = 69 B`, `1 = 181 B`, `2 = 261 B`),
 searching `(st, rHdr, rQ0..rQ3)` and checking commit-freeze `rX < crSep`.
 Hoists `mchgMaskRegPs rHdr` once before the 64-step binary search (`-1,449` steps/lookup!). -/
 def lookMchgDyn (st bX pLAddr : ℕ) : XIR :=
@@ -2586,14 +2335,6 @@ theorem lo_bsBodyMchg (st bX : ℕ) : Lo (bsBodyMchg st bX) := by
     simp +decide [bsBodyMchg, ansLtMchgIR, ansLtMchgBody, tagLtMchgPs, aposIR, ceil8Ps,
       cmpTWord2Mchg, cmpTWord, Lo, Prim.dst, regs, rKc, rHf, rMd, rAd, rX, rQL, rT1, rT2, rPa, rHa, rKa,
       rF, rG, rH, rLo, rLn]
-
-theorem wf_foundMchgIR (st bX : ℕ) : WF (foundMchgIR st bX) := by
-  simp +decide [foundMchgIR, aposIR, ceil8Ps, eqTWord, mchgMask2Ps, mchgMaskPs, mchgMaskRegPs, WF, Prim.dst,
-    rKc, rAd, rX, rQL, rT1, rT2, rPa, rHa, rFd, rH, rKa, rMkM]
-
-theorem lo_foundMchgIR (st bX : ℕ) : Lo (foundMchgIR st bX) := by
-  simp +decide [foundMchgIR, aposIR, ceil8Ps, eqTWord, mchgMask2Ps, mchgMaskPs, mchgMaskRegPs, Lo, Prim.dst, regs,
-    rKc, rAd, rX, rQL, rT1, rT2, rPa, rHa, rFd, rH, rKa, rMkM]
 
 theorem wf_lookMchgDyn (st bX pLAddr : ℕ) : WF (lookMchgDyn st bX pLAddr) := by
   match st with
@@ -2631,12 +2372,6 @@ theorem noLoopT_lookMchgDyn (st bX pLAddr : ℕ) : NoLoopT (lookMchgDyn st bX pL
   | 0 | 1 | _ + 2 =>
     simp [lookMchgDyn, lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody,
       foundMchgIR, aposIR, eqTWord, cmpTWord2Mchg, cmpTWord, NoLoopT]
-
-theorem outs_lookMchgDyn (st bX pLAddr t : ℕ) : outs (lookMchgDyn st bX pLAddr) t = 0 := by
-  match st with
-  | 0 | 1 | _ + 2 =>
-    simp [lookMchgDyn, lookPre4Dyn, readAtDyn, bsBodyMchg, ansLtMchgIR, ansLtMchgBody,
-      foundMchgIR, aposIR, eqTWord, cmpTWord2Mchg, cmpTWord, outs]
 
 theorem hasOut_lookMchgDyn (st bX pLAddr : ℕ) : hasOut (lookMchgDyn st bX pLAddr) = false := by
   match st with
@@ -2920,7 +2655,7 @@ private theorem ansLtMchgIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {st : �
       exact decide_eq_decide.mpr hiff
     · simp only [tagLtMchgPs, semXIR, runPrims, List.foldl, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; simp only [hQL1, eq_bW, bW_or]
       congr 1
-      have hiff : (v = 69 ∨ v = 349) ↔ sortTagW v < toWord 2 := by
+      have hiff : (v = 69 ∨ v = 181) ↔ sortTagW v < toWord 2 := by
         rw [hlt_iff, show sortTagLen v.toNat < 2 ↔ sortTagLen v.toNat = 0 ∨ sortTagLen v.toNat = 1 by omega,
           sortTagLen_eq_mchg (st := 0) (by decide), sortTagLen_eq_mchg (st := 1) (by decide)]
         simp only [targetLenMchg]
@@ -2929,7 +2664,7 @@ private theorem ansLtMchgIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {st : �
         · rintro (h | h)
           · exact .inl (word_eq_of_toNat (by decide) h)
           · exact .inr (word_eq_of_toNat (by decide) h)
-      by_cases h1 : v = 69 <;> by_cases h2 : v = 349
+      by_cases h1 : v = 69 <;> by_cases h2 : v = 181
       · rw [decide_eq_true h1, decide_eq_true h2, decide_eq_true (hiff.mp (.inl h1))]; rfl
       · rw [decide_eq_true h1, decide_eq_false h2, decide_eq_true (hiff.mp (.inl h1))]; rfl
       · rw [decide_eq_false h1, decide_eq_true h2, decide_eq_true (hiff.mp (.inr h2))]; rfl

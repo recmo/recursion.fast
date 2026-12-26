@@ -17,7 +17,6 @@ section ScopeLvm6KProg
 -- (`FORMAT6.md` §4, §6.2 rows 1–10, §6.3), in season 1's DSL at `E2`. Frozen with `Lvm6KStmt`
 -- (`docs/lvm6/stages/K1-keccak.md`).
 
-
 /-!
 # The v6 Keccak programs (tree batch and sponge core)
 
@@ -87,16 +86,6 @@ def gPoint (g n : ℕ) : VerifierProgram (List E2) :=
   e2Sample g >>= fun c ↦ dDraws n >>= fun cs ↦ pure (c :: cs)
 
 /-! ## The layers (zero-midstate `16:1` packed RMFE `D = 24, S = 1`, `Shape.tape`, normalized, no separator) -/
-
-/-- The verifier's `iota` term for zero-midstate `D = 24, S = 1` (generalized in `rc`). -/
-def iotaGT {F : Type} [Field F] (step : ℕ) (rc : UInt64 → F) : F :=
-  rc (Lvm.keccakRC.getD (23 - step) 0)
-
-/-- The verifier's `iota` term on a `KClaim F` (zero-midstate `D = 24, S = 1`). -/
-def iotaST {F : Type} [Field F] (step : ℕ) (claim : KClaim F) : F :=
-  iotaGT step fun c ↦
-    sumF ((List.range 64).filterMap fun z ↦
-      if c.toNat.testBit z then some (claim.weights.getD z 0) else none)
 
 /-- The `16:1` packed RMFE first claim for zero-midstate `D = 24, S = 1` (`Shape.tape`):
 `mu = eq(inst.take 4)`, `point = inst.drop 4`, output lanes weighted by `r_lane`. -/
@@ -248,8 +237,6 @@ section ScopeLvmQEqKeccakAlgG
 -- New for lvm2 E2F (E2F-QH4): the Keccak GKR verifier's weight algebra (`LvmQEqKeccakAlg`…`Alg4`) over a field
 -- parameter `F`, on `V`'s generic definitions (`LvmE2VBase`, `LvmE2VProg`), for the circuit at `E2` and `E3`.
 
-
-
 /-!
 # The Keccak weight algebra over a field
 
@@ -349,13 +336,6 @@ def rcBitG (rc : UInt64) (i : ℕ) : F := if rc.toNat.testBit (iotaPos i) then 1
 /-- The iota sum on weights `W`: `Σ_{z ∈ bits(rc)} W(z)` (`iotaF`). -/
 def iotaFG (rc : UInt64) (W : List F) : F :=
   sumF ((List.range 64).filterMap fun z => if rc.toNat.testBit z then some (W.getD z 0) else none)
-
-/-- The first claim's weights: lane `ℓ`'s weight times `g^z` (`firstW` at `g = x`). -/
-def firstWG (g : F) (lanes : List F) : List F :=
-  (List.range keccakBits).map fun j => lanes.getD (j / 64) 0 * g ^ (j % 64)
-
-/-- `Π_t (1 + b_t·(1 + g^(2^t)))` (`indexMle` at `g = x`). -/
-def indexProdG (g : F) (b : List F) : F := ∏ t ∈ range b.length, (1 + b.getD t 0 * (1 + g ^ (2 ^ t)))
 
 /-! ## Product weights through the transpose: `lane_dotG` -/
 
@@ -608,182 +588,6 @@ theorem lt_flipG (A : ℕ → F) (B : List F) {i : ℕ} (hi : i < 7) :
   rw [sumF_map_range]
   simp only [ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_range, iotaPos_ltG hi, if_true]
 
-/-- **The iota term on transposed product weights**, for every round constant. -/
-theorem iota_flipsG {rc : UInt64} (hrc : rc ∈ keccakRC) (A : ℕ → F) (B : List F) :
-    iotaFG rc (linearTransposeF (prodWG A B)) =
-      sumF ((List.range 7).map fun i => rcBitG rc i * flipFormG B A i) := by
-  rw [iotaF_reduceG hrc, List.map_congr_left (fun i hi => by rw [lt_flipG A B (List.mem_range.mp hi)])]
-
-/-! ## The first claim: weights `lanes ⊗ g^z` -/
-
-theorem firstWG_getD (g : F) (lanes : List F) {l z : ℕ} (hl : l < 25) (hz : z < 64) :
-    (firstWG g lanes).getD (64 * l + z) 0 = lanes.getD l 0 * g ^ z := by
-  have h : 64 * l + z < 1600 := by (clear * - l z hl hz; omega)
-  simp only [firstWG, keccakBits, List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_range h, Option.map_some, Option.getD_some]
-  rw [show (64 * l + z) / 64 = l by (clear * - l z hz; omega), show (64 * l + z) % 64 = z by (clear * - l z hz; omega)]
-
-theorem firstWG_length (g : F) (lanes : List F) : (firstWG g lanes).length = 1600 := by
-  simp [firstWG, keccakBits]
-
-/-- `Σ_{z<2^n} eq(β, z)·g^z = Π_t ((1 + β_t) + β_t·g^(2^t))` (product formula). -/
-theorem sum_eqProd_powG (β : ℕ → F) (g : F) : ∀ n : ℕ,
-    ∑ z ∈ range (2 ^ n), (∏ t ∈ range n, (if z.testBit t then β t else 1 + β t)) * g ^ z =
-      ∏ t ∈ range n, ((1 + β t) + β t * g ^ (2 ^ t))
-  | 0 => by simp
-  | n + 1 => by
-    have h1 : ∑ z ∈ range (2 ^ n), (∏ t ∈ range (n + 1), (if z.testBit t then β t else 1 + β t)) * g ^ z =
-        ∑ z ∈ range (2 ^ n), (∏ t ∈ range n, (if z.testBit t then β t else 1 + β t)) * g ^ z * (1 + β n) := by
-      refine Finset.sum_congr rfl fun z hz => ?_
-      have hz' := Finset.mem_range.mp hz
-      rw [Finset.prod_range_succ, Nat.testBit_lt_two_pow hz']
-      simp only [Bool.false_eq_true, ite_false]
-      ring
-    have h2 : ∑ z ∈ range (2 ^ n),
-        (∏ t ∈ range (n + 1), (if (2 ^ n + z).testBit t then β t else 1 + β t)) * g ^ (2 ^ n + z) =
-        ∑ z ∈ range (2 ^ n), (∏ t ∈ range n, (if z.testBit t then β t else 1 + β t)) * g ^ z *
-          (β n * g ^ (2 ^ n)) := by
-      refine Finset.sum_congr rfl fun z hz => ?_
-      have hz' := Finset.mem_range.mp hz
-      rw [Finset.prod_range_succ, Nat.testBit_two_pow_add_eq, Nat.testBit_lt_two_pow hz', pow_add]
-      simp only [Bool.not_false, ite_true]
-      rw [Finset.prod_congr rfl (fun t ht => by rw [Nat.testBit_two_pow_add_gt (Finset.mem_range.mp ht)])]
-      ring
-    rw [pow_succ, show 2 ^ n * 2 = 2 ^ n + 2 ^ n by ring, Finset.sum_range_add, h1, h2,
-      Finset.prod_range_succ, ← sum_eqProd_powG β g n, ← Finset.sum_mul, ← Finset.sum_mul, ← mul_add]
-
-/-- `Σ_z eq(b, z)·g^z = indexProd g b` for a six-point. -/
-theorem sum_eq_gen_powG (g : F) {b : List F} (hb : b.length = 6) :
-    ∑ z ∈ range 64, eqAtG b z * g ^ z = indexProdG g b := by
-  rw [Finset.sum_congr rfl (fun z hz => by
-    rw [eqAtG_prod b (by rw [hb]; exact Finset.mem_range.mp hz)])]
-  unfold eqProdG indexProdG
-  rw [hb, show (64 : ℕ) = 2 ^ 6 from rfl, sum_eqProd_powG (fun t => b.getD t 0) g 6]
-  refine Finset.prod_congr rfl fun t _ => by ring
-
-/-- **The first claim's final-check weight**: `(Σ_ℓ f(ℓ)·lanes(ℓ))·indexProd g b`. -/
-theorem weighted_firstG (g : F) (f lanes b : List F) (hb : b.length = 6) :
-    weightedFG f (eqKernelF b) (firstWG g lanes) =
-      sumF ((List.range 25).map fun l => f.getD l 0 * lanes.getD l 0) * indexProdG g b := by
-  unfold weightedFG
-  rw [sumF_map_range, sumF_map_range, Finset.sum_mul, ← sum_eq_gen_powG g hb]
-  refine Finset.sum_congr rfl fun l hl => ?_
-  rw [sumF_map_range, Finset.mul_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun z hz => ?_
-  rw [firstWG_getD g lanes (Finset.mem_range.mp hl) (Finset.mem_range.mp hz)]
-  unfold eqAtG
-  ring
-
-/-- **The first claim's iota term**, per bit: `Σ_i rcBit_i · lanes(0)·g^(2^i−1)`. -/
-theorem iota_firstG (g : F) {rc : UInt64} (hrc : rc ∈ keccakRC) (lanes : List F) :
-    iotaFG rc (firstWG g lanes) =
-      sumF ((List.range 7).map fun i => rcBitG rc i * (lanes.getD 0 0 * g ^ iotaPos i)) := by
-  rw [iotaF_reduceG hrc]
-  refine congrArg sumF (List.map_congr_left (fun i hi => ?_))
-  have h := firstWG_getD g lanes (l := 0) (by decide) (iotaPos_ltG (List.mem_range.mp hi))
-  rw [Nat.mul_zero, Nat.zero_add] at h
-  rw [h]
-
-/-! ## The openings (`slotWeightsF` folded by `foldRowsF`) -/
-
-/-- The folded slot weights at column `z`. -/
-theorem open_fold_getDG (logSteps : ℕ) (claim : KClaim F) (first count : ℕ) (hfc : first + count ≤ 2)
-    {slot : List F} (hs : slot.length = 6) {z : ℕ} (hz : z < 64) :
-    (foldRowsF slot (slotWeightsF logSteps claim first count)).getD z 0 =
-      ∑ o ∈ range 64, eqAtG slot o *
-        slotWtF (eqKernelF (claim.point.drop (logSteps - 4))) claim.weights first count o z := by
-  obtain ⟨-, -, h3⟩ := foldAllF_eq slot (slotWeightsF logSteps claim first count)
-    (by rw [slotWeightsF_length _ _ _ _ hfc, hs]; rfl)
-    (fun o ho => slotWeightsF_row_length _ _ _ _ hfc (by rwa [slotWeightsF_length _ _ _ _ hfc] at ho))
-  rw [foldRowsF_eq, h3 z hz, hs, show (2 : ℕ) ^ 6 = 64 from rfl]
-  refine Finset.sum_congr rfl fun o ho => ?_
-  have ho' := Finset.mem_range.mp ho
-  rw [slotWeightsF_getD _ _ _ _ hfc ho', eqAtG, eqKernelF_getD, ite_eq_left (by rw [hs]; exact ho')]
-
-theorem fold_lengthG (logSteps : ℕ) (claim : KClaim F) (first count : ℕ) (hfc : first + count ≤ 2)
-    {slot : List F} (hs : slot.length = 6) :
-    (foldRowsF slot (slotWeightsF logSteps claim first count)).length = 64 :=
-  (foldAllF_eq slot (slotWeightsF logSteps claim first count)
-    (by rw [slotWeightsF_length _ _ _ _ hfc, hs]; rfl)
-    (fun o ho => slotWeightsF_row_length _ _ _ _ hfc (by rwa [slotWeightsF_length _ _ _ _ hfc] at ho))).2.1
-
-/-- **The committed outputs' opening** (`first = 1`, `count = 1`): column `0` of the fold. -/
-theorem open_committedG (logSteps : ℕ) (claim : KClaim F) {slot : List F} (hs : slot.length = 6) :
-    (foldRowsF slot (slotWeightsF logSteps claim 1 1)).getD 0 0 =
-      sumF ((List.range 25).map fun l => eqAtG slot (25 + l) *
-        (eqKernelF (claim.point.drop (logSteps - 4))).getD 0 0 * claim.weights.getD (64 * l) 0) := by
-  rw [open_fold_getDG _ _ _ _ (by decide) hs (by decide), sumF_map_range,
-    show (64 : ℕ) = 25 + (25 + 14) from rfl, Finset.sum_range_add, Finset.sum_range_add]
-  have h0 : ∑ o ∈ range 25, eqAtG slot o *
-      slotWtF (eqKernelF (claim.point.drop (logSteps - 4))) claim.weights 1 1 o 0 = 0 :=
-    Finset.sum_eq_zero fun o ho => by
-      rw [slotWtF, if_neg (by have := Finset.mem_range.mp ho; (clear * - o F slot this; omega)), mul_zero]
-  have h2 : ∑ k ∈ range 14, eqAtG slot (25 + (25 + k)) *
-      slotWtF (eqKernelF (claim.point.drop (logSteps - 4))) claim.weights 1 1 (25 + (25 + k)) 0 = 0 :=
-    Finset.sum_eq_zero fun k _ => by rw [slotWtF, if_neg (by (clear * - k F slot; omega)), mul_zero]
-  rw [h0, h2, zero_add, add_zero]
-  refine Finset.sum_congr rfl fun l hl => ?_
-  have hl' := Finset.mem_range.mp hl
-  rw [slotWtF, if_pos (by (clear * - l F slot hl'; omega)), show (25 + l) / 25 - 1 = 0 by (clear * - l F slot hl'; omega), show (25 + l) % 25 = l by (clear * - l F slot hl'; omega),
-    Nat.add_zero, mul_assoc]
-
-theorem dotF_eq_sumG {l r : List F} (hl : l.length = 64) (hr : r.length = 64) :
-    dotF l r = ∑ z ∈ range 64, l.getD z 0 * r.getD z 0 := by
-  rw [dotF_eq _ _ (by rw [hl, hr]), hl]
-
-/-- **The inputs' opening** (`first = 0`, `count = 2`): the fold against the 64 slices. -/
-theorem open_inputG (logSteps : ℕ) (claim : KClaim F) {slot slices : List F} (hs : slot.length = 6)
-    (hsl : slices.length = 64) :
-    dotF (foldRowsF slot (slotWeightsF logSteps claim 0 2)) slices =
-      sumF ((List.range 2).map fun s => sumF ((List.range 25).map fun l =>
-        eqAtG slot (25 * s + l) * (eqKernelF (claim.point.drop (logSteps - 4))).getD s 0 *
-          sumF ((List.range 64).map fun z => slices.getD z 0 * claim.weights.getD (64 * l + z) 0))) := by
-  rw [dotF_eq_sumG (fold_lengthG _ _ _ _ (by decide) hs) hsl]
-  rw [Finset.sum_congr rfl (fun z hz => by
-    rw [open_fold_getDG _ _ _ _ (by decide) hs (Finset.mem_range.mp hz), Finset.sum_mul]),
-    Finset.sum_comm, show (64 : ℕ) = 2 * 25 + 14 from rfl, Finset.sum_range_add]
-  have h2 : ∑ k ∈ range 14, ∑ z ∈ range 64, eqAtG slot (2 * 25 + k) *
-      slotWtF (eqKernelF (claim.point.drop (logSteps - 4))) claim.weights 0 2 (2 * 25 + k) z *
-        slices.getD z 0 = 0 :=
-    Finset.sum_eq_zero fun k _ => Finset.sum_eq_zero fun z _ => by
-      rw [slotWtF, if_neg (by (clear * - k z F slot slices; omega)), mul_zero, zero_mul]
-  rw [h2, add_zero, sum_range_mulB, sumF_map_range]
-  refine Finset.sum_congr rfl fun s hs' => ?_
-  rw [sumF_map_range]
-  refine Finset.sum_congr rfl fun l hl => ?_
-  have hs2 := Finset.mem_range.mp hs'
-  have hl' := Finset.mem_range.mp hl
-  rw [sumF_map_range, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun z hz => ?_
-  have hz' := Finset.mem_range.mp hz
-  rw [slotWtF, if_pos (by (clear * - s l z F slot slices hs2 hl' hz'; omega)), show (25 * s + l) / 25 - 0 = s by (clear * - s l F slot slices hs2 hl' z; omega),
-    show (25 * s + l) % 25 = l by (clear * - s l F slot slices hl' z; omega)]
-  ring
-
-/-- The inputs' opening on transposed product weights: lane forms against the slices. -/
-theorem open_input_ltG (logSteps : ℕ) (claim : KClaim F) (A : ℕ → F) (B : List F)
-    (hw : claim.weights = linearTransposeF (prodWG A B)) {slot slices : List F}
-    (hs : slot.length = 6) (hsl : slices.length = 64) :
-    dotF (foldRowsF slot (slotWeightsF logSteps claim 0 2)) slices =
-      sumF ((List.range 2).map fun s => sumF ((List.range 25).map fun l =>
-        eqAtG slot (25 * s + l) * (eqKernelF (claim.point.drop (logSteps - 4))).getD s 0 *
-          laneFormF B (rotSumG (fun z => slices.getD z 0) A) l)) := by
-  rw [open_inputG logSteps claim hs hsl, hw]
-  refine congrArg sumF (List.map_congr_left fun s _ => congrArg sumF (List.map_congr_left fun l hl => ?_))
-  rw [lane_dotG A (fun z => slices.getD z 0) B (List.mem_range.mp hl)]
-
-/-- The committed outputs' opening on the first claim's weights (`lanes ⊗ g^z`, slice `0`). -/
-theorem open_committed_firstG (g : F) (logSteps : ℕ) (claim : KClaim F) (lanes : List F)
-    (hw : claim.weights = firstWG g lanes) {slot : List F} (hs : slot.length = 6) :
-    (foldRowsF slot (slotWeightsF logSteps claim 1 1)).getD 0 0 =
-      sumF ((List.range 25).map fun l => eqAtG slot (25 + l) *
-        (eqKernelF (claim.point.drop (logSteps - 4))).getD 0 0 * lanes.getD l 0) := by
-  rw [open_committedG logSteps claim hs, hw]
-  refine congrArg sumF (List.map_congr_left fun l hl => ?_)
-  have h := firstWG_getD g lanes (List.mem_range.mp hl) (z := 0) (by decide)
-  rw [Nat.add_zero] at h
-  rw [h, pow_zero, mul_one]
-
 end
 
 end Lvm.Q1
@@ -794,11 +598,6 @@ section ScopeLvmE2VKS
 -- New for lvm2 S1 (E2-F, E2F-V), E2AC-DES §6 statement 7 (`ksSpecE2`, `ksLinkSpecE2`): the `KS` phase (the
 -- Keccak reduction with all 25 lanes tied, `12 × 2`) and the `KS` sponge link at `E2`. Kept in its own module:
 -- under the 24 h rule KS may stay at `E3` (S2GF `--no-ks`), and then this module leaves the build.
-
-
-
-
-
 
 /-!
 # `KS` and its link at `E2`
@@ -832,28 +631,6 @@ open Lvm.ASM (εS)
 open Finset
 open scoped ENNReal
 
-/-! ## The claims at `E2` -/
-
-/-- A column claim on the `KS` column holds (`colTrue`): its multilinear extension at the point. -/
-def colTrueE2 (h : ℕ) (col : ℕ → K) (c : ColClaimE2) : Prop :=
-  c.column = qkeccak ∧ c.point.length = h + 6 ∧ c.value = stepMleF (h + 6) c.point col
-
-/-- The tied lanes' word claims at `r` (`TiedTrue`). -/
-def TiedTrueE2 (h nt : ℕ) (Y : ℕ → ℕ → K) (r v : List E2) : Prop :=
-  ∀ l < nt, stepMleF h r (Y l) = v.getD l 0
-
-/-- The claims the `KS` caller leaves (`CallerClaims`). -/
-def CallerClaimsE2 (h nt : ℕ) (qk : ℕ → K) (Y : ℕ → ℕ → K) (co : CallerOutE2) : Prop :=
-  RowColTrue (h + 6) qk co.2.2.2 ∧ (∀ c ∈ co.2.2.1.1, colTrueE2 h qk c) ∧ TiedTrueE2 h nt Y co.1 co.2.1
-
-/-- **The four combined claims** at `ρ'` (`KsClaims`). -/
-def KsClaimsE2 (hk xl : ℕ) (ks : ℕ → K) (Y M X : ℕ → ℕ → K) (lam rho' vals : List E2) : Prop :=
-  vals.getD 0 0 = ∑ l ∈ range 25, eqAtF lam l * stepMleF hk rho' (fun x ↦ Y x l) ∧
-  vals.getD 1 0 = ∑ l ∈ range 25, eqAtF lam l * stepMleF hk rho' (fun x ↦ ks (x + 2 ^ hk * l)) ∧
-  vals.getD 2 0 = ∑ l ∈ range 17, eqAtF lam l *
-    ∑ x ∈ range (ksSplitN hk xl), eqAtF rho' x * kF (M x l) ∧
-  vals.getD 3 0 = ∑ l ∈ range 17, eqAtF lam l * stepMleF xl (rho'.take xl) (fun x ↦ X x l)
-
 /-! ## The `KS` link's algebra over `F` (`LvmSpongeTableLink`) -/
 
 section KSAlg
@@ -863,9 +640,6 @@ variable {F : Type} [Field F] [Algebra K F] [CharP F 2]
 omit [Algebra K F] [CharP F 2] in
 theorem prodF_eq_prod (l : List F) : prodF l = l.prod := by
   unfold prodF; rw [List.prod_eq_foldl]
-
-omit [Algebra K F] [CharP F 2] in
-theorem eqEvalF_nil : eqEvalF ([] : List F) [] = 1 := rfl
 
 omit [Algebra K F] [CharP F 2] in
 theorem eqEvalF_cons (a b : F) (x y : List F) :
@@ -1129,74 +903,7 @@ theorem FksF_end (hxl : xl ≤ hk) (hnd : rows.Nodup) (hrows : ∀ i ∈ rows, 1
 
 end KSAlg
 
-/-! ## Statement 7: `KS` and its link -/
-
 variable {β : Type} {C : List Ev → Set β} [Finite β] {T : ℝ≥0∞}
-
-/-- **Statement 7 (`ksSpecE2`)**: the `KS` Keccak phase with caller claims at `E2` (`callerSpec` with
-`nt` tied lanes), at `L₀ = 1`: from doom of "the region is valid, the tied lanes are the
-permutation's output, and `R`" to doom of "the row claim on the column, the committed outputs'
-word claims, the tied lanes' word claims at `r`, and `R`". Lead `0`; every ground group `≤ εS`; the
-row switch's group with the follower's `T`. -/
-theorem ksSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (P nt : ℕ) (hnt : nt ≤ 25)
-    (qk : β → ℕ → K) (Y : β → ℕ → ℕ → K) (R : β → Prop)
-    (hrT : (∑ _i ∈ range 7, errE 1) + T ≤ εS) :
-    Nonempty (Spec (callerProgE2 (P + 4))
-      (Doomed C (fun q ↦ RegionValid (P + 4) (qk q) ∧ OutRel (P + 4) nt (qk q) (Y q) ∧ R q))
-      (fun out hist ↦ out.1.length = P + 4 ∧ out.2.1.length = 25 ∧
-        Doomed C (fun q ↦ CallerClaimsE2 (P + 4) nt (qk q) (Y q) out ∧ R q) hist) εS 0 T) := by
-  refine ⟨(callerSpecV hst hcard P nt hnt qk Y R (by simpa using hrT)).mono (fun _ h ↦ h)
-    (fun out _ ⟨h1, h2, hd⟩ ↦ ⟨h1, h2, Doomed.mono hd fun q ⟨⟨hrow, hcol, htied⟩, hR⟩ ↦
-      ⟨hrow, hcol, htied, hR⟩⟩) le_rfl le_rfl le_rfl⟩
-
-/-- **Statement 7 (`ksLinkSpecE2`)**: the `KS` sponge link at `E2` (`ksLinkSpec`), at `L₀ = 1`: from
-doom of the sponge link and `R` to doom of the four combined claims at `ρ'` and `R`. Lead `0`; the
-coordinates `c = 1`, the shift rounds `c = 2`, the follower's `T` after the four scalars. -/
-theorem ksLinkSpecE2 (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (hk xl : ℕ)
-    (hxl : xl ≤ hk) (rows : List ℕ) (hnd : rows.Nodup)
-    (hrows : ∀ i ∈ rows, 1 ≤ i ∧ i < 2 ^ hk) (ks : β → ℕ → K) (Y M X : β → ℕ → ℕ → K)
-    (R : β → Prop) (hT : T ≤ εS) :
-    Nonempty (Spec (ksLinkProgE2 hk xl rows)
-      (Doomed C (fun q ↦ SpongeLink hk rows (ks q) (Y q) (ksMsg (ksSplitN hk xl) (M q) (X q)) ∧ R q))
-      (fun out hist ↦ out.2.1.1.length = hk ∧ Doomed C (fun q ↦
-        KsClaimsE2 hk xl (ks q) (Y q) (M q) (X q) (out.1.drop hk) out.2.1.1 out.2.2 ∧ R q) hist)
-      εS 0 T) := by
-  have h0 : 0 ∉ rows := fun h ↦ by have := hrows 0 h; omega
-  have hz1 : ((1 : ℕ) : ℝ≥0∞) * errG gC1 1 + 0 ≤ εS := by
-    rw [add_zero, errG_grpEpsE]; exact table_arch7_εS.1
-  have hs2 : ((1 : ℕ) : ℝ≥0∞) * errG gC2 2 + 0 ≤ εS := by
-    rw [add_zero, errG_grpEpsE]; exact table_arch7_εS.2.1
-  exact ⟨((zeroSpecE2 (T := 0) hst hcard (g := gC1) (by norm_num)
-      (fun q ↦ ksDeltaF hk xl rows (ks q) (Y q) (M q) (X q)) R (n := hk + 5) (m := hk + 4)
-      le_rfl hz1).mono
-    (fun hist (hd : Doomed C (fun q ↦ SpongeLink hk rows (ks q) (Y q)
-        (ksMsg (ksSplitN hk xl) (M q) (X q)) ∧ R q) hist) ↦ Doomed.mono hd fun q ⟨hz, hR⟩ ↦
-      ⟨spongeLink_of_zeroF hk xl rows (ks q) (Y q) (M q) (X q) hz, hR⟩)
-    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun kchal ↦
-  if hc : kchal.length = hk + 5 then
-    ((sumcheckGSpec (T := 0) hst hcard R
-        (FksF_plain hk xl rows (kchal.drop hk) ks Y M X (kchal.take hk)) (count := 3)
-        (by norm_num) (by norm_num) (g := gC2) (by norm_num) hs2 hk [] 0 (by simp)).mono
-      (fun _ (hd : kchal.length = hk + 4 + 1 ∧ Doomed C (fun q ↦
-          ZeroOnF (ksDeltaF hk xl rows (ks q) (Y q) (M q) (X q)) kchal (hk + 5) ∧ R q) _) ↦
-        Doomed.mono hd.2 fun q ⟨hcl, hR⟩ ↦
-          ⟨ks_zero_of_claimF hk xl rows (ks q) (Y q) (M q) (X q) h0
-            (fun i hi ↦ (hrows i hi).2) hc hcl, hR⟩)
-      (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun kshift ↦
-    if hs : kshift.1.length = hk then
-      ((e2ReadsSpec (T := T) hst
-          (fun q ↦ kshift.2 = FksF hk xl rows (ks q) (Y q) (M q) (X q) (kchal.drop hk)
-            (kchal.take hk) ([] ++ kshift.1) ∧ R q) hT 3).mono
-        (fun _ hd ↦ hd.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl).bind' fun vals ↦
-      (Spec.require (Post := fun _ hist ↦ Doomed C (fun q ↦
-          KsClaimsE2 hk xl (ks q) (Y q) (M q) (X q) (kchal.drop hk) kshift.1 vals ∧ R q) hist)
-        (fun _ hd hcond ↦ Doomed.mono hd.2 fun q ⟨⟨h1, h2', h3, h4⟩, hR⟩ ↦ ⟨by
-          rw [List.nil_append, FksF_end hk xl rows (ks q) (Y q) (M q) (X q) _ hxl hnd hrows
-            (by simp [hc]) hs, hcond, h1, h2', h3, h4], hR⟩)).bind' fun _ ↦
-      (Spec.ret (kchal, kshift, vals)).mono (fun _ hd ↦ ⟨hs, hd⟩) (fun _ _ h ↦ h) le_rfl
-        le_rfl le_rfl
-    else Spec.dead.mono (fun _ hd ↦ hs hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-  else Spec.dead.mono (fun _ hd ↦ hc hd.1) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl⟩
 
 end Lvm.E2V
 
@@ -1206,9 +913,6 @@ section ScopeLvmWiringXF
 -- New for lvm2 E2-FT (E2F-C): the fast twins of statement 13's cache (`cacheWX`) and its check (`PhiCacheX.okB`) on
 -- roll 11's array caches (`K.FLF`: the layout's words and slots, the writer counts), as roll 11's `cacheT20` /
 -- `termsChecked`: the entries of the twin `e2` rows read through `FLF`, not through `Lay`'s list scans.
-
-
-
 
 /-!
 # The coordinate-split cache, fast
@@ -1294,39 +998,6 @@ def rowEntsX (b t jf : ℕ) : List Ent :=
 
 end K.FLF
 
-/-- **Coordinate `s`'s entries on the caches** (`srcEntsX`'s filter and retag on `FLF.rowEntsX`). -/
-def srcEntsXF (G : K.FLF) (s : Bool) : TSrc → ℕ → List Ent
-  | .row b t, jf => ((G.rowEntsX b t jf).filter fun e ↦ (e.o / 4 == 1) == s).map fun e ↦ { e with o := e.o % 4 }
-  | .aux k r, j => if s then [] else G.auxEnts k r j
-
-/-- **The terms of coordinate `s`** on the caches (`deriveTermsX`'s order and counts). -/
-def deriveTermsXF (Q : Program) (lay : Lay) (s : Bool) : Array CTerm :=
-  let E := srcEntsXF (K.FLF.ofLay Q lay) s
-  let ents : TSrc → ℕ → Array Ent := fun src jf ↦ (E src jf).toArray
-  ((rowsOf Q lay).map fun src ↦ K.rowTermsG ents src (srcL Q lay src) (E src 0).length
-    (match src with
-      | .row b _ => K.fields (Q.blk b).dims
-      | .aux k _ => [(0, (lay.aux.getD k default).l)])).foldl (· ++ ·) #[]
-
-/-- **The coordinate-split cache on the caches** (`K.compileTF`). -/
-def cacheWXF (Q : Program) (lay : Lay) : PhiCacheX :=
-  let t0 := deriveTermsXF Q lay false
-  let t1 := deriveTermsXF Q lay true
-  ⟨⟨t0.toList, K.compileTF t0⟩, ⟨t1.toList, K.compileTF t1⟩⟩
-
-/-- **The class check of one coordinate on the caches** (`PhiCache.okBX`'s, the entries on `FLF`, the check on
-arrays). -/
-def PhiCache.okBXF (Q : Program) (lay : Lay) (s : Bool) (c : PhiCache) : Bool :=
-  let E := srcEntsXF (K.FLF.ofLay Q lay) s
-  c.terms.map (fun t ↦ (t.src, t.idx)) ==
-      (rowsOf Q lay).flatMap (fun src ↦ (List.range (E src 0).length).map (src, ·)) &&
-    c.terms.all (fun t ↦ t.l == srcL Q lay t.src && K.termWFB t) &&
-    K.checkTermsGA (fun src jf ↦ (E src jf).toArray) CTerm.atF c.terms.toArray
-
-/-- **The class check of the coordinate-split cache on the caches.** -/
-def PhiCacheX.okBF (Q : Program) (lay : Lay) (c : PhiCacheX) : Bool :=
-  c.c0.okBXF Q lay false && c.c1.okBXF Q lay true
-
 /-! ## The fast twins are the definitions -/
 
 /-- `FLF.rowEntsX` is `FL.rowEntsX` (the writer counts from the arrays, the cell words from one owner search). -/
@@ -1384,49 +1055,6 @@ theorem fl_rowEntsX (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (b t jf : ℕ) :
   rcases op with _ | _ | _ | _ | _ | _ | ⟨_ | _, _ | _⟩ <;> cases ty <;>
     simp only [Inst.clock, ne_eq, reduceCtorEq, not_false_eq_true, hck, hce, hsl]
 
-/-- **The cached entries are the entries** (coordinate-split): on a checked layout. -/
-theorem srcEntsXF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) :
-    srcEntsXF (K.FLF.ofLay Q lay) s = srcEntsX Q lay s := by
-  funext src jf
-  cases src with
-  | row b t =>
-    simp only [srcEntsXF, srcEntsX]
-    rw [flf_rowEntsX, fl_rowEntsX Q lay hlay]
-  | aux k r =>
-    simp only [srcEntsXF, srcEntsX]
-    have h := rowEnts_eq Q lay hlay (.aux k r) jf
-    rw [← K.flf_srcEnts] at h
-    simp only [K.FLF.srcEnts, srcEnts] at h
-    rw [h]
-
-theorem deriveTermsXF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) :
-    deriveTermsXF Q lay s = deriveTermsX Q lay s := by
-  unfold deriveTermsXF deriveTermsX
-  rw [srcEntsXF_eq Q lay hlay s]
-  rfl
-
-/-- **The fast cache is `cacheWX`** on a checked layout. -/
-theorem cacheWXF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) : cacheWXF Q lay = cacheWX Q lay := by
-  unfold cacheWXF cacheWX
-  rw [deriveTermsXF_eq Q lay hlay false, deriveTermsXF_eq Q lay hlay true, K.compileTF_eq]
-
-theorem okBXF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : Bool) (c : PhiCache) :
-    c.okBXF Q lay s = c.okBX Q lay s := by
-  unfold PhiCache.okBXF PhiCache.okBX termKeysX
-  rw [srcEntsXF_eq Q lay hlay s, K.cterm_atF, K.checkTermsG_eqA]
-
-/-- **The fast check is `PhiCacheX.okB`** on a checked layout. -/
-theorem okBF_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (c : PhiCacheX) : c.okBF Q lay = c.okB Q lay := by
-  unfold PhiCacheX.okBF PhiCacheX.okB
-  rw [okBXF_eq Q lay hlay false, okBXF_eq Q lay hlay true]
-
-/-- **Statement 13 on the fast cache and check.** -/
-theorem PhiQCX_eqF (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (hc : (cacheWXF Q lay).okBF Q lay = true)
-    (pt : List FE) (hpt : pt.length = phiVarsX) : PhiQCX (cacheWXF Q lay) pt = PhiQFX Q lay pt := by
-  rw [cacheWXF_eq Q lay hlay] at hc ⊢
-  rw [okBF_eq Q lay hlay] at hc
-  exact PhiQCX_eq Q lay hlay hc pt hpt
-
 end Lvm.Typed
 
 end ScopeLvmWiringXF
@@ -1435,9 +1063,6 @@ section ScopeLvm6KStmt
 -- New for lvm6 K1: the frozen statements of the tree batch and the sponge batch (BLUEPRINT §2.3 v3,
 -- §5 T1/T2; `FORMAT6.md` §6.2, §6.3, §S). Frozen 2026-11-22 (`docs/lvm6/stages/K1-keccak.md`): a proof
 -- never changes them.
-
-
-
 
 /-!
 # The tree and sponge batches: relations, claims and frozen statements
@@ -1509,12 +1134,6 @@ middle state is mechanism, so S's `treeOk_sound` gives the data root. -/
 def TreeOkGStmt : Prop :=
   ∀ (k : ℕ) (q : Stack) (h : Digest), TreeOkG (k + 1) q h → TreeOkAt k q h
 
-/-- **Non-vacuity of `TreeOkG`** (statement): every `2^k` blocks have a stack with the honest
-middle states satisfying `TreeOkG` for their root, whose blocks they are. -/
-def TreeOkGHonestStmt : Prop :=
-  ∀ (k : ℕ) (xs : List Digest), xs.length = 2 ^ k →
-    ∃ q : Stack, TreeOkG (k + 1) q (dataRoot xs) ∧ blocksOfAt k q = xs
-
 /-! ## The claims -/
 
 /-- A column claim on a table of `2^n` words: the point and the value. -/
@@ -1560,30 +1179,6 @@ def TreeSpecStmt (κ : ℕ) : Prop :=
         (fun out hist ↦ TreeShape κ out ∧
           Doomed C (fun q ↦ TreeClaims κ (stk q) h out ∧ R q) hist) εS 0 T)
 
-/-! ## The bridge to WP S's statement layer (`Lvm6StmtPhase`) -/
-
-/-- **The 12 column claims in FORMAT6 §6.5's order** (no middle-state `c_out` claim). -/
-def treeColsS (κ : ℕ) (h : Digest) (out : TreeOut) : List SClaim := treeCols κ h out
-
-theorem treeColsS_perm (κ : ℕ) (h : Digest) (out : TreeOut) :
-    (treeColsS κ h out).Perm (treeCols κ h out) :=
-  List.Perm.refl _
-
-/-- The tree batch's output as WP S's `TreeOut`: the 64 slices, and the 12 column claims with the
-weights `eq(pt, ·)`. -/
-def toS (κ : ℕ) (h : Digest) (out : TreeOut) : Lvm6.TreeOut :=
-  ⟨⟨out.en.pt, fun z ↦ out.en.s.getD z 0⟩, (treeColsS κ h out).map fun c ↦ (fun pt ↦ eqPt c.1 pt, c.2)⟩
-
-/-- **The tree phase in WP S's form**: `treeProg (logN + 1)` with its output mapped by `toS`; it
-fails outside the shapes it serves (`M = logN + 5`, `logN ≥ 4`; `P17` has `17`, `22`). -/
-def treeProgS (sh : Lvm6.Shape) (x : Lvm6.Hdr) : VerifierProgram Lvm6.TreeOut :=
-  if sh.M = sh.logN + 5 ∧ 4 ≤ sh.logN then
-    treeProg (sh.logN + 1) >>= fun out ↦ pure (toS (sh.logN + 1) x.h out)
-  else VerifierProgram.fail
-
-/-- **The bridge** (statement): `treeSpec` at every `κ ≥ 5` gives S's `Stmt.treeSpec treeProgS`. -/
-def TreeBridgeStmt : Prop := (∀ κ, 5 ≤ κ → TreeSpecStmt κ) → Stmt.treeSpec treeProgS
-
 end Lvm6.K
 
 end ScopeLvm6KStmt
@@ -1591,8 +1186,6 @@ end ScopeLvm6KStmt
 section ScopeLvm6KGroup
 -- New for lvm6 K1: `gPoint g n` (`G(g) D(n)`) through F1's canonical group rule (`Lvm6FSGroup`: `grp6`,
 -- `doomGrp6`): the program equation and the per-draw union bound for F1's joint escape `grpEsc`.
-
-
 
 /-!
 # The group rule `G(g) D(n)` for K1
@@ -1725,7 +1318,6 @@ end ScopeLvm6KGroup
 section ScopeLvm6KLayer
 -- New for lvm6 (Strike 2B-RMFE): the v6 `16:1` packed RMFE Keccak layer (`Shape.tape`, `D = 24, S = 1`)
 -- in the doom calculus: `layerSpec6`, `layersSpec6` (from certified `wt-final-bridge/Lvm6KLayer.lean`).
-
 
 /-!
 # The v6 `16:1` packed RMFE layers (`Shape.tape`)
@@ -1861,8 +1453,6 @@ section ScopeLvm6VTwK
 -- New for lvm6 (Strike 2B): fast twin of the zero-midstate tree input end (`treeEnd6`, 4 rounds, slots `0..7`)
 -- in the word field, plus `KClaimF` / `EndOutF` shared with `Lvm6KMultiTw`.
 
-
-
 set_option autoImplicit false
 
 namespace Lvm6.V
@@ -1892,11 +1482,6 @@ theorem map_treeFast (A B : F) (e w s : ℕ → F) :
   simp only [treeFast, shG, map_sum, map_mul, map_add, apply_ite (⇑φ), map_zero, Function.comp]
 
 end Gen
-
-theorem sum_range_trunc {F : Type} [AddCommMonoid F] (f : ℕ → F) {m n : ℕ} (hmn : m ≤ n)
-    (h : ∀ i, m ≤ i → i < n → f i = 0) : ∑ i ∈ range n, f i = ∑ i ∈ range m, f i :=
-  (sum_subset (range_mono hmn) fun i hi hni =>
-    h i (by simpa using hni) (by simpa using hi)).symm
 
 /-- **K1's zero-midstate tree-end sum is `treeFast`.** -/
 theorem treeSum_eq (rtop ϱtop : E2) (w ϱs s : List E2) :
@@ -2016,9 +1601,6 @@ section ScopeLvm6KNoCommit
 -- New for lvm6 K1 (CAND-decision.md): the tree and sponge programs make no commitment, so the history's
 -- commitments are unchanged across them (`Stmt.noCommit`'s body: every run has `commits l = []`).
 
-
-
-
 /-!
 # The K1 programs commit nothing
 
@@ -2111,16 +1693,6 @@ theorem nc_packRoundsN (g : ℕ) : ∀ (rs : List E2) (value : E2), (packRoundsN
     exact nc_bind' (nc_roundPolyE2 3 value (some r)) fun _ ↦ nc_bind' (nc_e2Sample g) fun _ ↦
       nc_bind' (nc_packRoundsN g rs _) fun _ ↦ nc_ret _
 
-theorem nc_layer6 (κ step : ℕ) (claim : KClaim E2) : (layer6 κ step claim).NoCommit := by
-  unfold layer6 layerTailE2N
-  generalize productBits = p
-  generalize keccakLocalBits = b
-  generalize (3 : ℕ) = c
-  exact nc_bind' (nc_e2Reads _) fun _ ↦ nc_bind' (nc_require _) fun _ ↦
-    nc_bind' (nc_e2Sample _) fun _ ↦ nc_bind' (nc_packRoundsN _ _ _) fun _ ↦
-      nc_bind' (nc_sumcheckE2 _ _ _ _) fun _ ↦ nc_bind' (nc_e2Reads _) fun _ ↦
-        nc_bind' (nc_require _) fun _ ↦ nc_bind' (nc_e2Sample _) fun _ ↦ nc_ret _
-
 theorem nc_layers6 (κ : ℕ) (steps : List ℕ) :
     ∀ claim : KClaim E2, (layers6 κ steps claim).NoCommit := by
   induction steps with
@@ -2171,62 +1743,12 @@ end Lvm6.K
 
 end ScopeLvm6KNoCommit
 
-section ScopeLvm6KProgS6
--- New for lvm6 K2: the tree phase as `prog6` runs it (`Lvm6AsmProg.phases6`): `treeProgS29` with a guard
--- that also checks the four shape constants `Shape.treePart` reads (`κ`, `layers`, `prodLen`, `posRounds`).
-
-
-/-!
-# The tree phase of `prog6`: `treeProgS6`
-
-`treeProgS29` (`Lvm6KTreeSpec`) runs `treeProg (logN + 1)` when `M = logN + 7` and `4 ≤ logN ≤ 28`.
-Its operations are those of `Shape.treePart` only when the shape's `κ`, `layers`, `prodLen` and
-`posRounds` are `logN + 1`, `12`, `47` and `11` (true at `P18`), so the phase used by `prog6`
-checks these too, and fails otherwise:
-
-* **`treeProgS6 sh x`**: `treeProgS29 sh x` under the four shape facts (`treeProgS6_eq`, in
-  `Lvm6KS6`), else a rejection. Proved in `Lvm6KS6`: `treeSpecS6 : Stmt.treeSpec treeProgS6`,
-  `treeProgS6_follows` (ASM's `PhasesFollow.tree`), `treeProgS6_noCommit`.
-
-A fast twin of the verifier (WP V1b) replays this guard: it rejects every shape where one of the
-seven facts fails.
--/
-
-set_option autoImplicit false
-
-namespace Lvm6.K
-
-open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
-
-/-- The five shape constants `Shape.treePart` reads, at their zero-midstate `16:1` RMFE `treeProg`
-values (`P17`: `κ = 18`, `logN = 17`, 24 layers, `prodLen = 47`, `treeTape = true`, 11 posRounds). -/
-def TreeShapeOK (sh : Lvm6.Shape) : Prop :=
-  sh.κ = sh.logN + 1 ∧ sh.layers = 24 ∧ sh.prodLen = 47 ∧ sh.treeTape = true ∧ sh.posRounds = 11
-
-instance (sh : Lvm6.Shape) : Decidable (TreeShapeOK sh) := by
-  unfold TreeShapeOK; infer_instance
-
-/-- **The tree phase of `prog6`**: `treeProgS29`'s guard (`M = logN + 5`, `4 ≤ logN ≤ 25`) and the
-four shape constants of `Shape.treePart`; then `treeProg (logN + 1)`, its output mapped by `toS`. -/
-def treeProgS6 (sh : Lvm6.Shape) (x : Lvm6.Hdr) : VerifierProgram Lvm6.TreeOut :=
-  if TreeShapeOK sh then
-    if sh.M = sh.logN + 5 ∧ 4 ≤ sh.logN ∧ sh.logN ≤ 25 then
-      treeProg (sh.logN + 1) >>= fun out ↦ pure (toS (sh.logN + 1) x.h out)
-    else VerifierProgram.fail
-  else VerifierProgram.fail
-
-end Lvm6.K
-
-end ScopeLvm6KProgS6
 end BroadPackedBundle0191
 
 section BroadLvm6KMultiShapeB
 -- Multi-segment (D = 4, S = 6, segBits = 3, slotBits = 8, unpacked packBits = 0) Keccak GKR
 -- layer algebra with `080` 9-round `(z, y)` local sumcheck (`E(4)`, `b_0` linear derivation,
 -- degree-4 `β` batching at `gC4B = 3`) for Shape B. Purely Shape-B-local (zero changes to P17).
-
-
-
 
 set_option autoImplicit false
 
@@ -2242,73 +1764,10 @@ local notation "kAlong" => LeanVM.Protocol.Verifier.keccakAlong
 
 /-! ## Multi-segment shape constants (`D = 4, S = 6`, 9-round `(z, y)` + Layer-0 Gruen) -/
 
-/-- Grind for the 9-coordinate `(r_seg:3, r_x:3, r_y:3)` start group (`G(4) D(8)`, `admits 9 4 = true`). -/
-abbrev gSegB : ℕ := 4
-
 /-- Grind for degree-4 `β`-batching of the 5 column evaluations `b_0..b_4` (`4 / 2^131 = 16 / 2^133 ≤ 25 / 2^133 = εS`). -/
 abbrev gC4B : ℕ := 3
 
 /-! ## Exact `GF(2^64)` pure-`eq` factorization of `x^z` (`z < 64`) -/
-
-/-- `C_pow = ∏_{m=0}^5 (1 + x^{2^m}) = 0xFFFFFFFFFFFFFFFF ∈ GF(2^64)`. -/
-def cPowFK : Lvm.FK := ⟨0xffffffffffffffff⟩
-
-/-- `C_pow⁻¹ = 0x1d3a74e9d3a74e9c ∈ GF(2^64)`. -/
-def cPowInvFK : Lvm.FK := ⟨0x1d3a74e9d3a74e9c⟩
-
-/-- `ρ_m = x^{2^m} / (1 + x^{2^m}) ∈ GF(2^64)` for `m = 0..5`. -/
-def rhoPowFK : List Lvm.FK :=
-  [⟨0xfffffffffffffff7⟩, ⟨0x5555555555555553⟩, ⟨0xbbbbbbbbbbbbbbb5⟩,
-   ⟨0xf4f4f4f4f4f4f4fc⟩, ⟨0x53a753a753a753a1⟩, ⟨0xba74e9d3ba74e9dd⟩]
-
-/-- Multilinear `eq` evaluated in `Lvm.FK` for kernel verification. -/
-def eqAtFK : List Lvm.FK → ℕ → Lvm.FK
-  | [], _ => 1
-  | r :: rs, idx => (if idx % 2 = 1 then r else 1 + r) * eqAtFK rs (idx / 2)
-
-theorem cPowFK_mul_inv : cPowFK * cPowInvFK = 1 := by decide +kernel
-
-theorem cPowFK_mul_eqAtFK : ∀ z : Fin 64,
-    cPowFK * eqAtFK rhoPowFK z.val = ⟨UInt64.ofNat (2 ^ z.val)⟩ := by decide +kernel
-
-/-- `C_pow` lifted to any `K`-algebra field `F`. -/
-def cPowF {F : Type} [Field F] [Algebra K F] : F := kF (Lvm.FK.toBF64 cPowFK)
-
-/-- `C_pow⁻¹` lifted to any `K`-algebra field `F`. -/
-def cPowInvF {F : Type} [Field F] [Algebra K F] : F := kF (Lvm.FK.toBF64 cPowInvFK)
-
-/-- `ρ` lifted to any `K`-algebra field `F` (`length = 6`). -/
-def rhoPowF {F : Type} [Field F] [Algebra K F] : List F :=
-  rhoPowFK.map fun x ↦ kF (Lvm.FK.toBF64 x)
-
-theorem rhoPowF_length {F : Type} [Field F] [Algebra K F] : (rhoPowF (F := F)).length = 6 := rfl
-
-theorem cPowF_mul_inv {F : Type} [Field F] [Algebra K F] : (cPowF (F := F)) * cPowInvF = 1 := by
-  unfold cPowF cPowInvF
-  rw [← map_mul, ← Lvm.FK.toBF64_mul, cPowFK_mul_inv, Lvm.FK.toBF64_one, map_one]
-
-private theorem map_eqAtFK {F : Type} [Field F] [Algebra K F] :
-    ∀ (rs : List Lvm.FK) (idx : ℕ),
-      (kF (Lvm.FK.toBF64 (eqAtFK rs idx)) : F) = eqAtF (rs.map fun x ↦ kF (Lvm.FK.toBF64 x)) idx
-  | [], _ => by simp [eqAtFK, eqAtF_nil, Lvm.FK.toBF64_one]
-  | r :: rs, idx => by
-    simp only [eqAtFK, List.map_cons, eqAtF_succ, Lvm.FK.toBF64_mul, ← map_eqAtFK rs]
-    show algebraMap K F _ = _
-    rw [map_mul]
-    congr 1
-    split_ifs
-    · rfl
-    · simp [Lvm.FK.toBF64_add, Lvm.FK.toBF64_one]
-
-theorem cPowF_mul_eqAtF {F : Type} [Field F] [Algebra K F] {z : ℕ} (hz : z < 64) :
-    (cPowF (F := F)) * eqAtF rhoPowF z = nF (2 ^ z) := by
-  have h := congrArg (fun x ↦ (kF (Lvm.FK.toBF64 x) : F)) (cPowFK_mul_eqAtFK ⟨z, hz⟩)
-  have h1 : (kF (Lvm.FK.toBF64 (cPowFK * eqAtFK rhoPowFK z)) : F) = (cPowF (F := F)) * eqAtF rhoPowF z := by
-    rw [Lvm.FK.toBF64_mul]
-    show algebraMap K F _ = _
-    rw [map_mul]
-    exact congrArg (cPowF * ·) (map_eqAtFK rhoPowFK z)
-  exact h1.symm.trans h
 
 /-- Composing consecutive `roundsFrom` segments. -/
 theorem roundsFrom_add (s a b : ℕ) (h : s + a + b ≤ 24) (x : KeccakState) :
@@ -2323,9 +1782,6 @@ theorem roundsFrom_add (s a b : ℕ) (h : s + a + b ≤ 24) (x : KeccakState) :
 theorem keccakF_eq_roundsFrom24 (a : KeccakState) : keccakF1600 a = roundsFrom 0 24 a := by
   rw [keccakF_eq, show (12 : ℕ) = 0 + 12 by rfl, roundsFrom_add 0 12 12 (by norm_num)]
 
-/-- Active row predicate for the 29/32-filled sponge (`x < 29 * 2 ^ (h - 5)`, i.e. `x < 3712` at `h = 12`). -/
-abbrev activeRowB (h x : ℕ) : Prop := x < 29 * 2 ^ (h - 5)
-
 /-- Active `(segment, row)` predicate inside `2 ^ (h + 3)`: `m < 6` and `x < 29 * 2 ^ (h - 5)`. -/
 abbrev activeZB (h z : ℕ) : Prop := z / 2 ^ h < 6 ∧ z % 2 ^ h < 29 * 2 ^ (h - 5)
 
@@ -2339,10 +1795,6 @@ theorem two_pow_eq_29_add {h : ℕ} (hh : 5 ≤ h) : 2 ^ h = 29 * 2 ^ (h - 5) + 
 
 theorem two_pow_eq_32_mul {h : ℕ} (hh : 5 ≤ h) : 2 ^ h = 32 * 2 ^ (h - 5) := by
   have := two_pow_eq_29_add hh; omega
-
-/-- Masked multilinear evaluation over the `29 * 2 ^ (h - 5)` active rows (`x < 3712` at `h = 12`). -/
-def stepMleK29 {F : Type} [Field F] [Algebra K F] (h : ℕ) (point : List F) (f : ℕ → K) : F :=
-  ∑ x ∈ range (29 * 2 ^ (h - 5)), eqAtF point x * algebraMap K F (f x)
 
 /-- **Multi-segment sponge validity (`D = 4, S = 6`, 29/32 rows)**: each committed segment `m + 1` (`m < 5`) is
 four rounds from segment `m` at every active instance `x < 29 * 2 ^ (h - 5)`. -/
@@ -2362,11 +1814,6 @@ theorem RegionValidB_rounds {h : ℕ} {col : ℕ → K} (hv : RegionValidB h col
     simp only [Nat.zero_add] at h1
     rw [hv m (by omega) x hx, RegionValidB_rounds hv m (by omega) x hx, h1,
       show 4 * (m + 1) = 4 * m + 4 by omega]
-
-/-- In particular, segment 3 (`slots 75..99`) is 12 rounds from segment 0 (`slots 0..24`). -/
-theorem RegionValidB_half {h : ℕ} {col : ℕ → K} (hv : RegionValidB h col) {x : ℕ} (hx : x < 29 * 2 ^ (h - 5)) :
-    inState h col 3 x = roundsFrom 0 12 (inState h col 0 x) :=
-  RegionValidB_rounds hv 3 (by norm_num) x hx
 
 /-- Four rounds from segment 5 gives the full 24-round `keccakF1600` of segment 0. -/
 theorem RegionValidB_out {h : ℕ} {col : ℕ → K} (hv : RegionValidB h col) {x : ℕ} (hx : x < 29 * 2 ^ (h - 5)) :
@@ -2850,148 +2297,6 @@ theorem batch_eqB9 (c p : List F) (hp : p.length = 9) (beta : F) :
 
 /-! ### Layer-0 9-round `(z, y)` Gruen family (`firstWeightsXYF`, `phiB0`, `FXB0`) -/
 
-/-- Layer-0 position weights indexed by `(r_x:3, r_y:3)`:
-lane `l = x + 5*y` gets `eq(r_x, x) · eq(r_y, y) · x^z`. -/
-def firstWeightsXYF {F : Type} [Field F] [Algebra K F] (rx ry : List F) : List F :=
-  (List.range keccakBits).map fun j ↦
-    eqAtF rx ((j / 64) % 5) * eqAtF ry ((j / 64) / 5) * nF (2 ^ (j % 64))
-
-omit [CharP F 2] in
-theorem sum_firstWeightsXYK {F : Type} [Field F] [Algebra K F] (rx ry : List F) (a : KeccakState) :
-    ∑ j ∈ range 1600, (firstWeightsXYF rx ry).getD j 0 * bitF (sbit a j) =
-      ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) * kF (laneWord a l) := by
-  rw [show 1600 = 25 * 64 from rfl, sum_range_mulK]
-  refine Finset.sum_congr rfl fun l hl' ↦ ?_
-  have hl'' := Finset.mem_range.1 hl'
-  rw [laneWord, kF_ofLaneK, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun z hz ↦ ?_
-  have hz' := Finset.mem_range.1 hz
-  have hj : 64 * l + z < 1600 := by omega
-  rw [firstWeightsXYF, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range (by simpa [keccakBits] using hj)]
-  simp only [Option.map_some, Option.getD_some,
-    show (64 * l + z) / 64 = l by omega, show (64 * l + z) % 64 = z by omega, sbit_lane a l hz']
-  ring
-
-/-- Layer-0 9-round `(z, y)` Gruen inner integrand (degree 2 in `(z, y)`). -/
-noncomputable def phiB0 (rx c p : List F) : F :=
-  ∑ x ∈ range 5, eqAtF rx x *
-    (TkB9 T h c x p + (1 + TkB9 T h c ((x + 1) % 5) p) * TkB9 T h c ((x + 2) % 5) p)
-
-/-- Layer-0 9-round `(z, y)` Gruen equality family at `r = rhoPowF ++ ry`. -/
-noncomputable def FXB0 [Algebra K F] (rx c ry acc : List F) : F :=
-  ∑ u ∈ range (2 ^ (9 - acc.length)),
-    eqAtF ((rhoPowF ++ ry).drop acc.length) u * phiB0 T h rx c (acc ++ bitsF u (9 - acc.length))
-
-theorem FXB0_nil [Algebra K F] (rx c ry : List F) :
-    cPowF * FXB0 T h rx c ry [] = gtB T h (firstWeightsXYF rx ry) c := by
-  unfold FXB0
-  simp only [List.length_nil, Nat.sub_zero, List.drop_zero, List.nil_append]
-  rw [show (2 : ℕ) ^ 9 = 320 + 192 from rfl, Finset.sum_range_add]
-  have hrest : ∑ t ∈ range 192,
-      eqAtF (rhoPowF ++ ry) (320 + t) * phiB0 T h rx c (bitsF (320 + t) 9) = 0 := by
-    refine Finset.sum_eq_zero fun t ht ↦ ?_
-    have ht' := Finset.mem_range.1 ht
-    have hphi : phiB0 T h rx c (bitsF (320 + t) 9) = 0 := by
-      refine Finset.sum_eq_zero fun x _ ↦ ?_
-      simp only [TkB9, sum320_bitsF (show 320 + t < 512 by omega), ite_eq_right (by omega : ¬ 320 + t < 320)]
-      ring
-    rw [hphi, mul_zero]
-  rw [hrest, add_zero, Finset.mul_sum, show (320 : ℕ) = 5 * 64 from rfl, sum_range_mulK 5 64]
-  have hgt : gtB T h (firstWeightsXYF rx ry) c = ∑ y ∈ range 5, ∑ z ∈ range 64, ∑ x ∈ range 5,
-      let j := 64 * (x + 5 * y) + z
-      (firstWeightsXYF rx ry).getD j 0 * (ShatB T h j c + (1 + ShatB T h (kAlong j 1) c) * ShatB T h (kAlong j 2) c) := by
-    unfold gtB
-    rw [show (1600 : ℕ) = 25 * 64 from rfl, sum_range_mulK 25 64,
-      show (25 : ℕ) = 5 * 5 from rfl, sum_range_mulK 5 5]
-    refine Finset.sum_congr rfl fun y _ ↦ ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun z _ ↦ Finset.sum_congr rfl fun x _ ↦ ?_
-    simp only [Nat.add_comm x (5 * y)]
-  rw [hgt]
-  refine Finset.sum_congr rfl fun y hy ↦ Finset.sum_congr rfl fun z hz ↦ ?_
-  have hy' := Finset.mem_range.1 hy
-  have hz' := Finset.mem_range.1 hz
-  have hu : 64 * y + z < 320 := by omega
-  unfold phiB0
-  rw [Finset.mul_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun x hx ↦ ?_
-  have hx' := Finset.mem_range.1 hx
-  have hj : 64 * (x + 5 * y) + z < 1600 := by omega
-  have hwt : (firstWeightsXYF rx ry).getD (64 * (x + 5 * y) + z) 0 =
-      cPowF * eqAtF (rhoPowF ++ ry) (64 * y + z) * eqAtF rx x := by
-    rw [firstWeightsXYF, List.getD_eq_getElem?_getD, List.getElem?_map,
-        List.getElem?_range (by simpa [keccakBits] using hj)]
-    simp only [Option.map_some, Option.getD_some,
-      show (64 * (x + 5 * y) + z) / 64 = x + 5 * y by omega,
-      show (64 * (x + 5 * y) + z) % 64 = z by omega,
-      show (x + 5 * y) % 5 = x by omega, show (x + 5 * y) / 5 = y by omega]
-    rw [eqAtF_append, rhoPowF_length, show 2 ^ 6 = 64 from rfl,
-        show (64 * y + z) / 64 = y by omega, eqAtF_mod rhoPowF, rhoPowF_length,
-        show 2 ^ 6 = 64 from rfl, show (64 * y + z) % 64 = z by omega,
-        ← cPowF_mul_eqAtF hz']
-    ring
-  simp only [TkB9, sum320_bitsF (show 64 * y + z < 512 by omega), hu, ite_true,
-    show (64 * y + z) / 64 = y by omega, show (64 * y + z) % 64 = z by omega,
-    kAlong_xy hx' hy' hz', hwt]
-  ring
-
-theorem FXB0_nil_inv [Algebra K F] (rx c ry : List F) :
-    FXB0 T h rx c ry [] = gtB T h (firstWeightsXYF rx ry) c * cPowInvF := by
-  rw [← FXB0_nil T h rx c ry]
-  calc FXB0 T h rx c ry [] = 1 * FXB0 T h rx c ry [] := (one_mul _).symm
-    _ = (cPowF * cPowInvF) * FXB0 T h rx c ry [] := by rw [cPowF_mul_inv]
-    _ = cPowF * FXB0 T h rx c ry [] * cPowInvF := by ring
-
-omit [CharP F 2] in
-theorem FXB0_full [Algebra K F] (rx c ry acc : List F) (hry : ry.length = 3) (ha : acc.length = 9) :
-    FXB0 T h rx c ry acc = phiB0 T h rx c acc := by
-  rw [FXB0, ha, Nat.sub_self, List.drop_eq_nil_of_le (by simp [rhoPowF_length, hry])]
-  simp [bitsF]
-
-omit [CharP F 2] in
-theorem polyLEF_phiB0 (rx c pre post : List F) :
-    PolyLEF 2 fun t ↦ phiB0 T h rx c (pre ++ t :: post) := by
-  unfold phiB0 TkB9
-  refine PolyLEF.sum _ fun col _ ↦ PolyLEF.const_mul ?_ _
-  refine PolyLEF.add ((polyLEF_mle pre post _ _).mono (by norm_num)) ?_
-  exact PolyLEF.mul (PolyLEF.add (PolyLEF.const 1 _) (polyLEF_mle pre post _ _))
-    (polyLEF_mle pre post _ _)
-
-omit [CharP F 2] in
-theorem FXB0_eqFamily {β : Type} [Algebra K F] (Tq : β → States) (rx c ry : List F)
-    (hry : ry.length = 3) :
-    EqFamilyF (fun q acc ↦ FXB0 (Tq q) h rx c ry acc) (rhoPowF ++ ry) 2 := by
-  intro q acc hacc
-  have hrlen : (rhoPowF (F := F) ++ ry).length = 9 := by simp [rhoPowF_length, hry]
-  have hm : 9 - acc.length = (9 - (acc.length + 1)) + 1 := by omega
-  have hdrop : (rhoPowF ++ ry).drop acc.length =
-      (rhoPowF ++ ry)[acc.length] :: (rhoPowF ++ ry).drop (acc.length + 1) :=
-    List.drop_eq_getElem_cons hacc
-  refine ⟨?_, ?_⟩
-  · have e : ∀ t, FXB0 (Tq q) h rx c ry (acc ++ [t]) =
-        ∑ u ∈ range (2 ^ (9 - (acc.length + 1))),
-          eqAtF ((rhoPowF ++ ry).drop (acc.length + 1)) u *
-            phiB0 (Tq q) h rx c (acc ++ t :: bitsF u (9 - (acc.length + 1))) := by
-      intro t
-      simp only [FXB0, List.length_append, List.length_singleton, List.append_assoc,
-        List.singleton_append]
-    refine PolyLEF.congr (f := fun t ↦ ∑ u ∈ range (2 ^ (9 - (acc.length + 1))),
-      eqAtF ((rhoPowF ++ ry).drop (acc.length + 1)) u *
-        phiB0 (Tq q) h rx c (acc ++ t :: bitsF u (9 - (acc.length + 1)))) ?_ fun t ↦ (e t).symm
-    exact PolyLEF.sum _ fun u _ ↦ PolyLEF.const_mul (polyLEF_phiB0 (Tq q) h rx c acc _) _
-  · simp only [FXB0, List.length_append, List.length_singleton]
-    rw [hm, sum_cube_succW, hdrop, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun u _ ↦ ?_
-    rw [eqAtF_succ, eqAtF_succ, bitsF_two_mul, bitsF_two_mul_add_one]
-    have h1 : 2 * u % 2 = 0 := by omega
-    have h2 : (2 * u + 1) % 2 = 1 := by omega
-    have h3 : 2 * u / 2 = u := by omega
-    have h4 : (2 * u + 1) / 2 = u := by omega
-    simp only [h1, h2, h3, h4, ite_true, zero_ne_one, ite_false, List.append_assoc,
-      List.singleton_append]
-    ring
-
 end LayerVars
 
 /-- The claim's sum after the round: `FPB` at `[]` plus `iota` over the 6 segments and 29/32 rows. -/
@@ -3039,121 +2344,6 @@ theorem final_checkBN9W (T : States) (h : ℕ) (W : ℕ → E2) (c L : List E2) 
   refine Finset.sum_congr rfl fun x hx ↦ ?_
   have hx' := Finset.mem_range.1 hx
   rw [ht x hx', ht ((x + 1) % 5) (Nat.mod_lt _ (by norm_num)), ht ((x + 2) % 5) (Nat.mod_lt _ (by norm_num))]
-
-theorem final_checkBN9 (T : States) (h : ℕ) (w c L : List E2) (value : E2) (t : List E2)
-    (ht : ∀ x < 5, t.getD x 0 = TkB9 T h c x L)
-    (hc : chiCheck9 (fun x ↦ Wt9F w x L) t = value) :
-    value = 1 * phiB9 T h w c L := by
-  rw [one_mul]
-  exact final_checkBN9W T h (fun x ↦ Wt9F w x L) c L value t ht hc
-
-/-- The unpacked first claim for `D = 4, S = 6` with `(r_x:3, r_y:3)` start coordinates and unified `c_tot`. -/
-def firstClaimB {F : Type} [Field F] [Algebra K F] (inst segment rx ry : List F)
-    (committed : F) : KClaim F :=
-  ⟨committed, [], inst ++ segment, firstWeightsXYF rx ry⟩
-
-theorem firstClaimB_shape {h : ℕ} {inst segment rx ry : List E2} (committed : E2)
-    (hi : inst.length = h) (hs : segment.length = 3) :
-    ClaimShapeB h (firstClaimB inst segment rx ry committed) := by
-  simp only [ClaimShapeB, firstClaimB]
-  refine ⟨?_, ?_⟩
-  · rw [List.length_append, hi, hs]
-  · rw [firstWeightsXYF, List.length_map, List.length_range]; rfl
-
-theorem firstClaimB_sum {F : Type} [Field F] [Algebra K F]
-    (h : ℕ) (hh : 5 ≤ h) (I : ℕ → ℕ → KeccakState) {inst segment rx ry : List F}
-    (hi : inst.length = h) (committed : F) :
-    claimSumB (statesOfB I 0) h
-        (firstClaimB inst segment rx ry committed).point
-        (firstClaimB inst segment rx ry committed).weights =
-      ∑ m ∈ range 6, eqAtF segment m * ∑ l ∈ range 25,
-        (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
-          stepMleK29 h inst (fun x ↦ laneWord (segStateB I m 4 x) l) := by
-  have h29 : 2 ^ h = 29 * 2 ^ (h - 5) + 3 * 2 ^ (h - 5) := two_pow_eq_29_add hh
-  simp only [firstClaimB, claimSumB]
-  rw [show 2 ^ (h + 3) = 8 * 2 ^ h by rw [pow_add]; ring, sum_range_mulK 8 (2 ^ h),
-    show (8 : ℕ) = 6 + 2 by rfl, Finset.sum_range_add]
-  have hzero : ∑ m ∈ range 2, ∑ x ∈ range (2 ^ h),
-      (if activeZB h (2 ^ h * (6 + m) + x) then
-        eqAtF (inst ++ segment) (2 ^ h * (6 + m) + x) *
-          ∑ j ∈ range 1600, (firstWeightsXYF rx ry).getD j 0 *
-            bitF (statesOfB I 0 ((2 ^ h * (6 + m) + x) / 2 ^ h) ((2 ^ h * (6 + m) + x) % 2 ^ h) j)
-      else 0) = 0 := by
-    refine Finset.sum_eq_zero fun m _ ↦ Finset.sum_eq_zero fun x hx ↦ ?_
-    have hx' := Finset.mem_range.1 hx
-    have hd : (2 ^ h * (6 + m) + x) / 2 ^ h = 6 + m := by
-      rw [Nat.add_comm, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hx', zero_add]
-    exact ite_eq_right (fun hc ↦ by have := hc.1; omega)
-  rw [hzero, add_zero]
-  refine Finset.sum_congr rfl fun m hm ↦ ?_
-  have hm' := Finset.mem_range.1 hm
-  have hsplitSum : ∑ x ∈ range (2 ^ h),
-      (if activeZB h (2 ^ h * m + x) then
-        eqAtF (inst ++ segment) (2 ^ h * m + x) *
-          ∑ j ∈ range 1600, (firstWeightsXYF rx ry).getD j 0 *
-            bitF (statesOfB I 0 ((2 ^ h * m + x) / 2 ^ h) ((2 ^ h * m + x) % 2 ^ h) j)
-      else 0) =
-      (∑ x ∈ range (29 * 2 ^ (h - 5)),
-        if activeZB h (2 ^ h * m + x) then
-          eqAtF (inst ++ segment) (2 ^ h * m + x) *
-            ∑ j ∈ range 1600, (firstWeightsXYF rx ry).getD j 0 *
-              bitF (statesOfB I 0 ((2 ^ h * m + x) / 2 ^ h) ((2 ^ h * m + x) % 2 ^ h) j)
-        else 0) +
-      (∑ x ∈ range (3 * 2 ^ (h - 5)),
-        if activeZB h (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) then
-          eqAtF (inst ++ segment) (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) *
-            ∑ j ∈ range 1600, (firstWeightsXYF rx ry).getD j 0 *
-              bitF (statesOfB I 0 ((2 ^ h * m + (29 * 2 ^ (h - 5) + x)) / 2 ^ h)
-                ((2 ^ h * m + (29 * 2 ^ (h - 5) + x)) % 2 ^ h) j)
-        else 0) :=
-    (congrArg (fun n ↦ ∑ x ∈ range n,
-      if activeZB h (2 ^ h * m + x) then
-        eqAtF (inst ++ segment) (2 ^ h * m + x) *
-          ∑ j ∈ range 1600, (firstWeightsXYF rx ry).getD j 0 *
-            bitF (statesOfB I 0 ((2 ^ h * m + x) / 2 ^ h) ((2 ^ h * m + x) % 2 ^ h) j)
-      else 0) h29).trans (Finset.sum_range_add _ _ _)
-  rw [hsplitSum]
-  have hhi : ∑ x ∈ range (3 * 2 ^ (h - 5)),
-      (if activeZB h (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) then
-        eqAtF (inst ++ segment) (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) *
-          ∑ j ∈ range 1600, (firstWeightsXYF rx ry).getD j 0 *
-            bitF (statesOfB I 0 ((2 ^ h * m + (29 * 2 ^ (h - 5) + x)) / 2 ^ h)
-              ((2 ^ h * m + (29 * 2 ^ (h - 5) + x)) % 2 ^ h) j)
-      else 0) = 0 := by
-    refine Finset.sum_eq_zero fun x hx ↦ ?_
-    have hx' := Finset.mem_range.1 hx
-    have hmod : (2 ^ h * m + (29 * 2 ^ (h - 5) + x)) % 2 ^ h = 29 * 2 ^ (h - 5) + x := by
-      rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-    exact ite_eq_right (fun hc ↦ by have := hc.2; omega)
-  rw [hhi, add_zero]
-  have h1 : ∀ x ∈ range (29 * 2 ^ (h - 5)),
-      (if activeZB h (2 ^ h * m + x) then
-        eqAtF (inst ++ segment) (2 ^ h * m + x) *
-          ∑ j ∈ range 1600, (firstWeightsXYF rx ry).getD j 0 *
-            bitF (statesOfB I 0 ((2 ^ h * m + x) / 2 ^ h) ((2 ^ h * m + x) % 2 ^ h) j)
-      else 0) =
-      eqAtF segment m * (eqAtF inst x *
-        ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) *
-          kF (laneWord (segStateB I m 4 x) l)) := by
-    intro x hx
-    have hx' := Finset.mem_range.1 hx
-    have hxlt : x < 2 ^ h := by omega
-    have hd : (2 ^ h * m + x) / 2 ^ h = m := by
-      rw [Nat.add_comm, Nat.add_mul_div_left _ _ (by positivity), Nat.div_eq_of_lt hxlt, zero_add]
-    have hmod : (2 ^ h * m + x) % 2 ^ h = x := by
-      rw [Nat.add_comm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hxlt]
-    rw [ite_eq_left (show activeZB h (2 ^ h * m + x) from ⟨by omega, by omega⟩), hd, hmod,
-      eqAtF_append, hi, hd, eqAtF_mod inst, hi, hmod]
-    have hst : ∑ j ∈ range 1600, (firstWeightsXYF rx ry).getD j 0 * bitF (statesOfB I 0 m x j) =
-        ∑ l ∈ range 25, (eqAtF rx (l % 5) * eqAtF ry (l / 5)) * kF (laneWord (segStateB I m 4 x) l) :=
-      sum_firstWeightsXYK rx ry (segStateB I m 4 x)
-    rw [hst]
-    ring
-  rw [Finset.sum_congr rfl h1, ← Finset.mul_sum]
-  refine congrArg (HMul.hMul _) ?_
-  simp only [stepMleK29, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun x _ ↦ by ring
 
 /-! ## `MITM-TOP` 2-round meet-in-the-middle top layer (`L(χ(L(s₂)) ⊕ RC₁) = χ⁻¹(s₄ ⊕ RC₀)`) -/
 
@@ -3209,9 +2399,6 @@ def chiInvCheck9 {F : Type} [Field F] (W : ℕ → F) (u : List F) : F :=
 def mitmOutWt {F : Type} [Field F] (rzy rc : List F) : List F :=
   (List.range keccakBits).map fun j ↦
     eqAtF rzy (64 * (j / 64 / 5) + j % 64) * eqAtF rc (j / 64 % 5)
-
-theorem mitmOutWt_length {F : Type} [Field F] (rzy rc : List F) : (mitmOutWt rzy rc).length = 1600 := by
-  simp [mitmOutWt, keccakBits]
 
 theorem mitmOutWt_getD {F : Type} [Field F] (rzy rc : List F) {j : ℕ} (hj : j < 1600) :
     (mitmOutWt rzy rc).getD j 0 = eqAtF rzy (64 * (j / 64 / 5) + j % 64) * eqAtF rc (j / 64 % 5) := by
@@ -3533,14 +2720,6 @@ theorem claimSumB_topXorRc (S : States) (h : ℕ) (hh : 5 ≤ h) (point w : List
     refine congrArg (HMul.hMul _) (Finset.sum_congr rfl fun j _ ↦ ?_)
     rw [topXorRc, bitF_xor, mul_add]
   · simp
-
-theorem claimTrueB_topXorRc (S : States) (h : ℕ) (hh : 5 ≤ h) (val : E2) (pt w : List E2)
-    (hpt : pt.length = h + 3) (hv : val = claimSumB (topXorRc S) h pt w) :
-    ClaimTrueB S h ⟨val + iotaSB h 0 ⟨0, [], pt, w⟩, [], pt, w⟩ := by
-  rw [ClaimTrueB]
-  dsimp only
-  rw [hv, claimSumB_topXorRc S h hh pt w hpt, iota_eqSB h 0 ⟨0, [], pt, w⟩ hpt,
-    add_assoc, CharTwo.add_self_eq_zero, add_zero]
 
 theorem final_checkMitm (T S : States) (h : ℕ) (wFwd rzy rc c L : List E2) (value : E2)
     (tA tB : List E2)

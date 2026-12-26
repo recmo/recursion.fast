@@ -139,7 +139,6 @@ def valsGenJoint (_h κ : ℕ) (rc : List RndC) (hi : List C2) (ps : List Cell)
     mapB (fun k ↦ valAtJoint e.1 e.2.1 e.2.2 κ rc hi (ps.getD k gate) (rows.getD k []))
       (List.range ps.length) >>= fun prs ↦ pure (prs.map Prod.fst, prs.map Prod.snd)
 
-
 def iring := ity + typedPart2.length
 def iopen := iring + (shape.ringPart true).length
 
@@ -229,19 +228,6 @@ def opening (t : TreeOutC) (o : PureOutE) (layL layP : Lay) (B : ℕ) (gate : Ce
   let rp ← ringPhaseGen 17 t.s o.sp.s vs (geo.laneAt iring) gate
   afterBatch t o layL layP B gate z one rp
 
-def reductions : BM (TreeOutC × PureOutE) := do
-  let t ← treeG6 18 (geo.laneAt itree) gateC
-  let z ← g2Zero ⟨gateC,gateC⟩
-  let b ← mkIsB2 z
-  let sp ← spG6MultiD8 12 (geo.laneAt isp) gateC
-  let l ← ksLinkG6_2 nBlkLeaf4_t8 nBlkPure4_t7 (layEnd (spItemsD8 12) (geo.laneAt isp)) b gateC
-  let ty ← ty6_2 (tiOf layLeaf4) (tiOf layPure4) b ainC44 yInC44 ownC44 ownYC44 (geo.laneAt ity) gateC
-  pure (t, ⟨b,sp,l,ty⟩)
-
-def signature : BM SigOut := do
-  let pre ← gPre sigI4
-  qsigW sigI4 pre
-
 /-- Each address triple is fixed by the schedule. Compare its length
     and four digest words directly, without a padded lookup table. -/
 def directLinks : BM Unit := do
@@ -250,19 +236,6 @@ def directLinks : BM Unit := do
   let _ ← seqAll ((List.range os.length).map fun k =>
     openingLoops4 (eLane6 Emit.plan) layout (bitBase4 os layout k) (os.getD k default))
   seedChk Emit.plan layout
-
-def core : BM Unit := do
-  let (t,o) ← reductions
-  directLinks
-  let _ ← signature
-  opening t o layLeaf4 layPure4 ccbC gateC
-
-def measure {α : Type} (name : String) (m : BM α) : IO Nat := do
-  let p := Lvm.VF.toProgramF nK 0 m
-  let rows := (p.blocks.map fun b => b.size * b.tpl.length).sum
-  let cells := (p.blocks.map fun b => b.size * b.tw .K).sum
-  IO.println s!"{name} rows={rows} cells={cells} blocks={p.blocks.length}"
-  return cells
 
 end Packed674.Unified.Cost
 end ScopeTerminalCore
@@ -589,48 +562,16 @@ def msg (q : Stack) (r l : Nat) : K :=
   else if r < 2501 then unpackStack32 q (xAddr (r-2052) l)
   else 0
 
-theorem boundaries :
-    stateWords ≤ 24*page ∧ 46*page ≤ streamBase ∧
-    streamBase + 34875 = sigBase ∧ sigBase + 597 ≤ xBase ∧
-    xBase + 17*512 ≤ bitBase ∧ 2*bitBase + page = 2^21 ∧
-    2052*17 = 34884 ∧ 2052+399+32+16+2 = 2501 ∧ 2501 ≤ rows := by decide
-
 theorem moved_range {y i : Nat} (h : moved y = some i) :
     stateWords ≤ i ∧ i < streamBase ∧ i % page = y % page ∧ ¬ isBit y := by
   unfold moved page at h
   split_ifs at h <;> simp only [Option.some.injEq] at h <;>
     simp only [stateWords, states, rows, streamBase, isBit, page] <;> omega
 
-theorem moved_injective {x y i : Nat} (hx : moved x = some i) (hy : moved y = some i) : x = y := by
-  unfold moved page at hx hy
-  split_ifs at hx hy <;> simp only [Option.some.injEq] at hx hy <;> omega
-
 theorem bit_range {y : Nat} (h : isBit y) :
     y / page - 32 < 13 ∧ 2*bitBase + y % page < 2^21 := by
   simp only [isBit, page, bitBase] at *
   omega
-
-theorem bit_injective {x y : Nat} (hx : isBit x) (hy : isBit y)
-    (same : x % page = y % page) (plane : x / page - 32 = y / page - 32) : x = y := by
-  simp only [isBit, page] at *
-  omega
-
-theorem signature_input {r l : Nat} (hr : r < 449) (hl : l < 17) :
-    xBase ≤ xAddr r l ∧ xAddr r l < bitBase ∧
-    ∀ q, msg q (2052+r) l = unpackStack32 q (xAddr r l) := by
-  refine ⟨by unfold xAddr; omega, by unfold xAddr xBase bitBase; omega, ?_⟩
-  intro q
-  simp [msg, show ¬ 2052+r < 2052 by omega, show 2052+r < 2501 by omega]
-
-theorem state_address {r l : Nat} (hr : r < 2501) (hl : l < 25) :
-    yAddr r l < stateWords := by
-  unfold yAddr stateWords states rows
-  omega
-
-def occupied := stateWords + 22*page + 34875 + 597 + 17*512 + page/2
-
-theorem capacity : occupied = 796816 ∧ occupied ≤ 2^20 ∧
-    3*25*rows + 22*page + 34875 + 597 + 17*512 + page/2 > 2^19 := by decide
 
 end Packed674.Unified.Terminal.Placement
 end ScopeTerminalPlacement

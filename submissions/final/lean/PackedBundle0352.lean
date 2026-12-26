@@ -8,7 +8,6 @@ import PackedBundle0339
 
 section ScopePackedBEEPCandidate
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
@@ -43,8 +42,6 @@ end ScopePackedBEEPCandidate
 
 section ScopePackedExtStage
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Multiproof.TruncatedMerkle
@@ -71,40 +68,11 @@ theorem stageInputs_static (k : Fin 3) (t : Nat) :
 def prepareInputs (chain : XIR) (k : Fin 3) : XIR :=
   if k = 2 then .seq chain (stageInputs k) else stageInputs k
 
-theorem terminal_resources (chain : XIR) (safe : SafeStage chain) (quiet : hasOut chain = false)
-    (size : sizeIR chain ≤ 216636) (steps : ∀ t, cost chain t ≤ 239999999959910 + 309*t) :
-    TerminalOk (indexed (ingest (stagedSetup (prepareInputs chain))) finish) ∧
-    sizeIR (indexed (ingest (stagedSetup (prepareInputs chain))) finish) ≤ 793000 := by
-  apply staged_resources
-  · intro i
-    unfold prepareInputs
-    split
-    · exact safe.seq (stageInputs_static i 0).1
-    · exact (stageInputs_static i 0).1
-  · intro i
-    unfold prepareInputs
-    split <;> simp only [hasOut,quiet,(stageInputs_static i 0).2.1,Bool.or_self]
-  · have := (stageInputs_static 0 0).2.2.1
-    have := (stageInputs_static 1 0).2.2.1
-    have := (stageInputs_static 2 0).2.2.1
-    simp only [prepareInputs,show (0 : Fin 3) ≠ 2 by decide,show (1 : Fin 3) ≠ 2 by decide,
-      ↓reduceIte,sizeIR]
-    omega
-  · intro t
-    have := (stageInputs_static 0 t).2.2.2
-    have := (stageInputs_static 1 t).2.2.2
-    have := (stageInputs_static 2 t).2.2.2
-    specialize steps t
-    simp only [prepareInputs,show (0 : Fin 3) ≠ 2 by decide,show (1 : Fin 3) ≠ 2 by decide,
-      ↓reduceIte,cost]
-    omega
-
 end Packed674.Machine
 
 end ScopePackedExtStage
 
 section ScopePackedBEEPSelection
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -164,7 +132,6 @@ end Packed674.BEEP
 end ScopePackedBEEPSelection
 
 section ScopePackedExtStaged
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -229,8 +196,6 @@ end ScopePackedExtStaged
 
 section ScopePackedBEEPSeedDispatch
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.Balanced
 open Layer Adaptive.DensePruning Finset LeanVM.Parameters Recovery
@@ -262,7 +227,7 @@ variable {L : Log} {j : Fin L.length} {c : Wire.Cursor} {s : BEEP.Segment 30}
 attribute [local irreducible] seedData BEEP.jointWindow Charts.rows rowsBefore Wire.seedRoot Wire.seedQuery tree
 include hm hr in
 theorem joint_seed_assigned (clean : ¬FullBad L) (size : c.k+40 ≤ c.pi.size)
-    (sep : s.query.size ≠ 69 ∧ s.query.size ≠ 261) (query : s.query = Wire.seedQuery c) {t : Log} (hist : History L s.query t)
+    (sep : ¬ IsMerkleSize s.query.size) (query : s.query = Wire.seedQuery c) {t : Log} (hist : History L s.query t)
     (root : RootEntry (tree k) L (Wire.seedRoot c) j) (cut : r = j.val+1)
     (f : Dispatch)
     (select : ∀ pre tail, L = (pre ++ [(s.query,s.draw 0)]) ++ tail →
@@ -326,7 +291,7 @@ variable {k : Fin 3} {L : Log} {j : Fin L.length} {c : Wire.Cursor} {s : BEEP.Se
 
 attribute [local irreducible] jointSeedTest BEEP.jointWindow Charts.rows coordinates Wire.seedRoot Wire.seedQuery tree
 theorem planned_joint_seed (clean : ¬FullBad L) (size : c.k+40 ≤ c.pi.size)
-    (sep : s.query.size ≠ 69 ∧ s.query.size ≠ 261) (query : s.query = Wire.seedQuery c) {t : Log} (hist : History L s.query t)
+    (sep : ¬ IsMerkleSize s.query.size) (query : s.query = Wire.seedQuery c) {t : Log} (hist : History L s.query t)
     (root : RootEntry (tree k) L (Wire.seedRoot c) j) (cut : r = j.val+1)
     (hm : ¬ MarkedFamily (coordinates u k)) (hr : ¬ Repeats 16 (coordinates u k))
     (R : ↥(Charts.choices (coordinates u k)))
@@ -420,7 +385,6 @@ end ScopePackedBEEPRecover
 
 section ScopePackedBEEPPureQuota
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Adaptive.DensePruning Finset Polynomial LeanVM.Parameters Recovery
@@ -487,7 +451,6 @@ end ScopePackedBEEPPureQuota
 
 section ScopePackedExtTailWalk
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Multiproof.TruncatedMerkle
@@ -544,7 +507,6 @@ end Packed674.Machine
 end ScopePackedExtTailWalk
 
 section ScopePackedBEEPCascade
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -608,7 +570,6 @@ end Packed674.BEEP
 end ScopePackedBEEPCascade
 
 section ScopePackedBEEPPureRecover
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -694,7 +655,6 @@ end ScopePackedBEEPPureRecover
 
 section ScopePackedExtPre
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Multiproof.TruncatedMerkle
@@ -732,9 +692,6 @@ end Packed674.Machine
 end ScopePackedExtPre
 
 section ScopePackedBEEPFrontBits
-
-
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
@@ -787,8 +744,6 @@ end Packed674.BEEP
 end ScopePackedBEEPFrontBits
 
 section ScopePackedBEEPRebuild
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -850,7 +805,6 @@ end Packed674.Machine
 end ScopePackedBEEPRebuild
 
 section ScopePackedExtLast
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -915,7 +869,6 @@ end ScopePackedExtLast
 
 section ScopePackedBEEPFrontMLE
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
 open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast Finset
@@ -978,8 +931,6 @@ end ScopePackedBEEPFrontMLE
 
 section ScopePackedBEEPBuildLower
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced RowFold Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
@@ -1026,7 +977,6 @@ end Packed674.Machine
 end ScopePackedBEEPBuildLower
 
 section ScopePackedExtLimit
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -1102,7 +1052,6 @@ end Packed674.Machine
 end ScopePackedExtLimit
 
 section ScopePackedBEEPFrontDual
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced

@@ -3,7 +3,6 @@ import Lvm6XFront
 
 section ScopePackedExtChainBits
 
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB
 set_option autoImplicit false

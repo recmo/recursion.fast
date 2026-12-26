@@ -4,8 +4,6 @@ import Batteries.Data.BitVec
 section ScopeLvmKSpongeBits
 -- Copied from flock-recursive `FRKeccakBits.lean` lines 1-127 and `digest_ext` (stage K2-LS) for lvm (WP-8) as `LvmKSpongeBits`; namespace FR.KSponge → Lvm.KSponge; the block `Layout` part is not copied.
 
-
-
 /-!
 # Lanes, bytes and bits: the contract's `State` as the circuit sees it
 
@@ -34,12 +32,6 @@ def stBit (a : State) (k : ℕ) : Bool :=
 def ofBits (g : ℕ → Bool) : State :=
   Vector.ofFn fun i : Fin 25 => ⟨BitVec.ofFnLE fun z : Fin 64 => g (64 * i + z)⟩
 
-theorem stBit_ofBits (g : ℕ → Bool) {k : ℕ} (hk : k < 1600) : stBit (ofBits g) k = g k := by
-  simp only [stBit, hk, dite_true, ofBits, Vector.getElem_ofFn, BitVec.getLsbD_ofFnLE,
-    Nat.mod_lt _ (show 0 < 64 by decide)]
-  congr 1
-  omega
-
 /-- Two states are equal when their 1600 bits are. -/
 theorem state_ext {a a' : State} (h : ∀ k < 1600, stBit a k = stBit a' k) : a = a' := by
   refine Vector.ext fun i hi => UInt64.toBitVec_inj.mp (BitVec.eq_of_getLsbD_eq fun z hz => ?_)
@@ -47,10 +39,6 @@ theorem state_ext {a a' : State} (h : ∀ k < 1600, stBit a k = stBit a' k) : a 
   simp only [stBit, show 64 * i + z < 1600 by omega, dite_true,
     show (64 * i + z) / 64 = i by omega, show (64 * i + z) % 64 = z by omega] at this
   exact this
-
-theorem stBit_zeroSt {k : ℕ} : stBit zeroSt k = false := by
-  unfold stBit zeroSt
-  split <;> simp
 
 /-! ## Rate bytes into lanes -/
 
@@ -105,25 +93,6 @@ theorem xorMsg_bit (a : State) (m : ℕ → UInt8) {k : ℕ} (hk : k < 1600) :
   · rw [ite_eq_left (by simp only [rate]; omega)]; simp [h]
   · rw [ite_eq_right (by simp only [rate]; omega)]; simp [h]
 
-/-- The bytes whose bit `8 j + t` is `g (8 j + t)`. -/
-def msgOfBits (g : ℕ → Bool) : ℕ → UInt8 :=
-  fun j => ⟨BitVec.ofFnLE fun t : Fin 8 => g (8 * j + t)⟩
-
-theorem msgOfBits_bit (g : ℕ → Bool) (j : ℕ) {t : ℕ} (ht : t < 8) :
-    (msgOfBits g j).toBitVec.getLsbD t = g (8 * j + t) := by
-  simp [msgOfBits, ht]
-
-/-- A state given bitwise as `g₀ ⊕ [k < 1088] g₁` is `g₀`'s state with `g₁`'s bytes absorbed. -/
-theorem ofBits_eq_xorMsg {g g₀ g₁ : ℕ → Bool}
-    (h : ∀ k < 1600, g k = (g₀ k ^^ (decide (k < 1088) && g₁ k))) :
-    ofBits g = xorMsg (ofBits g₀) (msgOfBits g₁) := by
-  refine state_ext fun k hk => ?_
-  rw [xorMsg_bit _ _ hk, stBit_ofBits _ hk, stBit_ofBits _ hk, h k hk,
-    msgOfBits_bit _ _ (Nat.mod_lt _ (by decide)), show 8 * (k / 8) + k % 8 = k by omega]
-
-theorem xorMsg_zero (a : State) : xorMsg a (fun _ => 0) = a :=
-  state_ext fun k hk => by rw [xorMsg_bit _ _ hk]; simp
-
 /-! ## The digest of a state -/
 
 theorem stDigest_eq_outBytes (a : State) : stDigest a = outBytes (S25.ofVec a) := by
@@ -135,24 +104,6 @@ theorem stDigest_getElem (a : State) {e : ℕ} (he : e < 32) :
   rw [stDigest_eq_outBytes]
   interval_cases e <;> rfl
 
-/-- **Digest byte `e` bit `t` is state bit `8 e + t`.** -/
-theorem stDigest_bit (a : State) {e t : ℕ} (he : e < 32) (ht : t < 8) :
-    (stDigest a)[e].toBitVec.getLsbD t = stBit a (8 * e + t) := by
-  rw [stDigest_getElem _ he, stBit, dite_eq_left (show 8 * e + t < 1600 by omega)]
-  simp only [show (8 * e + t) / 64 = e / 8 by omega, show (8 * e + t) % 64 = 8 * (e % 8) + t by omega]
-  have hn : e % 8 < 8 := Nat.mod_lt _ (by decide)
-  generalize e % 8 = n at hn ⊢
-  simp only [UInt64.toBitVec_toUInt8, BitVec.getLsbD_setWidth, UInt64.toBitVec_shiftRight,
-    decide_eq_true ht, Bool.true_and, BitVec.ushiftRight_eq', BitVec.getLsbD_ushiftRight]
-  have h8 : ∀ n < 8, ((8 * n).toUInt64.toBitVec % 64).toNat = 8 * n := by decide
-  rw [h8 n hn]
-
-/-- Two digests are equal when their bits are. -/
-theorem digest_ext {d d' : Digest}
-    (h : ∀ e (he : e < 32), ∀ t < 8, d[e].toBitVec.getLsbD t = d'[e].toBitVec.getLsbD t) :
-    d = d' :=
-  Vector.ext fun e he => UInt8.toBitVec_inj.mp (BitVec.eq_of_getLsbD_eq fun t ht => h e he t ht)
-
 end KSponge
 end Lvm
 
@@ -160,7 +111,6 @@ end ScopeLvmKSpongeBits
 
 section ScopeLvmKSpongeDigests
 -- Copied from flock-recursive `FRKeccakDigests.lean` (stage K2-LS) for lvm (WP-8) as `LvmKSpongeDigests`; namespace FR.KSponge → Lvm.KSponge.
-
 
 -- (GOLF2: 4 declarations that `certified` does not use moved verbatim to `LvmVEqWireOff`, outside its import closure.)
 
@@ -217,19 +167,6 @@ theorem enc64_getD (n : ℕ) {k : ℕ} (hk : k < 8) : (enc64 n).getD k 0 = (n / 
 @[simp] theorem enc64_length (n : ℕ) : (enc64 n).length = 8 := by simp [enc64]
 
 /-! ## One block -/
-
-/-- **A leaf item block** (probe port of the chain step block): rate bytes `tagItem ‖ d ‖ pad`
-from the zero state output `leafItem d`. -/
-theorem leafItem_block (d : Digest) (m : ℕ → UInt8) (sOut : State)
-    (h0 : m 0 = tagItem) (hd : ∀ k (hk : k < 32), m (1 + k) = d[k])
-    (hpad : ∀ q, 33 ≤ q → q < rate → m q = padAt 33 q)
-    (hperm : BlockPerm (xorMsg zeroSt m) sOut) : stDigest sOut = leafItem d := by
-  refine absorb_one _ (by simp [rate]) m sOut (fun q hq => ?_) (by simpa using hpad) hperm
-  simp only [List.length_cons, Vector.length_toList] at hq
-  rw [getD_cons0]
-  split
-  · subst_vars; exact h0
-  · rw [digest_getD _ (by (clear * - hq; omega)), ← hd _ (by (clear * - hq; omega))]; congr 1; (clear h0 hd hpad hperm; omega)
 
 /-- **A WOTS chain step block** (kind `w43 i s`): rate bytes
 `tagWots ‖ enc64 j ‖ i ‖ s ‖ x ‖ pad` from the zero state output `wotsStep j i s x`. -/
@@ -310,8 +247,6 @@ theorem sigNode_block (l r : Digest) (m : ℕ → UInt8) (sOut : State)
     (hpad : ∀ q, 65 ≤ q → q < rate → m q = padAt 65 q)
     (hperm : BlockPerm (xorMsg zeroSt m) sOut) : stDigest sOut = sigNode l r :=
   two_block _ _ _ m sOut h0 hl hr hpad hperm
-
-/-! ## The trace digest -/
 
 /-! ## The WOTS key leaf -/
 

@@ -5,7 +5,6 @@ import Lvm6XFillG
 
 section ScopePackedExtTarget
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Nb Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
 open Lvm6.Tower32 Lvm6.Ring32 Lvm6.NodeB LeanVM.Parameters Polynomial
@@ -62,161 +61,7 @@ end Packed674.Machine
 
 end ScopePackedExtTarget
 
-section ScopePackedExtHeader
-
-
-
--- #674 CompactBCert's header bridge, specialized to the new front.
-namespace Packed674.Front
-open RecursionFast Lvm Lvm.T Lvm.FS Lvm.X Lvm.Nb Lvm6 Lvm6.FD Lvm6.X Lvm6.CompactB
-open Machine
-set_option maxRecDepth 7000
-set_option maxHeartbeats 480000
-
-theorem header_shift {π raw : Proof} (hπ : 2000 ≤ π.size)
-    (heq : π.extract 8 824 = raw.extract 24 840) (hrSz : 840 ≤ raw.data.size)
-    {k : Nat} (hk : k < 816) :
-    π.data.getD (8 + k) 0 = raw.data.getD (24 + k) 0 := by
-  have hget := congrArg (fun b : ByteArray => b.data[k]?) heq
-  have hpSz : 2000 ≤ π.data.size := hπ
-  have hkP : k < (π.extract 8 824).data.size := by
-    rw [ByteArray.data_extract, Array.size_extract]; omega
-  have hkR : k < (raw.extract 24 840).data.size := by
-    rw [ByteArray.data_extract, Array.size_extract]; omega
-  rw [Array.getElem?_eq_getElem hkP, Array.getElem?_eq_getElem hkR] at hget
-  have hval := Option.some.inj hget
-  simp only [ByteArray.data_extract, Array.getElem_extract] at hval
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (by omega : 8 + k < π.data.size),
-    Array.getElem?_eq_getElem (by omega : 24 + k < raw.data.size), Option.getD_some]
-  exact hval
-
-theorem header_tape {c : Digest} {π raw : Proof} {L : Log} {x : List UInt8}
-    (hπ : 2000 ≤ π.size) (hrSz : 840 ≤ raw.data.size)
-    (hrawN : raw.extract 16 24 = putLE64 131072)
-    (tail : π.extract 8 824 = raw.extract 24 840)
-    (hx : x = raw.data.toList.take (V.hdrLen (toVB P17B))) :
-    OutputHeader (extractorInput c π L).toArray (hdrView P17B x) := by
-  have hhl : V.hdrLen (toVB P17B) = 840 := rfl
-  have hN : (hdrView P17B x).n.toNat = 131072 := by
-    have hbyteN (k : Nat) (hk : k < 8) : x.getD (16 + k) 0 = (putLE64 131072).data.getD k 0 := by
-      have hget := congrArg (fun b : ByteArray => b.data[k]?) hrawN
-      have hkR : k < (raw.extract 16 24).data.size := by
-        rw [ByteArray.data_extract, Array.size_extract]; omega
-      have hkC : k < (putLE64 131072).data.size := by simp [putLE64]; omega
-      rw [Array.getElem?_eq_getElem hkR, Array.getElem?_eq_getElem hkC] at hget
-      have hval := Option.some.inj hget
-      simp only [ByteArray.data_extract, Array.getElem_extract] at hval
-      rw [hx, hhl, List.getD_eq_getElem?_getD, List.getElem?_take]
-      simp only [show 16 + k < 840 by omega, ↓reduceIte,
-          Array.getElem?_toList, Array.getElem?_eq_getElem (by omega : 16 + k < raw.data.size),
-          Option.getD_some, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hkC]
-      exact hval
-    change (rdU64 x 16).toNat = 131072
-    rw [toNat_rdU64']
-    have hsum : (∑ i ∈ Finset.range 8, (x.getD (16 + i) 0).toNat * 256 ^ i) =
-        ∑ i ∈ Finset.range 8, ((putLE64 131072).data.getD i 0).toNat * 256 ^ i :=
-      Finset.sum_congr rfl fun i hi => by
-        rw [Finset.mem_range] at hi; rw [hbyteN i hi]
-    rw [hsum]
-    decide
-  have hdig (o off : Nat) (ho : 8 * o = 8 + off) (hoff : off + 32 ≤ 816) {i : Nat} (hi : i < 4) :
-      (extractorInput c π L).toArray.getD (5 + o + i) 0 =
-        (packBytes (rdD x (24 + off)).toList).getD i 0 := by
-    have hl : (rdD x (24 + off)).toList.length = 32 := by simp
-    have hp : i < (packBytes (rdD x (24 + off)).toList).length := by rw [packBytes_length, hl]; omega
-    rw [List.getD_eq_getElem _ _ hp, packBytes_getElem, show 5 + o + i = 5 + (o + i) by omega,
-        tape_word (by omega)]
-    refine congrArg toWord (Finset.sum_congr rfl fun k hk => ?_)
-    rw [Finset.mem_range] at hk
-    rw [getD_rdD _ _ (by omega), hx, hhl, getD_take' _ (by omega)]
-    have hsh := header_shift hπ tail hrSz (k := off + (8 * i + k)) (by omega)
-    rw [show 8 * (o + i) + k = 8 + (off + (8 * i + k)) by omega,
-        show 24 + off + (8 * i + k) = 24 + (off + (8 * i + k)) by omega]
-    simp only [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, Array.getElem?_toList] at hsh ⊢
-    rw [hsh]
-  suffices h : HdrTapeC (extractorInput c π L).toArray (hdrView P17B x) from ⟨h.1,h.2.2,h.2.1⟩
-  refine ⟨hN, fun i hi => ?_, ?_⟩
-  · simpa [hdrView, Nat.add_assoc] using hdig 1 0 rfl (by decide) hi
-  · have hl : (packBytes (hdrView P17B x).c'.toList).length = 4 := by
-      rw [packBytes_length, Vector.length_toList]
-    refine List.ext_getElem (by rw [List.length_map, List.length_range, hl]) fun i h1 h2 => ?_
-    rw [List.getElem_map, List.getElem_range, ← List.getD_eq_getElem _ 0 h2]
-    simpa [hdrView, Nat.add_assoc] using hdig 5 32 rfl (by decide) (by simpa using h1)
-
-end Packed674.Front
-
-end ScopePackedExtHeader
-
-section ScopePackedEntry
-
-
-namespace Packed674.Wire
-open RecursionFast Lvm Packed674.Machine
-local instance : Monad OProg where
-  pure := .ret
-  bind := OProg.bind
-
-set_option maxRecDepth 8000
-set_option maxHeartbeats 450000
-
-def mixRequest (c : Cursor) :=
-  digestBytes c.st ++ ((c.pending ++ c.pi.extract c.k (c.k+48)) ++ c.pi.extract (c.k+48) (c.k+56))
-
-theorem opening_mix {L : Log} {c t : Cursor} {target : FE2} {initial : Digest × Array Sample}
-    {sizes : Array Nat} {eq : Equation}
-    (h : Success L (opening target initial) c (sizes,eq) t) (ha : Anchored L c.st) :
-    c.k + 56 ≤ c.pi.size ∧ Chain L (mixRequest c) ∧
-    ∃ d, (mixRequest c,d) ∈ L ∧ ticket d < fee 4 ∧ fieldOf d = eq.lambda.toE2 := by
-  unfold opening at h
-  obtain ⟨answers,u,hu,h⟩ := success_bind h
-  obtain ⟨mix,v,hv,h⟩ := success_bind h
-  obtain ⟨_,_,_,h⟩ := success_bind h
-  obtain ⟨_,_,_,h⟩ := success_bind h
-  obtain ⟨_,_,_,h⟩ := success_bind h
-  obtain ⟨_,_,_,ret⟩ := success_bind h
-  have he : eq.lambda = mix := congrArg (fun p => p.2.lambda) (pure_ok ret).1
-  obtain ⟨_,rfl,_,rfl⟩ := take_ok hu
-  obtain ⟨hn,hm,paid,field,_⟩ := group_ok hv
-  exact ⟨hn,ha.extend _,v.st,hm,paid,by rw [he]; exact field⟩
-
-end Packed674.Wire
-
-namespace Packed674.Machine
-open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V Lvm6.CompactB
-set_option maxRecDepth 8000
-set_option maxHeartbeats 450000
-
-theorem LiveTranscript.opening {book : Log → Ledger} {L : Log} {vk c : Digest} {pi : Proof}
-    (h : LiveTranscript book L vk c pi) :
-    5992 ≤ pi.size ∧ ∃ (front : ByteArray) (u : Wire.Cursor) (last : NS), ∃ (initial : Digest × Array Sample), ∃ i target dot sizes eq t,
-      Front.expand pi = some front ∧ Wire.Anchored L last.st ∧ FrozenRoot .first L initial.1 i ∧
-      (∀ k : NS → OProg Bool, (k last).runLog L = some true →
-        (driveN front [] Front.schedule (Front.startState u) k).runLog L = some true) ∧
-      last.off = front.size ∧ last.buf.isEmpty = true ∧
-      Front.frontClaim (hdrView P17B (Lvm6.Subfield32.Fast.hdrBytesB front)) front last.acc.reverse =
-        some ((target,dot),[]) ∧
-      Wire.Success L (Wire.opening target initial) {u with st := last.st,pending := last.buf}
-        (sizes,eq) t ∧ (projectWith dot eq == eq.required) = true ∧
-      ∃ d, let q := digestBytes last.st ++ ((last.buf ++ pi.extract 5936 5984) ++ pi.extract 5984 5992)
-           Chain L q ∧ (q,d) ∈ L ∧ Wire.ticket d < Wire.fee 4 ∧ Wire.fieldOf d = eq.lambda.toE2 := by
-  obtain ⟨front,_,st,u,initial,he,_,_,_,_,anchor,seeded,rest⟩ := h.front.start
-  obtain ⟨i,frozen⟩ := frozen_seed seeded anchor h.clean (by change 0 + 72 ≤ queryCap; decide)
-  obtain ⟨ha,hp,hk,_⟩ := Wire.seed_run seeded anchor
-  obtain ⟨last,target,dot,sizes,eq,t,hl,hr,off,buf,claim,op,test⟩ := Front.after_seed rest
-  obtain ⟨len,chain,d,hm,paid,field⟩ := Wire.opening_mix op (hl ha)
-  change u.k = 5936 at hk
-  change u.pi = pi at hp
-  simp only [Wire.mixRequest,hk,hp] at len chain hm
-  exact ⟨len,front,u,last,initial,i,target,dot,sizes,eq,t,he,hl ha,frozen,hr,off,buf,claim,op,test,
-    d,chain,hm,paid,field⟩
-
-end Packed674.Machine
-
-end ScopePackedEntry
-
 section ScopePackedExtPad
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Nb Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
@@ -288,8 +133,6 @@ end Packed674.Machine
 end ScopePackedExtPad
 
 section ScopePackedExtLow
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Nb Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
@@ -379,50 +222,7 @@ end Packed674.Machine
 
 end ScopePackedExtLow
 
-section ScopePackedExtOutput
-
-
-
-namespace Packed674.Front
-open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.V Lvm6.CompactB Lvm6.Subfield32.Fast
-open Lvm6.Whir LeanVM.Protocol.Whir Lvm6.Balanced Machine LeanVM.Protocol.Whir.AffineCombiner
-set_option maxRecDepth 7000
-set_option maxHeartbeats 460000
-
-theorem output_header {c : Digest} {pi front : Proof} {L : Log}
-    (h : expand pi = some front) :
-    OutputHeader (crTape c pi L) (hdrView P17B (hdrBytesB front)) := by
-  obtain ⟨len,b,eq⟩ := expand_prefix h
-  have large : 2000 ≤ pi.size := le_trans (by decide : 2000 ≤ packedSize) len
-  let tag := pushU64LE (pushU64LE (ByteArray.mk Cert.magicB.toArray) 1) 131072
-  have sz : tag.size = 24 := by decide
-  have tail : (pi.extract 8 824).size = 816 := by rw [ByteArray.size_extract]; omega
-  change front = tag ++ pi.extract 8 824 ++ b at eq
-  have hs : (tag ++ pi.extract 8 824).size = 840 := by rw [ByteArray.size_append,sz,tail]
-  refine header_tape large (by rw [ByteArray.size_data,expand_size h]; decide) ?_ ?_ (hdrBytesB_eq front)
-  · rw [eq,ByteArray.extract_append_left_exact _ _ _ _ (by omega),
-      ByteArray.extract_append_left_exact _ _ _ _ sz.ge]
-    decide
-  · rw [eq,ByteArray.extract_append_left_exact _ _ _ _ hs.ge,
-      ByteArray.extract_append_right_exact _ _ _ _ sz.le,sz]
-    exact (show (pi.extract 8 824).extract 0 816 = _ by
-      conv => lhs; arg 3; rw [← tail]
-      exact ByteArray.extract_zero_size).symm
-
-theorem output_witness {c : Digest} {pi front : Proof} {L : Log}
-    (h : expand pi = some front) (s : Lvm.X.St) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
-    (empty : s.o = #[]) (T : Tup LeanVM.Parameters.E2 4)
-    (hd : DegLE (Recovery.degree 0) T) (atMem : DecodedAt 0 T s.M) :
-    decodeWit (semXIR (crTape c pi L) Machine.finish s).o.toList =
-      some (NodeB.witOfB (hdrView P17B (hdrBytesB front)) (stackOf (stackPacked T))) :=
-  finish_sem _ s hs hz empty _ (output_header h) _ T hd atMem (children_of_packed T)
-
-end Packed674.Front
-
-end ScopePackedExtOutput
-
 section ScopePackedStages
-
 
 namespace Packed674.Wire
 open RecursionFast Lvm Packed674.Machine
@@ -482,55 +282,11 @@ theorem stage_yields {l : Layer} {s : State} {out : ForInStep State}
       obtain ⟨_,_,_,h⟩ := success_bind h
     exact ⟨_,(pure_ok h).1⟩
 
-theorem stages {target : FE2} {initial : Digest × Array Sample} {sizes : Array Nat} {eq : Equation}
-    (h : Success L (opening target initial) c (sizes,eq) t) :
-    ∃ answers u v a b z i j k, Success L (takeBytes 48) c answers u ∧
-      Success L (group 4) u eq.lambda v ∧
-      Success L (stage .first (initial,initialTarget target
-        (Array.ofFn fun i : Fin 3 => readE answers (16*i.val)) eq.lambda,#[],#[],#[],#[])) v (.yield a) i ∧
-      Success L (stage .middle a) i (.yield b) j ∧
-      Success L (stage .last b) j (.yield z) k ∧
-      sizes = z.2.2.1 ∧ eq.alphas = z.2.2.2.1 ∧ eq.poly = z.2.2.2.2.2.extract 0 128 ∧
-      k.k = pathStart ∧ k.path = k.pi.size := by
-  unfold opening at h
-  obtain ⟨answers,u,hu,h⟩ := success_bind h
-  obtain ⟨mix,v,hv,h⟩ := success_bind h
-  obtain ⟨endState,k,loop,h⟩ := success_bind h
-  obtain ⟨last,w,get,h⟩ := success_bind h
-  obtain ⟨_,_,guarded,h⟩ := success_bind h
-  obtain ⟨_,_,_,ret⟩ := success_bind h
-  change some (some k,k) = some (some last,w) at get
-  cases get
-  have stop : k.k = pathStart ∧ k.path = k.pi.size := by
-    by_contra hn
-    simp only [guard,hn,ite_false] at guarded
-    cases guarded
-  change Success L (forIn [Layer.first,.middle,.last] (initial,initialTarget target
-    (Array.ofFn fun i : Fin 3 => readE answers (16*i.val)) mix,#[],#[],#[],#[]) stage) v endState k at loop
-  rw [List.forIn_cons] at loop
-  obtain ⟨x,i,hi,loop⟩ := success_bind loop
-  obtain ⟨a,rfl⟩ := stage_yields hi
-  dsimp only at loop
-  rw [List.forIn_cons] at loop
-  obtain ⟨x,j,hj,loop⟩ := success_bind loop
-  obtain ⟨b,rfl⟩ := stage_yields hj
-  dsimp only at loop
-  rw [List.forIn_cons] at loop
-  obtain ⟨x,f,hf,loop⟩ := success_bind loop
-  obtain ⟨z,rfl⟩ := stage_yields hf
-  dsimp only at loop
-  rw [List.forIn_nil] at loop
-  obtain ⟨rfl,rfl⟩ := pure_ok loop
-  have e := (pure_ok ret).1
-  cases e
-  exact ⟨answers,u,v,a,b,_,i,j,_,hu,hv,hi,hj,hf,rfl,rfl,rfl,stop⟩
-
 end Packed674.Wire
 
 end ScopePackedStages
 
 section ScopePackedExtHigh
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Nb Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced
@@ -632,7 +388,6 @@ end ScopePackedExtHigh
 
 section ScopePackedStep
 
-
 namespace Packed674.Wire
 open RecursionFast Lvm Packed674.Machine
 local instance : Monad OProg where
@@ -708,9 +463,6 @@ end ScopePackedStep
 
 section ScopePackedExtInput
 
-
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.Balanced LeanVM.Parameters
 set_option maxRecDepth 7000
@@ -755,7 +507,6 @@ end ScopePackedExtInput
 
 section ScopePackedRounds
 
-
 namespace Packed674.Wire
 open RecursionFast Lvm Packed674.Machine LeanVM.Parameters Finset
 open scoped Classical
@@ -792,14 +543,6 @@ def roundStep (price : Nat) (x : RState) : Read (ForInStep RState) := do
 def LoggedPair (L : Log) (price : Nat) (ab : FE2 × FE2) :=
   ∃ q a b, Chain L q ∧ (q,a) ∈ L ∧ (digestBytes a ++ ByteArray.empty,b) ∈ L ∧
     ticket a < fee price ∧ fieldOf a = ab.1.toE2 ∧ fieldOf b = ab.2.toE2
-
-theorem LoggedPair.charge {L : Log} {price : Nat} {ab : FE2 × FE2}
-    (h : LoggedPair L price ab) (bad : Finset (E2 × E2))
-    (hit : (ab.1.toE2,ab.2.toE2) ∈ bad) :
-    ∃ q a b, Chain L q ∧ (q,a) ∈ L ∧ (digestBytes a ++ ByteArray.empty,b) ∈ L ∧
-      (a,b) ∈ pairCharge price bad := by
-  obtain ⟨q,a,b,hq,ha,hb,paid,e,f⟩ := h
-  exact ⟨q,a,b,hq,ha,hb,by simp [pairCharge,paid,e,f,hit]⟩
 
 variable {L : Log} {c t : Cursor}
 
@@ -893,7 +636,6 @@ end ScopePackedRounds
 
 section ScopePackedExtRead
 
-
 namespace Packed674.Machine
 open Lvm6.CompactB Lvm6.CombinedCert Lvm.Nb
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.Balanced LeanVM.Parameters
@@ -941,7 +683,6 @@ end Packed674.Machine
 end ScopePackedExtRead
 
 section ScopePackedAuthRun
-
 
 namespace Packed674.Wire
 open RecursionFast Lvm Packed674.Machine
@@ -1042,10 +783,6 @@ end ScopePackedAuthRun
 
 section ScopePackedBEEPPath
 
-
-
-
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm6 Lvm6.Balanced Adaptive Adaptive.DensePruning
 open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir LeanVM.Parameters Finset
@@ -1072,13 +809,6 @@ theorem prices (k : Fin 3) (i : Fin 4) :
     Wire.priceAt (tree k) i.val =
       cuts k i + 2 + (if i.val < 3 then Wire.seedPrice (tree k) else 0) := by
   fin_cases k <;> fin_cases i <;> decide
-
-theorem path_mass (k : Fin 3) :
-    mass (Recovery.degree k) (2^listBits k) (path k) ≤ ProbePath.reserve (Wire.seedPrice (tree k)) := by
-  fin_cases k <;>
-    norm_num [mass,path,cuts,tree,Wire.seedPrice,Recovery.degree,listBits,
-      seedRate,tripleCount,tripleFloor,ProbePath.reserve,ProbePath.cutoff,card_E2] <;>
-    rw [div_le_div_iff₀ (by positivity) (by positivity)] <;> norm_num
 
 variable {k : Fin 3} (x : Position k → Word)
 
@@ -1111,22 +841,12 @@ theorem path_lists (hm : ¬ MarkedFamily x) {m t : Nat} (p : ProbePath m t) (h :
   | last c => exact bound h Q A ha
   | step j c g tail ih => exact ⟨bound h Q A ha,fun _ => ih (by omega) _ _ (by omega)⟩
 
-theorem seed_rate (hm : ¬ MarkedFamily x) (hr : ¬ Repeats 16 x)
-    (Q : Wd E2 (univ.image x).card 4) (A : Nat) (ha : agreement k ≤ A) :
-    density (bad (Charts.domain x) (Recovery.degree k) (path k) Q A) ≤
-      ProbePath.reserve (Wire.seedPrice (tree k)) := by
-  obtain ⟨big,size⟩ := dimensions x hr
-  exact (path_bound _ _ _ _ big size (path_valid k) (path_lists x hm _ (by decide) Q A ha)).trans
-    (path_mass k)
-
 end
 end Packed674.BEEP
 
 end ScopePackedBEEPPath
 
 section ScopePackedExtChainWire
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Wire
@@ -1208,7 +928,6 @@ end ScopePackedExtChainWire
 
 section ScopePackedTrace
 
-
 namespace Packed674.Wire
 open RecursionFast Lvm Lvm.FS Packed674.Machine
 local instance : Monad OProg where
@@ -1240,40 +959,11 @@ structure Checked (L : Log) (l : Layer) (root : Digest) (cs : Array (FE2 × FE2)
     (l.draw d nonce).runLog L = some (some (ps,last)) ∧ ps.length = l.draws ∧
     Evidence l root L cs poly ps u #[] rows
 
-theorem transition_run (ne : l ≠ .last) (h : Success L (stage l s) c (.yield z) t)
-    (a : Anchored L c.st) (hb : ¬ FullBad L) :
-    Anchored L t.st ∧ t.pi = c.pi ∧ z.2.2.2.2.2 = s.2.2.2.2.2 ∧
-    (∃ i, FrozenRoot (if l == .first then .middle else .last) L z.1.1 i) ∧
-    ∃ cs : Array (FE2 × FE2), z.2.2.2.1 = s.2.2.2.1 ++ cs.map Prod.fst ∧ Checked L l s.1.1 cs s.2.2.2.2.2 := by
-  obtain ⟨cs,ss,y,u,high,v,w,bytes,rows,p,r,b,acc,fold,read,seeded,auth,g,loop,eq⟩ :=
-    transition ne h
-  obtain ⟨au,pu,_,eu,four,pairs⟩ := folds_run fold a
-  obtain ⟨_,_,sz,rfl⟩ := take_ok read
-  obtain ⟨i,frozen⟩ := frozen_seed seeded au hb (by rw [ByteArray.size_append,eu,sz]; decide)
-  obtain ⟨aw,pw,_⟩ := seed_run seeded au
-  obtain ⟨ap,pp,_,d,ps,f,mem,draw,hl,ev⟩ := auth_run auth aw
-  obtain ⟨_,hm,_,_,pb,_⟩ := group_ok g
-  rw [combine_state loop]
-  refine ⟨⟨_,ap.extend _,hm⟩,pb.trans (pp.trans (pw.trans pu)),?_,⟨i,frozen⟩,cs,?_,four,pairs,
-    d,_,ps,_,f,rows,⟨_,aw.extend _,mem⟩,draw,hl,ev⟩ <;> rw [eq]
-
-theorem terminal_run (h : Success L (stage .last s) c (.yield z) t) (a : Anchored L c.st) :
-    Anchored L t.st ∧ t.pi = c.pi ∧ z.2.2.2.2.2.size = 132 ∧
-    ∃ cs : Array (FE2 × FE2), z.2.2.2.1 = s.2.2.2.1 ++ cs.map Prod.fst ∧ Checked L .last s.1.1 cs z.2.2.2.2.2 := by
-  obtain ⟨cs,ss,y,u,high,v,bytes,rows,fold,read,poly,_,auth,eq⟩ := terminal h
-  obtain ⟨au,pu,_,_,four,pairs⟩ := folds_run fold a
-  obtain ⟨_,_,_,rfl⟩ := take_ok read
-  obtain ⟨at',pt,_,d,ps,f,mem,draw,hl,ev⟩ := auth_run auth au
-  refine ⟨at',pt.trans pu,by rw [poly,Array.size_ofFn],cs,?_,four,pairs,
-    d,_,ps,_,f,rows,⟨_,au.extend _,mem⟩,draw,hl,ev⟩
-  exact congrArg (fun x : State => x.2.2.2.1) eq
-
 end Packed674.Wire
 
 end ScopePackedTrace
 
 section ScopePackedOffsets
-
 
 namespace Packed674.Wire
 open RecursionFast Lvm Packed674.Machine
@@ -1395,7 +1085,6 @@ end ScopePackedOffsets
 
 section ScopePackedBEEPWindows
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm6 Lvm6.Balanced Adaptive Adaptive.DensePruning
 open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir LeanVM.Parameters Finset
@@ -1481,7 +1170,6 @@ theorem pack_card (m k : Nat) :
   congr 1
   ring
 
-
 theorem combined_card {n : Nat} {α β : Type} [Fintype α] [Fintype β] [Nonempty β]
     (proj : (Fin n → E2) → α) (bad : Finset (ChallengePair × α))
     (pad : (Fin n → E2) → β) (inj : Function.Injective (fun x => (proj x,pad x)))
@@ -1504,16 +1192,10 @@ theorem combined_card {n : Nat} {α β : Type} [Fintype α] [Fintype β] [Nonemp
       Fintype.card_fin,Fintype.card_fun,Fintype.card_fin,pow_succ,pow_succ]
     ring
 
-
 variable {k : Fin 3} (x : Position k → Word)
 
 def seedWindow (Q : Wd E2 (univ.image x).card 4) (A : Nat) : Finset (Fin 30 → E2) :=
   window (packProbes 3 6) (bad (Charts.domain x) (Recovery.degree k) (path k) Q A)
-
-theorem seed_card (hm : ¬ MarkedFamily x) (hr : ¬ Repeats 16 x)
-    (Q : Wd E2 (univ.image x).card 4) (A : Nat) (ha : agreement k ≤ A) :
-    (seedWindow x Q A).card * 2^128 ≤ Wire.seedPrice (tree k) * (2^128)^30 :=
-  window_card _ _ _ (pack_inj 3 6) (pack_card 3 6).symm _ (seed_rate x hm hr Q A ha)
 
 end
 end Packed674.BEEP

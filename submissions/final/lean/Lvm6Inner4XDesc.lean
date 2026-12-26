@@ -1039,17 +1039,6 @@ private theorem modeEqIR_sem (I : Array Word) (s : St) (hM : Inv s.M) (k : ℕ) 
     simp only [s', modeEqIR, readAt, semXIR_seq, semXIR, runPrims, List.foldl, Prim.run]
     simp (disch := first | decide | (simp only [rA, rMode4, rK, rModeF]; omega)) only [rd_set_ne]
 
-private theorem word_and_eq_one_iff (a b : Word) (ha : a = 0 ∨ a = 1) (hb : b = 0 ∨ b = 1) :
-    (a &&& b) = 1 ↔ a = 1 ∧ b = 1 := by
-  rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> decide
-
-private theorem word_or_eq_one_iff (a b : Word) (ha : a = 0 ∨ a = 1) (hb : b = 0 ∨ b = 1) :
-    (a ||| b) = 1 ↔ a = 1 ∨ b = 1 := by
-  rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> decide
-
-private theorem word_bit01 (p : Bool) : (if p then (1 : Word) else 0) = 0 ∨ (if p then (1 : Word) else 0) = 1 := by
-  cases p <;> simp
-
 private theorem chkOkInner4IR_sem (I : Array Word) (s : St) (hM : Inv s.M) :
     let s' := semXIR I chkOkInner4IR s
     Inv s'.M ∧ s'.o = s.o ∧ s'.M.size = s.M.size ∧
@@ -2304,7 +2293,6 @@ private theorem pure4OutAllIR_sem (I : Array Word) (isB2 : Bool)
     · exact child4_fits_plan planLeaf4_ok_fits.1 planLeaf4_ok_fits.2 _ _ _
     · exact child4_fits_plan planPure4_ok_fits.1 planPure4_ok_fits.2 _ _ _
   exact decodeWit_witWords _ ⟨hfits0, child4_fits_plan planLeaf4_ok_fits.1 planLeaf4_ok_fits.2 _ _ _⟩
-
 
 private theorem sem_dec_ok {I : Array Word} {s : St} {chk p q r : XIR}
     (h : rd (semXIR I chk s).M rOk4 ≠ 0) :

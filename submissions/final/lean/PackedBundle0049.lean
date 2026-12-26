@@ -6,8 +6,6 @@ section BroadLvmVerifier
 -- (`V4with`, `accWith4`, `acc_eq4`, `V4_W`, `V4_W_sound`, `V4_encode`, `complete4`, `V4_queries_le`)
 -- and FRVIRSpecCore.lean@8bff272b (`encode_byte0`): two kinds (`S`, `W`) instead of five.
 
-
-
 /-!
 # The verifier `V`: dispatch on `π[0]` (BLUEPRINT §1)
 
@@ -51,15 +49,6 @@ theorem encode_byte0 (w : Wit) : (encode w).data[0]? = some 0 ∨ (encode w).dat
 /-- An honest witness-sending proof is of the `W` kind. -/
 theorem isS_encode (w : Wit) : isS (encode w) = false := by
   unfold isS
-  rw [Array.getD_eq_getD_getElem?]
-  rcases encode_byte0 w with h | h <;> rw [h] <;> decide
-
-/-- **The dispatch is sound (A18)**: a witness-sending proof `encode w` carries no tag byte; its
-first byte is the low byte of the leaf/node tag word (`0x00` or `0x01`, Library
-`WitnessSending.encode`, `witWords`), never `'S'`, so `Vwith` sends every honest proof to the `W`
-branch. -/
-theorem encode_first_byte (w : Wit) :
-    ((encode w).data.getD 0 0 = 0 ∨ (encode w).data.getD 0 0 = 1) ∧ (encode w).data.getD 0 0 ≠ sByte := by
   rw [Array.getD_eq_getD_getElem?]
   rcases encode_byte0 w with h | h <;> rw [h] <;> decide
 
@@ -193,24 +182,12 @@ theorem complete (VS : SProg) (S : Submission) (hV : S.V = Vwith VS) (hq : S.qV 
   show (Vwith VS vk c (encodeF w)).run H = true
   rw [encodeF_eq, V_encode VS hR]; rfl
 
-/-! ## Controls -/
-
-/-- (+) A witness-sending leaf proof of a true leaf statement is accepted with no query (any `VS`). -/
-theorem ctrl_W_leaf (VS : SProg) (vk : Digest) :
-    Vwith VS vk (leafStmt (dataRoot []) 0) (encode (.leaf [])) = .ret true :=
-  V_encode VS (c := leafStmt (dataRoot []) 0) (w := .leaf []) ⟨Nat.zero_le _, rfl⟩
-
-/-- (+) A proof starting with `'S'` goes to the SNARK branch. -/
-theorem ctrl_S (VS : SProg) (vk c : Digest) : Vwith VS vk c ⟨#[0x53]⟩ = VS vk c ⟨#[0x53]⟩ :=
-  V_S VS vk c _ rfl
-
 end Lvm.T
 end BroadLvmVerifier
 
 section BroadPackedBundle0049
 section ScopeLvm6VWFast
 -- New for lvm6 (WP-VW): a byte-level twin of the witness-sending branch of `Vwith`, proved equal to it.
-
 
 /-!
 # The `W` branch at byte level (`VwithT`)
@@ -978,7 +955,6 @@ end ScopeLvm6VWFast
 
 section ScopeLvm6VS1W
 -- New for lvm6 (VS1): the kind test of a proof read off its byte array (`isSB = isS`), and `VwithT` behind it.
-
 
 /-!
 # VS1: the kind test without a copy

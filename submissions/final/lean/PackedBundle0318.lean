@@ -9,7 +9,6 @@ import PackedBundle0308
 
 section ScopePackedDivision
 
-
 namespace Lvm6.Balanced.Samples
 theorem count_eq (l : Fin 3) : Rows.quota l = degree l + 2 * RowFold.rounds l + 1 :=
   Packed674.Recovery.quota_eq l
@@ -398,12 +397,6 @@ theorem quotientAddr_step {p n d e done : Nat} (hn : d+e < n) (hd : done ≤ d) 
     quotientAddr p n e (d-done) = quotientAddr p n e d + 2*done := by
   unfold quotientAddr; omega
 
-theorem saveQuotient_keep_inv (I : Array Word) (s : St) (hs : Inv s.M) {p : Nat}
-    (hp : rd s.M 62 = toWord p) (hl : regs ≤ p) (hb : p < 2^64) (hz : p < s.M.size) :
-    rdK (semXIR I saveQuotient s).M 61 = rdK s.M 61 := by
-  obtain ⟨_,_,_,hf⟩ := saveQuotient_sem I s hs hp hl hb hz
-  exact congrArg wK (hf 61 (by decide) (by decide) (by unfold regs at hl; omega))
-
 end Lvm6.Balanced.Decoder
 
 namespace Lvm6.Balanced.Decoder
@@ -489,9 +482,6 @@ theorem productOps_ok (p n e i : Nat) : ∀ o ∈ productOps p n e i, o.Ok := by
 theorem productTerm_frame (p n e i z : Nat) (hl : 12 ≤ z) (hh : z < 65 ∨ 68 < z) :
     ¬ Writes (productTerm p n e i) z := by
   simp [productTerm,writes_sIR_iff,productOps,SOp.Wr,SOp.dst,SOp.isMul]; omega
-
-theorem productTerm_counter (p n e i : Nat) : ¬ Writes (productTerm p n e i) 64 :=
-  productTerm_frame p n e i 64 (by decide) (.inl (by decide))
 
 theorem productTerm_static (p n e i : Nat) :
     WF (productTerm p n e i) ∧ NoLoopT (productTerm p n e i) ∧
@@ -859,110 +849,26 @@ end ScopePackedDivision
 
 section ScopePackedIntegration
 
-
-
-
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm.Bip Lvm.X Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary.Whir4Ext
 open Lvm6.Balanced.DomainLog
 open scoped NNReal
 
-theorem quiet_short (L : Log) (q : ByteArray) (hs : q.size < 32) : Quiet L q := by
-  intro a I hi
-  obtain ⟨q',_,he,hge⟩ := isNode4_query_ge32 hi
-  rw [List.getElem?_append_right le_rfl, Nat.sub_self] at he
-  simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at he
-  rw [← he.1] at hge
-  exact Nat.not_le.mpr hs hge
-
-theorem quiet_domain (L : Log) (l : Layer) (p : Nat) : Quiet L (l.domainQuery p) := by
-  apply quiet_short
-  rw [Layer.request_eq, length_request]
-  decide
-
 theorem header_size (l : Layer) (i : Nat) : (l.header i).size = 5 := by
   simp [Layer.header,ByteArray.size]
 
-theorem quiet_leaf (L : Log) (l : Layer) (p : Nat) (row : ByteArray) (hs : row.size = 256) :
-    Quiet L (row ++ l.header (l.leaf p)) := by
-  intro _ _
-  apply not_isNode4_of_qTag1
-  rw [qTag,ByteArray.size_append,hs,header_size]
-  decide
-
-theorem quiet_pair (L : Log) (l : Layer) (i : Nat) (a b : Digest) :
-    Quiet L (l.pair i a b) := by
-  intro _ _
-  apply not_isNode4_of_qTag1
-  unfold qTag Layer.pair
-  simp only [ByteArray.size_append,header_size]
-  have sz (d : Digest) : (ByteArray.mk d.toArray).size = 32 := d.size_toArray
-  rw [sz, sz]
-  decide
-
-theorem certificate_of_terminal (terminal : XIR) (ok : TerminalOk terminal)
-    (size : sizeIR terminal ≤ 793000)
-    (pot : Digest → Log → ℝ≥0) (law : ∀ vk, TerminalLaw (pot vk))
-    (extract : ∀ vk, TerminalExtraction terminal (pot vk) vk) :
-    CertificateR XB.declared6B (candidate terminal) :=
-  certificate_of_ks terminal ok size fun vk => packed_ks terminal vk (law vk) (extract vk)
 end Packed674.Machine
 
 namespace Packed674.Wire
 open RecursionFast Lvm Lvm6.Balanced.DomainLog
 
-theorem scanned_opening {l : Layer} {root : Digest} {L : Log} {cs : Array (FE2 × FE2)}
-    {poly : Array FE2} {start size : Nat} {ps : List Nat}
-    {out : Array Sample} {cur last : Cursor} (stmt : Digest) (π : Proof)
-    (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput stmt π L).length ≤ 2^64)
-    (hp : π.size < 2^64) (hd : (L.map Prod.fst).Nodup)
-    (e : (openRows l root cs poly start ps [] #[] cur).runLog L = some (some (size,out),last)) :
-    ∀ p ∈ ps, ∃ x row,
-      point (Lvm6.Balanced.Wire.preOutput (scan l.idx) (extractorInput stmt π L)).M l.idx p = some x ∧
-      l.Opened root L p row := by
-  have ev := (openRows_valid e).2
-  clear e
-  generalize (#[] : Array Sample) = rows at ev
-  induction ev with
-  | done => simp
-  | @step p ps c rows out x row c' hx _ ho _ ih =>
-    intro j hj
-    rcases List.mem_cons.mp hj with rfl | h
-    · exact ⟨x,row,(Layer.extract_point stmt π L hq ht hp hd l _ ho.1).trans hx,ho⟩
-    · exact ih j h
-
 -- Both the point and the exact reconstructed row are determined by the
 -- log when there are no competing truncated hashes along these paths.
-theorem authenticated_lookup {l : Layer} {root : Digest} {L : Log} {cs : Array (FE2 × FE2)}
-    {poly : Array FE2} {c t : Cursor} {size : Nat} {out : Array Sample}
-    (stmt : Digest) (π : Proof)
-    (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput stmt π L).length ≤ 2^64)
-    (hp : π.size < 2^64) (hd : (L.map Prod.fst).Nodup)
-    (hc : ∀ j, 0 < j → j < 2*l.count → ¬ l.Clash L j)
-    (h : Success L (authenticate l root cs poly) c (size,out) t) :
-    ∃ state nonce ps digest,
-      (l.draw state nonce).runLog L = some (some (ps,digest)) ∧ ps.length = l.draws ∧
-      ∀ p ∈ ps, ∃ x,
-        point (Lvm6.Balanced.Wire.preOutput (scan l.idx) (extractorInput stmt π L)).M l.idx p = some x ∧
-        ∃! row, l.Opened root L p row := by
-  obtain ⟨state,nonce,ps,digest,u,he,hl,hr,_⟩ := authenticate_valid h
-  refine ⟨state,nonce,ps,digest,he,hl,?_⟩
-  intro p hmem
-  obtain ⟨x,row,hx,ho⟩ := scanned_opening stmt π hq ht hp hd hr p hmem
-  refine ⟨x,hx,row,ho,?_⟩
-  intro r h'
-  exact Layer.opening_unique h' ho (fun j hj hle =>
-    hc j hj (lt_of_le_of_lt hle (l.leaf_range p ho.1).2))
 end Packed674.Wire
 
 end ScopePackedIntegration
 
 section ScopePackedCopy
-
-
-
 
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Lvm6.Balanced Multiproof.TruncatedMerkle
@@ -994,38 +900,69 @@ theorem payload_word (row hdr : ByteArray) (hs : row.size = 256) (j : Nat) (hj :
   rw [← cr_pk_take8 _ hj,ht,cr_pk_getD',row_le _ _ (by omega),DomainLog.le8 _ _ (by omega)]
   rfl
 
+theorem masked_word (l : Layer) (row hdr : ByteArray) (hs : l.ValidRow row)
+    (j : Nat) (hj : j < 32) :
+    (if 8*j < l.payloadSize then (packBytes (l.payload row ++ hdr).data.toList).getD j 0 else 0) =
+      (little row (8*j) 8).toUInt64.toBitVec := by
+  rw [← payload_word row .empty hs.1 j hj,ByteArray.append_empty]
+  conv => rhs; rw [← hs.2]
+  have sz : (l.payload row).data.toList.length = l.payloadSize := by
+    rw [Array.length_toList]; exact l.payload_size hs.1
+  have bound : l.payloadSize = 176 ∨ l.payloadSize = 256 := by cases l <;> decide
+  simp only [cr_pk_getD',expandPayload,ByteArray.data_append,Array.toList_append,Array.toList_replicate]
+  split
+  · rw [List.drop_append_of_le_length (by omega),List.drop_append_of_le_length (by omega),
+        List.take_append_of_le_length (by rw [List.length_drop]; omega),
+        List.take_append_of_le_length (by rw [List.length_drop]; omega)]
+  · rw [List.drop_append,List.drop_eq_nil_of_le (by omega),List.nil_append,List.drop_replicate,
+        List.take_replicate,Nat.min_eq_left (by omega)]
+    rfl
+
+theorem masked_tape (l : Layer) {c : Digest} {π : Proof} {L : Log} (r : Reader c π L)
+    (k : Nat) (hk : k < L.length) (row hdr : ByteArray)
+    (he : L[k].1 = l.payload row ++ hdr) (hs : l.ValidRow row) (j : Nat) (hj : j < 32) :
+    crCpW (crTape c π L) (toWord (posE4 r.start L k)) l.payloadSize j =
+      (little row (8*j) 8).toUInt64.toBitVec := by
+  rw [← masked_word l row hdr hs j hj, crCpW]
+  split
+  · have cp := cr_cpW_entry r.dom hk j
+    rw [crCpW,ite_eq_left (by rw [he,ByteArray.size_append,l.payload_size hs.1];omega),
+        crLeafW,Option.getD_some,xQb,he] at cp
+    exact cp
+  · rfl
+
 -- The destination register is set by the row selector. Only copy
 -- payload words, excluding the query's five-byte node suffix.
-def copyRow : XIR :=
-  .seq (.blk [.op .or crQe crQn crQn]) (crCopyG 0 32)
+def copyRow (l : Layer) : XIR :=
+  .seq (.blk [.const crQe (toWord l.payloadSize)]) (crCopyG 0 32)
 
-theorem copy_static (t : Nat) :
-    WF copyRow ∧ NoLoopT copyRow ∧ hasOut copyRow = false ∧
-    sizeIR copyRow ≤ 80 ∧ cost copyRow t ≤ 1024 := by
-  simp +decide [copyRow,crCopyG,crZeroG,crZeroBody,crCopyBody,WF,NoLoopT,Writes,cost,blkSteps]
+theorem copy_static (l : Layer) (t : Nat) :
+    WF (copyRow l) ∧ NoLoopT (copyRow l) ∧ hasOut (copyRow l) = false ∧
+    sizeIR (copyRow l) ≤ 80 ∧ cost (copyRow l) t ≤ 1024 := by
+  cases l <;> simp +decide [payloadSize,copyRow,crCopyG,crZeroG,crZeroBody,crCopyBody,WF,NoLoopT,Writes,cost,blkSteps]
 
-theorem copy_sem {c : Digest} {π : Proof} {L : Log} (r : Reader c π L)
+theorem copy_sem (l : Layer) {c : Digest} {π : Proof} {L : Log} (r : Reader c π L)
     (s : St) (hm : Inv s.M) (dst : Nat) (ha : regs ≤ dst)
     (ha' : dst + 34 < 2^64) (hsz : dst + 32 ≤ s.M.size)
     (hw : rd s.M crWA = toWord dst) (k : Nat) (hk : k < L.length)
     (hx : rd s.M crX = toWord (posE4 r.start L k))
     (hn : rd s.M crQn = toWord L[k].1.size)
-    (row hdr : ByteArray) (he : L[k].1 = row ++ hdr) (hs : row.size = 256) :
-    let t := semXIR (crTape c π L) copyRow s
+    (row hdr : ByteArray) (he : L[k].1 = l.payload row ++ hdr) (hs : l.ValidRow row) :
+    let t := semXIR (crTape c π L) (copyRow l) s
     Inv t.M ∧ rd t.M crWA = toWord (dst+32) ∧
       (∀ j < 32, rd t.M (dst+j) = (little row (8*j) 8).toUInt64.toBitVec) ∧
       (∀ y, regs ≤ y → (y < dst ∨ dst+32 ≤ y) → rd t.M y = rd s.M y) := by
   let I := crTape c π L
-  let a := XIR.blk [.op .or crQe crQn crQn]
-  have wf : WF a := by simp +decide [a,WF]
+  let a := XIR.blk [.const crQe (toWord l.payloadSize)]
+  have wf : WF a := by simp +decide [a,WF,Prim.dst]
   have fr (x : Nat) (hne : x ≠ crQe) : rd (semXIR I a s).M x = rd s.M x := by
     simp [a,semXIR,runPrims,Prim.run,rd_set_ne,Ne.symm hne]
-  have hq : rd (semXIR I a s).M crQe = toWord L[k].1.size := by
+  have hq : rd (semXIR I a s).M crQe = toWord l.payloadSize := by
     have := hm.1
     simp only [a,semXIR,runPrims,List.foldl,Prim.run,rd_set_self
-      (show crQe < s.M.size by unfold crQe regs at *; omega),hn,or_self_eval]
+      (show crQe < s.M.size by unfold crQe regs at *; omega)]
   obtain ⟨words,other,inv,next,_⟩ := crCopyG_sem I (semXIR I a s) (inv_sem I wf hm)
-    (z := 0) (occ := 32) (a := dst) (r.dom.hq _ (List.getElem_mem hk)) (by decide)
+    (z := 0) (occ := 32) (a := dst) (show l.payloadSize < 2^64 by cases l <;> decide) (by decide)
     ha ha' (by rw [size_sem]; exact hsz) ((fr crX (by decide)).trans hx) hq
     ((fr crWA (by decide)).trans hw)
   dsimp only [copyRow,semXIR_seq]
@@ -1033,8 +970,7 @@ theorem copy_sem {c : Digest} {π : Proof} {L : Log} (r : Reader c π L)
   · intro j hj
     have h := words j hj
     simp only [crCpRowG,Nat.not_lt_zero,ite_false,Nat.sub_zero] at h
-    rw [cr_cpW_entry r.dom hk,crLeafW,Option.getD_some,xQb,he,payload_word row hdr hs j hj] at h
-    exact h
+    exact h.trans (masked_tape l r k hk row hdr he hs j hj)
   · intro y hy ho
     exact (other y hy ho).trans (fr y (by unfold regs at hy; unfold crQe; omega))
 end Packed674.Layer
@@ -1042,7 +978,6 @@ end Packed674.Layer
 end ScopePackedCopy
 
 section ScopePackedLane
-
 
 namespace Lvm6.Balanced.Decoder
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6.X LeanVM.Parameters Polynomial
@@ -1086,22 +1021,11 @@ theorem lane_sem (l : Fin 3) (k : Nat) (hk : k < width l)
   rw [lane,semXIR_seq]
   exact ⟨hi,he,fun z hl ho => (hg z (by omega) ho).trans (hf z hl ho)⟩
 
-theorem lane_static (l : Fin 3) (k : Nat) :
-    WF (lane l k) ∧ NoLoopT (lane l k) ∧ hasOut (lane l k) = false ∧
-    sizeIR (lane l k) ≤ 788 + quotientSize l + 1 ∧
-    ∀ t, cost (lane l k) t ≤ levelSteps l + quotientSteps l + 1 := by
-  obtain ⟨hw,hl,ho,hz,hc,_⟩ := solve_static l k
-  obtain ⟨aw,al,ao,az,ac,_⟩ := quotient_static l
-  exact ⟨⟨hw,aw⟩,⟨hl,al⟩,by simp [lane,hasOut,ho,ao],
-    by rw [lane,sizeIR]; exact Nat.succ_le_succ (Nat.add_le_add hz az),
-    fun t => by rw [lane,cost]; exact Nat.succ_le_succ (Nat.add_le_add (hc t) (ac t))⟩
 end Lvm6.Balanced.Decoder
 
 end ScopePackedLane
 
 section ScopePackedChain
-
-
 
 open private Lvm6.UnifiedPot.isNode4_parent_of_ne_seed from Lvm6UnifiedPot
 open private Lvm6.UnifiedPot.idx_eq_of_snd_nodup from Lvm6UnifiedPot
@@ -1256,7 +1180,6 @@ end Packed674.Wire
 end ScopePackedChain
 
 section ScopePackedChild
-
 
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle
@@ -1652,7 +1575,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 650000
 set_option maxRecDepth 10000
 
-
 variable {l : Fin 3} {M : Mem}
 structure Inputs (l : Fin 3) (M : Mem) (P : Nat → K[X]) : Prop where
   data : ∃ dom : Fin (Rows.quota l) ↪ K,
@@ -1826,8 +1748,6 @@ end ScopePackedColumns
 
 section ScopePackedWalk
 
-
-
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle
 set_option maxRecDepth 5000
@@ -1847,7 +1767,7 @@ def Clear (l : Layer) (r : Reader c π L) (root : Digest) (p : Nat) : Prop :=
   ∀ shift i, l.leaf p / 2^shift = i → 0 < i →
     ∀ q a, l.Linked root (L.take r.cutoff) i a →
       ∀ k, ∀ hk : k < r.cutoff, L[k]'(lt_trans hk r.hc) = (q ++ l.header i,a) →
-      q.size = (if i < l.count then 64 else 256) →
+      q.size = (if i < l.count then 64 else l.payloadSize) →
       ¬ l.Competing i (L.take k) (q ++ l.header i) a
 
 theorem frozen_entry {r : Reader c π L} {q : ByteArray} {a : Digest}
@@ -1895,7 +1815,7 @@ theorem node_raw (l : Layer) (r : Reader c π L) (p shift i : Nat)
     Ready r (l.leaf p) t ∧ target t =
       lanes (if l.leaf p / 2^shift % 2 = 0 then x else y) := by
   let q := ByteArray.mk x.toArray ++ ByteArray.mk y.toArray
-  have hq : q.size = if i < l.count then 64 else 256 := by
+  have hq : q.size = if i < l.count then 64 else l.payloadSize := by
     rw [ite_eq_left hl]; unfold q
     rw [ByteArray.size_append]
     change x.toArray.size + y.toArray.size = 64
@@ -1975,9 +1895,6 @@ end ScopePackedWalk
 
 section ScopePackedCoefficients
 
-
-
-
 namespace Packed674.Recovery
 open RecursionFast Lvm Lvm.X Lvm6 Lvm6.Balanced LeanVM.Parameters Polynomial Finset
 open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir
@@ -2056,7 +1973,6 @@ end ScopePackedCoefficients
 
 section ScopePackedReadRow
 
-
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle
 set_option maxRecDepth 5000
@@ -2064,10 +1980,10 @@ set_option maxHeartbeats 600000
 
 def path (l : Layer) (b slot depth : Nat) : XIR :=
   .seq (l.walk b slot 0 depth)
-    (l.fetch 0 (l.nodeTag (max l.count (2^depth))) 2 b slot)
+    (l.fetch 0 (l.nodeTag (max l.count (2^depth))) l.sortLeaf b slot)
 
 def readRow (l : Layer) (b slot depth : Nat) : XIR :=
-  .seq (l.path b slot depth) (.ite crOk copyRow (.blk []))
+  .seq (l.path b slot depth) (.ite crOk (copyRow l) (.blk []))
 
 theorem fetch_wa (l : Layer) (bit : Nat) (tag : UInt8) (st b slot : Nat) :
     ¬ Writes (l.fetch bit tag st b slot) crWA := by
@@ -2101,18 +2017,20 @@ theorem path_static (l : Layer) (b slot d t : Nat) :
     WF a ∧ LoK a ∧ NoLoopT a ∧ hasOut a = false ∧ ¬ Writes a crWA ∧
     sizeIR a ≤ 402 + d*434 ∧ cost a t ≤ 7635 + d*7675 := by
   obtain ⟨w1,l1,n1,o1,f1,s1,c1⟩ := walk_static l b slot 0 d t
-  obtain ⟨w2,l2,n2,o2,s2,c2⟩ := fetch_static l 0 (l.nodeTag (max l.count (2^d))) 2 b slot t
+  obtain ⟨w2,l2,n2,o2,s2,c2⟩ := fetch_static l 0 (l.nodeTag (max l.count (2^d))) l.sortLeaf b slot t
   refine ⟨⟨w1,w2⟩,⟨l1,l2⟩,⟨n1,n2⟩,?_,not_or.mpr ⟨f1,fetch_wa _ _ _ _ _ _⟩,?_,?_⟩
   · simp only [path,hasOut,o1,o2,Bool.or_self]
-  · rw [path,sizeIR,s2,show lookMchgDynSize 2 = 378 by decide]; omega
-  · rw [path,cost,c2,show lookMchgDynCost 2 = 7612 by decide]; omega
+  · rw [path,sizeIR,s2]
+    have : lookMchgDynSize l.sortLeaf ≤ 378 := by cases l <;> decide
+    omega
+  · rw [path,cost,c2,show lookMchgDynCost l.sortLeaf = 7612 by cases l <;> decide]; omega
 
 theorem row_static (l : Layer) (b slot d t : Nat) :
     let a := l.readRow b slot d
     WF a ∧ NoLoopT a ∧ hasOut a = false ∧
     sizeIR a ≤ 485 + d*434 ∧ cost a t ≤ 8661 + d*7675 := by
   obtain ⟨w1,_,n1,o1,_,s1,c1⟩ := path_static l b slot d t
-  obtain ⟨w2,n2,o2,s2,c2⟩ := copy_static t
+  obtain ⟨w2,n2,o2,s2,c2⟩ := copy_static l t
   refine ⟨⟨w1,w2,by simp [WF]⟩,⟨n1,n2,trivial⟩,?_,?_,?_⟩
   · simp [readRow,hasOut,o1,o2]
   · simp only [readRow,sizeIR,blkSteps,List.length_nil,ite_true]; omega
@@ -2134,7 +2052,7 @@ theorem path_sem (l : Layer) (r : Reader c π L) (p : Nat) (root : Digest) (hc :
     (s : St) (h : Ready r (l.leaf p) s) (ht : target s = lanes root) :
     let u := semXIR (crTape c π L) (l.path r.base r.slot (l.leaf p).log2) s
     Ready r (l.leaf p) u ∧ ∃ k, ∃ hk : k < L.length,
-      L[k].1 = row ++ l.header (l.leaf p) ∧
+      L[k].1 = l.payload row ++ l.header (l.leaf p) ∧
       rd u.M crX = toWord (posE4 r.start L k) ∧ rd u.M crQn = toWord L[k].1.size := by
   obtain ⟨hp,hs,d,he,link⟩ := op
   have hd : (l.leaf p).log2 < 64 := by
@@ -2143,11 +2061,11 @@ theorem path_sem (l : Layer) (r : Reader c π L) (p : Nat) (root : Digest) (hc :
   have id : l.leaf p / 2^0 = l.leaf p := by simp
   obtain ⟨hh,hv⟩ := walk_sem l r p hp root hc s h ht link 0 id (by omega) hu
   obtain ⟨k,hk,hk'⟩ := frozen_entry (r := r) he
-  have sz : row.size = if l.leaf p < l.count then 64 else 256 := by rw [ite_eq_right (not_lt.mpr hl),hs]
+  have sz : (l.payload row).size = if l.leaf p < l.count then 64 else l.payloadSize := by rw [ite_eq_right (not_lt.mpr hl),l.payload_size hs.1]
   obtain ⟨hu',hx,hn⟩ := fetch_exact l r _ p 0 (l.leaf p) hp (by decide) id hh
-    _ (leaf_tag l p hp) 2 (by rw [ite_eq_right (not_lt.mpr hl)]) k hk row
+    _ (leaf_tag l p hp) l.sortLeaf (by rw [ite_eq_right (not_lt.mpr hl)]) k hk (l.payload row)
     (congrArg Prod.fst hk') sz (by rw [hk']; exact hv)
-    (by rw [hk']; exact hc _ _ id link.positive row d link k hk hk' sz)
+    (by rw [hk']; exact hc _ _ id link.positive (l.payload row) d link k hk hk' sz)
   dsimp only
   rw [path,semXIR_seq]
   exact ⟨hu',k,lt_trans hk r.hc,congrArg Prod.fst hk',hx,hn⟩
@@ -2159,30 +2077,11 @@ attribute [local irreducible] path copyRow
 
 -- Static cost of trying every position. The two depth branches have
 -- separate code but only one branch is charged at each position.
-theorem reader_budget (b slot t : Nat) :
-    let steps := fun l : Layer =>
-      max (cost (l.readRow b slot l.height) t) (cost (l.readRow b slot (l.height-1)) t) + 1
-    let code := fun l : Layer =>
-      sizeIR (l.readRow b slot l.height) + sizeIR (l.readRow b slot (l.height-1)) + 1
-    code .first + code .middle + code .last ≤ 61000 ∧
-      count .first * steps .first + count .middle * steps .middle + count .last * steps .last ≤
-        3665326768128 := by
-  have bounds (l : Layer) := And.intro (row_static l b slot l.height t).2.2.2
-    (row_static l b slot (l.height-1) t).2.2.2
-  have h0 := bounds .first
-  have h1 := bounds .middle
-  have h2 := bounds .last
-  dsimp only [count,height] at h0 h1 h2 ⊢
-  omega
-
 end Packed674.Layer
 
 end ScopePackedReadRow
 
 section ScopePackedPipeline
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -2258,47 +2157,11 @@ open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.Balanced Lvm6.Balanced.DomainLog
 
 -- A present query overwrites its whole group. Its result therefore
 -- survives starting a later scan with nonzero scratch memory.
-theorem scan_hit (c : Digest) (π : Proof) (L : Log)
-    (hq : ∀ e ∈ L, e.1.size < 2^64) (ht : (extractorInput c π L).length ≤ 2^64)
-    (hp : π.size < 2^64) (hd : (L.map Prod.fst).Nodup)
-    (s : St) (hs : Inv s.M) (hz : XB.mem6B ≤ s.M.size)
-    (l : Layer) (p x : Nat) (hj : p < l.count)
-    (hit : (l.point p).runLog L = some x) :
-    point (semXIR (extractorInput c π L).toArray (scan l.idx) s).M l.idx p = some x := by
-  have hl : l.idx < 3 := by cases l <;> decide
-  have hg : p/4 < groups l.idx := by
-    cases l <;> simp [Layer.count,groups,Layer.idx] at hj ⊢ <;> omega
-  rw [← Layer.extract_point c π L hq ht hp hd l p hj,point_spec c π L hq ht hp hd hl hg] at hit
-  unfold point
-  rw [scan_sem c π L hq ht hp s hs hz hl hg (by decide : 4 < 5),
-    scan_sem c π L hq ht hp s hs hz hl hg (by omega : p%4 < 5),
-    fold_lookup _ _ _ _ hd,fold_lookup _ _ _ _ hd]
-  cases he : lookup L l.idx (p/4) <;> simp [he,show p%4 ≠ 4 by omega] at hit ⊢
-  exact hit
-
-end Packed674.Machine
-
-namespace Packed674.Machine
-open RecursionFast Lvm.X Lvm6
-open scoped NNReal
-
-theorem certificate_of_pipeline (ingest : Fin 3 → XIR) (finish : XIR)
-    (hi : ∀ i, SafeStage (ingest i)) (hf : SafeStage finish)
-    (ho : ∀ i, hasOut (ingest i) = false) (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (ingest 0) + sizeIR (ingest 1) + sizeIR (ingest 2) + sizeIR finish ≤ 754117)
-    (hc : ∀ t, cost (ingest 0) t + cost (ingest 1) t + cost (ingest 2) t + cost finish t ≤
-      272981392771528 + 7909*t)
-    (pot : Digest → Log → ℝ≥0) (law : ∀ vk, TerminalLaw (pot vk))
-    (extract : ∀ vk, TerminalExtraction (pipeline ingest finish) (pot vk) vk) :
-    CertificateR XB.declared6B (candidate (pipeline ingest finish)) := by
-  obtain ⟨ok,size⟩ := pipeline_resources ingest finish hi hf ho hout hz hc
-  exact certificate_of_terminal _ ok size pot law extract
 end Packed674.Machine
 
 end ScopePackedPipeline
 
 section ScopePackedMiss
-
 
 namespace Packed674.Layer
 open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle
@@ -2308,13 +2171,13 @@ variable {c : Digest} {π : Proof} {L : Log}
 
 def Missing (l : Layer) (r : Reader c π L) (i : Nat) (t : Digest) :=
   ∀ k < r.cutoff, keyPrefixT (crTape c π L) (toWord (posE4 r.start L k)) ≠
-    toWord (if i < l.count then 0 else 2) :: hdr5Word (l.nodeTag i) (l.idx * 2^29+i) ::
+    toWord (if i < l.count then 0 else l.sortLeaf) :: hdr5Word (l.nodeTag i) (l.idx * 2^29+i) ::
       packBytes t.toList
 
 theorem fetch_missing (l : Layer) (r : Reader c π L) (p shift i : Nat)
     (hp : p < l.count) (hshift : shift < 64) (hid : l.leaf p / 2^shift = i)
     (s : St) (h : Ready r (l.leaf p) s) (t : Digest) (ht : target s = lanes t)
-    (tag : UInt8) (htag : tag = l.nodeTag i) (st : Nat) (hst : st = if i < l.count then 0 else 2)
+    (tag : UInt8) (htag : tag = l.nodeTag i) (st : Nat) (hst : st = if i < l.count then 0 else l.sortLeaf)
     (miss : l.Missing r i t) :
     rd (semXIR (crTape c π L) (l.fetch shift tag st r.base r.slot) s).M crOk = 0 := by
   subst tag st
@@ -2332,8 +2195,8 @@ theorem fetch_missing (l : Layer) (r : Reader c π L) (p shift i : Nat)
   have hh := address_sem l I s h.inv p shift hp hshift h.position
   dsimp only at hh
   rw [hid] at hh
-  let st := if i < l.count then 0 else 2
-  have bound : st ≤ 2 := by unfold st; split <;> decide
+  let st := if i < l.count then 0 else l.sortLeaf
+  have bound : st ≤ 2 := by unfold st; split <;> cases l <;> decide
   have res := (packed_lookup_cases r.hb r.hb' r.hp r.hs r.hs' r.dom r.sorted st bound
       _ r.cutoff r.hc (semXIR I a s) (inv_sem I wf h.inv) ((high _ r.hs).trans h.ptr)
       ((fr crSep (by simp)).trans h.sep) hh (fun x hx =>
@@ -2369,7 +2232,6 @@ end Packed674.Layer
 end ScopePackedMiss
 
 section ScopePackedIndex
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -2428,34 +2290,6 @@ def indexedIngest (loadRows : Fin 3 → XIR) (i : Fin 3) : XIR :=
 def indexed (loadRows : Fin 3 → XIR) (finish : XIR) : XIR :=
   pipeline (indexedIngest loadRows) finish
 
-theorem certificate_of_indexed (loadRows : Fin 3 → XIR) (finish : XIR)
-    (hi : ∀ i, SafeStage (loadRows i)) (hf : SafeStage finish)
-    (ho : ∀ i, hasOut (loadRows i) = false) (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (loadRows 0) + sizeIR (loadRows 1) + sizeIR (loadRows 2) + sizeIR finish ≤ 753292)
-    (hc : ∀ t, cost (loadRows 0) t + cost (loadRows 1) t + cost (loadRows 2) t + cost finish t ≤
-      272981392768776 + 309*t)
-    (pot : Digest → Log → ℝ≥0) (law : ∀ vk, TerminalLaw (pot vk))
-    (extract : ∀ vk, TerminalExtraction (indexed loadRows finish) (pot vk) vk) :
-    CertificateR XB.declared6B (candidate (indexed loadRows finish)) := by
-  refine certificate_of_pipeline (indexedIngest loadRows) finish ?_ hf ?_ hout ?_ ?_ pot law extract
-  · intro i
-    unfold indexedIngest
-    split
-    · exact index_safe.seq (hi i)
-    · exact hi i
-  · intro i
-    unfold indexedIngest
-    split <;> simp only [hasOut,(index_static 0).2.1,ho,Bool.or_self]
-  · have := (index_static 0).1
-    simp only [indexedIngest,show (0 : Fin 3) ≠ 2 by decide,show (1 : Fin 3) ≠ 2 by decide,
-      ↓reduceIte,sizeIR]
-    omega
-  · intro t
-    have := (index_static t).2.2
-    have h := hc t
-    simp only [indexedIngest,show (0 : Fin 3) ≠ 2 by decide,show (1 : Fin 3) ≠ 2 by decide,
-      ↓reduceIte,cost]
-    omega
 end Packed674.Machine
 
 end ScopePackedIndex

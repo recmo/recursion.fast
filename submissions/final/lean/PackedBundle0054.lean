@@ -22,9 +22,6 @@ section ScopeLvm6AffParams
   integer conditions. Candidate for ArkLib.
 -/
 
-
-
-
 /-!
 # Interpolation parameters
 
@@ -112,11 +109,6 @@ section ScopeLvm6AffDefs
   with agreement loss one, exceptional coefficient pairs, and the lists of close tuples.
   Candidate for ArkLib.
 -/
-
-
-
-
-
 
 /-!
 # Affine combiners: definitions
@@ -321,10 +313,6 @@ section ScopeLvm6AffYZDegree
   under divisibility. Candidate for ArkLib.
 -/
 
-
-
-
-
 /-!
 # The `(Y, Z)`-degree
 
@@ -490,10 +478,6 @@ section ScopeLvm6AffDeployed
   checks them, and its soundness: the parameters are admissible and the round's escape count
   `q · nAff + 2 L q²` is at most `budget · q²`.
 -/
-
-
-
-
 
 /-!
 # Checking a fold round
@@ -673,9 +657,6 @@ section ScopeLvm6AffFold
   Candidate for ArkLib.
 -/
 
-
-
-
 /-!
 # An affine fold round
 
@@ -843,89 +824,7 @@ theorem map_fold (Λ : (ρ → F[X]) →ₗ[F] F) (G H : ρ → F[X]) (α β : F
 def ClaimHolds (Λ₀ Λ₁ : (ρ → F[X]) →ₗ[F] F) (α β c u₀ v c₀ c₁ : F) (P : ρ → F[X]) : Prop :=
   (1 - α) * Λ₀ P + α * Λ₁ P = u₀ + α * (c - u₀) + α ^ 2 * v + β * c₀ + α * β * (c₁ - c₀)
 
-open Classical in
-/-- **The fold round's escapes**: the challenges `(α, β)` after which some tuple of
-`lst(fold; A, d)` satisfies the new claim, for the table `u₀ v c₀ c₁` and the running claim
-`c`. -/
-noncomputable def foldBad (dom : ι ↪ F) (f g : ρ → ι → F) (A d : ℕ)
-    (Λ₀ Λ₁ : (ρ → F[X]) →ₗ[F] F) (c u₀ v c₀ c₁ : F) : Finset (F × F) :=
-  univ.filter fun t ↦ ∃ P ∈ tupleList dom (foldW dom f g t.1 t.2) A d,
-    ClaimHolds Λ₀ Λ₁ t.1 t.2 c u₀ v c₀ c₁ P
-
 variable [DecidableEq F] (dom : ι ↪ F) (f g : ρ → ι → F) {A d : ℕ}
-
-/-- **`lem:fold-list`**, counting form. Let every pair of `lst(f, g; A - 1, d)` violate the claim
-`Λ₀ F + Λ₁ G = c`. For every table `u₀ v c₀ c₁`, at most
-`|excSet(g, f)| + 2 jl n (A - 1) d |F|` challenges `(α, β)` let a tuple of `lst(fold; A, d)`
-satisfy the new claim. -/
-theorem card_foldBad_le (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
-    (Λ₀ Λ₁ : (ρ → F[X]) →ₗ[F] F) (c : F)
-    (hviol : ∀ p ∈ pairList dom f g (A - 1) d, Λ₀ p.1 + Λ₁ p.2 ≠ c) (u₀ v c₀ c₁ : F) :
-    (foldBad dom f g A d Λ₀ Λ₁ c u₀ v c₀ c₁).card ≤
-      (excSet dom g f d A).card + 2 * jl (Fintype.card ι) (A - 1) d * Fintype.card F := by
-  classical
-  set pairs := pairList dom f g (A - 1) d
-  -- The fold of a pair, and its escapes.
-  let B2 : (ρ → F[X]) × (ρ → F[X]) → Finset (F × F) := fun p ↦ univ.filter fun t ↦
-    ClaimHolds Λ₀ Λ₁ t.1 t.2 c u₀ v c₀ c₁ fun r ↦ p.2 r + lin t.1 t.2 * p.1 r
-  have hB2 : ∀ p ∈ pairs, (B2 p).card ≤ 2 * Fintype.card F := by
-    intro p hp
-    refine le_trans (card_le_card ?_) (card_quad_zero_le (Λ₀ p.2 - u₀)
-      ((Λ₀ p.1 + Λ₁ p.2 - Λ₀ p.2) - (c - u₀)) ((Λ₁ p.1 - Λ₀ p.1) - v)
-      (Λ₀ (fun r ↦ X * p.1 r) - c₀)
-      ((Λ₁ (fun r ↦ X * p.1 r) - Λ₀ (fun r ↦ X * p.1 r)) - (c₁ - c₀)) ?_)
-    · intro t ht
-      have ht := (mem_filter.mp ht).2
-      simp only [ClaimHolds, map_fold] at ht
-      exact mem_filter.mpr ⟨mem_univ _, by linear_combination ht⟩
-    · rintro ⟨ha₀, ha₁, -, -, -⟩
-      apply hviol p hp
-      linear_combination ha₁ + ha₀
-  have hsub : foldBad dom f g A d Λ₀ Λ₁ c u₀ v c₀ c₁ ⊆
-      excSet dom g f d A ∪ pairs.biUnion B2 := by
-    intro t ht
-    obtain ⟨P, hP, hclaim⟩ := (mem_filter.mp ht).2
-    rw [mem_tupleList] at hP
-    by_cases hE : IsExceptional dom g f d A t.1 t.2
-    · exact mem_union_left _ ((mem_excSet _ _ _ _ _ _).mpr hE)
-    obtain ⟨U, V, hU, hV, hPUV, hloss⟩ : ∃ U V, IsWitness dom g f d t.1 t.2 P U V := by
-      by_contra hw
-      exact hE ⟨P, hP.1, hP.2, hw⟩
-    let p : (ρ → F[X]) × (ρ → F[X]) := (V, U)
-    -- `(F, G) = (V, U)` agrees with `(f, g)` wherever the witness does.
-    set S := agree dom P (comb dom g f t.1 t.2) with hS
-    have hagr : S.filter (fun x ↦ ¬ ∃ r, (U r).eval (dom x) ≠ g r x ∨
-        (V r).eval (dom x) ≠ f r x) ⊆ agree dom p.1 f ∩ agree dom p.2 g := by
-      intro x hx
-      obtain ⟨-, hx⟩ := mem_filter.mp hx
-      simp only [not_exists, not_or, not_not] at hx
-      exact mem_inter.mpr ⟨(mem_agree _ _ _ _).mpr fun r ↦ (hx r).2,
-        (mem_agree _ _ _ _).mpr fun r ↦ (hx r).1⟩
-    have hcardS : A ≤ S.card := hP.2
-    have hsplit := card_filter_add_card_filter_not (s := S) (fun x ↦ ∃ r,
-      (U r).eval (dom x) ≠ g r x ∨ (V r).eval (dom x) ≠ f r x)
-    have hloss' : (S.filter fun x ↦ ∃ r, (U r).eval (dom x) ≠ g r x ∨
-        (V r).eval (dom x) ≠ f r x).card ≤ 1 := by
-      convert hloss
-    have hA1 : A - 1 ≤ (agree dom p.1 f ∩ agree dom p.2 g).card :=
-      le_trans (by omega) (card_le_card hagr)
-    have hp : p ∈ pairs :=
-      (mem_pairList _ _ _ _ _ _).mpr ⟨fun r ↦ (hV r).trans (Nat.sub_le _ _), hU, hA1⟩
-    refine mem_union_right _ (mem_biUnion.mpr ⟨p, hp, mem_filter.mpr ⟨mem_univ _, ?_⟩⟩)
-    have hPeq : (fun r ↦ p.2 r + lin t.1 t.2 * p.1 r) = P := by
-      funext r; exact (hPUV r).symm
-    rw [hPeq]
-    exact hclaim
-  calc (foldBad dom f g A d Λ₀ Λ₁ c u₀ v c₀ c₁).card
-      ≤ (excSet dom g f d A).card + (pairs.biUnion B2).card :=
-        (card_le_card hsub).trans (card_union_le _ _)
-    _ ≤ (excSet dom g f d A).card + pairs.card * (2 * Fintype.card F) := by
-        gcongr
-        exact card_biUnion_le_card_mul _ _ _ hB2
-    _ ≤ (excSet dom g f d A).card + jl (Fintype.card ι) (A - 1) d * (2 * Fintype.card F) := by
-        gcongr
-        exact card_pairList_le_jl dom f g (A - 1) d hgap
-    _ = _ := by ring
 
 end
 end LeanVM.Protocol.Whir.AffineCombiner
@@ -945,12 +844,6 @@ section ScopeLvm6AffCore
   the bound on the persistent exceptional pairs ([CWYZ26], Lemmas 4.4 and 4.5).
   Candidate for ArkLib.
 -/
-
-
-
-
-
-
 
 /-!
 # Affine combiners on one word: the persistent pairs
@@ -1392,11 +1285,6 @@ section ScopeLvm6AffPacking
   Packing the lanes of an interleaved word into one word over an extension field: an exceptional
   pair of the lanes is an exceptional pair of the packed word. Candidate for ArkLib.
 -/
-
-
-
-
-
 
 /-!
 # Packing lanes

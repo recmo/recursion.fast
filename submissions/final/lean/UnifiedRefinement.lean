@@ -139,7 +139,6 @@ private theorem twP_bindR {α β α' β' : Type} {R : ByteArray → β → α �
         simp only [Option.bind_some, hrel.2]
         exact hk π r1.1 r2.1 hrel.1 r1.2
 
-
 theorem tw_batch (sl : List SliceF) (st : List FClaim)
     (hlen : ∀ c ∈ sl, c.pt.length = 22) (hn : sl.length = 2)
     (hst : ∀ c ∈ st, c.dec.Multiaffine 22) :

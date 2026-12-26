@@ -12,10 +12,6 @@ section ScopeLvm6WhirCode
 -- extension, separated by Schwartz–Zippel) and the positions (`posE2`). After leanVM
 -- `formal/lean_vm/LeanVM/Protocol/Whir/Sound/{LevelMid,Escape,Tuple}.lean` @ fdb317982.
 
-
-
-
-
 /-!
 # The deployed levels' code facts (W1)
 
@@ -171,10 +167,6 @@ section ScopeSubfield32Code
 -- (`msgPolyF`), the high part `Ŵ_κ·Σ_s φ_s X_s`, the OOD functional (the message's multilinear
 -- extension, separated by Schwartz–Zippel) and the positions (`posE2`). After leanVM
 -- `formal/lean_vm/LeanVM/Protocol/Whir/Sound/{LevelMid,Escape,Tuple}.lean` @ fdb317982.
-
-
-
-
 
 /-!
 # The deployed levels' code facts (W1)
@@ -334,7 +326,6 @@ section ScopeLvm6WhirLanes
 -- (`MidOK.hread`, `MidOK.hstab`, `FinOK.hread`). After leanVM `Whir/Sound/State.lean`
 -- (`lanesOf`, `laneO`, `foldRow_eq`) @ fdb317982.
 
-
 /-!
 # Lanes of a commitment (W1)
 
@@ -355,17 +346,6 @@ open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Whir.Sound
 words `2s, 2s + 1` (low limb first). -/
 noncomputable def laneVal (z : Bool) (row : List K) (s : ℕ) : E2 :=
   if z then algebraMap K E2 (row.getD (31 - s) 0) else ⟨row.getD (2 * s) 0, row.getD (2 * s + 1) 0⟩
-
-/-- **The word of commitment `i`**, on `m` lane variables, `2^h` positions. -/
-noncomputable def wordE (z : Bool) (i m h : ℕ) (cs : List (ℕ × ℕ × Word)) : Wd E2 (2 ^ h) m :=
-  fun u p ↦ match cs[i]? with
-    | some c => laneVal z (c.2.2 ((p : ℕ) % 2 ^ c.1)) (bitsToNat u)
-    | none => 0
-
-theorem wordE_append (z : Bool) (i m h : ℕ) (cs : List (ℕ × ℕ × Word)) (c : ℕ × ℕ × Word)
-    (hl : cs.length = i + 1) : wordE z i m h (cs ++ [c]) = wordE z i m h cs := by
-  funext u p
-  simp only [wordE, List.getElem?_append_left (by omega : i < cs.length)]
 
 /-- **The lanes folded by `j` rounds** at the point `x`. -/
 def foldRowE {m : ℕ} (x : E2) : (j : ℕ) → List (Rnd E2) → ((Fin (m + j) → Bool) → E2) →
@@ -409,33 +389,6 @@ theorem rowAt_of_answer {h₀ : List Ev} {i h t : ℕ} {ps : Fin t → Fin (2 ^ 
     refine ⟨c, rfl, ?_⟩
     rw [rowAt, ← hans]
     simp
-
-/-- **`MidOK.hread`** for the deployed values. -/
-theorem hread_valsE (z : Bool) (i h ℓ κ : ℕ) (hh : h ≤ 64) {t : ℕ} (rs : List (Rnd E2))
-    (h₀ : List Ev) (ps : Fin t → Fin (2 ^ h)) (rows : List (List K))
-    (hans : answer h₀ i (List.ofFn fun k ↦ (ps k : ℕ)) = some rows) (hi : List E2) :
-    valsE z h ℓ κ hh rs hi ps rows = fun k ↦
-      foldsQ (domE h hh) ℓ rs (wordE z i (0 + ℓ) h (commits h₀)) lane0 (ps k) -
-        (highF κ ℓ hi).eval (domE h hh (ps k)) := by
-  funext k
-  obtain ⟨c, hc, hrow⟩ := rowAt_of_answer hans k
-  rw [valsE, foldsQ_eq_foldRowE, hrow]
-  congr 2
-  funext v
-  simp only [wordE, hc]
-
-/-- **`FinOK.hread`** for the deployed values. -/
-theorem hread_fvE (z : Bool) (i h ℓ : ℕ) (hh : h ≤ 64) {t : ℕ} (rs : List (Rnd E2))
-    (h₀ : List Ev) (ps : Fin t → Fin (2 ^ h)) (rows : List (List K))
-    (hans : answer h₀ i (List.ofFn fun k ↦ (ps k : ℕ)) = some rows) :
-    fvE z h ℓ hh rs ps rows = fun k ↦
-      foldsQ (domE h hh) ℓ rs (wordE z i (0 + ℓ) h (commits h₀)) lane0 (ps k) := by
-  funext k
-  obtain ⟨c, hc, hrow⟩ := rowAt_of_answer hans k
-  rw [fvE, foldsQ_eq_foldRowE, hrow]
-  congr 1
-  funext v
-  simp only [wordE, hc]
 
 end Lvm6.Whir
 

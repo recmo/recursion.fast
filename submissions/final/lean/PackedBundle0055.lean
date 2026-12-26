@@ -16,12 +16,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Quang Dao
 -/
 
-
-
-
-
-
-
 /-!
 # Separability resultants over a fraction field
 
@@ -78,34 +72,6 @@ theorem resultant_derivative_ne_zero_of_separable [IsDomain R] (f : R[X]) (hsep 
     (resultant_ne_zero f f.derivative hsep)
 
 variable [Field K]
-
-/-- The original resultant provides a coprimality certificate after any coefficient map to a
-field where its value remains nonzero. No preservation of degrees under the map is required. -/
-theorem isCoprime_map_of_resultant_ne_zero (φ : R →+* K) (f g : R[X])
-    (hdegree : 0 < f.natDegree + g.natDegree) (hres : φ (resultant f g) ≠ 0) :
-    IsCoprime (f.map φ) (g.map φ) :=
-  isCoprime_map_of_resultant_padded_ne_zero φ f g le_rfl le_rfl (by omega) hres
-
-/-- Nonvanishing of the original derivative resultant after specialization is sufficient for
-separability, including specializations where the outer polynomial degree drops. -/
-theorem separable_map_of_resultant_derivative_ne_zero (φ : R →+* K) (f : R[X])
-    (hdegree : 0 < f.natDegree) (hres : φ (resultant f f.derivative) ≠ 0) :
-    (f.map φ).Separable := by
-  rw [separable_def, derivative_map]
-  exact isCoprime_map_of_resultant_ne_zero φ f f.derivative
-    (hdegree.trans_le (Nat.le_add_right _ _)) hres
-
-/-- Separability over the fraction field gives a nonzero actual-degree derivative resultant
-in the coefficient domain. This does not assert a Bezout identity equal to one over that domain. -/
-theorem resultant_derivative_ne_zero_of_fractionField_separable
-    [Algebra R K] [IsFractionRing R K] (f : R[X])
-    (hf : (f.map (algebraMap R K)).Separable) : resultant f f.derivative ≠ 0 := by
-  have hres := resultant_ne_zero (f.map (algebraMap R K))
-    (f.map (algebraMap R K)).derivative hf
-  rw [derivative_map] at hres
-  simp only [natDegree_map_eq_of_injective (IsFractionRing.injective R K),
-    resultant_map_map] at hres
-  exact fun h ↦ hres (by simp [h])
 
 variable [Algebra R K] [IsFractionRing R K]
 
@@ -172,9 +138,6 @@ Copyright (c) 2026 ArkLib Contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Quang Dao
 -/
-
-
-
 
 /-!
 # Frobenius contraction over a coefficient ring without zero divisors
@@ -271,15 +234,6 @@ theorem exists_irreducible_frobeniusContraction {P : R[X]}
   apply of_irreducible_expand hpe
   rwa [hGP]
 
-omit [NoZeroDivisors R] in
-/-- In characteristic `p`, a polynomial with nonzero derivative is not the expansion of any
-polynomial by `p`. -/
-theorem not_exists_expand_of_derivative_ne_zero {G : R[X]} (hG : derivative G ≠ 0) :
-    ¬∃ H : R[X], expand R p H = G := by
-  rintro ⟨H, rfl⟩
-  apply hG
-  rw [derivative_expand, CharP.cast_eq_zero, zero_mul, mul_zero]
-
 end NoZeroDivisors
 
 section ExpChar
@@ -310,25 +264,6 @@ section FractionRing
 
 variable {R K : Type*} [CommRing R] [IsDomain R] [IsGCDMonoid R]
   [Field K] [Algebra R K] [IsFractionRing R K] (p : ℕ) [CharP R p]
-
-/-- Over a GCD domain of characteristic `p`, the terminal polynomial `G` of the Frobenius
-contraction of an irreducible positive-degree polynomial is irreducible over `R`, and its image
-over the fraction field `K` is irreducible and separable. -/
-theorem exists_frobeniusContraction_fractionRing {P : R[X]}
-    (hPpos : 0 < P.natDegree) (hP : Irreducible P) :
-    ∃ e : ℕ, ∃ G : R[X],
-      derivative G ≠ 0 ∧
-      expand R (p ^ e) G = P ∧
-      G.natDegree * p ^ e = P.natDegree ∧
-      0 < G.natDegree ∧
-      Irreducible G ∧
-      Irreducible (G.map (algebraMap R K)) ∧
-      (G.map (algebraMap R K)).Separable := by
-  obtain ⟨e, G, hGder, hGP, hGdeg, hGpos, hGirr⟩ :=
-    exists_irreducible_frobeniusContraction p hPpos hP
-  refine ⟨e, G, hGder, hGP, hGdeg, hGpos, hGirr, ?_,
-    separable_map_of_irreducible_of_derivative_ne_zero G hGirr hGder⟩
-  exact ((hGirr.isPrimitive hGpos.ne').irreducible_iff_irreducible_map_fraction_map).mp hGirr
 
 end FractionRing
 

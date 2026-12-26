@@ -7,12 +7,9 @@ import PackedBundle0063Part2
 import Lvm6Chk
 import PackedBundle0128Part1
 import PackedBundle0224
-import PackedBundle0179
 import PackedBundle0232Part1
 import PackedBundle0138Part1
 import PackedBundle0181
-
-
 
 section ScopeLvm6XInd
 -- lvm6 EXI (DP6 §2 item 4): the round induction of a level. The machine's columns are, exactly, the `K`-coordinates
@@ -20,9 +17,6 @@ section ScopeLvm6XInd
 -- extractor's `S`); the backward chain (`roundsBackD`) gives every round's list its `d + 3` positions
 -- (`lens_back`); hence a level run on the machine ends with columns representing the backward chain's tuple
 -- (`levelX_back`). New.
-
-
-
 
 /-!
 # A level's rounds, by induction
@@ -96,10 +90,6 @@ def ColsRepN {m : ℕ} (d n : ℕ) (C : ℕ → ℕ → BF64) (Tc : CT E2 m) : P
 
 theorem ColsRepN.mono {m d n n' : ℕ} {C : ℕ → ℕ → BF64} {Tc : CT E2 m} (hn : n ≤ n')
     (h : ColsRepN d n' C Tc) : ColsRepN d n C Tc := fun u i hq ↦ h u i (by omega)
-
-theorem ColsRepN.full {m d n : ℕ} {C : ℕ → ℕ → BF64} {Tc : CT E2 m} (hn : 2 * 2 ^ m ≤ n)
-    (h : ColsRepN d n C Tc) : ColsRep d C Tc := fun u i ↦
-  h u i (by have := bitsToNat_lt u; have := i.2; omega)
 
 /-- The zero-padded forward NTT of a column is `encN` of its first `d + 1` entries. -/
 theorem fwdRun_cols {N ℓ d : ℕ} (hN : ℓ ≤ N) (hN64 : N ≤ 64) (hd : d + 1 ≤ 2 ^ ℓ) (f : ℕ → BF64) {j : ℕ}
@@ -268,93 +258,6 @@ theorem lens_back {M₀ : Mem} {N ℓ d tb tS : ℕ} {dom : Fin (2 ^ ℓ) ↪ E2
         have hR' : ∀ u, T₁ u = _ := hR₁
         simp only [goodAt, mem_agree, hR', eval_dom hdom, wAtN, h, ↓reduceDIte]) (by omega)).2.1
 
-/-! ## The level theorem -/
-
-/-- **A group's layout facts** (X9's `GrpOK` without the agreement conjunct). -/
-def GrpLay (M₀ : Mem) (N ℓ B colB str d tb tS : ℕ) (nc : ℕ → ℕ) (sz : ℕ) (g : GroupX) (r : ℕ) : Prop :=
-  ∃ K, g.sb = sbIR N ℓ B colB str d tS K ∧ g.ld = ldF tb B ℓ ∧ g.m = d + 3 ∧ K < 2 ^ 64 ∧
-    colB + str * g.n < 2 ^ 64 ∧ colB + str * g.n ≤ sz ∧ r + g.nr < 2 ^ 64 ∧
-    ∀ j < g.nr, tS + 2 * (r + j) + 1 < B ∧ tb + 2 * (r + j) + 2 ≤ B ∧ tbOcc M₀ tS (r + j) ≤ K ∧
-      tbOcc M₀ tS (r + j) ≤ nc (r + j) ∧ nc (r + j) ≤ g.n ∧ nc (r + (j + 1)) ≤ g.n ∧
-      tbOcc M₀ tb (r + j) ≤ 4096 ∧
-      (∀ q < tbOcc M₀ tS (r + j), ∀ p < 2 ^ ℓ, regs ≤ tbBase M₀ tS (r + j) + q + tbOcc M₀ tS (r + j) * p ∧
-        tbBase M₀ tS (r + j) + q + tbOcc M₀ tS (r + j) * p < B) ∧
-      (∀ q < g.n, regs ≤ tbBase M₀ tb (r + j) + q ∧
-        ∀ p < 2 ^ ℓ, tbBase M₀ tb (r + j) + q + tbOcc M₀ tb (r + j) * p < B)
-
-/-- **Every group's layout facts.** -/
-def GrpsLay (M₀ : Mem) (N ℓ B colB str d tb tS : ℕ) (nc : ℕ → ℕ) (sz : ℕ) : List GroupX → ℕ → Prop
-  | [], _ => True
-  | g :: gs, r => GrpLay M₀ N ℓ B colB str d tb tS nc sz g r ∧ GrpsLay M₀ N ℓ B colB str d tb tS nc sz gs (r + g.nr)
-
-theorem grpOK_of_lay {M₀ : Mem} {N ℓ B colB str d tb tS : ℕ} {nc : ℕ → ℕ} {sz : ℕ} {g : GroupX} {r : ℕ}
-    (C₀ : ℕ → ℕ → BF64) (h : GrpLay M₀ N ℓ B colB str d tb tS nc sz g r)
-    (hl : ∀ j < g.nr, (sbList M₀ N ℓ d tS (r + j) (colsL M₀ N ℓ d tb tS C₀ (r + j))).length = d + 3) :
-    GrpOK M₀ N ℓ B colB str d tb tS C₀ nc sz g r := by
-  obtain ⟨K, a1, a2, a3, a4, a5, a6, a7, hR⟩ := h
-  refine ⟨K, a1, a2, a3, a4, a5, a6, a7, fun j hj ↦ ?_⟩
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := hR j hj
-  exact ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, hl j hj⟩
-
-theorem grpsOK_of_lay {M₀ : Mem} {N ℓ B colB str d tb tS : ℕ} {nc : ℕ → ℕ} {sz : ℕ} (C₀ : ℕ → ℕ → BF64) :
-    ∀ (gs : List GroupX) (r : ℕ), GrpsLay M₀ N ℓ B colB str d tb tS nc sz gs r →
-      (∀ k, r ≤ k → k < r + (gs.map GroupX.nr).sum →
-        (sbList M₀ N ℓ d tS k (colsL M₀ N ℓ d tb tS C₀ k)).length = d + 3) →
-      GrpsOK M₀ N ℓ B colB str d tb tS C₀ nc sz gs r
-  | [], _, _, _ => trivial
-  | g :: gs, r, ⟨h1, h2⟩, hl => by
-    have e : ((g :: gs).map GroupX.nr).sum = g.nr + (gs.map GroupX.nr).sum := by
-      simp only [List.map_cons, List.sum_cons]
-    rw [e] at hl
-    exact ⟨grpOK_of_lay C₀ h1 fun j hj ↦ hl (r + j) (by omega) (by omega),
-      grpsOK_of_lay C₀ gs (r + g.nr) h2 fun k hk1 hk2 ↦ hl k (by omega) (by omega)⟩
-
-/-- **The level theorem**: a level run from a transition whose round tables are `TblOK` for the rounds `rs` of the
-level's word `Q`, whose layout gives `GrpsOK` once every round's list has `d + 3` positions (`GrpsLay` with `grpsOK_of_lay`, or
-EXG's `grpsOK`), and whose columns represent the coefficients `Tc` of a start tuple `P`
-with W1's start facts (`GoodRs` a round, `P`'s degree, agreement with the folded word and claim) ends with its first `nc J`
-columns representing the coefficients of a tuple `T` of degree `≤ d` agreeing with `Q` on `a` columns and with `W T = σ`
-(the backward chain's tuple), `Inv`, the transition's output and the heap below `B` of the transition. -/
-theorem levelX_back (I : Array Word) (i : ℕ) (L : LevelX) (s : St) {h d tb tS m J : ℕ} (nc : ℕ → ℕ)
-    (hh : ht6 i = h) {dom : Fin (2 ^ h) ↪ E2} (hdom : ∀ j, dom j = algebraMap BF64 E2 (ptK j))
-    (hN64 : ht6 i + 1 ≤ 64) (hB : regs ≤ L.B) (hE : fdEnd L.B (ht6 i) < 2 ^ 64)
-    (hNN : (ht6 i + 1) * (ht6 i + 1) ≤ 8 * 2 ^ ht6 i) (hd : d + 3 ≤ 2 ^ ht6 i) (hcol : fdEnd L.B (ht6 i) ≤ L.colB)
-    (hstr : 2 ^ ht6 i ≤ L.str) (htb : regs ≤ tb) (htS : regs ≤ tS)
-    (htr : Inv (semXIR I L.tr s).M)
-    (hlay : (∀ r < J, (sbList (semXIR I L.tr s).M (ht6 i + 1) (ht6 i) d tS r (colsL (semXIR I L.tr s).M (ht6 i + 1)
-      (ht6 i) d tb tS (fun q x ↦ rdK (semXIR I L.tr s).M (L.colB + L.str * q + x)) r)).length = d + 3) →
-      GrpsOK (semXIR I L.tr s).M (ht6 i + 1) (ht6 i) L.B L.colB L.str d tb tS
-        (fun q x ↦ rdK (semXIR I L.tr s).M (L.colB + L.str * q + x)) nc (semXIR I L.tr s).M.size L.gs 0)
-    (hJ : (L.gs.map GroupX.nr).sum = J)
-    (rs : List (Rnd E2)) (Q : Wd E2 (2 ^ h) (m + J))
-    (hT : TblOK (semXIR I L.tr s).M h tb tS dom m J (rs.map fun r ↦ (r.α, r.β)) Q)
-    {Ar : ℕ → ℕ} {t : ℕ} {W : Tup E2 (m + J) →ₗ[E2] E2} {σ : E2} {a : ℕ}
-    (hG : GoodRs dom Ar d J t rs Q W σ) (hch : ∀ s, t ≤ s → s + 1 < t + J → Ar s ≤ Ar (s + 1) - 1)
-    (ha : 0 < J → a ≤ Ar t - 1) (h3 : ∀ s, t ≤ s → s < t + J → d + 3 ≤ Ar s)
-    {Tc : CT E2 m} {P : Tup E2 m}
-    (hC : ColsRep d (fun q x ↦ rdK (semXIR I L.tr s).M (L.colB + L.str * q + x)) Tc)
-    (hR : RepT d Tc P) (hP : DegLE d P) (hA : aOut Ar a t J ≤ (agree dom P (foldsQ dom J rs Q)).card)
-    (hW : foldsW J rs W P = foldsC J rs σ) :
-    ∃ (T : Tup E2 (m + J)) (Tc' : CT E2 (m + J)), RepT d Tc' T ∧ DegLE d T ∧ a ≤ (agree dom T Q).card ∧
-      W T = σ ∧ ColsRepN d (nc J) (fun q x ↦ rdK (semXIR I (levelX i L) s).M (L.colB + L.str * q + x)) Tc' ∧
-      Inv (semXIR I (levelX i L) s).M ∧ (semXIR I (levelX i L) s).o = (semXIR I L.tr s).o ∧
-      ∀ x, regs ≤ x → x < L.B → rd (semXIR I (levelX i L) s).M x = rd (semXIR I L.tr s).M x := by
-  subst hh
-  have hd1 : d + 1 ≤ 2 ^ ht6 i := by omega
-  have hlens := lens_back (M₀ := (semXIR I L.tr s).M) (N := ht6 i + 1) (tb := tb) (tS := tS) le_rfl hN64 hd1 hdom
-    (fun q x ↦ rdK (semXIR I L.tr s).M (L.colB + L.str * q + x)) J t rs Q W σ a hG hch ha h3 Tc P hR hP hA hW
-    hT hC
-  have hgs := hlay hlens
-  obtain ⟨hQL, hI, hO, hF⟩ := levelX_cols I i L s nc hN64 hB hE hNN hd hcol hstr htb htS htr hgs
-  obtain ⟨T, hRT, hTd, hTa, hTW⟩ := roundsBackD basisE2 (N := ht6 i + 1) le_rfl hN64 hd1 hdom J t rs Q W σ a
-    hG hch ha h3 Tc P hR hP hA hW
-  have hcols := colsL_descD (M₀ := (semXIR I L.tr s).M) (N := ht6 i + 1) (by omega) hN64 hd1
-    (fun q x ↦ rdK (semXIR I L.tr s).M (L.colB + L.str * q + x)) J _ Q Tc hT hC
-  refine ⟨T, _, hRT, hTd, hTa, hTW, fun u k hq x hx ↦ ?_, hI, hO, hF⟩
-  rw [← hcols u k x hx]
-  rw [hJ] at hQL
-  exact hQL.1 _ hq x hx
-
 end Lvm6.X
 
 end ScopeLvm6XInd
@@ -365,9 +268,6 @@ section ScopeLvm6XGlue
 -- into the interleaved order (`scpIR`, one copy per source column) and copies the high part `hi`; the final level
 -- starts from `fpolyE κ ℓ s`, whose coefficients are `s` (`startIR`). Semantics, exact cost, size; the glue is the
 -- first part of the level's transition (`trM`, `tr0M`, `trF`), within `trCap` and `trSz`. New.
-
-
-
 
 /-!
 # The level glue
@@ -449,10 +349,6 @@ theorem glueIR_part (κ' ℓ' ℓ colB' str' hA colB str : ℕ) (hn : 2 ^ κ' < 
   have h := partOk_seq ((lanesG_part κ' ℓ' colB' str' colB str hn (2 * 2 ^ ℓ')).1)
     (pairG_part ℓ hA (colB + 2 ^ (ℓ' + κ')) str hℓ)
   refine ⟨h.wf, h.noLoopT, h.outs, fun t ↦ (cost_glueIR κ' ℓ' ℓ colB' str' hA colB str t hn hℓ).le⟩
-
-/-- **The final start's exact cost.** -/
-theorem cost_startIR (κ ℓ sA colB str t : ℕ) (hn : 2 ^ κ + ℓ < 2 ^ 64) :
-    cost (startIR κ ℓ sA colB str) t = 33 + 26 * (2 ^ κ + ℓ) := pairG_cost _ _ _ _ t hn
 
 theorem sizeIR_lanesG (κ' ℓ' colB' str' colB str : ℕ) :
     ∀ k, sizeIR (lanesG κ' ℓ' colB' str' colB str k) = 1 + 31 * k
@@ -695,60 +591,9 @@ theorem trIR_part37 (h m j : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hc : h + 
   rw [e]; rw [e'] at this
   omega
 
-/-- Level 0's transition within `2^37`. -/
-theorem tr0IR_part37 (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hh : h ≤ 21) :
-    PartOk (tr0IR h base bf ch tb tS) (2 ^ 37) := by
-  obtain ⟨w, n, o, -⟩ := tr0IR_part h base bf ch tb tS hh
-  refine ⟨w, n, o, fun t ↦ ?_⟩
-  have hp : 2 ^ h ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hh
-  have hp' : 2 ^ (h + (0 + 5)) ≤ 2 ^ 26 := Nat.pow_le_pow_right (by norm_num) (by omega)
-  have e1 := cost_expIR h base (bf 0) t (by
-    have : (64 : ℕ) * 2 ^ 21 < 2 ^ 64 := by norm_num
-    omega)
-  have c1 := cost_foldsIR_le h t 0 5 bf ch (by omega)
-  have c2 := (part_tabsIR 5 0 tb tS bf t 5).2.2.2
-  simp only [tr0IR, trIR, cost]
-  have e : (2 : ℕ) ^ 37 = 137438953472 := by norm_num
-  have e' : (2 : ℕ) ^ 26 = 67108864 := by norm_num
-  have e'' : (2 : ℕ) ^ 21 = 2097152 := by norm_num
-  rw [e]; rw [e'] at hp'; rw [e''] at hp
-  omega
-
-/-- **A mid level's transition** (levels 1–3): the glue, then X9's `trIR`. -/
-def trM (κ' ℓ' ℓ colB' str' hA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
-  .seq (glueIR κ' ℓ' ℓ colB' str' hA colB str) (trIR h 0 ℓ bf ch tb tS)
-
-/-- **Level 0's transition**: the glue, then `tr0IR`. -/
-def tr0M (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
-  .seq (glueIR κ' ℓ' 5 colB' str' hA colB str) (tr0IR h base bf ch tb tS)
-
 /-- **The final level's transition**: the start `s`, then `trIR`. -/
 def trF (κ ℓ sA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
   .seq (startIR κ ℓ sA colB str) (trIR h 0 ℓ bf ch tb tS)
-
-theorem trM_part (κ' ℓ' ℓ colB' str' hA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ' ≤ 20)
-    (hℓ' : ℓ' ≤ 6) (hℓ : ℓ ≤ 6) (hc : h + ℓ ≤ 27) : PartOk (trM κ' ℓ' ℓ colB' str' hA colB str h bf ch tb tS) trCap := by
-  have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
-  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  have h1 := partOk_seq (glueIR_part κ' ℓ' ℓ colB' str' hA colB str (by omega) (by omega))
-    (trIR_part37 h 0 ℓ bf ch tb tS (by omega) hℓ)
-  refine ⟨h1.wf, h1.noLoopT, h1.outs, fun t ↦ (h1.cost t).trans ?_⟩
-  have := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hS) (show 17 + 13 * 2 ^ κ' ≤ 17 + 13 * 2 ^ 20 by omega)
-  simp only [trCap]
-  norm_num at this ⊢
-  omega
-
-theorem tr0M_part (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ' ≤ 20)
-    (hℓ' : ℓ' ≤ 6) (hh : h ≤ 21) : PartOk (tr0M κ' ℓ' colB' str' hA colB str h base bf ch tb tS) trCap := by
-  have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
-  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  have h1 := partOk_seq (glueIR_part κ' ℓ' 5 colB' str' hA colB str (by omega) (by norm_num))
-    (tr0IR_part37 h base bf ch tb tS hh)
-  refine ⟨h1.wf, h1.noLoopT, h1.outs, fun t ↦ (h1.cost t).trans ?_⟩
-  have := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hS) (show 17 + 13 * 2 ^ κ' ≤ 17 + 13 * 2 ^ 20 by omega)
-  simp only [trCap]
-  norm_num at this ⊢
-  omega
 
 theorem trF_part (κ ℓ sA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ ≤ 20) (hℓ : ℓ ≤ 6)
     (hc : h + ℓ ≤ 27) : PartOk (trF κ ℓ sA colB str h bf ch tb tS) trCap := by
@@ -758,20 +603,6 @@ theorem trF_part (κ ℓ sA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ
   refine ⟨h1.wf, h1.noLoopT, h1.outs, fun t ↦ (h1.cost t).trans ?_⟩
   simp only [trCap]
   norm_num at hn ⊢
-  omega
-
-theorem sizeIR_trM_le (κ' ℓ' ℓ colB' str' hA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hℓ' : ℓ' ≤ 6)
-    (hℓ : ℓ ≤ 6) : sizeIR (trM κ' ℓ' ℓ colB' str' hA colB str h bf ch tb tS) ≤ trSz := by
-  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  simp only [trM, sizeIR, sizeIR_glueIR, trIR, sizeIR_foldsIR, sizeIR_tabsIR, trSz]
-  norm_num at hS ⊢
-  omega
-
-theorem sizeIR_tr0M_le (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hℓ' : ℓ' ≤ 6) :
-    sizeIR (tr0M κ' ℓ' colB' str' hA colB str h base bf ch tb tS) ≤ trSz := by
-  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  simp only [tr0M, tr0IR, sizeIR, sizeIR_glueIR, sizeIR_expIR, trIR, sizeIR_foldsIR, sizeIR_tabsIR, trSz]
-  norm_num at hS ⊢
   omega
 
 theorem sizeIR_trF_le (κ ℓ sA colB str h : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hℓ : ℓ ≤ 6) :
@@ -788,10 +619,6 @@ section ScopeLvm6NodeAsmChk
 -- New for lvm6 (WP V1c3, moved from WP NODE5b's `Lvm6NodeAsmR`/`Lvm6NodeAsmG`, text unchanged): the run-time check of the
 -- deployed node's `readd` instances (`readdChk6B`) and `AsmOk6`/`asmChk6`, below `Lvm6VGuard` so that the static guard
 -- can carry `asmChk6` as a field (`StaticOk6.asm`). NODE3 (G0 item 1): `readdChk6F`, its run-time twin (`asmB6` calls it).
-
-
-
-
 
 /-!
 # The node's assembly check (`AsmOk6`, `asmChk6`, `readdChk6B`)
@@ -1032,12 +859,6 @@ section ScopeLvm6NodeSlots
 -- assertions at a pointer split into `node6E`'s (at any typed instance on the same layout), `Q_link`'s, `Q_sig`'s,
 -- the `σ_leaf` copy's and CC's, at explicit pointers; CA's `childLink6` then gives `hQ` and the `σ_leaf` signature.
 
-
-
-
-
-
-
 /-!
 # The SLOT conclusions on the deployed circuit (WP NODE3)
 
@@ -1063,202 +884,11 @@ open Lvm6.QK Lvm6.QD Lvm6.Node Lvm.QSig Lvm.QLink
 open Lvm6.QK.W LeanVM.Parameters
 open Lvm6.Ty (TInst6)
 
-/-! ## The typed gadgets read the layout only -/
-
-theorem qacc6_congr (Q Q' : Program) : qacc6 Q = qacc6 Q' := rfl
-
-theorem ty6_congr {Ti Ti' : TInst6} (h : Ti.lay = Ti'.lay) : ty6 Ti = ty6 Ti' := by
-  funext pubC ain yIn own ownY a gate
-  simp only [ty6, wire6, pubBase, onesOf, h, qacc6_congr Ti.Q Ti'.Q]
-
-theorem node6E_congr {Ti Ti' : TInst6} (h : Ti.lay = Ti'.lay) : node6E Ti = node6E Ti' := by
-  funext pubC ain yIn own ownY gate
-  simp only [node6E, ty6_congr h]
-
 /-! ## The families at their pointers -/
-
-theorem ok_bind' {c : Ctx} {M : Mem} {α β : Type} {m : BM α} {f : α → BM β} {p : Ptr}
-    (h : SegsHold c M p ((m >>= f) p).2 ∧ SegsAssert M p ((m >>= f) p).2) :
-    (SegsHold c M p (m p).2 ∧ SegsAssert M p (m p).2) ∧
-      (SegsHold c M (p.adv (m p).2) (f (m p).1 (p.adv (m p).2)).2 ∧
-        SegsAssert M (p.adv (m p).2) (f (m p).1 (p.adv (m p).2)).2) := by
-  obtain ⟨h1, h2⟩ := h
-  rw [hold_bind] at h1
-  rw [assert_bind] at h2
-  exact ⟨⟨h1.1, h2.1⟩, ⟨h1.2, h2.2⟩⟩
-
-/-- `node6E` at the deployed cells. -/
-def n6 (lay : Lay) : BM NodeOutE := node6E (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC
-
-/-- `Q_link`'s pointer. -/
-def pL (lay : Lay) (p : Ptr) : Ptr := p.adv (n6 lay p).2
-
-/-- `Q_sig`'s pointer. -/
-def pS (lay : Lay) (p : Ptr) : Ptr := (pL lay p).adv (layerLink (pL lay p)).2
-
-/-- The `σ_leaf` copy's pointer. -/
-def pY (lay : Lay) (p : Ptr) : Ptr := (pS lay p).adv ((qsig6 sigI sigIl sbC >>= fun _ ↦ pure ()) (pS lay p)).2
-
-/-- CC's pointer. -/
-def pC (lay : Lay) (p : Ptr) : Ptr := (pL lay p).adv (famR (pL lay p)).2
 
 /-- A gadget's rows and assertions hold at `q`. -/
 abbrev OkAt (c : Ctx) (M : Mem) {α : Type} (m : BM α) (q : Ptr) : Prop :=
   SegsHold c M q (m q).2 ∧ SegsAssert M q (m q).2
-
-/-- **The families of the deployed circuit at their pointers.** -/
-theorem famQ6_parts {c : Ctx} {M : Mem} {lay : Lay} {p : Ptr} (h : OkAt c M (famQ6 lay) p) :
-    OkAt c M (n6 lay) p ∧ OkAt c M (layerLink) (pL lay p) ∧
-      OkAt c M (qsig6 sigI sigIl sbC) (pS lay p) ∧ OkAt c M (sigLeafCopy6 dstC (sgC + 597) (pbC + 1)) (pY lay p) ∧
-      OkAt c M (ccGo (n6 lay p).1 lay ccbC gateC) (pC lay p) := by
-  obtain ⟨h1, h2⟩ := ok_bind' (m := n6 lay) (f := fun o ↦ famR >>= fun _ ↦ ccGo o lay ccbC gateC) h
-  obtain ⟨h3, h4⟩ := ok_bind' (m := famR) (f := fun _ ↦ ccGo (n6 lay p).1 lay ccbC gateC) h2
-  obtain ⟨h5, h6⟩ := ok_bind' (m := layerLink) (f := fun _ ↦
-    (qsig6 sigI sigIl sbC >>= fun _ ↦ pure ()) >>= fun _ ↦ sigLeafCopy6 dstC (sgC + 597) (pbC + 1)) h3
-  obtain ⟨h7, h8⟩ := ok_bind' (m := qsig6 sigI sigIl sbC >>= fun _ ↦ pure ())
-    (f := fun _ ↦ sigLeafCopy6 dstC (sgC + 597) (pbC + 1)) h6
-  obtain ⟨h9, -⟩ := ok_bind' (m := qsig6 sigI sigIl sbC) (f := fun _ ↦ (pure () : BM Unit)) h7
-  exact ⟨h1, h5, h9, h8, h4⟩
-
-/-- **`node6E` on a typed instance with the deployed layout** (for `node6E_har`). -/
-theorem famQ6_node {c : Ctx} {M : Mem} {Ti : TInst6} {p : Ptr} (h : OkAt c M (famQ6 Ti.lay) p) :
-    OkAt c M (node6E Ti (pubCOf Ti.lay) ainC yInC ownC ownYC gateC) p := by
-  have e : node6E Ti = node6E (tiOf Ti.lay) := node6E_congr rfl
-  rw [e]
-  exact (famQ6_parts h).1
-
-/-! ## `Q_link` and `Q_sig` -/
-
-theorem sigI_cL : sigI.cL = lay6.cp := rfl
-
-open Multiproof.SmallCaps
-
-def SignedChildLink (c : Digest) (ws : List Word) : Prop :=
-  (wordsBytes ws).take (hashedLen6 signedPlan) = tagTrace :: traceBytes (physicalTrace ws) ∧
-    LinkOk6 planP17 c (semanticTrace ws) ∧ PadOkB (wordsBytes ws) (hashedLen6 signedPlan)
-
-theorem signedChildDigest {M : Mem} {I : SigIn} {ws : List Word} {B : Nat}
-    {ks : Nat → K} {Yl Mx X : Nat → Nat → K}
-    (h : SignedChildLink (digAt M.k I.cL) ws)
-    (hsize : hashedLen6 signedPlan ≤ (wordsBytes ws).length)
-    (hB : B ≤ 3072) (hout : Lvm.KG.OutRel 12 25 ks Yl)
-    (hlink : Lvm.KG.SpongeLink 12 (rowsBK2 B 3471 3936) ks
-      (fun i l ↦ Yl l i) (Lvm.KG.ksMsg 3072 Mx X))
-    (hBL : B = Lvm.KSponge.nBlk (hashedLen6 signedPlan))
-    (hM : ∀ i < 3072, ∀ l < 17, (Mx i l).toBitVec.toNat = lw ws (17 * i + l))
-    (hmd : ∀ l < 4, M.k (I.md + l) = FK.ofBF64 (Yl l (B - 1))) :
-    digAt M.k I.md = traceDigest (physicalTrace ws) :=
-  (digAt_of_cells6 hmd).trans (traceDigest_of_stream6 hB hout hlink h.1 hsize h.2.2 hBL hM)
-
-theorem signedPowOK {ws : List Word} (size : hashedLen6 signedPlan ≤ 8 * ws.length)
-    (h : PowLanes6 P6 ws) : PowOK6 P6 (semanticTrace ws) := by
-  intro i hi st g hk
-  have lanePow := h i hi st g hk
-  change i < (planOf P17).length at hi
-  change ((planOf P17).getD i default).k = .fs st g at hk
-  rw [planOf_P17_eq] at hi hk
-  change lw ws (ansLane6 (planOf P17) i + 2) < 2 ^ (64 - g) at lanePow
-  rw [planOf_P17_eq] at lanePow
-  obtain ⟨fixed, lane⟩ := signedPowAddress hi hk
-  have hs := signedSameEntry i hi
-  have hp : Lvm6.Q.powOK g (aOf (decode6 signedPlan ws) i) = true := by
-    have ha := aOf_lanes6 signedStream size (i := i) (by simpa [fixed] using hs.1)
-    have hb := ansLane6_bound signedStream size (e := i) (by simpa [fixed] using hs.1)
-    have hl : ((ws.drop (ansLane6 signedPlan i)).take 4).length = 4 := by
-      rw [List.length_take, List.length_drop]
-      omega
-    have answer := Lvm.QLink.u64At_digest hl ha (k := 2) (by norm_num)
-    rw [Lvm.QLink.lw_of_slice (ws := ws) (a := ansLane6 signedPlan i) (n := 4) (l := 2)
-      (by norm_num) (by omega)] at answer
-    change Lvm6.Q.powLane (aOf (decode6 signedPlan ws) i) = _ at answer
-    rw [Lvm6.Q.powOK, answer, ← lane]
-    exact decide_eq_true lanePow
-  rw [signedAnswer ws hi, fixed]
-  exact hp
-
-/-- **`hQ` and the `σ_leaf` signature** on the deployed circuit (CA's `childLink6`; the static facts at `P17`
-discharged). The hypotheses are `childLink6`'s input facts: the stream, table and position-bit cells (`QIn6`),
-the flags, the `KS` aliases and the signature bits at `Q_sig`'s pointer. -/
-theorem famQ6_link {c : Ctx} {M : Mem} {lay : Lay} {p : Ptr} {ws : List Word}
-    (h : OkAt c M (famQ6 lay) p) (hin : QIn6 Multiproof.SmallCaps.physicalPlan opensP17 lay6 ws M) (hProj : Multiproof.Plan.ProjectedLinks physicalPlan lay6 opensP17 M) (hws : 2 ^ 16 ≤ ws.length)
-    {N : ℕ} (hinj : GInj N) (hN : c.cells .K ≤ N) (hNs : sbC + 2 ^ 16 ≤ N)
-    (hinj' : ∀ a b, a < 1024 → b < 1024 → FK.x ^ a = FK.x ^ b → a = b)
-    (hg : M.k sigI.flag = 1) (hks : SigKSin sigI M.k)
-    (hbits : SigBits sigI (qsig6 sigI sigIl sbC (pS lay p)).1.1 M.k)
-    (hgl : M.k sigIl.flag = 1) (hksL : SigKSinC sigIl M.k)
-    (hbitsL : SigBitsC sigIl (qsig6 sigI sigIl sbC (pS lay p)).1.2.pa M.k) :
-    SignedChildLink (digAt M.k sigI.cL) ws ∧
-      ChildHdr6 (digAt M.k sigI.vk) (digAt M.k sigI.cL) (decode6 Multiproof.SmallCaps.physicalPlan ws) ∧
-      SigOk (digAt M.k sigI.vk) (digAt M.k sigI.md) (sigAt' M.k sigI.sg) = true ∧
-      SigOk (digAt M.k sigIl.vk) (traceDigest []) (sigAtP M.k sigIl.sg) = true := by
-  obtain ⟨-, hL, hS, -, -⟩ := famQ6_parts h
-  obtain ⟨hsig, hleaf, hch, hcp, hmg, hnk⟩ := qsig6_sound (by decide) hS hg hks hbits hinj' hgl hksL hbitsL
-  refine ⟨?_, ?_, hsig, hleaf⟩
-  · unfold SignedChildLink
-    rw [physicalPlan_eq] at hin
-    have hl := hL.1
-    have hA := hL.2
-    simp only [layerLink, physicalPlan_eq, opensP17_eq] at hl hA
-    rw [opensP17_eq] at hin
-    have hqOk : QOk6 signedPlan opensTabP17 lay6 := qOk6_sound
-      (qOk6_of_S signedStream (qOkS6_mono signedQOk (by decide) (by decide) (by decide)))
-    rw [physicalPlan_eq, opensP17_eq] at hProj
-    have hlk := signedStreamSound hqOk hin hProj hws hinj hN hNs hl hA
-    exact (sigI_cL ▸ hlk)
-  · have h0 : (physicalPlan.getD 0 default).len = 7 := by decide +kernel
-    have h2 : 2 ≤ physicalPlan.length := by rw [physicalPlan_eq, signedCount]; decide
-    have h1 : 152 ≤ (physicalPlan.getD 1 default).len := by decide +kernel
-    refine childHdr6_of_cells h0 h2 h1 ?_
-      (fun j hj => hin.stream j (by change j < 2 ^ 16; omega)) hcp hmg hnk hch
-    rw [wordsBytes_length]
-    have hl : (physicalPlan.getD 1 default).len = 856 := by decide +kernel
-    rw [hl]
-    clear * - hws
-    omega
-
-/-! ## The PoW rows (`PowLanes6`) -/
-
-/-- **The PoW rows hold**: for every answer `(q, g)` of `powAns` the layout has a block `powBlk g bw q` whose rows
-hold (the auxiliary rows of the exporter's `specOf`). -/
-def PowRowsHold (lay : Lay) (z : ℕ → FK) : Prop :=
-  ∀ a ∈ powAns, ∃ bw, ∀ r ∈ (powBlk a.2 bw a.1).rows, ARowHolds lay z 0 r
-
-/-- Every grind of the plan is at most 64 bits (static). -/
-def powG64B : Bool := P6.all fun e ↦ match e.k with
-  | .fs _ g => decide (g ≤ 64)
-  | _ => true
-
-theorem powG64B_P17 : powG64B = true := ((Bool.and_eq_true _ _).mp nodeStaticB_true).2
-
-theorem powG64 {i : ℕ} (hi : i < P6.length) {st g : ℕ} (hk : (P6.getD i default).k = .fs st g) :
-    g ≤ 64 := by
-  have hm : P6.getD i default ∈ P6 := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-    exact List.getElem_mem hi
-  have h := List.all_eq_true.mp powG64B_P17 _ hm
-  rw [hk] at h
-  exact of_decide_eq_true h
-
-/-- **`pow` from the PoW rows**: the rows of every answer's block and the stream cells give `PowLanes6`. -/
-theorem powLanes6_of_rows {lay : Lay} {z : ℕ → FK} {ws : List Word} (hrows : PowRowsHold lay z)
-    (hstream : ∀ j < 2 ^ 16, (memOf lay z).k (sbC + j) = laneK ws j)
-    (hw : hashedLen6 P6 ≤ 8 * ws.length) (hwl : ws.length ≤ 2 ^ 16) : PowLanes6 P6 ws := by
-  intro i hi st g hk
-  by_cases hg0 : g = 0
-  · subst hg0
-    exact (ws.getD _ 0).isLt
-  have hmem : (sbC + Lvm6.Q.ansLane6 P6 i, g) ∈ powAns := by
-    rw [powAns_eq]
-    refine List.mem_filterMap.mpr ⟨i, List.mem_range.mpr hi, ?_⟩
-    rw [hk]
-    simp only [if_pos (Nat.one_le_iff_ne_zero.mpr hg0)]
-  obtain ⟨bw, hb⟩ := hrows _ hmem
-  have h1 := powRange_sem lay z 0 g (powG64 hi hk) (fun j ↦ .word (bw + j) 0)
-    (.cell ⟨.K, sbC + Lvm6.Q.ansLane6 P6 i + 2, []⟩) (fun j ↦ ⟨bw + j, 0, rfl⟩) rfl hb
-  have h2 : kToNat ((memOf lay z).k (sbC + (Lvm6.Q.ansLane6 P6 i + 2))) < 2 ^ (64 - g) := h1
-  have hb4 : Lvm6.Q.ansLane6 P6 i + 4 ≤ ws.length := Lvm6.Q.ansLane6_bound streamOkP17 hw hi
-  rw [hstream _ (by omega)] at h2
-  exact h2
 
 end Lvm6.Node.Dep
 
@@ -1267,8 +897,6 @@ end ScopeLvm6NodeSlots
 section ScopeLvm6NodeBuildF
 -- New for lvm6 (WP ST-5, STARTUP). The deployed program built by the fast builder: `progQ6F lay`, with
 -- `progQ6F_eq : progQ6F lay = progQ6 lay`. Additive: `famQ6`, `progQ6` and every gadget are unchanged.
-
-
 
 /-!
 # `progQ6F` (WP ST-5)
@@ -1290,333 +918,11 @@ namespace Lvm6.BF
 
 open Lvm Lvm.Loop Lvm.Loop.Build Lvm.Q2 Lvm.Typed Lvm6 Lvm6.QC Lvm6.Node Lvm6.Node.Dep
 
-/-! ## Positions (`posGen`) -/
-
-/-- `boolsG` as a loop. -/
-def boolsGF (B : ℕ) (gate : Cell) (n : ℕ) : FM Unit := forUF (fun i ↦ lift (boolG (kc (B + i)) gate)) n
-
-theorem rep_boolsG (B : ℕ) (gate : Cell) (n : ℕ) : Rep (boolsGF B gate n) (boolsG B gate n) :=
-  rep_forU rfl (fun _ ↦ rfl) (fun _ ↦ rep_lift _) n
-
-/-- `lanesG` as a loop. -/
-def lanesGF (B : ℕ) (gate : Cell) (dd : ℕ → C2) (n : ℕ) : FM Unit :=
-  forUF (fun i ↦ lift (laneG B (128 * i) (dd i).re gate >>= fun _ ↦ laneG B (128 * i + 64) (dd i).im gate)) n
-
-theorem rep_lanesG (B : ℕ) (gate : Cell) (dd : ℕ → C2) (n : ℕ) :
-    Rep (lanesGF B gate dd n) (lanesG B gate dd n) :=
-  rep_forU rfl (fun _ ↦ rfl) (fun _ ↦ rep_lift _) n
-
-/-- `posCells` as `mapB` over the range, in `FM`. -/
-def posCellsF (B h c t : ℕ) : FM (List Cell) :=
-  mapBF (fun k ↦ lift (posCell B (128 * (k / c) + h * (k % c)) h)) (List.range t)
-
-theorem rep_posCells (B h c t : ℕ) : Rep (posCellsF B h c t) (posCells B h c t) :=
-  rep_leftAcc rfl (fun _ ↦ rfl) (fun _ ↦ rep_lift _) t
-
-/-- **`posGen`'s twin.** -/
-def posGenF (B h c kq t : ℕ) (ds : Fin (kq + 1) → C2) (gate : Cell) : FM (List Cell) :=
-  boolsGF B gate (128 * (kq + 1)) >>= fun _ ↦ lanesGF B gate (dsAt ds) (kq + 1) >>= fun _ ↦ posCellsF B h c t
-
-theorem rep_posGen (B h c kq t : ℕ) (ds : Fin (kq + 1) → C2) (gate : Cell) :
-    Rep (posGenF B h c kq t ds gate) (posGen B h c kq t ds gate) :=
-  rep_bind (rep_boolsG _ _ _) fun _ ↦ rep_bind (rep_lanesG _ _ _ _) fun _ ↦ rep_posCells _ _ _ _
-
-/-! ## The class constants, once per process -/
-
 section Consts
 
 open LeanVM.Parameters LeanVM.Protocol.Whir
 
-/-- The diagonal `W_i(e_i)`, `i = i₀ … i₀ + k − 1`, carrying the table row `r = wRow n i` (one `wStep` a level). -/
-def wDiagGo (n : ℕ) : ℕ → ℕ → List K → List K → List K
-  | 0, _, _, acc => acc.reverse
-  | k + 1, i, r, acc => wDiagGo n k (i + 1) (wStep i r) (r.getD i 0 :: acc)
-
-theorem wDiagGo_eq (n : ℕ) : ∀ (k i : ℕ) (acc : List K),
-    wDiagGo n k i (wRow n i) acc = acc.reverse ++ (List.range k).map fun j ↦ (wRow n (i + j)).getD (i + j) 0
-  | 0, i, acc => by simp [wDiagGo]
-  | k + 1, i, acc => by
-    have e : wStep i (wRow n i) = wRow n (i + 1) := rfl
-    rw [wDiagGo, e, wDiagGo_eq n k (i + 1), List.range_succ_eq_map]
-    simp only [List.reverse_cons, List.append_assoc, List.singleton_append, List.map_cons, List.map_map,
-      Nat.add_zero]
-    congr 2
-    refine List.map_congr_left fun j _ ↦ ?_
-    have h : i + 1 + j = i + j.succ := by omega
-    simp only [Function.comp_apply, h]
-
-/-- **The diagonal is `cW`** (`n²` field products instead of `Σ i²` per call). -/
-theorem wDiag_eq (n : ℕ) : wDiagGo n n 0 (wRow n 0) [] = (List.range n).map cW := by
-  rw [wDiagGo_eq]
-  simp only [List.reverse_nil, List.nil_append, Nat.zero_add]
-  refine List.map_congr_left fun i hi ↦ ?_
-  have hi' := List.mem_range.mp hi
-  rw [wRow_getD n i (by omega) i hi', cW_eq]
-
-/-- The table size: every call site has `n ≤ 20` (levels `max (ko + 2) ℓ` = 20, 16, 12, 8; final 8, 4). -/
-def cWN : ℕ := 20
-
-/-- `W_i(e_i)⁻¹` for `i < cWN` as data (printed by the ST-5 probe from `(cW i)⁻¹`). Untrusted: `invChk`
-keeps an entry only if its product with `W_i(e_i)` is `1` (one product instead of an inversion, ≈ 1.9 ms). -/
-def cWInvLit : List ℕ :=
-  [1, 9223372036854775803, 16566595158504539616, 12911735938760240710, 2125028155691853901,
-    4204569583749220094, 6707278589741703265, 1511496419735272010, 8683548997371710969, 120515905832802472,
-    10797586625038654684, 5944514742312431224, 18149037763096777334, 15307119890373185988,
-    18218058313307988331, 14663487748577323313, 4781568082007774283, 7330356837328886549,
-    13911455371512638823, 16617999719419028343]
-
-/-- `c⁻¹` from a candidate `d`: `d` if `c·d = 1`, else computed. -/
-def invChk (c d : K) : K := if c * d == 1 then d else c⁻¹
-
-theorem invChk_eq (c d : K) : invChk c d = c⁻¹ := by
-  unfold invChk
-  split
-  · rename_i h
-    exact (inv_eq_of_mul_eq_one_right (eq_of_beq h)).symm
-  · rfl
-
-/-- **`W_i(e_i)` and its inverse for `i < cWN`**: a closed constant, evaluated once at initialisation. -/
-def cWTab : List (K × K) :=
-  (wDiagGo cWN cWN 0 (wRow cWN 0) []).mapIdx fun i c ↦ (c, invChk c (K.ofBits (cWInvLit.getD i 0)))
-
-/-- `(W_i(e_i), W_i(e_i)⁻¹)`: the table's entry, or computed past its end. -/
-def cWP (i : ℕ) : K × K := if h : i < cWTab.length then cWTab[i] else (cW i, (cW i)⁻¹)
-
-theorem cWP_eq (i : ℕ) : cWP i = (cW i, (cW i)⁻¹) := by
-  unfold cWP
-  split
-  · rename_i h
-    simp only [cWTab, wDiag_eq, List.getElem_mapIdx, List.getElem_map, List.getElem_range, invChk_eq]
-  · rfl
-
 end Consts
-
-/-- **`wConsts`' twin**, from the table. -/
-def wConstsF (z : C2) (n : ℕ) : FM (List C2 × List C2) :=
-  mapBF (fun i ↦ lift (kConst (cWP i).1 z)) (List.range n) >>= fun cs ↦
-    mapBF (fun i ↦ lift (kConst (cWP i).2 z)) (List.range n) >>= fun ci ↦ pure (cs, ci)
-
-theorem rep_wConsts (z : C2) (n : ℕ) : Rep (wConstsF z n) (wConsts z n) :=
-  rep_bind (rep_mapB (fun i ↦ by simp only [cWP_eq]; exact rep_lift _) _) fun _ ↦
-    rep_bind (rep_mapB (fun i ↦ by simp only [cWP_eq]; exact rep_lift _) _) fun _ ↦ rep_pure _
-
-/-- **`valsPre`'s twin.** -/
-def valsPreF (κ ℓ : ℕ) (gate : Cell) : FM (C2 × C2 × (List C2 × List C2)) :=
-  lift (g2Zero ⟨gate, gate⟩) >>= fun z ↦ lift (g2Const 1 z) >>= fun one ↦ wConstsF z (max (κ + 1) ℓ) >>= fun k ↦
-    pure (z, one, k)
-
-theorem rep_valsPre (κ ℓ : ℕ) (gate : Cell) : Rep (valsPreF κ ℓ gate) (valsPre κ ℓ gate) :=
-  rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_wConsts _ _) fun _ ↦ rep_pure _
-
-/-- **`fpPre`'s twin.** -/
-def fpPreF (κ ℓ : ℕ) (gate : Cell) : FM (C2 × C2 × (List C2 × List C2)) :=
-  lift (g2Zero ⟨gate, gate⟩) >>= fun z ↦ lift (g2Const 1 z) >>= fun one ↦ wConstsF z (fpN κ ℓ) >>= fun k ↦
-    pure (z, one, k)
-
-theorem rep_fpPre (κ ℓ : ℕ) (gate : Cell) : Rep (fpPreF κ ℓ gate) (fpPre κ ℓ gate) :=
-  rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_wConsts _ _) fun _ ↦ rep_pure _
-
-/-! ## Values (`valsGenW`, `valsGen`/`fvGen`, `fpGen`) -/
-
-/-- **`foldG`'s twin** (the round's `mapB` as a loop). -/
-def foldGF (z x : C2) : ℕ → List RndC → List C2 → FM C2
-  | 0, _, ls => pure (ls.getD 0 z)
-  | j + 1, rc, ls => lift (g2Mul (rc.headD (zR z)).β x (rc.headD (zR z)).α) >>= fun cc ↦
-      mapBF (fun u ↦ lift (g2Mul cc (ls.getD (2 * u) z) (ls.getD (2 * u + 1) z))) (List.range (2 ^ j)) >>=
-        fun ls' ↦ foldGF z x j rc.tail ls'
-
-theorem rep_foldG (z x : C2) : ∀ (j : ℕ) (rc : List RndC) (ls : List C2), Rep (foldGF z x j rc ls) (foldG z x j rc ls)
-  | 0, _, _ => rep_pure _
-  | j + 1, _, _ => rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_mapB (fun _ ↦ rep_lift _) _) fun _ ↦
-      rep_foldG z x j _ _
-
-/-- **`valAtW`'s twin** (one position). -/
-def valAtWF (z one : C2) (k : List C2 × List C2) (zz : Bool) (ℓ κ : ℕ) (rc : List RndC)
-    (hi : List C2) (pc : Cell) (r : List (Option ℕ)) : FM (C2 × List C2) :=
-  lift (vChain z k.1 (max (κ + 1) ℓ - 1) 0 ⟨pc, z.re⟩) >>= fun ws ↦
-  mapBF (fun i ↦ lift (nStep z (k.2.getD i z) (ws.getD i z))) (List.range (max (κ + 1) ℓ)) >>= fun nws ↦
-  mapBF (fun s ↦ lift (novG z one nws s)) (List.range ℓ) >>= fun novs ↦
-  lift (g2Dot z ((List.range ℓ).map fun s ↦ (hi.getD s z, novs.getD s z))) >>= fun d ↦
-  lift (g2Mul (nws.getD κ z) d z) >>= fun hv ↦
-  foldGF z ⟨pc, z.re⟩ ℓ rc (lanesC zz z.re ℓ r) >>= fun fv ↦
-  lift (g2Add fv hv) >>= fun o ↦ pure (o, nws)
-
-theorem rep_valAtW (z one : C2) (k : List C2 × List C2) (zz : Bool) (ℓ κ : ℕ) (rc : List RndC)
-    (hi : List C2) (pc : Cell) (r : List (Option ℕ)) :
-    Rep (valAtWF z one k zz ℓ κ rc hi pc r) (valAtW z one k zz ℓ κ rc hi pc r) :=
-  rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_mapB (fun _ ↦ rep_lift _) _) fun _ ↦
-    rep_bind (rep_mapB (fun _ ↦ rep_lift _) _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_foldG _ _ _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
-    rep_pure _
-
-/-- **`valAt`'s twin** (one position, CCV). -/
-def valAtF (z one : C2) (k : List C2 × List C2) (zz : Bool) (ℓ κ : ℕ) (rc : List RndC) (hi : List C2)
-    (pc : Cell) (r : List (Option ℕ)) : FM C2 :=
-  lift (vChain z k.1 (max (κ + 1) ℓ - 1) 0 ⟨pc, z.re⟩) >>= fun ws ↦
-  mapBF (fun i ↦ lift (nStep z (k.2.getD i z) (ws.getD i z))) (List.range (max (κ + 1) ℓ)) >>= fun nws ↦
-  mapBF (fun s ↦ lift (novG z one nws s)) (List.range ℓ) >>= fun novs ↦
-  lift (g2Dot z ((List.range ℓ).map fun s ↦ (hi.getD s z, novs.getD s z))) >>= fun d ↦
-  lift (g2Mul (nws.getD κ z) d z) >>= fun hv ↦
-  foldGF z ⟨pc, z.re⟩ ℓ rc (lanesC zz z.re ℓ r) >>= fun fv ↦
-  lift (g2Add fv hv)
-
-theorem rep_valAt (z one : C2) (k : List C2 × List C2) (zz : Bool) (ℓ κ : ℕ) (rc : List RndC)
-    (hi : List C2) (pc : Cell) (r : List (Option ℕ)) :
-    Rep (valAtF z one k zz ℓ κ rc hi pc r) (valAt z one k zz ℓ κ rc hi pc r) :=
-  rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_mapB (fun _ ↦ rep_lift _) _) fun _ ↦
-    rep_bind (rep_mapB (fun _ ↦ rep_lift _) _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_foldG _ _ _ _ _) fun _ ↦ rep_lift _
-
-/-- **`valsGenW`'s twin.** -/
-def valsGenWF (zz : Bool) (h ℓ κ : ℕ) (rc : List RndC) (hi : List C2) (ps : List Cell)
-    (rows : List (List (Option ℕ))) (gate : Cell) : FM (List C2 × List (List C2)) :=
-  valsPreF κ ℓ gate >>= fun e ↦
-    mapBF (fun k ↦ valAtWF e.1 e.2.1 e.2.2 zz ℓ κ rc hi (ps.getD k gate) (rows.getD k []))
-      (List.range ps.length) >>= fun prs ↦ pure (prs.map Prod.fst, prs.map Prod.snd)
-
-theorem rep_valsGenW (zz : Bool) (h ℓ κ : ℕ) (rc : List RndC) (hi : List C2) (ps : List Cell)
-    (rows : List (List (Option ℕ))) (gate : Cell) :
-    Rep (valsGenWF zz h ℓ κ rc hi ps rows gate) (valsGenW zz h ℓ κ rc hi ps rows gate) :=
-  rep_bind (rep_valsPre _ _ _) fun _ ↦ rep_bind (rep_mapB (fun _ ↦ rep_valAtW _ _ _ _ _ _ _ _ _ _) _) fun _ ↦
-    rep_pure _
-
-/-- **`fvGen`'s twin** (`valsGen false … []`). -/
-def fvGenF (h ℓ κ : ℕ) (rc : List RndC) (ps : List Cell) (rows : List (List (Option ℕ))) (gate : Cell) :
-    FM (List C2) :=
-  valsPreF κ ℓ gate >>= fun e ↦
-    mapBF (fun k ↦ valAtF e.1 e.2.1 e.2.2 false ℓ κ rc [] (ps.getD k gate) (rows.getD k []))
-      (List.range ps.length)
-
-theorem rep_fvGen (h ℓ κ : ℕ) (rc : List RndC) (ps : List Cell) (rows : List (List (Option ℕ)))
-    (gate : Cell) : Rep (fvGenF h ℓ κ rc ps rows gate) (fvGen h ℓ κ rc ps rows gate) :=
-  rep_bind (rep_valsPre _ _ _) fun _ ↦ rep_mapB (fun _ ↦ rep_valAt _ _ _ _ _ _ _ _ _ _) _
-
-/-- **`fpGen`'s twin.** -/
-def fpGenF (κ ℓ : ℕ) (sc : List C2) (ps : List Cell) (gate : Cell) : FM (List C2) :=
-  fpPreF κ ℓ gate >>= fun e ↦
-    mapBF (fun k ↦ lift (fpAt e.1 e.2.1 e.2.2 ℓ κ sc (ps.getD k gate))) (List.range ps.length)
-
-theorem rep_fpGen (κ ℓ : ℕ) (sc : List C2) (ps : List Cell) (gate : Cell) :
-    Rep (fpGenF κ ℓ sc ps gate) (fpGen κ ℓ sc ps gate) :=
-  rep_bind (rep_fpPre _ _ _) fun _ ↦ rep_mapB (fun _ ↦ rep_lift _) _
-
-def fpGenHorner9F (sc : List C2) (ps : List Cell) (gate : Cell) : FM (List C2) :=
-  lift (fpPre9 gate) >>= fun e ↦
-    mapBF (fun k ↦ lift (fpAtHorner9 e.1 e.2.1 e.2.2 sc (ps.getD k gate))) (List.range ps.length)
-
-theorem rep_fpGenHorner9 (sc : List C2) (ps : List Cell) (gate : Cell) :
-    Rep (fpGenHorner9F sc ps gate) (fpGenHorner9 sc ps gate) :=
-  rep_bind (rep_lift _) fun _ ↦ rep_mapB (fun _ ↦ rep_lift _) _
-
-/-! ## Levels -/
-
-/-- **`levelGenW`'s twin**, over twins of its two gadget arguments. -/
-def levelGenWF {kq : ℕ} (nh ko t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → FM (List Cell))
-    (valsGW : List RndC → List C2 → List Cell → List (List (Option ℕ)) → Cell →
-      FM (List C2 × List (List C2)))
-    (g ℓ : ℕ) (lev : Level) (wdI lvN a : ℕ) (gate : Cell) :
-    FM (List RndC × TailOutC × List (List C2)) :=
-  lift (roundsGen g ℓ a gate) >>= fun rc ↦
-  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) j) gate >>= fun ps ↦
-  valsGW rc ((List.range nh).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j)) ps
-    (openRows lev wdI (tailOpenAt nh ko kq lvN (a + 27 * ℓ) - 4) t) gate >>= fun r ↦
-  pure (rc, ⟨(List.range nh).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j),
-    List.ofFn (fun j : Fin (ko + 1) ↦ ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9) j),
-    ld2 (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko), ps,
-    ansAt (a + 27 * ℓ + 2 * nh + 9 + 4 * 2 ^ lvN + 9 + 10 + 9 * ko + 2 * 1) (kq + 1), r.1⟩, r.2)
-
-theorem rep_levelGenW {kq : ℕ} (nh ko t : ℕ) {posGF : (Fin (kq + 1) → C2) → Cell → FM (List Cell)}
-    {posG : (Fin (kq + 1) → C2) → Cell → BM (List Cell)}
-    {valsGWF : List RndC → List C2 → List Cell → List (List (Option ℕ)) → Cell →
-      FM (List C2 × List (List C2))}
-    {valsGW : List RndC → List C2 → List Cell → List (List (Option ℕ)) → Cell →
-      BM (List C2 × List (List C2))}
-    (hpos : ∀ ds gate, Rep (posGF ds gate) (posG ds gate))
-    (hvals : ∀ rc hi ps rows gate, Rep (valsGWF rc hi ps rows gate) (valsGW rc hi ps rows gate))
-    (g ℓ : ℕ) (lev : Level) (wdI lvN a : ℕ) (gate : Cell) :
-    Rep (levelGenWF nh ko t posGF valsGWF g ℓ lev wdI lvN a gate)
-      (levelGenW nh ko t posG valsGW g ℓ lev wdI lvN a gate) :=
-  rep_bind (rep_lift _) fun _ ↦ rep_bind (hpos _ _) fun _ ↦ rep_bind (hvals _ _ _ _ _) fun _ ↦ rep_pure _
-
-/-- **`levCall`'s twin.** -/
-def levCallF (I : Inp) (B j : ℕ) (gate : Cell) : FM (List RndC × TailOutC × List (List C2)) :=
-  let q := lp j
-  levelGenWF q.ℓ q.ko q.t (posGenF (bOf B j) q.h q.c q.kq q.t) (valsGenWF (j == 0) q.h q.ℓ (q.ko + 1)) (P17.lvl j).gFold q.ℓ
-    (P17.lvl j) (wdOf j) (P17.lvl (j + 1)).lv (I.aL j) gate
-
-theorem rep_levCall (I : Inp) (B j : ℕ) (gate : Cell) : Rep (levCallF I B j gate) (levCall I B j gate) := by
-  unfold levCallF levCall
-  try dsimp only
-  exact rep_levelGenW _ _ _ (fun _ _ ↦ rep_posGen _ _ _ _ _ _ _) (fun _ _ _ _ _ ↦ rep_valsGenW _ _ _ _ _ _ _ _ _)
-    _ _ _ _ _ _ _
-
-/-! ## The weight cell (`wBatchG`, `glueGW`) and the final level -/
-
-/-- **`wBatchG`'s twin.** -/
-def wBatchGF (Gs : List (List C2 → Cell → BM C2)) (lc : C2) (rc : List RndC) (τ : List C2) (gate : Cell) :
-    FM C2 :=
-  mapBF (fun G ↦ lift (G (τ ++ rc.map (·.α)) gate)) Gs >>= fun ws ↦ lift (g2Zero lc) >>= fun z ↦
-    lift (Lvm6.QC.hornerG z lc ws)
-
-theorem rep_wBatchG (Gs : List (List C2 → Cell → BM C2)) (lc : C2) (rc : List RndC) (τ : List C2)
-    (gate : Cell) : Rep (wBatchGF Gs lc rc τ gate) (wBatchG Gs lc rc τ gate) :=
-  rep_bind (rep_mapB (fun _ ↦ rep_lift _) _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_lift _
-
-/-- **`glueGW`'s twin**, over a twin of the previous weight gadget. -/
-def glueGWF (wGp : List RndC → List C2 → Cell → FM C2) (rcP : List RndC) (oc : TailOutC)
-    (wss : List (List C2)) (rc : List RndC) (τ : List C2) (gate : Cell) : FM C2 :=
-  let y := rc.map (·.α) ++ τ
-  wGp rcP y gate >>= fun pv ↦
-  lift (g2Zero oc.lam) >>= fun z ↦ lift (g2Const 1 z) >>= fun one ↦
-  lift (prodFG z one (eqFac z one oc.z) oc.z.length y) >>= fun ev ↦
-  lift (g2Mul oc.lam ev pv) >>= fun acc ↦
-  lift (colsGW z one oc.lam y oc.z.length wss oc.lam acc)
-
-theorem rep_glueGW {wGpF : List RndC → List C2 → Cell → FM C2} {wGp : List RndC → List C2 → Cell → BM C2}
-    (hw : ∀ rcP y gate, Rep (wGpF rcP y gate) (wGp rcP y gate)) (rcP : List RndC) (oc : TailOutC)
-    (wss : List (List C2)) (rc : List RndC) (τ : List C2) (gate : Cell) :
-    Rep (glueGWF wGpF rcP oc wss rc τ gate) (glueGW wGp rcP oc wss rc τ gate) :=
-  rep_bind (hw _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_lift _
-
-/-- **`finGen`'s twin**, over twins of its four gadget arguments. -/
-def finGenF {kq : ℕ} (nf t : ℕ) (posG : (Fin (kq + 1) → C2) → Cell → FM (List Cell))
-    (fvG : List RndC → List Cell → List (List (Option ℕ)) → Cell → FM (List C2))
-    (fpG : List C2 → List Cell → Cell → FM (List C2)) (wG : List RndC → List C2 → Cell → FM C2)
-    (_g _gT κ ℓ : ℕ) (lev : Level) (wdI a : ℕ) (σc : C2) (gate : Cell) : FM FinOutC :=
-  let rc := roundsCells ℓ a
-  let sc := (List.range nf).map fun j ↦ ld2 (a + 27 * ℓ + 2 * j)
-  let ao := finOpenAt nf kq ℓ a
-  posG (fun j ↦ ansAt (a + 27 * ℓ + 2 * nf + 9) j) gate >>= fun ps ↦
-  fvG rc ps (openRows lev wdI (ao - 4) t) gate >>= fun fs ↦
-  fpG sc ps gate >>= fun es ↦
-  lift (chkEqsG fs es gate) >>= fun _ ↦
-  lift (foldsCG σc rc) >>= fun σf ↦
-  lift (sc2 κ (ao + t * openStride lev) σf) >>= fun sr ↦
-  lift (g2Zero σc) >>= fun z ↦
-  lift (Lvm6.QC.mleG z κ sc sr.1) >>= fun mv ↦
-  wG rc sr.1 gate >>= fun wv ↦
-  lift (g2Mul wv mv sr.2) >>= fun e ↦
-  lift (g2Assert e gate) >>= fun _ ↦
-  pure ⟨rc, sc, ps, sr.1⟩
-
-theorem rep_finGen {kq : ℕ} (nf t : ℕ) {posGF : (Fin (kq + 1) → C2) → Cell → FM (List Cell)}
-    {posG : (Fin (kq + 1) → C2) → Cell → BM (List Cell)}
-    {fvGF : List RndC → List Cell → List (List (Option ℕ)) → Cell → FM (List C2)}
-    {fvG : List RndC → List Cell → List (List (Option ℕ)) → Cell → BM (List C2)}
-    {fpGF : List C2 → List Cell → Cell → FM (List C2)} {fpG : List C2 → List Cell → Cell → BM (List C2)}
-    {wGF : List RndC → List C2 → Cell → FM C2} {wG : List RndC → List C2 → Cell → BM C2}
-    (hpos : ∀ ds gate, Rep (posGF ds gate) (posG ds gate))
-    (hfv : ∀ rc ps rows gate, Rep (fvGF rc ps rows gate) (fvG rc ps rows gate))
-    (hfp : ∀ sc ps gate, Rep (fpGF sc ps gate) (fpG sc ps gate))
-    (hw : ∀ rc y gate, Rep (wGF rc y gate) (wG rc y gate))
-    (g gT κ ℓ : ℕ) (lev : Level) (wdI a : ℕ) (σc : C2) (gate : Cell) :
-    Rep (finGenF nf t posGF fvGF fpGF wGF g gT κ ℓ lev wdI a σc gate)
-      (finGen nf t posG fvG fpG wG g gT κ ℓ lev wdI a σc gate) :=
-  rep_bind (hpos _ _) fun _ ↦ rep_bind (hfv _ _ _ _) fun _ ↦ rep_bind (hfp _ _ _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_bind (hw _ _ _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_pure _
 
 /-! ## The node families (`node6E`): one `lift` per part -/
 
@@ -1668,177 +974,6 @@ theorem rep_node6E (Ti : Lvm6.Ty.TInst6) (pubC : ℕ → Cell) (ain : List C2) (
 
 end Node
 
-/-! ## CC and the families -/
-
-/-- The fast builder for the three-level recursive check. -/
-def ccGIF (I : Inp) (B : ℕ) (gate : Cell) : FM Unit :=
-  lift (ringPhaseGen P17.gRing I.svT I.svS I.vs I.aRing gate) >>= fun rp ↦
-  levCallF I B 0 gate >>= fun l0 ↦ levCallF I B 1 gate >>= fun l1 ↦
-  lift (claimGlueG rp.val l0.1 l0.2.1) >>= fun s1 ↦ lift (claimGlueG s1 l1.1 l1.2.1) >>= fun s2 ↦
-  let w0 := wBatchGF (claimGs I rp) rp.lam
-  let w2 := glueGWF (glueGWF w0 l0.1 l0.2.1 l0.2.2) l1.1 l1.2.1 l1.2.2
-  let lev := P17.lvl 2
-  finGenF P17.finalLen lev.nOpen (posGenF (bOf B 2) lev.ht 7 3 lev.nOpen)
-    (fun rc ↦ fvGenF lev.ht lev.fold P17.tail rc)
-    fpGenHorner9F w2 lev.gFold 2 P17.tail lev.fold lev 64
-    (I.aL 2) s2 gate >>= fun _ ↦ pure ()
-
-theorem rep_ccGI (I : Inp) (B : ℕ) (gate : Cell) : Rep (ccGIF I B gate) (ccGI I B gate) :=
-  rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_levCall _ _ _ _) fun _ ↦ rep_bind (rep_levCall _ _ _ _) fun _ ↦
-    rep_bind (rep_lift _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦
-    rep_bind (rep_finGen _ _ (fun _ _ ↦ rep_posGen _ _ _ _ _ _ _) (fun _ _ _ _ ↦ rep_fvGen _ _ _ _ _ _ _)
-      (fun _ _ _ ↦ rep_fpGenHorner9 _ _ _)
-      (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_glueGW (fun _ _ _ ↦ rep_wBatchG _ _ _ _ _) _ _ _ _ _ _)
-        _ _ _ _ _ _)
-      _ _ _ _ _ _ _ _ _) fun _ ↦ rep_pure _
-
-/-- **`ccGo`'s twin.** -/
-def ccGoF (o : NodeOutE) (lay : Lay) (B : ℕ) (gate : Cell) : FM Unit :=
-  lift (ccPre o) >>= fun pr ↦ ccGIF (inpReal o lay pr.1 pr.2.1 pr.2.2) B gate
-
-theorem rep_ccGo (o : NodeOutE) (lay : Lay) (B : ℕ) (gate : Cell) :
-    Rep (ccGoF o lay B gate) (ccGo o lay B gate) :=
-  rep_bind (rep_lift _) fun _ ↦ rep_ccGI _ _ _
-
-/-- **`famQ6`'s twin.** -/
-def famQ6F (lay : Lay) : FM Unit :=
-  node6EF (tiOf lay) (pubCOf lay) ainC yInC ownC ownYC gateC >>= fun o ↦ lift famR >>= fun _ ↦
-    ccGoF o lay ccbC gateC
-
-theorem rep_famQ6 (lay : Lay) : Rep (famQ6F lay) (famQ6 lay) :=
-  rep_bind (rep_node6E _ _ _ _ _ _ _) fun _ ↦ rep_bind (rep_lift _) fun _ ↦ rep_ccGo _ _ _ _
-
-/-- **The deployed program, built fast.** -/
-def progQ6F (lay : Lay) : Program := toProgramB nK 0 (famQ6F lay)
-
-/-- **It is the deployed program**, for every layout. -/
-theorem progQ6F_eq (lay : Lay) : progQ6F lay = progQ6 lay :=
-  toProgramB_eq (rep_famQ6 lay) nK 0
-
-/-- Alias kept for compatibility. -/
-def progQ6Q (lay : Lay) : Program := progQ6F lay
-
-theorem progQ6Q_eq (lay : Lay) : progQ6Q lay = progQ6 lay := progQ6F_eq lay
-
 end Lvm6.BF
 
 end ScopeLvm6NodeBuildF
-
-section ScopeLvm6XBTr0
--- Shape B (`A3b`, `M = 21` / `M_32 = 22`): level 0's transition: the 32-u64 -> 64-u32-lane `Subfield32`
--- expansion (`Lvm6XBExp`), then X9's fold chain with six folds (`trIR h 0 6`) and its tables;
--- with the glue of level 1's columns (`tr0MB`).
-
-
-
-
-set_option autoImplicit false
-
-namespace Lvm6.XB
-
-open RecursionFast Lvm.X Lvm.Nb Lvm6.FD Finset Lvm6.Whir LeanVM.Parameters LeanVM.Protocol.Whir
-open Lvm6.X
-
-/-- **Level 0's transition at shape B**: the expansion into buffer `0`, then `trIR` with `m = 0`, `j = 6`. -/
-def tr0IRB (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
-  .seq (expIRB h base (bf 0)) (trIR h 0 6 bf ch tb tS)
-
-theorem sizeIR_tr0IRB_le (h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : sizeIR (tr0IRB h base bf ch tb tS) ≤ trSz := by
-  simp only [tr0IRB, sizeIR, sizeIR_expIRB h base (bf 0), trIR, sizeIR_foldsIR, sizeIR_tabsIR, trSz]
-  have : (2 : ℕ) ^ 13 = 8192 := by norm_num
-  omega
-
-/-- **Level 0's transition at shape B, with the glue**. -/
-def tr0MB (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) : XIR :=
-  .seq (glueIR κ' ℓ' 6 colB' str' hA colB str) (tr0IRB h base bf ch tb tS)
-
-/-- **Level 0's transition at height `22` within `2^39`**. -/
-theorem tr0MB_part22 (κ' ℓ' colB' str' hA colB str base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ' ≤ 20)
-    (hℓ' : ℓ' ≤ 6) : PartOk (tr0MB κ' ℓ' colB' str' hA colB str 22 base bf ch tb tS) (2 ^ 39) := by
-  have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
-  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  have hg := glueIR_part κ' ℓ' 6 colB' str' hA colB str (by omega) (by norm_num)
-  have tw := part_tabsIR 6 0 tb tS bf 0 6
-  refine ⟨⟨hg.wf, wf_expIRB .., wf_foldsIR .., tw.1⟩, ⟨hg.noLoopT, noLoopT_expIRB .., noLoopT_foldsIR .., tw.2.1⟩,
-    fun t ↦ ?_, fun t ↦ ?_⟩
-  · simp only [tr0MB, tr0IRB, trIR, outs, hg.outs, outs_expIRB, outs_foldsIR, (part_tabsIR 6 0 tb tS bf t 6).2.2.1,
-      Nat.add_zero]
-  · have e1 := cost_expIRB 22 base (bf 0) t (by norm_num)
-    have c1 := cost_foldsIR_le 22 t 0 6 bf ch (by norm_num)
-    have c2 := (part_tabsIR 6 0 tb tS bf t 6).2.2.2
-    have cg := hg.cost t
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hS) (show 17 + 13 * 2 ^ κ' ≤ 17 + 13 * 2 ^ 20 by omega)
-    simp only [tr0MB, tr0IRB, trIR, cost]
-    norm_num at this c1 e1 cg ⊢
-    omega
-
-/-- **Level 0's transition at height `26` within `2^43`** (`A3b` level 0). -/
-theorem tr0MB_part26 (κ' ℓ' colB' str' hA colB str base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ' ≤ 20)
-    (hℓ' : ℓ' ≤ 6) : PartOk (tr0MB κ' ℓ' colB' str' hA colB str 26 base bf ch tb tS) (2 ^ 43) := by
-  have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
-  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  have hg := glueIR_part κ' ℓ' 6 colB' str' hA colB str (by omega) (by norm_num)
-  have tw := part_tabsIR 6 0 tb tS bf 0 6
-  refine ⟨⟨hg.wf, wf_expIRB .., wf_foldsIR .., tw.1⟩, ⟨hg.noLoopT, noLoopT_expIRB .., noLoopT_foldsIR .., tw.2.1⟩,
-    fun t ↦ ?_, fun t ↦ ?_⟩
-  · simp only [tr0MB, tr0IRB, trIR, outs, hg.outs, outs_expIRB, outs_foldsIR, (part_tabsIR 6 0 tb tS bf t 6).2.2.1,
-      Nat.add_zero]
-  · have e1 := cost_expIRB 26 base (bf 0) t (by norm_num)
-    have c1 := cost_foldsIR_le 26 t 0 6 bf ch (by norm_num)
-    have c2 := (part_tabsIR 6 0 tb tS bf t 6).2.2.2
-    have cg := hg.cost t
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hS) (show 17 + 13 * 2 ^ κ' ≤ 17 + 13 * 2 ^ 20 by omega)
-    simp only [tr0MB, tr0IRB, trIR, cost]
-    norm_num at this c1 e1 cg ⊢
-    omega
-
-/-- **Level 0's transition at height `23` within `2^40`**. -/
-theorem tr0MB_part23 (κ' ℓ' colB' str' hA colB str base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ' ≤ 20)
-    (hℓ' : ℓ' ≤ 6) : PartOk (tr0MB κ' ℓ' colB' str' hA colB str 23 base bf ch tb tS) (2 ^ 40) := by
-  have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
-  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  have hg := glueIR_part κ' ℓ' 6 colB' str' hA colB str (by omega) (by norm_num)
-  have tw := part_tabsIR 6 0 tb tS bf 0 6
-  refine ⟨⟨hg.wf, wf_expIRB .., wf_foldsIR .., tw.1⟩, ⟨hg.noLoopT, noLoopT_expIRB .., noLoopT_foldsIR .., tw.2.1⟩,
-    fun t ↦ ?_, fun t ↦ ?_⟩
-  · simp only [tr0MB, tr0IRB, trIR, outs, hg.outs, outs_expIRB, outs_foldsIR, (part_tabsIR 6 0 tb tS bf t 6).2.2.1,
-      Nat.add_zero]
-  · have e1 := cost_expIRB 23 base (bf 0) t (by norm_num)
-    have c1 := cost_foldsIR_le 23 t 0 6 bf ch (by norm_num)
-    have c2 := (part_tabsIR 6 0 tb tS bf t 6).2.2.2
-    have cg := hg.cost t
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hS) (show 17 + 13 * 2 ^ κ' ≤ 17 + 13 * 2 ^ 20 by omega)
-    simp only [tr0MB, tr0IRB, trIR, cost]
-    norm_num at this c1 e1 cg ⊢
-    omega
-
-/-- **Level 0's transition at height `24` within `2^41`**. -/
-theorem tr0MB_part24 (κ' ℓ' colB' str' hA colB str base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hκ : κ' ≤ 20)
-    (hℓ' : ℓ' ≤ 6) : PartOk (tr0MB κ' ℓ' colB' str' hA colB str 24 base bf ch tb tS) (2 ^ 41) := by
-  have hn : 2 ^ κ' ≤ 2 ^ 20 := Nat.pow_le_pow_right (by norm_num) hκ
-  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  have hg := glueIR_part κ' ℓ' 6 colB' str' hA colB str (by omega) (by norm_num)
-  have tw := part_tabsIR 6 0 tb tS bf 0 6
-  refine ⟨⟨hg.wf, wf_expIRB .., wf_foldsIR .., tw.1⟩, ⟨hg.noLoopT, noLoopT_expIRB .., noLoopT_foldsIR .., tw.2.1⟩,
-    fun t ↦ ?_, fun t ↦ ?_⟩
-  · simp only [tr0MB, tr0IRB, trIR, outs, hg.outs, outs_expIRB, outs_foldsIR, (part_tabsIR 6 0 tb tS bf t 6).2.2.1,
-      Nat.add_zero]
-  · have e1 := cost_expIRB 24 base (bf 0) t (by norm_num)
-    have c1 := cost_foldsIR_le 24 t 0 6 bf ch (by norm_num)
-    have c2 := (part_tabsIR 6 0 tb tS bf t 6).2.2.2
-    have cg := hg.cost t
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left 2 hS) (show 17 + 13 * 2 ^ κ' ≤ 17 + 13 * 2 ^ 20 by omega)
-    simp only [tr0MB, tr0IRB, trIR, cost]
-    norm_num at this c1 e1 cg ⊢
-    omega
-
-theorem sizeIR_tr0MB_le (κ' ℓ' colB' str' hA colB str h base : ℕ) (bf ch : ℕ → ℕ) (tb tS : ℕ) (hℓ' : ℓ' ≤ 6) :
-    sizeIR (tr0MB κ' ℓ' colB' str' hA colB str h base bf ch tb tS) ≤ trSz := by
-  have hS : 2 ^ ℓ' ≤ 2 ^ 6 := Nat.pow_le_pow_right (by norm_num) hℓ'
-  simp only [tr0MB, tr0IRB, sizeIR, sizeIR_glueIR, sizeIR_expIRB, trIR, sizeIR_foldsIR, sizeIR_tabsIR, trSz]
-  norm_num at hS ⊢
-  omega
-
-end Lvm6.XB
-
-end ScopeLvm6XBTr0

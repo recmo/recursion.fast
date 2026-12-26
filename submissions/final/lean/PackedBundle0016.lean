@@ -20,15 +20,6 @@ section ScopeLvm6AffJohnson
   The Johnson count `jl n a r`, in natural numbers, for set systems. Candidate for ArkLib.
 -/
 
-
-
-
-
-
-
-
-
-
 /-!
 # The Johnson count
 
@@ -173,15 +164,6 @@ section ScopeLvm6AffTrivariate
   `L[X, Y, Z]` as nested polynomials `L[X][Y][Z]`: the algebra equivalence, its coefficients,
   evaluation along a line, and the `Z`-derivative. Candidate for ArkLib.
 -/
-
-
-
-
-
-
-
-
-
 
 /-!
 # Trivariate polynomials as nested polynomials

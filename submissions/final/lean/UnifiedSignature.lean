@@ -15,7 +15,6 @@ set_option autoImplicit false
 set_option maxRecDepth 8192
 set_option maxHeartbeats 800000
 
-
 structure SignatureCells (q : Stack) (v : Nat → FK) : Prop where
   x : ∀ r < 449, ∀ l < 17,
     v (sigI4.xs + 17*r+l) = FK.ofBF64 (msg q (2052+r) l)

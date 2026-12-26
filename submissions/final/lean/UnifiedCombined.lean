@@ -15,7 +15,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 10000000
 set_option maxRecDepth 100000
 
-
 open Lvm6.Inner4Ary.XDesc (DecOk4)
 
 def combined : XIR := .seq checkLength (.ite 80 decoder JointInner.View.decoder)

@@ -234,7 +234,6 @@ theorem knownOpt_eq (x : Hdr) (r : List FE2) : knownOpt x r = knownF x r := by
     sum_range_one,f]
   rfl
 
-
 private def tap (r p : List FE2) (i : Nat) :=
   eqAtFB r i * (address i).elim 0 (fun j => eqAtFB p j)
 

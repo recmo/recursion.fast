@@ -57,7 +57,6 @@ theorem at_static (base n : Nat) (hn : n < 2^64) : Rows.SafeTest (evaluateAt bas
   · simp [evaluateAt,beginAt,cost,cost_sIR,blkSteps,multiplyAdd,sCost,toNat_toWord hn]
     ring
 
-
 def horner {R : Type} [Semiring R] (a : Nat → R) (z : R) : Nat → R
   | 0 => 0
   | j+1 => horner a z j * z + a j
@@ -151,7 +150,6 @@ theorem eval_step (base : Nat) (hlo : regs ≤ base) (I : Array Word) (M : Mem) 
   · intro i hir
     unfold regs at hir
     exact (rd_decS (by omega) _).trans ((hf' i hir).trans (hf i hir))
-
 
 theorem at_sem (base n : Nat) (hlo : regs ≤ base) (hhi : base+2*n < 2^64)
     (I : Array Word) (s : St) (hs : Inv s.M) :
@@ -1197,25 +1195,6 @@ def beginSamples (l : Fin 3) (k : Nat) : XIR := .blk [
 def interpolate (l : Fin 3) (k : Nat) : XIR :=
   .seq (beginSamples l k) (.loopK 196 195 (toWord (quota l)) (transition l))
 
-theorem interpolate_static (l : Fin 3) (k : Nat) :
-    WF (interpolate l k) ∧ NoLoopT (interpolate l k) ∧ hasOut (interpolate l k) = false ∧
-    sizeIR (interpolate l k) ≤ 735 ∧
-    (∀ t, cost (interpolate l k) t ≤ 14+quota l*(112+244*capacity l)) ∧
-    ∀ z, 196 < z → ¬ Writes (interpolate l k) z := by
-  obtain ⟨hw,hl,ho,hz,hc,hf⟩ := transition_static l
-  have hb : quota l < 2^64 := by have := Rows.quota_bound l; omega
-  refine ⟨?_,?_,?_,?_,?_,?_⟩
-  · simp [interpolate,beginSamples,WF,Prim.dst,hw,hf 196 (by decide),cTmp,regs]
-  · simp [interpolate,beginSamples,NoLoopT,hl]
-  · simp [interpolate,beginSamples,hasOut,ho]
-  · simp [interpolate,beginSamples,sizeIR,blkSteps]; omega
-  · intro t
-    have := Nat.mul_le_mul_left (quota l)
-      (show cost (transition l) t+3 ≤ 112+244*capacity l by have := hc t; omega)
-    simp [interpolate,beginSamples,cost,blkSteps,toNat_toWord hb]; omega
-  · intro z hz'
-    simp [interpolate,beginSamples,Writes,Prim.dst,hf z (by omega),cTmp]; omega
-
 variable {m : Nat}
 noncomputable def afterRows (l : Fin 3) (dom : Fin m ↪ K) (q : Fin m → K) (j : Nat) :=
   Solver.run dom q (degree l) ((List.finRange m).take j)
@@ -1536,19 +1515,6 @@ theorem seed_sem (l : Fin 3) (I : Array Word) (s : St) (hs : Inv s.M) (hz : XB.m
 
 def solveRows (l : Fin 3) (k : Nat) : XIR := .seq (seedBanks l) (interpolate l k)
 
-theorem solve_static (l : Fin 3) (k : Nat) :
-    WF (solveRows l k) ∧ NoLoopT (solveRows l k) ∧ hasOut (solveRows l k) = false ∧
-    sizeIR (solveRows l k) ≤ 788 ∧
-    (∀ t, cost (solveRows l k) t ≤ 37+28*span l+quota l*(112+244*capacity l)) ∧
-    ∀ z, 196 < z → ¬ Writes (solveRows l k) z := by
-  obtain ⟨hw,hl,ho,hz,hc,hf⟩ := seed_static l
-  obtain ⟨aw,al,ao,az,ac,af⟩ := interpolate_static l k
-  refine ⟨⟨hw,aw⟩,⟨hl,al⟩,?_,?_,?_,?_⟩
-  · simp [solveRows,hasOut,ho,ao]
-  · rw [solveRows,sizeIR]; omega
-  · intro t; have := ac t; rw [solveRows,cost,hc]; omega
-  · intro z hz'; exact not_or.mpr ⟨hf z (by omega),af z hz'⟩
-
 theorem solve_sem {l : Fin 3} (I : Array Word) (s : St) (hs : Inv s.M) (hz : XB.mem6B ≤ s.M.size)
 
     {m : Nat} (dom : Fin m ↪ K) (hm : m = quota l)
@@ -1589,19 +1555,6 @@ theorem solve_sem {l : Fin 3} (I : Array Word) (s : St) (hs : Inv s.M) (hz : XB.
   exact (he z hl ho').trans (hf z (by omega) ho)
 
 def levelSteps (l : Fin 3) := 37+28*span l+quota l*(112+244*capacity l)
-def solveCost (l : Fin 3) (t : Nat) :=
-  ∑ k ∈ Finset.range (Samples.width l), cost (solveRows l k) t
-
-theorem solve_budget (t : Nat) :
-    solveCost 0 t + solveCost 1 t + solveCost 2 t ≤ 8424689845984 := by
-  have h (l : Fin 3) : solveCost l t ≤ Samples.width l * levelSteps l := by
-    unfold solveCost
-    calc
-      _ ≤ ∑ _k ∈ Finset.range (Samples.width l), levelSteps l :=
-        Finset.sum_le_sum (fun k _ => (solve_static l k).2.2.2.2.1 t)
-      _ = _ := by simp
-  exact (Nat.add_le_add (Nat.add_le_add (h 0) (h 1)) (h 2)).trans (by decide)
-
 end Lvm6.Balanced.Decoder
 
 end ScopePackedSolver
@@ -1705,7 +1658,6 @@ open RecursionFast Lvm Lvm.T Lvm.X Lvm6.X Lvm6.CompactB LeanVM.Parameters
 set_option autoImplicit false
 set_option maxHeartbeats 550000
 set_option maxRecDepth 10000
-
 
 def source (_l : Fin 3) (j b : Nat) : Option Nat :=
   if j < 16 then some (2*j+b) else none

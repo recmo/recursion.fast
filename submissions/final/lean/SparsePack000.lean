@@ -35,16 +35,8 @@ def wireLengths (levels : List Lev4) : List Item4 → ℕ → List ℕ
 
 def lengths := 7 :: (32 + headerBytes) :: wireLengths shape.levels schedule 0
 
-def proofBytes := headerBytes + (schedule.map (Shape4.bytesI4 shape.levels)).sum
-def traceBytes := (lengths.map (fun q => q+40)).sum
-def signedWords := 599 + (proofBytes+7)/8 + (lengths.map (fun q => 5 + (q+7)/8)).sum
-
 theorem lengths_checked : Shape4.fsLenOK4W shape.levels headerBytes schedule = true ∧
     lengths.length = 1585 ∧ lengths.foldl max 0 = 8304 := by decide +kernel
-
-theorem output_checked : proofBytes = 166408 ∧ traceBytes = 278999 ∧
-    signedWords = 56275 ∧ 9 + 2*signedWords = 112559 ∧
-    9 + 2*signedWords ≤ RecursionFast.outCap := by decide +kernel
 
 end Packed674.Unified
 end ScopeUnifiedSchedule

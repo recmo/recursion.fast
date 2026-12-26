@@ -678,7 +678,7 @@ for every `p < 2 ^ ht` and `t < lb / 8` into `wB + (lb / 8) * p + t`, keeping `I
 heap cells outside `[wB, wB + (lb / 8) * 2 ^ ht)`! -/
 theorem read4IR_sem {bX pL capW wB co ht lb : ℕ} {c : Digest} {π : Proof} {L : Log}
     (hbX : regs ≤ bX) (hbX2 : bX ≤ 2 ^ 60) (hpL : pL ≤ 2 ^ 60)
-    (hht : ht = 22 ∨ ht = 20) (hlb : lb = 768 ∨ lb = 784 ∨ lb = 512)
+    (hht : ht = 22 ∨ ht = 20) (hlb : lb % 8 = 0 ∧ lb / 8 < 2 ^ 60)
     (hwB : regs ≤ wB) (hwBEnd : wB + (lb / 8) * 2 ^ ht ≤ bX)
     (hco8 : co % 8 = 0) (hcoEnd : co + 2048 ≤ π.size) (hcapW : capW = 5 + co / 8)
     (hD : RdDom pL c π L) {Xi : ℕ → Word} (hX : Sorted4 pL (crTape c π L) L Xi)
@@ -692,9 +692,9 @@ theorem read4IR_sem {bX pL capW wB co ht lb : ℕ} {c : Digest} {π : Proof} {L 
   set I := crTape c π L
   set rem := (ht - 6) / 2
   set occ := lb / 8
-  have hlb8 : lb = 8 * occ := by rcases hlb with rfl | rfl | rfl <;> decide
+  have hlb8 : lb = 8 * occ := by unfold occ; omega
   have hrem2 : 2 * rem < 64 := by rcases hht with rfl | rfl <;> decide
-  have hoccLt : occ < 2 ^ 60 := by rcases hlb with rfl | rfl | rfl <;> decide
+  have hoccLt : occ < 2 ^ 60 := hlb.2
   have hcapLt : capW + 4 * 64 < 2 ^ 64 := by
     have := hD.hs; omega
   -- Prove one position `cr4Pos`
@@ -1684,7 +1684,6 @@ private theorem chain4_sem_exists {pz pL nCh n' : ℕ} (same : nCh = n') {msgs :
   subst n'
   exact ⟨_, rfl, chain4_sem_gen hpL hnCh hnLe hpz hmsg hfsQ hok c π L hs hq ht nh s hM hsz⟩
 
-
 private theorem wrap_chain {I : Array Word} {a b c d e f g : XIR} {s₀ s2 : St}
     (eq : semXIR I b (semXIR I a s₀) = s2) :
     semXIR I (.seq a (.seq b (.seq c (.seq d (.seq e (.seq f g)))))) s₀ =
@@ -1744,7 +1743,7 @@ theorem frontIRLeaf4_sem {c : Digest} {π : Proof} {L : Log} {h : List Ev} {cl :
   -- 3. `read4IR 0`
   obtain ⟨hr0, hM3, hO3, hS3, hfr3⟩ := read4IR_sem (bX := bX4) (pL := pLLeaf4) (capW := capW4Leaf 0)
     (wB := wB4 0) (co := 824) (ht := 22) (lb := 768)
-    (by decide) (by decide) (by decide) (Or.inl rfl) (Or.inl rfl) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by rw [hs]; decide) (by decide) hDom hSorted s2 hM2 (by rw [hS2, hS1]; omega) hXs2
   set s3 := semXIR I (read4IR bX4 pLLeaf4 (capW4Leaf 0) (wB4 0) 22 768) s2
   have hXs3 : ∀ a < L.length, rd s3.M (bX4 + a) = Xi a := fun a ha =>
@@ -1752,7 +1751,7 @@ theorem frontIRLeaf4_sem {c : Digest} {π : Proof} {L : Log} {h : List Ev} {cl :
   -- 4. `read4IR 1`
   obtain ⟨hr1, hM4, hO4, hS4, hfr4⟩ := read4IR_sem (bX := bX4) (pL := pLLeaf4) (capW := capW4Leaf 1)
     (wB := wB4 1) (co := 53200) (ht := 20) (lb := 512)
-    (by decide) (by decide) (by decide) (Or.inr rfl) (Or.inr (Or.inr rfl)) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by rw [hs]; decide) (by decide) hDom hSorted s3 hM3 (by rw [hS3, hS2, hS1]; omega) hXs3
   set s4 := semXIR I (read4IR bX4 pLLeaf4 (capW4Leaf 1) (wB4 1) 20 512) s3
   -- 5. `fillIRLeaf4`: `cpsIR`, `tcpMemIR` hi, `tcpMemIR` s
@@ -1946,14 +1945,14 @@ theorem frontIRPure4_sem {c : Digest} {π : Proof} {L : Log} {h : List Ev} {cl :
     (hfr2 _ (by simp only [bX4, regs]; omega) (Or.inr (by simp only [chEnd, bX4]; omega))).trans (hXs1 a ha)
   obtain ⟨hr0, hM3, hO3, hS3, hfr3⟩ := read4IR_sem (bX := bX4) (pL := pLPure4) (capW := capW4Pure 0)
     (wB := wB4 0) (co := 840) (ht := 22) (lb := 784)
-    (by decide) (by decide) (by decide) (Or.inl rfl) (Or.inr (Or.inl rfl)) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by rw [hs]; decide) (by decide) hDom hSorted s2 hM2 (by rw [hS2, hS1]; omega) hXs2
   set s3 := semXIR I (read4IR bX4 pLPure4 (capW4Pure 0) (wB4 0) 22 784) s2
   have hXs3 : ∀ a < L.length, rd s3.M (bX4 + a) = Xi a := fun a ha =>
     (hfr3 _ (by simp only [bX4, regs]; omega) (Or.inr (by simp only [wB4, bX4]; omega))).trans (hXs2 a ha)
   obtain ⟨hr1, hM4, hO4, hS4, hfr4⟩ := read4IR_sem (bX := bX4) (pL := pLPure4) (capW := capW4Pure 1)
     (wB := wB4 1) (co := 19120) (ht := 20) (lb := 512)
-    (by decide) (by decide) (by decide) (Or.inr rfl) (Or.inr (Or.inr rfl)) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by rw [hs]; decide) (by decide) hDom hSorted s3 hM3 (by rw [hS3, hS2, hS1]; omega) hXs3
   set s4 := semXIR I (read4IR bX4 pLPure4 (capW4Pure 1) (wB4 1) 20 512) s3
   obtain ⟨_, hftRange, hftNodup⟩ := fillChTab4_facts 405 459 (by decide) (by decide)

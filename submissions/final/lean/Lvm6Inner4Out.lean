@@ -2185,16 +2185,7 @@ theorem decode6_leaf4_eq (W : ℕ → Word) :
   refine decode6_readTrace4 W F.hPlens (fun l hl => (F.hLens8 l hl).1) ?_
   rw [F.hTot]; decide
 
-
-
 namespace JointParts
-
-def body (sp : Plan4OutSpec) (tB : ℕ) : XIR :=
-  .seq (runSegIR tB sp.preSeg)
-  (.seq (open4OutIR tB sp.uOpen0 sp.leafW0 sp.nLvls0 sp.a0Pd0 sp.per0 sp.ht0 sp.nOpen0)
-  (.seq (runSegIR tB sp.midSeg)
-  (.seq (open4OutIR tB sp.uOpen1 sp.leafW1 sp.nLvls1 sp.a0Pd1 sp.per1 sp.ht1 sp.nOpen1)
-        (runSegIR tB sp.postSeg))))
 
 def entries (sp : Plan4OutSpec) : Seg :=
   .cat (.wd (toWord 7)) (.cat (.sh8 1) (.cat (.cp 2 4) (blksF entSeg 6 sp.trBlks)))
@@ -2249,94 +2240,5 @@ theorem words {P : List PE6} {sp : Plan4OutSpec} (hok : plan4OutOk P sp = true)
     rfl
   · simp only [tr, readTrace6, List.length_cons, List.length_map, length_walk]
 
-theorem body_sem (I : Array Word) {P : List PE6} {sp : Plan4OutSpec}
-    (hok : plan4OutOk P sp = true) (s : St) (hM : Inv s.M) {tB : ℕ}
-    (htr : regs ≤ tB) (htw : tB + sp.totalWords < 2 ^ 40) :
-    (semXIR I (body sp tB) s).o.toList =
-      s.o.toList ++ sp.proofWordsOf (fun u => rd s.M (tB + u)) ∧
-    (∀ x, regs ≤ x → rd (semXIR I (body sp tB) s).M x = rd s.M x) ∧
-    Inv (semXIR I (body sp tB) s).M := by
-  have F := plan4OutFacts_of_ok hok
-  set lens := blkLens sp.trBlks
-  set W : ℕ → Word := fun u => rd s.M (tB + u)
-  simp only [regs] at htr
-  have hPreSpan : 6 + lanesOf (blkLens sp.preBlks) ≤ sp.totalWords := by
-    have hTot : 6 + lanesOf lens = sp.totalWords := F.hTot
-    have hle : lanesOf (blkLens sp.preBlks) ≤ lanesOf lens := by
-      simp only [lens, Plan4OutSpec.trBlks, blkLens, List.flatMap_append, lanesOf_append]; omega
-    omega
-  have hMidSpan := F.hMidSpan
-  have hPostSpan := F.hPostSpan
-  have hOp0 := F.hOp0; have hOp1 := F.hOp1
-  simp only [checkOpen4, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hOp0 hOp1
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, hper0⟩, hper32_0⟩, _⟩, hht0⟩, _⟩, hu0⟩, ha0⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := hOp0
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, hper1⟩, hper32_1⟩, _⟩, hht1⟩, _⟩, hu1⟩, ha1⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := hOp1
-
-  simp only [body, semXIR_seq]
-  have hWeq : ∀ M', (∀ x, regs ≤ x → rd M' x = rd s.M x) → (fun u => rd M' (tB + u)) = W := fun M' hM' =>
-    funext fun u => hM' (tB + u) (by simp only [regs]; omega)
-  obtain ⟨o3, k3, i3⟩ := runSegIR_sem I s hM (span := sp.totalWords)
-    F.hXPre F.hDPre (by simp only [regs]; omega) htw fun W₁ W₂ hEq =>
-      segOut_blksF_congr fsPieceSeg W₁ W₂ (segOut_fsPieceSeg_congr W₁ W₂) (shift_fsPieceSeg W₁) (shift_fsPieceSeg W₂)
-        6 sp.preBlks fun v hv1 hv2 => hEq v (by omega)
-
-  generalize semXIR I (runSegIR tB sp.preSeg) s = s3 at o3 k3 i3
-  have kh3 : ∀ x, regs ≤ x → rd s3.M x = rd s.M x := fun x hx => k3 x hx
-  obtain ⟨o4, k4, i4⟩ := open4OutIR_sem I s3 i3
-    (tB := tB) (uOpen := sp.uOpen0) (leafW := sp.leafW0) (nLvls := sp.nLvls0)
-    (a0Pd0 := sp.a0Pd0) (per := sp.per0) (ht := sp.ht0) (nOpen := sp.nOpen0)
-    (by simp only [regs]; omega) hper0 (by omega) hht0 (by omega) (by omega)
-  rw [hWeq s3.M kh3] at o4
-  generalize semXIR I (open4OutIR tB sp.uOpen0 sp.leafW0 sp.nLvls0 sp.a0Pd0 sp.per0 sp.ht0 sp.nOpen0) s3 = s4 at o4 k4 i4
-  have kh4 : ∀ x, regs ≤ x → rd s4.M x = rd s.M x := fun x hx => (k4 x hx).trans (kh3 x hx)
-  obtain ⟨o5, k5, i5⟩ := runSegIR_sem I s4 i4 (span := sp.totalWords)
-    F.hXMid F.hDMid (by simp only [regs]; omega) htw fun W₁ W₂ hEq =>
-      segOut_blksF_congr fsPieceSeg W₁ W₂ (segOut_fsPieceSeg_congr W₁ W₂) (shift_fsPieceSeg W₁) (shift_fsPieceSeg W₂)
-        sp.uMid sp.midBlks fun v hv1 hv2 => hEq v (by omega)
-  rw [hWeq s4.M kh4] at o5
-  generalize semXIR I (runSegIR tB sp.midSeg) s4 = s5 at o5 k5 i5
-  have kh5 : ∀ x, regs ≤ x → rd s5.M x = rd s.M x := fun x hx => (k5 x hx).trans (kh4 x hx)
-  obtain ⟨o6, k6, i6⟩ := open4OutIR_sem I s5 i5
-    (tB := tB) (uOpen := sp.uOpen1) (leafW := sp.leafW1) (nLvls := sp.nLvls1)
-    (a0Pd0 := sp.a0Pd1) (per := sp.per1) (ht := sp.ht1) (nOpen := sp.nOpen1)
-    (by simp only [regs]; omega) hper1 (by omega) hht1 (by omega) (by omega)
-  rw [hWeq s5.M kh5] at o6
-  generalize semXIR I (open4OutIR tB sp.uOpen1 sp.leafW1 sp.nLvls1 sp.a0Pd1 sp.per1 sp.ht1 sp.nOpen1) s5 = s6 at o6 k6 i6
-  have kh6 : ∀ x, regs ≤ x → rd s6.M x = rd s.M x := fun x hx => (k6 x hx).trans (kh5 x hx)
-  obtain ⟨o7, k7, i7⟩ := runSegIR_sem I s6 i6 (span := sp.totalWords)
-    F.hXPost F.hDPost (by simp only [regs]; omega) htw fun W₁ W₂ hEq =>
-      segOut_blksF_congr fsPieceSeg W₁ W₂ (segOut_fsPieceSeg_congr W₁ W₂) (shift_fsPieceSeg W₁) (shift_fsPieceSeg W₂)
-        sp.uPost sp.postBlks fun v hv1 hv2 => hEq v (by omega)
-  rw [hWeq s6.M kh6] at o7
-  generalize semXIR I (runSegIR tB sp.postSeg) s6 = s7 at o7 k7 i7
-  have kh7 : ∀ x, regs ≤ x → rd s7.M x = rd s.M x := fun x hx => (k7 x hx).trans (kh6 x hx)
-
-  refine ⟨?_, kh7, i7⟩
-  rw [o7, o6, o5, o4, o3]
-  simp only [Plan4OutSpec.proofWordsOf, List.append_assoc, W]
-
-theorem entries_sem (I : Array Word) {P : List PE6} {sp : Plan4OutSpec}
-    (hok : plan4OutOk P sp = true) (s : St) (hM : Inv s.M) {tB : ℕ}
-    (htr : regs ≤ tB) (htw : tB + sp.totalWords < 2 ^ 40) :
-    let p := runSegIR tB (entries sp)
-    (semXIR I p s).o.toList = s.o.toList ++ segOut (fun u => rd s.M (tB + u)) false 0 (entries sp) ∧
-    (∀ x, regs ≤ x → rd (semXIR I p s).M x = rd s.M x) ∧
-    Inv (semXIR I p s).M := by
-  have F := plan4OutFacts_of_ok hok
-  have hx : okX (entries sp) = true := F.hXTr
-  have hd : depthSeg (entries sp) ≤ 9 := by
-    have := F.hDTr
-    change max 0 (depthSeg (entries sp)) ≤ 9 at this
-    omega
-  apply runSegIR_sem I s hM hx hd htr htw
-  intro W₁ W₂ hEq
-  simp only [entries, segOut, Nat.zero_add]
-  have hTot := F.hTot
-  have h1 : W₁ 1 = W₂ 1 := hEq 1 (by omega)
-  have h2 : (List.range 4).map (fun j => W₁ (2 + j)) = (List.range 4).map (fun j => W₂ (2 + j)) :=
-    List.map_congr_left fun j hj => hEq (2 + j) (by have := List.mem_range.mp hj; omega)
-  have h3 := segOut_blksF_congr entSeg W₁ W₂ (segOut_entSeg_congr W₁ W₂) (shift_entSeg W₁) (shift_entSeg W₂)
-    6 sp.trBlks fun v hv1 hv2 => hEq v (by omega)
-  rw [h1, h2, h3]
 end JointParts
 end Lvm6.Inner4Ary.Out

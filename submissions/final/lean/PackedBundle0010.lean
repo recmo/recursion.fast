@@ -4,8 +4,6 @@ import RecursionFast.Contract.Signature
 section ScopeLvmKSponge
 -- Copied from flock-recursive `FRKeccakSponge.lean` (stage K2-LS) for lvm (WP-8) as `LvmKSponge`; namespace FR.KSponge → Lvm.KSponge.
 
-
-
 /-!
 # The Keccak-256 sponge over abstract permutation blocks (`absorb_pad`, `absorb_sound`)
 
@@ -208,18 +206,6 @@ theorem absorb_pad (msg : List UInt8) (m : ℕ → ℕ → UInt8) (sIn sOut : �
   have hN1 : N - 1 + 1 = N := by simp [hN, nBlk]
   rw [(key _ (by (clear * - hN1; omega))).2, hN1, keccakDigest_sponge, pad_div]
 
-/-- **Non-vacuity of `absorb_pad`**: the honest blocks (the sponge's own states, the padded
-message's bytes) meet every hypothesis. -/
-theorem absorb_pad_complete (msg : List UInt8) :
-    let m : ℕ → ℕ → UInt8 := fun i q => (pad msg).getD (rate * i + q) 0
-    let sIn : ℕ → State := spongeSt (pad msg)
-    let sOut : ℕ → State := fun i => spongeSt (pad msg) (i + 1)
-    sIn 0 = zeroSt ∧ (∀ i, BlockPerm (xorMsg (sIn i) (m i)) (sOut i)) ∧
-      (∀ i, sIn (i + 1) = sOut i) ∧ ∀ i, ∀ q < rate, m i q = (pad msg).getD (rate * i + q) 0 := by
-  refine ⟨rfl, fun i => ?_, fun _ => rfl, fun _ _ _ => rfl⟩
-  rw [BlockPerm, xorMsg_eq_block _ _ _ i (fun _ _ => rfl)]
-  rfl
-
 /-! ## The stream form: the message read from the blocks -/
 
 /-- The `L` message bytes a sequence of blocks carries: byte `p` is byte `p % 136` of block
@@ -280,58 +266,6 @@ theorem absorb_one (msg : List UInt8) (hL : msg.length < rate) (m : ℕ → UInt
       · rw [pad_getD_ge _ h (by rw [hN]; simpa using hq), hpad q h hq])
   exact this
 
-/-! ## Whole blocks and the final pad block -/
-
-/-- The rate bytes of the pad block `0x01 ‖ 0^134 ‖ 0x80` (the padding of a message of a length
-`≡ 0 mod 136`). -/
-def padBlk (j : ℕ) : UInt8 := if j = 0 then 0x01 else if j = rate - 1 then 0x80 else 0
-
-/-- **Whole blocks and a final pad block** (K0-DES §3.3: every node stream has `136 q` bytes and
-ends in a full pad block, linked from the last main block, possibly muxed): `q > 0` main blocks
-carrying the stream, then a final block `(fIn, fOut)` with input `sOut (q − 1)` and rate bytes
-`padBlk`, give at `fOut` the digest of the `136 q` streamed bytes. -/
-theorem absorb_whole (q : ℕ) (hq : 0 < q) (m : ℕ → ℕ → UInt8) (sIn sOut : ℕ → State)
-    (fIn fOut : State) (mF : ℕ → UInt8)
-    (hstart : sIn 0 = zeroSt)
-    (hperm : ∀ i < q, BlockPerm (xorMsg (sIn i) (m i)) (sOut i))
-    (hlink : ∀ i, i + 1 < q → sIn (i + 1) = sOut i)
-    (hfin : fIn = sOut (q - 1)) (hmF : ∀ j < rate, mF j = padBlk j)
-    (hpermF : BlockPerm (xorMsg fIn mF) fOut) :
-    stDigest fOut = keccakDigest (streamOf m (rate * q)) := by
-  have hN : nBlk (rate * q) = q + 1 := by
-    simp only [nBlk]; rw [Nat.mul_div_cancel_left _ (by decide)]
-  let m' : ℕ → ℕ → UInt8 := fun i => if i < q then m i else mF
-  let sIn' : ℕ → State := fun i => if i < q then sIn i else fIn
-  let sOut' : ℕ → State := fun i => if i < q then sOut i else fOut
-  have hs : streamOf m' (rate * q) = streamOf m (rate * q) := by
-    simp only [streamOf, m']
-    congr 1
-    funext p
-    rw [ite_eq_left (by have := p.isLt; simp only [rate] at *; (clear * - hN this; omega))]
-  have h := absorb_sound (rate * q) m' sIn' sOut' (by simp [sIn', hq, hstart])
-    (fun i hi => by
-      rw [hN] at hi
-      by_cases hiq : i < q
-      · simpa [m', sIn', sOut', hiq] using hperm i hiq
-      · simpa [m', sIn', sOut', hiq] using hpermF)
-    (fun i hi => by
-      rw [hN] at hi
-      by_cases hiq : i + 1 < q
-      · simp [sIn', sOut', hiq, show i < q by (clear * - hN hiq; omega), hlink i hiq]
-      · have : i + 1 = q := by (clear * - hN hi hiq; omega)
-        simp [sIn', sOut', hfin, ← this])
-    (fun p h1 h2 => by
-      rw [hN] at h2
-      have hpq : p / rate = q := by simp only [rate] at *; (clear * - hN h1 h2; omega)
-      simp only [m', hpq, lt_irrefl, ite_false]
-      rw [hmF _ (Nat.mod_lt _ (by decide)), padBlk, padAt]
-      by_cases h0 : p = rate * q
-      · subst h0
-        simp [rate]
-      · rw [ite_eq_right h0, ite_eq_right (by simp only [rate] at *; (clear * - hN hpq h0; omega))])
-  rw [hN, Nat.add_sub_cancel] at h
-  simpa [sOut', hs] using h
-
 end KSponge
 end Lvm
 
@@ -343,7 +277,6 @@ section ScopeLvmQSigLeafPerm
 -- (DIET: `dLeaf_eq`, which nothing uses (`LvmQSigLeafSound.dLeaf_eqF` proves it through `traceDigestF`), moved verbatim
 -- to `lean-s1-parked/LvmQSigLeafPermOff.lean`, outside the closure: one spec-level Keccak in the kernel, 12 s; so is
 -- `permC_ok`, a kernel check that nothing uses.)
-
 
 /-!
 # The leaf walk's digits and chain order
@@ -375,9 +308,6 @@ def permC : List Nat := grpC 0 ++ grpC 1 ++ grpC 2 ++ grpC 3
 
 /-- The first position of group `d` in `permC`. -/
 def gOffC (d : Nat) : Nat := ((List.range d).map fun e => (grpC e).length).sum
-
-/-- The position of chain `i` in `permC`. -/
-def posC (i : Nat) : Nat := permC.idxOf i
 
 end Lvm.QSig
 

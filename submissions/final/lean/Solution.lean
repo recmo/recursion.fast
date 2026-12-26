@@ -8,11 +8,6 @@
   definition (`declared` copied verbatim).
 -/
 import RecursionFast.Contract
-import PackedBands
-import BipartiteIndex
-import JointXBudget
-import SparsePack015
-import SparsePack029
 import SparsePack030
 
 namespace RecursionFast.Challenge
@@ -32,9 +27,7 @@ def submission : Submission :=
   Packed674.Unified.submission Packed674.Unified.Emit.terminal
 
 /-- **The certificate against the rendered claim** (`Contract/Certificate.lean`). -/
-theorem certified : CertificateR declared submission := by
-  have eq : declared = Lvm6.XB.declared6B := rfl
-  rw [eq]
-  exact Packed674.Unified.Emit.certificate_of_wiring Packed674.Unified.Terminal.wiring
+theorem certified : CertificateR declared submission :=
+  Packed674.Unified.Emit.certificate_of_wiring Packed674.Unified.Terminal.wiring
 
 end RecursionFast.Challenge

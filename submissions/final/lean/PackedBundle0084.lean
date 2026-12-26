@@ -17,12 +17,6 @@ section ScopeLvm6AffMca
   admissible interpolation parameters. Candidate for ArkLib.
 -/
 
-
-
-
-
-
-
 /-!
 # Affine MCA and the fold round, assembled
 
@@ -110,26 +104,6 @@ theorem card_excSet_le_nAff (dom : ι ↪ F) {d A m D B : ℕ}
           ((nonpersSet dom (packW b f) (packW b g) d A B).card : ℚ) := by exact_mod_cast h
     _ ≤ _ := by gcongr; exact hN _ _
 
-/-- **One affine fold round** (Annex B, `lem:fold-list`, counting form). Let `(A - 1)² > n d`,
-`(m, D, B)` admissible for `(n, d, A)`, and `InterpolantCount` hold over the algebraic closure.
-If every pair of `lst(f, g; A - 1, d)` violates `Λ₀ F + Λ₁ G = c`, then for every table at most `nAff + 2 jl n (A - 1) d q` challenges `(α, β)` let a tuple of
-`lst(fold; A, d)` satisfy the new claim: probability `ε_aff + 2 L / q`. -/
-theorem card_foldBad_le_nAff [DecidableEq F] (dom : ι ↪ F) (f g : ρ → ι → F) {d A m D B : ℕ}
-    (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
-    (hadm : Admissible (Fintype.card ι) d A m D B)
-    (hN : InterpolantCount (AlgebraicClosure F) dom d A m D B)
-    (Λ₀ Λ₁ : (ρ → F[X]) →ₗ[F] F) (c : F)
-    (hviol : ∀ p ∈ pairList dom f g (A - 1) d, Λ₀ p.1 + Λ₁ p.2 ≠ c) (u₀ v c₀ c₁ : F) :
-    ((foldBad dom f g A d Λ₀ Λ₁ c u₀ v c₀ c₁).card : ℚ) ≤
-      nAff (Fintype.card F) (Fintype.card ι) d A m D B +
-        2 * jl (Fintype.card ι) (A - 1) d * (Fintype.card F : ℚ) := by
-  have h := card_foldBad_le dom f g hgap Λ₀ Λ₁ c hviol u₀ v c₀ c₁
-  have hmca := card_excSet_le_nAff dom hadm hN g f
-  calc ((foldBad dom f g A d Λ₀ Λ₁ c u₀ v c₀ c₁).card : ℚ)
-      ≤ ((excSet dom g f d A).card : ℚ) +
-          2 * jl (Fintype.card ι) (A - 1) d * (Fintype.card F : ℚ) := by exact_mod_cast h
-    _ ≤ _ := by gcongr
-
 end
 end LeanVM.Protocol.Whir.AffineCombiner
 
@@ -147,10 +121,6 @@ section ScopeLvm6AffReduction
   [CWYZ26], Lemma 4.7 from Lemma 4.3: the non-persistent count of the interpolant from
   a factorization of it with bounded excluded pairs. Candidate for ArkLib.
 -/
-
-
-
-
 
 /-!
 # The non-persistent count from a factorization
@@ -375,23 +345,6 @@ theorem card_excSet_le_nAff_of_lemma43 {p : ℕ} [Fact p.Prime] [CharP F p] {ρ 
     charP_of_injective_algebraMap (algebraMap F (AlgebraicClosure F)).injective p
   exact card_excSet_le_nAff dom hadm (interpolantCount_of_factorization dom hadm h43) f g
 
-/-- **One affine fold round from Lemma 4.3** (Annex B, `lem:fold-list`, counting form): the
-escapes `(α, β)` number at most `nAff + 2 jl n (A - 1) d q`, the Annex's `ε_aff + 2L/|E|` times
-`q²`. -/
-theorem card_foldBad_le_nAff_of_lemma43 [DecidableEq F] {p : ℕ} [Fact p.Prime] [CharP F p]
-    {ρ : Type*} [Fintype ρ] (dom : ι ↪ F) (f g : ρ → ι → F) {d A m D B : ℕ}
-    (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
-    (hadm : Admissible (Fintype.card ι) d A m D B) (h43 : Lemma43 F p D (bigM d A m D))
-    (Λ₀ Λ₁ : (ρ → F[X]) →ₗ[F] F) (c : F)
-    (hviol : ∀ q ∈ pairList dom f g (A - 1) d, Λ₀ q.1 + Λ₁ q.2 ≠ c) (u₀ v c₀ c₁ : F) :
-    ((foldBad dom f g A d Λ₀ Λ₁ c u₀ v c₀ c₁).card : ℚ) ≤
-      nAff (Fintype.card F) (Fintype.card ι) d A m D B +
-        2 * jl (Fintype.card ι) (A - 1) d * (Fintype.card F : ℚ) := by
-  have : CharP (AlgebraicClosure F) p :=
-    charP_of_injective_algebraMap (algebraMap F (AlgebraicClosure F)).injective p
-  exact card_foldBad_le_nAff dom f g hgap hadm (interpolantCount_of_factorization dom hadm h43)
-    Λ₀ Λ₁ c hviol u₀ v c₀ c₁
-
 end
 
 end LeanVM.Protocol.Whir.AffineCombiner
@@ -411,11 +364,6 @@ section ScopeLvm6AffLemma43
   of a finite field has an excluded factorization, so the affine MCA and fold-round bounds hold
   unconditionally. Candidate for ArkLib.
 -/
-
-
-
-
-
 
 /-!
 # Lemma 4.3
@@ -609,18 +557,6 @@ theorem card_excSet_le_nAff' (p : ℕ) [Fact p.Prime] [CharP F p] (dom : ι ↪ 
     ((excSet dom f g d A).card : ℚ) ≤ nAff (Fintype.card F) (Fintype.card ι) d A m D B :=
   card_excSet_le_nAff_of_lemma43 dom hadm (lemma43 (p := p) D _) f g
 
-/-- **One affine fold round, unconditional** (Annex B, `lem:fold-list`, counting form). -/
-theorem card_foldBad_le_nAff' [DecidableEq F] (p : ℕ) [Fact p.Prime] [CharP F p] (dom : ι ↪ F) (f g : ρ → ι → F) {d A m D B : ℕ}
-    (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
-    (hadm : Admissible (Fintype.card ι) d A m D B)
-    (Λ₀ Λ₁ : (ρ → F[X]) →ₗ[F] F) (c : F)
-    (hviol : ∀ q ∈ pairList dom f g (A - 1) d, Λ₀ q.1 + Λ₁ q.2 ≠ c) (u₀ v c₀ c₁ : F) :
-    ((foldBad dom f g A d Λ₀ Λ₁ c u₀ v c₀ c₁).card : ℚ) ≤
-      nAff (Fintype.card F) (Fintype.card ι) d A m D B +
-        2 * jl (Fintype.card ι) (A - 1) d * (Fintype.card F : ℚ) :=
-  card_foldBad_le_nAff_of_lemma43 dom f g hgap hadm (lemma43 (p := p) D _) Λ₀ Λ₁ c hviol
-    u₀ v c₀ c₁
-
 end Final
 
 end
@@ -640,9 +576,6 @@ section ScopeLvm6AffFoldRel
   The fold round's escape count relativised to a predicate on pairs of tuples, pulled back to the
   fold's tuples through the pairs near them.
 -/
-
-
-
 
 /-!
 # An affine fold round, relativised
@@ -802,8 +735,6 @@ section ScopeLvm6Aff
 -- `LICENSE-leanVM`, `LICENSE-ArkLib`, `LICENSE-CompPoly`); this module only removes the characteristic
 -- argument (`p := ringChar F`) and names the three statements for lvm6.
 
-
-
 /-!
 # The affine MCA for lvm6 (BLUEPRINT T3)
 
@@ -841,20 +772,6 @@ theorem card_excSet_le_nAff (dom : ι ↪ F) {d A m D B : ℕ}
   have := ringChar.charP F
   have : Fact (ringChar F).Prime := ⟨CharP.char_is_prime F (ringChar F)⟩
   exact card_excSet_le_nAff' (ringChar F) dom hadm f g
-
-/-- **One affine fold round** (Annex B `lem:fold-list`, counting form; BLUEPRINT T3): at most
-`nAff + 2 jl n (A − 1) d |F|` escapes `(α, β)`. -/
-theorem card_foldBad_le_nAff [DecidableEq F] (dom : ι ↪ F) (f g : ρ → ι → F) {d A m D B : ℕ}
-    (hgap : Fintype.card ι * d < (A - 1) * (A - 1))
-    (hadm : Admissible (Fintype.card ι) d A m D B)
-    (Λ₀ Λ₁ : (ρ → F[X]) →ₗ[F] F) (c : F)
-    (hviol : ∀ q ∈ pairList dom f g (A - 1) d, Λ₀ q.1 + Λ₁ q.2 ≠ c) (u₀ v c₀ c₁ : F) :
-    ((foldBad dom f g A d Λ₀ Λ₁ c u₀ v c₀ c₁).card : ℚ) ≤
-      nAff (Fintype.card F) (Fintype.card ι) d A m D B +
-        2 * jl (Fintype.card ι) (A - 1) d * (Fintype.card F : ℚ) := by
-  have := ringChar.charP F
-  have : Fact (ringChar F).Prime := ⟨CharP.char_is_prime F (ringChar F)⟩
-  exact card_foldBad_le_nAff' (ringChar F) dom f g hgap hadm Λ₀ Λ₁ c hviol u₀ v c₀ c₁
 
 /-- **One affine fold round, relativised** (the form W1's descent invariant consumes): if every
 pair of `lst(f, g; A − 1, d)` satisfying `Bp` violates the claim, at most

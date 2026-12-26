@@ -18,7 +18,6 @@ open scoped ENNReal
 
 attribute [local irreducible] entryK storeM
 
-
 set_option autoImplicit false
 set_option maxHeartbeats 6000000
 set_option maxRecDepth 100000
@@ -64,7 +63,6 @@ private theorem prefix_sem (I : Array Word) (s : St) (hM : Inv s.M) {A D : ℕ}
     ((nD _ (trkB (by decide) (by decide)) (by decide) (by decide)).trans g7).trans h2,
     fun k hk => by rw [d2 _ (by simp only [regs] at hDr ⊢; omega), g8 k hk],
     fun x hx hx' => by rw [d2 x hx, g9 x hx hx']⟩
-
 
 private def rowIR := XIR.seq prefixIR expOutLeaf4
 

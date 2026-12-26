@@ -8,7 +8,6 @@ import PackedBundle0338
 
 section ScopePackedBEEPFrontTwist
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
 open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast Finset
@@ -17,16 +16,6 @@ noncomputable section
 set_option autoImplicit false
 set_option maxHeartbeats 450000
 set_option maxRecDepth 7000
-
-theorem repeat_step {α : Type} (f : α → α) (n : Nat) (x : α) :
-    Nat.repeat f (n+1) x = f (Nat.repeat f n x) := by
-  rfl
-
-theorem twist_zero (x : FE2) : (twist 0 x).toE2 = x.toE2 := rfl
-
-theorem twist_step (x : FE2) (n : Nat) :
-    (twist (n+1) x).toE2 = sigma (twist n x).toE2 := by
-  rw [twist,repeat_step,twist_correct]; rfl
 
 theorem power_apply {F : Type} [Field F] (s : F ≃+* F) (x : F) (k : Fin 4) :
     powers s k x = ![x,s x,s (s x),s (s (s x))] k := by fin_cases k <;> rfl
@@ -81,7 +70,6 @@ end ScopePackedBEEPFrontTwist
 
 section ScopePackedExtLimitCost
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Multiproof.TruncatedMerkle
@@ -102,27 +90,11 @@ theorem setLimits_static (t : Nat) :
     sizeIR,cost,blkSteps,Aff.eval,hasOut,hasOut_dynPLIR,sizeIR_dynPLIR,cost_dynPLIR]
   omega
 
-def terminalProgram (chain : XIR) :=
-  indexed (ingest (stagedSetup (prepareInputs (.seq setLimits chain)))) finish
-
-theorem terminalProgram_ok (chain : XIR) (safe : SafeStage chain) (quiet : hasOut chain = false)
-    (size : sizeIR chain ≤ 216475) (steps : ∀ t, cost chain t ≤ 239999999959749 + 299*t) :
-    TerminalOk (terminalProgram chain) ∧ sizeIR (terminalProgram chain) ≤ 793000 := by
-  obtain ⟨sf,hq,sz,_⟩ := setLimits_static 0
-  refine terminal_resources _ (sf.seq safe) (by simp [hasOut,hq,quiet]) ?_ ?_
-  · rw [sizeIR]; omega
-  · intro t
-    have := (setLimits_static t).2.2.2
-    specialize steps t
-    rw [cost]; omega
-
 end Packed674.Machine
 
 end ScopePackedExtLimitCost
 
 section ScopePackedBEEPFrontAddress
-
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
@@ -181,35 +153,7 @@ end Packed674.BEEP
 
 end ScopePackedBEEPFrontAddress
 
-section ScopePackedExtTerminal
-
-
-namespace Packed674.Machine
-open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
-open Lvm6.Balanced RowFold Adaptive.DensePruning
-open Lvm6.Balanced.PackedTable
-open scoped NNReal Classical
-set_option maxRecDepth 6000
-
-theorem certificate_of_chain (chain : XIR) (safe : SafeStage chain) (quiet : hasOut chain = false)
-    (size : sizeIR chain ≤ 216475) (steps : ∀ t, cost chain t ≤ 239999999959749 + 299*t)
-    (off : Log → Prop)
-    (small : ∀ (G : OProg (Digest × Proof)) (n : Nat), (∀ H, (G.queries H).length ≤ n) → n ≤ logCap →
-      prob (fun _ L => off L) G [] ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 141)
-    (p : Digest → Plans) (sep : ∀ vk u i, Future.Separate (p vk u i))
-    (hex : ∀ vk u i L q, (p vk u i).excess L q = 0)
-    (recover : ∀ vk, MaskRecovery off (terminalProgram chain) (p vk) vk) :
-    CertificateR XB.declared6B (candidate (terminalProgram chain)) := by
-  obtain ⟨ok,size⟩ := terminalProgram_ok chain safe quiet size steps
-  exact certificate_of_ks _ ok size fun vk =>
-    mask_ks (load_budget small) _ vk (Plans.law (p vk) (sep vk) (hex vk)) (recover vk).extract
-
-end Packed674.Machine
-
-end ScopePackedExtTerminal
-
 section ScopePackedBEEPFrontPoint
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
@@ -247,9 +191,6 @@ end ScopePackedBEEPFrontPoint
 
 section ScopePackedExtInitIndex
 
-
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Multiproof.TruncatedMerkle
@@ -257,15 +198,7 @@ set_option autoImplicit false
 set_option maxRecDepth 7000
 set_option maxHeartbeats 550000
 
-theorem packed_terminal_ok : TerminalOk (terminalProgram chainStage) ∧
-    sizeIR (terminalProgram chainStage) ≤ 793000 := by
-  obtain ⟨safe,quiet,size,steps⟩ := chainStage_static
-  exact terminalProgram_ok _ safe quiet (by omega) (fun t => by have := steps t; omega)
-
 def initStage := XIR.seq logIndex (.seq setLimits chainStage)
-
-theorem initStage_safe : SafeStage initStage :=
-  index_safe.seq ((setLimits_static 0).1.seq chainStage_static.1)
 
 theorem index_below (c : Digest) (π : Proof) (L : Log) (s : St)
     (hp : π.size ≤ 8 * outCap) (hq : ∀ e ∈ L, e.1.size < 2 ^ 64)
@@ -325,7 +258,6 @@ end Packed674.Machine
 end ScopePackedExtInitIndex
 
 section ScopePackedBEEPFrontDot
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
@@ -396,19 +328,6 @@ structure SparseInput (π : Proof) : Prop where
   tails : ∀ k : Fin 3, π.extract (highOffset k) (highOffset k+16*highCount k) =
     (Chain.sparseRestore π).extract (highOffset k) (highOffset k+16*highCount k)
 
-def sparseCheck (π logical : Proof) : Bool :=
-  decide (20320 ≤ π.size) && (Front.expand π == Front.expand logical) &&
-  (List.finRange 3).all fun k =>
-    (π.extract (rootOffset k) (rootOffset k+32) ==
-      logical.extract (rootOffset k) (rootOffset k+32)) &&
-    (π.extract (highOffset k) (highOffset k+16*highCount k) ==
-      logical.extract (highOffset k) (highOffset k+16*highCount k))
-
-theorem sparse_checked (π : Proof) (h : sparseCheck π (Chain.sparseRestore π) = true) : SparseInput π := by
-  simp only [sparseCheck,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,List.all_eq_true] at h
-  exact ⟨h.1.1,h.1.2,fun k => (h.2 k (List.mem_finRange k)).1,
-    fun k => (h.2 k (List.mem_finRange k)).2⟩
-
 theorem SparseInput.root {π : Proof} (s : SparseInput π) {k : Fin 3} {r : Digest}
     (h : RootBytes k (Chain.sparseRestore π) r) : RootBytes k π r := by
   obtain ⟨u,ep,ek,_,er⟩ := h.bytes
@@ -433,8 +352,6 @@ end Packed674.Machine
 end ScopeSparseTransport
 
 section ScopePackedExtInit
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm.FS Lvm6 Lvm6.X Lvm6.CompactB
@@ -530,7 +447,6 @@ end ScopePackedExtInit
 
 section ScopePackedBEEPFrontProject
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
 open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast Finset
@@ -584,8 +500,6 @@ end ScopePackedBEEPFrontProject
 
 section ScopePackedExtInitScan
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm.FS Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Adaptive.DensePruning DomainLog
@@ -634,7 +548,6 @@ end Packed674.Machine
 end ScopePackedExtInitScan
 
 section ScopePackedBEEPFrontWeight
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
@@ -712,7 +625,6 @@ end ScopePackedBEEPFrontWeight
 
 section ScopePackedBEEPFrontCapture
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
 open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast Finset
@@ -765,8 +677,6 @@ end Packed674.BEEP
 end ScopePackedBEEPFrontCapture
 
 section ScopePackedExtCascadeFrame
-
-
 
 namespace Packed674.Machine.Cascade
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -852,7 +762,6 @@ end ScopePackedExtCascadeFrame
 
 section ScopePackedBEEPFrontBatch
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
 open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast Finset
@@ -912,7 +821,6 @@ end ScopePackedBEEPFrontBatch
 
 section ScopePackedBEEPFrontFinish
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
 open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast Finset
@@ -957,35 +865,7 @@ end Packed674.BEEP
 
 end ScopePackedBEEPFrontFinish
 
-section ScopePackedBEEPFrontRead
-
-
-namespace Packed674.BEEP
-open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
-open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast Finset
-open Lvm6.Inner4Ary.Asm (tiPure4 tiLeaf4Copy1)
-open Lvm6.PhB Lvm6.Tower32
-open scoped Classical
-noncomputable section
-set_option autoImplicit false
-set_option maxHeartbeats 600000
-set_option maxRecDepth 7000
-open Lvm.FS Lvm.Replay
-
-theorem read_front {x : Hdr} {pi : ByteArray} {tr : List NV} {target : FE2} {dot : Dot7}
-    (reg : regChkB tiPure4 tiLeaf4Copy1 = true)
-    (h : Front.frontClaim x pi tr = some ((target,dot),[])) :
-    ∃ cl : FClaim, cl.v = target ∧ DotAgrees dot cl ∧ Ring.Claim.Mle 21 cl.dec := by
-  obtain ⟨cl,_,facts⟩ := witness_observes x reg pi tr [] target dot h
-  exact ⟨cl,facts⟩
-
-end
-end Packed674.BEEP
-
-end ScopePackedBEEPFrontRead
-
 section ScopePackedBEEPFrontSpec
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced

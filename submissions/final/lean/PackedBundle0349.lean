@@ -10,9 +10,6 @@ import PackedBundle0301
 
 section ScopePackedBEEPStage
 
-
-
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6 Lvm6.Balanced Adaptive
 open Machine Wire
@@ -81,7 +78,6 @@ end Packed674.BEEP
 end ScopePackedBEEPStage
 
 section ScopePackedBEEPEarly
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6 Lvm6.Balanced Adaptive
@@ -166,9 +162,6 @@ end ScopePackedBEEPEarly
 
 section ScopePackedBEEPSeedRead
 
-
-
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters
@@ -210,7 +203,6 @@ end Packed674.Machine.Chain
 end ScopePackedBEEPSeedRead
 
 section ScopePackedBEEPFinal
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6 Lvm6.Balanced Adaptive
@@ -266,9 +258,6 @@ end Packed674.BEEP
 end ScopePackedBEEPFinal
 
 section ScopePackedExtChainBridge
-
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Wire
@@ -370,7 +359,6 @@ end Packed674.Machine.Chain
 end ScopePackedExtChainBridge
 
 section ScopePackedBEEPExecution
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6 Lvm6.Balanced Adaptive
@@ -474,52 +462,7 @@ end Packed674.BEEP
 
 end ScopePackedBEEPExecution
 
-section ScopePackedBEEPLive
-
-
-namespace Packed674.Machine
-open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V Lvm6.CompactB
-set_option maxRecDepth 8000
-set_option maxHeartbeats 450000
-
-theorem LiveTranscript.execution {book : Log → Ledger} {L : Log} {vk c : Digest} {pi : Proof}
-    (h : LiveTranscript book L vk c pi) :
-    5992 ≤ pi.size ∧ ∃ (front : ByteArray) (u : Wire.Cursor) (last : NS), ∃ (initial : Digest × Array Sample), ∃ i target dot sizes eq t, ∃ exec : BEEP.Execution,
-      Front.expand pi = some front ∧ Wire.Anchored L last.st ∧ FrozenRoot .first L initial.1 i ∧
-      (∀ k : NS → OProg Bool, (k last).runLog L = some true →
-        (driveN front [] Front.schedule (Front.startState u) k).runLog L = some true) ∧
-      last.off = front.size ∧ last.buf.isEmpty = true ∧
-      Front.frontClaim (hdrView P17B (Lvm6.Subfield32.Fast.hdrBytesB front)) front last.acc.reverse =
-        some ((target,dot),[]) ∧
-      Wire.Success L (Wire.opening target initial) {u with st := last.st,pending := last.buf}
-        (sizes,eq) t ∧ exec.Run L {u with st := last.st,pending := last.buf} target initial eq ∧
-      (∃ st, BEEP.Seeded L 0 initial {pi,st,k := Front.packedSize} u ∧
-        exec.first.block.seed.query = Wire.seedQuery {pi,st,k := Front.packedSize} ∧
-        initial.2 = BEEP.seedSamples exec.first.block.seed.draw u.pending) ∧
-      (projectWith dot eq == eq.required) = true ∧
-      ∃ d, let q := digestBytes last.st ++ ((last.buf ++ pi.extract 5936 5984) ++ pi.extract 5984 5992)
-           Chain L q ∧ (q,d) ∈ L ∧ Wire.ticket d < Wire.fee 4 ∧ Wire.fieldOf d = eq.lambda.toE2 := by
-  obtain ⟨front,_,st,u,initial,he,_,_,_,_,anchor,seeded,rest⟩ := h.front.start
-  obtain ⟨i,frozen⟩ := frozen_seed seeded anchor h.clean (by change 0 + 72 ≤ queryCap; decide)
-  obtain ⟨ha,hp,hk,_⟩ := Wire.seed_run seeded anchor
-  obtain ⟨last,target,dot,sizes,eq,t,hl,hr,off,buf,claim,op,test⟩ := Front.after_seed rest
-  obtain ⟨len,chain,d,hm,paid,field⟩ := Wire.opening_mix op (hl ha)
-  change u.k = 5936 at hk
-  change u.pi = pi at hp
-  simp only [Wire.mixRequest,hk,hp] at len chain hm
-  obtain ⟨exec,run,pin,vals⟩ := BEEP.Execution.run ⟨⟨seeded,anchor⟩⟩ (hl ha) op
-  exact ⟨len,front,u,last,initial,i,target,dot,sizes,eq,t,exec,he,hl ha,frozen,hr,off,buf,claim,op,run,⟨st,⟨⟨seeded,anchor⟩⟩,pin,vals⟩,test,
-    d,chain,hm,paid,field⟩
-
-end Packed674.Machine
-
-end ScopePackedBEEPLive
-
 section ScopePackedExtPositions
-
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.Balanced LeanVM.Parameters
@@ -585,9 +528,6 @@ end Packed674.Machine
 end ScopePackedExtPositions
 
 section ScopePackedExtChainHistory
-
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced Wire BEEP
@@ -747,7 +687,6 @@ end ScopePackedExtChainHistory
 
 section ScopePackedBEEPBackward
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Adaptive Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
@@ -829,9 +768,6 @@ end ScopePackedBEEPBackward
 
 section ScopePackedExtLayout
 
-
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.Balanced LeanVM.Parameters
 open BEEP Wire
@@ -879,9 +815,6 @@ end Packed674.Machine
 end ScopePackedExtLayout
 
 section ScopePackedExtChainCopy
-
-
-
 
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -986,8 +919,6 @@ end ScopePackedExtChainCopy
 
 section ScopePackedHistoryFront
 
-
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.V Lvm6.CompactB Lvm6.Balanced
 set_option autoImplicit false
@@ -1038,8 +969,6 @@ end Packed674.Machine.Chain
 end ScopePackedHistoryFront
 
 section ScopePackedExtBegin
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -1105,8 +1034,6 @@ end ScopePackedExtBegin
 
 section ScopePackedHighDegree
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open LeanVM.Parameters Lvm6.Subfield32.Whir Polynomial Basis
@@ -1135,7 +1062,6 @@ theorem message_lower (n j : Nat) (a : Nat → E2) (hb : n ≤ 2^64)
       rw [message,Finset.sum_range_succ,natDegree_add_eq_right_of_natDegree_lt
         (by rw [deg]; exact lt),deg]
       omega
-
 
 theorem HighBytes.degree {l : Fin 3} {π : Proof} {p : Array FE2} (h : HighBytes l π p)
     (guard : highGuard π = true) (lo : Nat → E2) :

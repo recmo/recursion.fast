@@ -100,10 +100,4 @@ theorem update_correct (t a b : FE2) (v : Array FE2) :
   simp only [updateTarget,FE2.toE2_add,FE2.fe2_mul_eq,FE2.toE2_sq,foldClaim,CharTwo.sub_eq_add]
   ring
 
-theorem advice_correct (s : Sample) (a b advice : FE2) :
-    (s.step a b advice).target.toE2 = s.target.toE2 +
-      (a.toE2 + b.toE2 * s.z.toE2 - s.weights.head!.toE2) * advice.toE2 := by
-  simp only [Sample.step,FE2.toE2_add,FE2.fe2_mul_eq,CharTwo.sub_eq_add]
-  ring
-
 end Packed674

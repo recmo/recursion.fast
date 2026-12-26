@@ -3,7 +3,6 @@ import Batteries.Tactic.OpenPrivate
 
 section ScopePackedExtInitFrame
 
-
 open private Lvm.Bip.stepIRT_sem Lvm.Bip.passIR4T_sem from BipartiteIndex
 
 namespace Lvm.Bip

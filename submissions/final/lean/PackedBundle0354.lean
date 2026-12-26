@@ -11,7 +11,6 @@ import PackedBundle0304
 
 section ScopePackedExtCascadeRead
 
-
 namespace Packed674.Machine.Cascade
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced RowFold Adaptive.DensePruning Layer DomainLog
@@ -100,9 +99,6 @@ end ScopePackedExtCascadeRead
 
 section ScopePackedBEEPFrontStack
 
-
-
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
 open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast Finset
@@ -158,8 +154,6 @@ end ScopePackedBEEPFrontStack
 
 section ScopePackedBEEPGridSteps
 
-
-
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Subfield32.Snd Lvm6.Tower32
 open LeanVM.Parameters LeanVM.Protocol LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
@@ -188,7 +182,6 @@ noncomputable section
 set_option maxRecDepth 5000
 
 variable {c : Digest} {π : Proof} {L : Log}
-
 
 set_option autoImplicit false
 set_option maxHeartbeats 550000
@@ -246,7 +239,6 @@ end ScopePackedExtCascadeTask
 
 section ScopePackedBEEPFrontBound
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm6.Balanced
 open LeanVM.Parameters LeanVM.Protocol.Whir Lvm6.Subfield32.Fast Finset
@@ -287,9 +279,6 @@ end Packed674.BEEP
 end ScopePackedBEEPFrontBound
 
 section ScopePackedBEEPPureCascade
-
-
-
 
 namespace Packed674.BEEP
 open LeanVM.Protocol.Whir
@@ -343,17 +332,6 @@ theorem Run.pure_cascade (h : e.Run L c target initial eq) (d : Inputs)
   exact recover₀ (h.settle_first hw _ p₀ clean live₀ assign₀ one.2.1) (packed_degree _ _ _)
 
 open Lvm6.V Basis
-theorem Run.pure_stack (h : e.Run L c target initial eq) (d : Inputs)
-    {cl : FClaim} (val : cl.v = target) {plan : Plan}
-    (clean : ¬FullBad L) (live : (book plan L).failed = false)
-    (assigned : (groupSeg e.u e.v).Assigned L plan 4
-      (mixLoss (d.message 0 e.first.block) (frontWord cl) target.toE2 e.answers))
-    (out : PureObtained d 0 (e.start target initial eq) e.first.block
-      (frontWeight (frontWord cl) eq.lambda.toE2)) :
-    Ring.Claim.Holds 21 cl.dec
-      (fun u => stackOf (stackPacked (d.message 0 e.first.block)) (bitsToNat u)) :=
-  h.stack val clean live _ assigned out.2.1
-
 end Execution
 end
 end Packed674.BEEP
@@ -361,8 +339,6 @@ end Packed674.BEEP
 end ScopePackedBEEPPureCascade
 
 section ScopePackedBEEPGridMass
-
-
 
 -- The field-vector escape argument follows #901 BalancedProof7.
 namespace Packed674.BEEP.Grid
@@ -479,14 +455,12 @@ theorem phase_density_ennreal (A : Finset (Fin n → E)) :
   rw [phase_density,density,ENNReal.coe_div hn,ENNReal.coe_natCast,ENNReal.coe_natCast,
     Fintype.card_fun,Fintype.card_fin,Nat.cast_pow,div_eq_mul_inv,mul_comm,ENNReal.inv_pow]
 
-
 end
 end Packed674.BEEP.Grid
 
 end ScopePackedBEEPGridMass
 
 section ScopePackedBEEPGridSpec
-
 
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Subfield32.Snd Lvm6.Tower32
@@ -522,7 +496,6 @@ noncomputable section
 set_option maxRecDepth 5000
 
 variable {c : Digest} {π : Proof} {L : Log}
-
 
 set_option autoImplicit false
 set_option maxHeartbeats 550000
@@ -597,8 +570,6 @@ end ScopePackedExtCascadeStep
 
 section ScopePackedHistoryClaim
 
-
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.V Lvm6.CompactB Lvm6.Balanced
 open Lvm6.Subfield32.Fast
@@ -657,8 +628,6 @@ end ScopePackedHistoryClaim
 
 section ScopePackedBEEPGridTest
 
-
-
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6 Lvm6.Balanced Finset
 open LeanVM.Protocol.Compile hiding Proof Bytes Word
@@ -710,9 +679,6 @@ end Packed674.BEEP.Grid
 end ScopePackedBEEPGridTest
 
 section ScopePackedHistoryPlan
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.Balanced
@@ -778,45 +744,21 @@ end ScopePackedHistoryPlan
 
 section ScopePackedExtCandidate
 
-
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced RowFold Adaptive.DensePruning PackedTable Table
 open scoped NNReal Classical
 set_option maxRecDepth 7000
 
-def packedProgram := terminalProgram chainStage
-
-theorem packed_resources : TerminalOk packedProgram ∧ sizeIR packedProgram ≤ 793000 := by
-  obtain ⟨sf,hq,sz,cost⟩ := chainStage_static
-  exact terminalProgram_ok chainStage sf hq (sz.trans (by decide)) fun t =>
-    (cost t).trans (by omega)
-
 abbrev Policies := ∀ u : Assignment keys, Fin (maskLimit u) → Routing u
 noncomputable def policies (r : Policies) : Plans :=
   plansOf (fun u i => demands ((r u i).issue i))
-
-theorem certificate_of_routing
-    (off : Log → Prop)
-    (small : ∀ (G : OProg (Digest × Proof)) (n : Nat), (∀ H, (G.queries H).length ≤ n) → n ≤ logCap →
-      prob (fun _ L => off L) G [] ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 141)
-    (r : Digest → Policies)
-    (hex : ∀ vk u i L q, (policies (r vk) u i).excess L q = 0)
-    (recover : ∀ vk, MaskRecovery off packedProgram (policies (r vk)) vk) :
-    CertificateR XB.declared6B (candidate packedProgram) := by
-  exact certificate_of_ks _ packed_resources.1 packed_resources.2 fun vk =>
-    mask_ks (load_budget small) _ vk (Plans.law (policies (r vk))
-      (plans_separate (fun u i => demands ((r vk u i).issue i))) (hex vk)) (recover vk).extract
 
 end Packed674.Machine
 
 end ScopePackedExtCandidate
 
 section ScopePackedHistoryPacket
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.V Lvm6.CompactB Lvm6.Balanced
@@ -908,8 +850,6 @@ end ScopePackedHistoryPacket
 
 section ScopePackedBEEPSeedOffsets
 
-
-
 namespace Packed674.Machine.Chain
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters
@@ -956,8 +896,6 @@ end ScopePackedBEEPSeedOffsets
 
 section ScopePackedJointChargePlans
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary.Whir4Ext
 open Lvm6.Balanced.PackedTable Lvm6.Balanced.Table Finset Binding
@@ -971,14 +909,14 @@ attribute [local irreducible] keys maskLimit risk
 
 variable {L : Log} {q : ByteArray}
 
-theorem merkle_size (h : classify q ≠ none) : q.size = 69 ∨ q.size = 261 := by
+theorem merkle_size (h : classify q ≠ none) : IsMerkleSize q.size := by
   obtain ⟨⟨b,t,d,j,w⟩,eq⟩ := Option.ne_none_iff_exists'.mp h
   exact (classify_bounds eq).2.2.2.2
 
 theorem merkle_quiet (L : Log) (h : classify q ≠ none) : Quiet L q := by
   intro _ _
   apply not_isNode4_of_qTag1
-  rcases merkle_size h with e|e <;> rw [qTag,e] <;> decide
+  rcases merkle_size h with e|e|e <;> rw [qTag,e] <;> decide
 
 theorem merkle_skip (f : Dispatch) (L : Log) (h : classify q ≠ none) (a : Digest) :
     (schedule (demands f)).issue L q a = .done false := by
@@ -1003,7 +941,8 @@ theorem merkle_plans (r : Policies) (ne : L ≠ []) (h : classify q ≠ none) :
   have hk : q ∉ keys := by
     intro hk
     have := Future.key_length hk
-    rcases merkle_size h with e|e <;> omega
+    have := (merkle_size h).gt_request
+    omega
   have step (u : Assignment keys) : ∑ d : Digest, Plans.funds (policies r) u (L ++ [(q,d)]) =
       Plans.funds (policies r) u L * 2^256 := by
     unfold Plans.funds
@@ -1021,24 +960,6 @@ def planDebit (L : Log) (q : ByteArray) : ℝ≥0 :=
 
 def planDebitMc (L : Log) (q : ByteArray) : ℝ≥0 :=
   if L = [] then 0 else if classify q = none then (if Quiet L q then maskRate L + logExcess L else 0) else 0
-
-theorem plans_step (r : Policies) (hz : ∀ u i L q, (policies r u i).excess L q = 0)
-    (hb : ¬FullBad L) (hf : q ∉ L.map Prod.fst) :
-    ∑ d : Digest, Plans.value (policies r) (L ++ [(q,d)]) ≤
-      (Plans.value (policies r) L + planDebit L q) * 2^256 := by
-  by_cases ne : L = []
-  · subst L
-    simp only [List.nil_append,Plans.zero _ [(q,_)] (by simp),sum_const_zero]
-    exact zero_le
-  rw [planDebit,ite_eq_right ne]
-  by_cases eq : classify q = none
-  · rw [ite_eq_left eq]
-    by_cases hq : q ∈ keys
-    · have sep : ∀ u i, Future.Separate (policies r u i) :=
-        plans_separate (fun u i => demands ((r u i).issue i))
-      exact (Plans.reveal _ sep L q hf hq).trans (mul_le_mul_of_nonneg_right le_self_add zero_le)
-    · exact Plans.outside _ hz ne hb hq
-  · rw [ite_eq_right eq,add_zero,merkle_plans r ne eq]
 
 theorem plans_step_mc (r : Policies)
     (hE : ∀ u, ∑ i, (policies r u i).excess L q ≤ logExcess L)
@@ -1065,7 +986,6 @@ end Packed674.Machine
 end ScopePackedJointChargePlans
 
 section ScopePackedExtCascadeRoots
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm6 Lvm6.Balanced BEEP Layer Wire
@@ -1126,8 +1046,6 @@ end Packed674.Machine
 end ScopePackedExtCascadeRoots
 
 section ScopePackedExtCascadeRun
-
-
 
 namespace Packed674.Machine.Cascade
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert

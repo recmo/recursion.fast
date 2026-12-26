@@ -649,7 +649,6 @@ private def fastSeg (s : State) (col : LaneRow) (lo : List FE2) (input : Option 
         else regroup s w d (25*(t-1)) 6 0
     m2B (col.seg.getD t 0) v
 
-
 private def Tails (s : State) : Prop :=
   ∀ i < 32, 5*i%32 < 28 → (s.rows.getD i (0,0)).2 = 0
 
@@ -722,7 +721,6 @@ private theorem regroup_eq (s : State) (hs : Tails s) (f : Pages) (base n j : Na
       · rfl
     next hj =>
       simp [show 25-j=0 by omega]
-
 
 private theorem lane_sum (f v : Pages) :
     sumU (fun j => multiplyGatherFactors ((prepareGather 25 f).getD j gf0) (prepareGatherFactor (v j))) 0 25 =

@@ -16,9 +16,6 @@ section ScopeLvm6AsmRing
 -- stack claim), and its proof against WP S's `Stmt.ringSpec6` (list form, `CAND-decision.md`). The
 -- count and the group escape follow RS's `card_stackBad_le`, `card_powOK_outOf_le`, `ringSpec6`.
 
-
-
-
 /-!
 # §6.5 at v2.4: two slice sets in one group
 
@@ -96,28 +93,6 @@ def ringPhase6 (sh : Shape) (sl : List SliceClaim) (st : List StackClaim6) :
   VerifierProgram.require (ringOK sh sl) >>= fun _ ↦ e2Sep >>= fun _ ↦
     VerifierProgram.readScalar >>= fun _ ↦ ringBody sh.gRing sl st
 
-theorem follows_sampleChallenges : ∀ n, Follows (VerifierProgram.sampleChallenges n)
-    (List.replicate n .smp)
-  | 0 => rfl
-  | n + 1 => by
-    have h : List.replicate (n + 1) Op.smp = [.smp] ++ (List.replicate n .smp ++ []) := by
-      simp [List.replicate_succ]
-    rw [h]
-    exact Follows.bind' ⟨rfl, fun _ ↦ rfl⟩ fun _ ↦
-      Follows.bind' (follows_sampleChallenges n) fun _ ↦ rfl
-
-theorem ringOps (sh : Shape) : opsOf sh.levs sh.ringPart =
-    [] ++ ([.smp] ++ ([.rd] ++ (List.replicate 33 .smp ++ ([] ++ [])))) := by
-  simp only [opsOf, Shape.ringPart, V.Prims.walk, V.Prims.item, po_rep_draw]
-  simp [PO, List.replicate_succ]
-
-theorem ringPhase6_follows (sh : Shape) (sl : List SliceClaim) (st : List StackClaim6) :
-    Follows (ringPhase6 sh sl st) (opsOf sh.levs sh.ringPart) := by
-  rw [ringOps]
-  exact Follows.bind' (follows_require _) fun _ ↦ Follows.bind' ⟨rfl, fun _ ↦ rfl⟩ fun _ ↦
-    Follows.bind' ⟨rfl, fun _ ↦ rfl⟩ fun _ ↦ Follows.bind' (follows_sampleChallenges 33) fun _ ↦
-      Follows.bind' (follows_require _) fun _ ↦ rfl
-
 /-- A program following operations with no cap commits nothing. -/
 theorem Follows.noCommit {α : Type} : ∀ {p : VerifierProgram α} {os : List Op}, Follows p os →
     (∀ ht w, Op.cap ht w ∉ os) → p.NoCommit
@@ -129,12 +104,6 @@ theorem Follows.noCommit {α : Type} : ∀ {p : VerifierProgram α} {os : List O
   | .commit ht w _, _, h, hc => hc ht w (List.mem_of_mem_head? h.1)
   | .query _ _ _, _, h, hc => fun r ↦ (h.2 r).noCommit fun ht w hm ↦
       hc ht w (List.mem_of_mem_tail hm)
-
-/-- **§6.5 commits nothing.** -/
-theorem ringPhase6_noCommit (sh : Shape) (sl : List SliceClaim) (st : List StackClaim6) :
-    Stmt.noCommit (ringPhase6 sh sl st) := fun _ _ hr ↦
-  VerifierProgram.NoCommit.reach_commits ((ringPhase6_follows sh sl st).noCommit fun ht w hm ↦ by
-    rw [ringOps] at hm; simp [List.mem_replicate] at hm) hr
 
 /-! ## The bridge to WP S's claims -/
 
@@ -583,174 +552,7 @@ theorem escape_arith33 (L n g : ℕ) (hg : g ≤ 64) :
           (2 ^ (64 - g) * (2 ^ 64) ^ 32 * (2 ^ 128) ^ 32))) := by ring
     _ = _ := by rw [key]; ring
 
-theorem εI_coe : ((25 * (2 : NNReal)⁻¹ ^ 133 : NNReal) : ℝ≥0∞) = εI := by
-  simp [εI, ENNReal.coe_mul, ENNReal.coe_pow, ENNReal.coe_inv, ENNReal.inv_pow]
-
-theorem εI_lt_one : εI < 1 := by
-  rw [← εI_coe, ← ENNReal.coe_one, ENNReal.coe_lt_coe, ← NNReal.coe_lt_coe]
-  push_cast; norm_num
-
 variable {β : Type}
-
-/-- `escRet_doomed_stable` with a history-free conjunct `P` on the returned value. -/
-theorem escRet_doomed_stableP {α : Type} {C : List Ev → Set β} (hst : Stable C) (P : α → Prop)
-    (A' : α → β → Prop) (h₀ : List Ev) :
-    ∀ (p : VerifierProgram α) (l : List Ev), commits l = [] →
-      VerifierProgram.escRet (fun x h ↦ P x ∧ Doomed C (A' x) h) h₀ l p =
-        VerifierProgram.escRet (fun x _ ↦ P x ∧ Doomed C (A' x) h₀) h₀ l p
-  | .ret x, l, hl => by
-    simp only [VerifierProgram.escRet, VerifierProgram.retExp]
-    have hd := Doomed.append (A := A' x) hst (h₀ := h₀) hl
-    by_cases h1 : P x ∧ Doomed C (A' x) h₀
-    · rw [ite_eq_left h1, ite_eq_left ⟨h1.1, hd.mpr h1.2⟩]
-    · rw [ite_eq_right h1, ite_eq_right fun h ↦ h1 ⟨h.1, hd.mp h.2⟩]
-  | .fail, _, _ => by simp [VerifierProgram.escRet, VerifierProgram.retExp]
-  | .read _, _, _ => by simp [VerifierProgram.escRet, VerifierProgram.retExp]
-  | .grind _ _, _, _ => by simp [VerifierProgram.escRet, VerifierProgram.retExp]
-  | .commit _ _ _, _, _ => by simp [VerifierProgram.escRet, VerifierProgram.retExp]
-  | .sample k, l, hl => by
-    simp only [VerifierProgram.escRet, VerifierProgram.retExp]
-    congr 1
-    refine Finset.sum_congr rfl fun c _ ↦ ?_
-    exact escRet_doomed_stableP hst P A' h₀ (k c) _ (by rw [commits_append_sample, hl])
-  | .query i ps k, l, hl => by
-    simp only [VerifierProgram.escRet, VerifierProgram.retExp]
-    split
-    · exact escRet_doomed_stableP hst P A' h₀ _ _ (by rw [commits_append_query, hl])
-    · rfl
-
-/-- **§6.5 in season 1's doom shape** (RS's `ringSpec6` for two maps): from doom of "the slice and
-stack claims hold, and `R`" to doom of "the batched claim holds, and `R`", lead `0`, the group's
-escape `L₀·2^-g·(|st| + 3)/2^128` charged at the nonce's boundary, at most `εI` by `ringOK`. The
-returned claim is multiaffine when the stacked claims are (`claimOf6_mle`, W1 F-3): the conjunct
-is carried through the escape computation, where the returned value is explicit. -/
-theorem ringSpec6v24 [Finite β] {C : List Ev → Set β} {L₀ : ℕ} (hst : Stable C)
-    (hcard : ∀ h, (C h).ncard ≤ L₀) (sh : Shape) (sl : List SliceClaim) (st : List StackClaim6)
-    (hsl : sl.length ≤ 2) (hJ : st.length ≤ sh.J₀) (hL : L₀ ≤ sh.L₀)
-    (hma : ∀ c ∈ st, Claim.Mle sh.M c) (stk : β → Stack) (R : β → Prop) :
-    Nonempty (Spec (ringPhase6 sh sl st)
-      (Doomed C fun q ↦ ((∀ c ∈ sl, c.Holds sh.M (stk q)) ∧ ∀ c ∈ st, c.Holds sh.M (stk q)) ∧
-        R q)
-      (fun out h ↦ Claim.Mle sh.M out ∧ Doomed C (fun q ↦ out.Holds sh.M (stk q) ∧ R q) h)
-      εI 0 0) := by
-  classical
-  let A : β → Prop := fun q ↦
-    ((∀ c ∈ sl, c.Holds sh.M (stk q)) ∧ ∀ c ∈ st, c.Holds sh.M (stk q)) ∧ R q
-  let A' : StackClaim6 → β → Prop := fun out q ↦ out.Holds sh.M (stk q) ∧ R q
-  let e : ℝ≥0∞ := grpEpsE L₀ (st.length + 3) sh.gRing
-  refine ⟨(Spec.require (c := ringOK sh sl) (Post := fun _ h ↦ Doomed C A h ∧ ringOK sh sl)
-    fun _ hp hc ↦ ⟨hp, hc⟩).bind' fun _ ↦ ?_⟩
-  by_cases hok : ringOK sh sl
-  swap
-  · exact Spec.dead.mono (fun _ hp ↦ hok hp.2) (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-  obtain ⟨hadm, hg, hlen, hsl2⟩ := hok
-  have hmle : ∀ o, Claim.Mle sh.M (claimOf6 sl st o) := fun o ↦
-    claimOf6_mle sh.M sl st o hlen hsl2 hma
-  have heI : e ≤ εI := by
-    have h1 : e ≤ errG sh.gRing ((sh.J₀ + 3) * sh.L₀) := by
-      show grpEpsE L₀ (st.length + 3) sh.gRing ≤ _
-      rw [← errG_grpEpsE]
-      unfold errG
-      have hc : ((L₀ : ℕ) : ℝ≥0∞) * ((st.length + 3 : ℕ) : ℝ≥0∞) ≤
-          (((sh.J₀ + 3) * sh.L₀ : ℕ) : ℝ≥0∞) := by
-        rw [← Nat.cast_mul]
-        exact_mod_cast (show L₀ * (st.length + 3) ≤ (sh.J₀ + 3) * sh.L₀ by
-          rw [mul_comm]; exact Nat.mul_le_mul (by omega) hL)
-      calc (L₀ : ℝ≥0∞) * ((2 : ℝ≥0∞)⁻¹ ^ sh.gRing * (((st.length + 3 : ℕ) : ℝ≥0∞) *
-            ((2 : ℝ≥0∞) ^ 128)⁻¹))
-          = (2 : ℝ≥0∞)⁻¹ ^ sh.gRing * (((L₀ : ℕ) : ℝ≥0∞) * ((st.length + 3 : ℕ) : ℝ≥0∞) *
-            ((2 : ℝ≥0∞) ^ 128)⁻¹) := by ring
-        _ ≤ _ := by gcongr
-    exact h1.trans ((errG_le_εI hadm).trans εI_coe.le)
-  have he1 : e < 1 := lt_of_le_of_lt heI εI_lt_one
-  have he : e + 0 ≤ εI := by rw [add_zero]; exact heI
-  have hreq : ∀ P : Prop, ∀ [Decidable P], NoMoves (VerifierProgram.require P) := by
-    intro P _
-    unfold VerifierProgram.require
-    split
-    · exact NoMoves.ret ()
-    · exact NoMoves.fail
-  have hnm : NoMoves (ringBody sh.gRing sl st) :=
-    (noMoves_sampleN 33).bind fun l ↦ (hreq _).bind fun _ ↦ NoMoves.ret _
-  have hesc : ∀ h₀, Doomed C A h₀ → VerifierProgram.escRet
-      (fun o h ↦ Claim.Mle sh.M o ∧ Doomed C (A' o) h) h₀ [] (ringBody sh.gRing sl st) ≤ e := by
-    intro h₀ hpre
-    have hfin : (C h₀).Finite := Set.toFinite _
-    rw [escRet_doomed_stableP hst (Claim.Mle sh.M) A' h₀ _ [] rfl]
-    unfold VerifierProgram.escRet
-    rw [show ringBody sh.gRing sl st = (VerifierProgram.sampleChallenges 33).bind
-        (fun cs ↦ (VerifierProgram.require (powOK sh.gRing (cs.headD 0))).bind fun _ ↦
-          VerifierProgram.ret (claimOf6 sl st (ringOut6 cs))) from rfl, retExp_bind]
-    let G : List E → ℝ≥0∞ := fun l ↦ if powOK sh.gRing (l.headD 0) then
-      (if Doomed C (A' (claimOf6 sl st (ringOut6 l))) h₀ then 0 else 1) else 0
-    have hin : (fun (l : List E) (h : List Ev) ↦ VerifierProgram.retExp (fun o (_ : List Ev) ↦
-        @ite _ (Claim.Mle sh.M o ∧ Doomed C (A' o) h₀) (Classical.propDecidable _) (0 : ℝ≥0∞) 1)
-          h []
-          ((VerifierProgram.require (powOK sh.gRing (l.headD 0))).bind fun _ ↦
-            VerifierProgram.ret (claimOf6 sl st (ringOut6 l)))) = fun l _ ↦ G l := by
-      funext l h
-      simp only [G, VerifierProgram.require]
-      split_ifs <;> simp_all [VerifierProgram.bind, VerifierProgram.retExp]
-    beta_reduce
-    rw [hin, retExp_sampleN]
-    have hcover : ∀ f : Fin 33 → E, G (List.ofFn f) ≤ ∑ q ∈ hfin.toFinset,
-        (if powOK sh.gRing (f 0) ∧ A' (claimOf6 sl st (outL (outOf33 f))) q then 1 else 0 :
-          ℝ≥0∞) := by
-      intro f
-      have hhead : (List.ofFn f).headD 0 = f 0 := by simp [List.ofFn_succ]
-      simp only [G, hhead, ringOut6_ofFn]
-      split_ifs with hp hd
-      · exact zero_le
-      · simp only [Doomed, not_forall, not_not, exists_prop] at hd
-        obtain ⟨q, hq, hA⟩ := hd
-        refine le_trans ?_ (Finset.single_le_sum (f := fun q ↦ (if powOK sh.gRing (f 0) ∧
-          A' (claimOf6 sl st (outL (outOf33 f))) q then 1 else 0 : ℝ≥0∞)) (fun _ _ ↦ zero_le)
-            (hfin.mem_toFinset.2 hq))
-        rw [if_pos ⟨hp, hA⟩]
-      · exact zero_le
-    have hone : ∀ q ∈ C h₀, (univ.filter fun f : Fin 33 → E ↦ powOK sh.gRing (f 0) ∧
-        A' (claimOf6 sl st (outL (outOf33 f))) q).card ≤
-          2 ^ (64 - sh.gRing) * (2 ^ 64) ^ 32 * ((st.length + 3) * (2 ^ 128) ^ 32) := by
-      intro q hq
-      refine (card_powOK_outOf33_le hg (fun y ↦ A' (claimOf6 sl st (outL y)) q)).trans
-        (Nat.mul_le_mul_left _ ?_)
-      by_cases hR : R q
-      · refine (Finset.card_le_card fun y hy ↦ ?_).trans
-          (card_bad6_le sh.M sl st hsl hlen (stk q) fun hsc ↦ hpre q hq ⟨hsc, hR⟩)
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, A'] at hy ⊢
-        exact hy.1
-      · have : (univ.filter fun y : X6 × E2 ↦ A' (claimOf6 sl st (outL y)) q) = ∅ := by
-          ext y; simp [A', hR]
-        rw [this, Finset.card_empty]
-        exact Nat.zero_le _
-    calc (Fintype.card E : ℝ≥0∞)⁻¹ ^ 33 * ∑ f : Fin 33 → E, G (List.ofFn f)
-        ≤ (Fintype.card E : ℝ≥0∞)⁻¹ ^ 33 * ∑ f : Fin 33 → E, ∑ q ∈ hfin.toFinset,
-            (if powOK sh.gRing (f 0) ∧ A' (claimOf6 sl st (outL (outOf33 f))) q
-              then 1 else 0 : ℝ≥0∞) := by
-          gcongr with f; exact hcover f
-      _ = (Fintype.card E : ℝ≥0∞)⁻¹ ^ 33 * ∑ q ∈ hfin.toFinset,
-            ((univ.filter fun f : Fin 33 → E ↦ powOK sh.gRing (f 0) ∧
-              A' (claimOf6 sl st (outL (outOf33 f))) q).card : ℝ≥0∞) := by
-          rw [Finset.sum_comm]
-          congr 1
-          refine Finset.sum_congr rfl fun q _ ↦ ?_
-          rw [Finset.sum_boole]
-      _ ≤ (Fintype.card E : ℝ≥0∞)⁻¹ ^ 33 * ∑ _q ∈ hfin.toFinset,
-            ((2 ^ (64 - sh.gRing) * (2 ^ 64) ^ 32 * ((st.length + 3) * (2 ^ 128) ^ 32) : ℕ) :
-              ℝ≥0∞) := by
-          gcongr with q hq
-          exact_mod_cast hone q (hfin.mem_toFinset.1 hq)
-      _ ≤ (Fintype.card E : ℝ≥0∞)⁻¹ ^ 33 * ((L₀ : ℝ≥0∞) *
-            ((2 ^ (64 - sh.gRing) * (2 ^ 64) ^ 32 * ((st.length + 3) * (2 ^ 128) ^ 32) : ℕ) :
-              ℝ≥0∞)) := by
-          rw [Finset.sum_const, nsmul_eq_mul]
-          gcongr
-          rw [← Set.ncard_eq_toFinset_card _ hfin]
-          exact_mod_cast hcard h₀
-      _ = e := escape_arith33 L₀ (st.length + 3) sh.gRing hg
-  exact ((doomSep6 (εmax := εI) (T := 0) hst hcard A).mono (fun _ hp ↦ hp.1) (fun _ _ h ↦ h)
-    le_rfl le_rfl le_rfl).bind' fun _ ↦
-    (doomRead hst A he).bind' fun _ ↦ Spec.ofNoMove hnm.noMove he1 hesc
 
 end Dsl
 
@@ -841,17 +643,6 @@ theorem listSpec_of {α : Type} {p : VerifierProgram α} {L₀ : ℕ} {Pre' : St
     simp only [if_pos hD.1]
     exact (S h₀).bound hl hne hm hD.2
 
-/-- **T4' for `prog6`**: §6.5 at v2.4 meets WP S's `Stmt.ringSpec6` (list form). -/
-theorem ringSpec6_asm : Stmt.ringSpec6 ringPhase6 := by
-  intro sh sl st hsl hJ hma C G hG hfin
-  have hma' : ∀ c ∈ st, Claim.Mle sh.M c := fun c hc ↦ (multiaffine_iff_mle sh.M c).mp (hma c hc)
-  obtain ⟨S⟩ := listSpec_of (L₀ := sh.L₀) (Q := Claim.Mle sh.M)
-    (Pre' := fun q ↦ (∀ c ∈ sl, c.Holds sh.M q) ∧ ∀ c ∈ st, c.Holds sh.M q)
-    (Post' := fun (out : StackClaim6) q ↦ out.Holds sh.M q) (fun {β} _ C' hst hcard stk ↦
-    ringSpec6v24 hst hcard sh sl st hsl (by omega) le_rfl hma' stk (fun _ ↦ True)) C G hG hfin
-  exact ⟨S.mono (fun _ h ↦ h) (fun out _ h ↦ ⟨(multiaffine_iff_mle sh.M out).mpr h.1, h.2⟩)
-    le_rfl le_rfl le_rfl⟩
-
 end Lvm6
 
 end ScopeLvm6AsmRing
@@ -859,8 +650,6 @@ end ScopeLvm6AsmRing
 section ScopeLvm6TyFollows
 -- New for lvm6 Y1 (2026-11-23): the typed phases and the mini-bus follow their part of the schedule (WP ASM's
 -- `PhasesFollow.typed`: `Follows (typed …) (opsOf levs (subT.typed ++ subT.bus))`, FORMAT6 §6.4).
-
-
 
 /-!
 # The typed phases follow FORMAT6 §6.4
@@ -929,34 +718,6 @@ theorem FollowsP.bind {P : α → Prop} {Q : β → Prop} {p : VerifierProgram �
     | nil => simp at h1
     | cons o os => exact ⟨by simpa using h1, fun r ↦ ih r (h2 r)⟩
 
-theorem FollowsP.follows {P : α → Prop} : ∀ {p : VerifierProgram α} {os : List Op}, FollowsP P p os → Follows p os
-  | .ret _, _, h => h.1
-  | .fail, _, _ => trivial
-  | .grind _ _, _, h => h.elim
-  | .read _, _, h => ⟨h.1, fun x ↦ (h.2 x).follows⟩
-  | .sample _, _, h => ⟨h.1, fun c ↦ (h.2 c).follows⟩
-  | .commit _ _ _, _, h => ⟨h.1, h.2.follows⟩
-  | .query _ _ _, _, h => ⟨h.1, fun r ↦ (h.2 r).follows⟩
-
-theorem FollowsP.ofFollows : ∀ {p : VerifierProgram α} {os : List Op}, Follows p os → FollowsP (fun _ ↦ True) p os
-  | .ret _, _, h => ⟨h, trivial⟩
-  | .fail, _, _ => trivial
-  | .grind _ _, _, h => h.elim
-  | .read _, _, h => ⟨h.1, fun x ↦ FollowsP.ofFollows (h.2 x)⟩
-  | .sample _, _, h => ⟨h.1, fun c ↦ FollowsP.ofFollows (h.2 c)⟩
-  | .commit _ _ _, _, h => ⟨h.1, FollowsP.ofFollows h.2⟩
-  | .query _ _ _, _, h => ⟨h.1, fun r ↦ FollowsP.ofFollows (h.2 r)⟩
-
-theorem FollowsP.mono {P Q : α → Prop} (hPQ : ∀ a, P a → Q a) :
-    ∀ {p : VerifierProgram α} {os : List Op}, FollowsP P p os → FollowsP Q p os
-  | .ret a, _, h => ⟨h.1, hPQ a h.2⟩
-  | .fail, _, _ => trivial
-  | .grind _ _, _, h => h.elim
-  | .read _, _, h => ⟨h.1, fun x ↦ FollowsP.mono hPQ (h.2 x)⟩
-  | .sample _, _, h => ⟨h.1, fun c ↦ FollowsP.mono hPQ (h.2 c)⟩
-  | .commit _ _ _, _, h => ⟨h.1, FollowsP.mono hPQ h.2⟩
-  | .query _ _ _, _, h => ⟨h.1, fun r ↦ FollowsP.mono hPQ (h.2 r)⟩
-
 theorem fp_ret {P : α → Prop} (a : α) (h : P a) : FollowsP P (pure a) [] := ⟨rfl, h⟩
 
 /-- `bind` with the operations given up to an equation. -/
@@ -973,15 +734,6 @@ theorem fp_readScalar : FollowsP (fun _ ↦ True) VerifierProgram.readScalar [.r
 
 theorem fp_sampleChallenge : FollowsP (fun _ ↦ True) VerifierProgram.sampleChallenge [.smp] :=
   ⟨rfl, fun _ ↦ ⟨rfl, trivial⟩⟩
-
-theorem fp_sampleChallenges : ∀ n, FollowsP (fun cs : List E ↦ cs.length = n)
-    (VerifierProgram.sampleChallenges n) (List.replicate n .smp)
-  | 0 => ⟨rfl, rfl⟩
-  | n + 1 => by
-    unfold VerifierProgram.sampleChallenges
-    exact FollowsP.bind_eq fp_sampleChallenge (fun c _ ↦ FollowsP.bind_eq (fp_sampleChallenges n)
-      (fun cs hcs ↦ fp_ret (P := fun cs : List E ↦ cs.length = n + 1) (c :: cs) (by simp [hcs])) rfl)
-      (by simp [List.replicate_succ])
 
 end FollowsP
 
@@ -1016,14 +768,6 @@ theorem fp_e2Samples (g : ℕ) : ∀ n, FollowsP (fun xs : List E2 ↦ xs.length
       (fun xs hxs ↦ fp_ret (P := fun xs : List E2 ↦ xs.length = n + 1) (x :: xs) (by simp [hxs])) rfl)
       (by simp [List.replicate_succ])
 
-theorem fp_e2SampleN (g n : ℕ) : FollowsP (fun ys : List E2 ↦ ys.length = n + 1) (e2SampleN g (n + 1))
-    (gOps ++ List.replicate n .smp) := by
-  unfold e2SampleN
-  exact FollowsP.bind_eq fp_readScalar (fun _ _ ↦ FollowsP.bind_eq fp_sampleChallenge (fun c _ ↦
-    FollowsP.bind_eq (fp_require _) (fun _ _ ↦ FollowsP.bind_eq (fp_sampleChallenges n) (fun cs hcs ↦
-      fp_ret (P := fun ys : List E2 ↦ ys.length = n + 1) ((c :: cs).map e2OfE) (by simp [hcs])) rfl) rfl) rfl)
-    (by simp)
-
 /-- A round's message: `count − 1` reads. -/
 theorem fp_roundPolyE2 (count : ℕ) (hc : 2 ≤ count) (claim : E2) (mode : Option E2) :
     FollowsP (fun _ ↦ True) (roundPolyE2 count claim mode) (List.replicate (count - 1) .rd) := by
@@ -1054,47 +798,6 @@ theorem fp_sumcheckE2 (g count : ℕ) (hc : 2 ≤ count) : ∀ (modes : List (Op
 
 /-! ## The typed phases -/
 
-/-- The zerocheck's operations. -/
-def zeroOps : List Op :=
-  (List.replicate xVars gOps).flatten ++ (List.replicate xVars (rdOps 3)).flatten ++ List.replicate 3 .rd
-
-theorem follows_zeroProgE : Follows zeroProgE zeroOps := by
-  unfold zeroProgE
-  refine (FollowsP.bind_eq (Q := fun _ ↦ True) (fp_e2Samples gTau xVars) (fun τ hτ ↦ ?_) (List.append_assoc _ _ _).symm).follows
-  have hs := fp_sumcheckE2 gZero 3 (by norm_num) (τ.map some) 0
-  rw [List.length_map, hτ] at hs
-  exact FollowsP.bind_eq hs (fun rf _ ↦ FollowsP.bind_eq (fp_e2Reads 3) (fun v _ ↦ FollowsP.bind_eq (fp_require _)
-    (fun _ _ ↦ fp_ret (P := fun _ ↦ True) (rf.1, v) trivial) rfl) (List.append_nil _)) rfl
-
-/-- The wiring's operations. -/
-def wireOps : List Op :=
-  gOps ++ ((List.replicate yVars (rdOps 3)).flatten ++ (List.replicate 4 .rd ++ List.replicate 4 .rd))
-
-theorem follows_wireProgE (Ti : TInst6) (pw : ℕ → Lvm.FK) (v : List E2) : Follows (wireProgE Ti pw v) wireOps := by
-  unfold wireProgE
-  refine (FollowsP.bind_eq (Q := fun _ ↦ True) (fp_e2Sample gGamma) (fun γ _ ↦ ?_) rfl).follows
-  have hs := fp_sumcheckE2 gWire 3 (by norm_num) (List.replicate yVars none) (wBatchE γ v)
-  rw [List.length_replicate] at hs
-  exact FollowsP.bind_eq hs (fun rf _ ↦ FollowsP.bind_eq (fp_e2Reads 4) (fun vs _ ↦ FollowsP.bind_eq (fp_e2Reads 4)
-    (fun rv _ ↦ FollowsP.bind_eq (fp_require _) (fun _ _ ↦ fp_ret (P := fun _ ↦ True) (rf.1, vs, rv) trivial) rfl)
-    (List.append_nil _)) rfl) rfl
-
-/-- A23's operations with `n` scalars of `h`. -/
-def accOps (n : ℕ) : List Op := (List.replicate selBitsE gOps).flatten ++ (List.replicate n .rd ++ gOps)
-
-theorem follows_accShape (n : ℕ) (P : List E2 → List E2 → E2 → Prop) (dec : ∀ a b c, Decidable (P a b c)) :
-    Follows (e2Samples gKappa selBitsE >>= fun κ ↦ e2Reads n >>= fun hs ↦ e2Sample gT >>= fun t ↦
-      @VerifierProgram.require (P κ hs t) (dec κ hs t)) (accOps n) :=
-  (FollowsP.bind_eq (fp_e2Samples gKappa selBitsE) (fun _ _ ↦ FollowsP.bind_eq (fp_e2Reads n) (fun _ _ ↦
-    FollowsP.bind_eq (fp_e2Sample gT) (fun _ _ ↦ fp_require _) (List.append_nil _)) rfl) rfl).follows
-
-theorem follows_accProgE (Q : Lvm.Loop.Program) (lay : Lvm.Typed.Lay) (yIn : E2) (a rxy vs : List E2) :
-    Follows (accProgE Q lay yIn a rxy vs) (accOps (phiVarsE + 1)) :=
-  follows_accShape (phiVarsE + 1) _ _
-
-/-- **The typed phases' operations.** -/
-def typedOps : List Op := zeroOps ++ (wireOps ++ accOps (phiVarsE + 1))
-
 /-- An item that does not read the levels (not a cap, not a position group). -/
 def NoLev : Lvm6.V.Item → Bool
   | .cap _ => false
@@ -1111,35 +814,6 @@ theorem opsOf_noLev (L L' : List Lvm6.V.Lev) : ∀ (l : List Lvm6.V.Item), (∀ 
     rw [ih]
     cases it <;> simp_all [NoLev, Lvm6.V.Prims.item]
 
-theorem typedOps_eq0 : typedOps = opsOf [] (subT17.typed ++ subT17.bus) := by decide +kernel
-
-theorem subT17_noLev : ∀ it ∈ subT17.typed ++ subT17.bus, NoLev it = true := by decide +kernel
-
-/-- **They are FORMAT6 §6.4's** (`subT17`). -/
-theorem typedOps_eq (levs : List Lvm6.V.Lev) : typedOps = opsOf levs (subT17.typed ++ subT17.bus) :=
-  typedOps_eq0.trans (opsOf_noLev [] levs _ subT17_noLev)
-
-/-- **`typedProgE` follows FORMAT6 §6.4** (WP ASM's `PhasesFollow.typed`, at `subT17`). -/
-theorem typedProgE_follows (Ti : TInst6) (L : Lvm.M3.Lay) (pw : ℕ → Lvm.FK) (acc : List E2 × E2)
-    (levs : List Lvm6.V.Lev) : Follows (typedProgE Ti L pw acc) (opsOf levs (subT17.typed ++ subT17.bus)) := by
-  rw [← typedOps_eq levs]
-  unfold typedProgE typedOps
-  exact (FollowsP.bind_eq (FollowsP.ofFollows follows_zeroProgE) (fun z _ ↦ FollowsP.bind_eq
-    (FollowsP.ofFollows (follows_wireProgE Ti pw z.2)) (fun w _ ↦ FollowsP.bind_eq
-      (FollowsP.ofFollows (follows_accProgE Ti.Q Ti.lay acc.2 acc.1 (z.1 ++ w.1) w.2.1)) (fun _ _ ↦
-        fp_ret (P := fun _ ↦ True) (typedClaimsE Ti w.1 w.2.2) trivial) (List.append_nil _))
-      rfl) rfl).follows
-
-/-- **The typed phase on the stack follows FORMAT6 §6.4** at a shape whose sub-schedules are `subT17`. -/
-theorem typedPhase6_follows (sh : Lvm6.Shape) (hsub : sh.subT = subT17) (i : TyInst6) :
-    Follows (typedPhase6 sh i) (opsOf sh.levs (sh.subT.typed ++ sh.subT.bus)) := by
-  unfold typedPhase6
-  split
-  · rw [hsub]
-    exact (FollowsP.bind_eq (FollowsP.ofFollows (typedProgE_follows i.Ti L6 i.pw i.acc sh.levs)) (fun out _ ↦
-      fp_ret (P := fun _ ↦ True) (claimsOnStack out) trivial) (List.append_nil _)).follows
-  · trivial
-
 end Lvm6.Ty
 
 end ScopeLvm6TyFollows
@@ -1149,12 +823,6 @@ section ScopeLvm6QDStmt
 -- the typed phases, the mini-bus and the `Φ_Q` accumulator re-executed in the node circuit, the
 -- `STREAM` layout and the two windows (`docs/lvm6/stages/CD-circuit.md`). CB's HAR pattern
 -- (`Lvm6QKStmt`: `layItems`, `EvMatch`, `PowLay`) on Y1's programs (`Lvm6TyProg`, `Lvm6MbProg`).
-
-
-
-
-
-
 
 /-!
 # CD's frozen statements
@@ -1207,45 +875,11 @@ open Lvm6.Ty (TInst6 zeroProgE wireProgE accProgE lineE hEvalE AccOkE PhiQE TGoo
 
 /-! ## `STREAM` and the two windows (FORMAT6 §T; frozen here) -/
 
-/-- The stack block of `STREAM` (`C_rec`'s window, block 45 of `2^16` words). -/
-def recSlot : ℕ := 45
-
-/-- The stream word of the trace's first byte (the `0x54` tag). -/
-def tB : ℕ := 0
-
 /-- The stream word of `σ'` (597 words, `readSig`'s order; `31·2^11 = 63,488`). -/
 def sB : ℕ := 31 * 2 ^ 11
 
-/-- The stream word of `σ_leaf` (597 words, `readSig`'s order; adjacent to `σ'`). -/
-def sLB : ℕ := sB + 597
-
 /-- `log₂` of the `σ` region (`σ'` and `σ_leaf`: 1,194 ≤ 2^11 words). -/
 def sigLog : ℕ := 11
-
-/-- **The stack word of stream word `w`** (column stride 1). -/
-def streamIdx (w : ℕ) : ℕ := w + 2 ^ 16 * recSlot
-
-/-- **`C_rec`'s window**: block 45 of `2^16` words at stack word `45·2^16`. -/
-def recWin : LeanVM.Protocol.Verifier.Placement := ⟨16, 2 ^ 16 * recSlot⟩
-
-/-- **`C_main`'s window**: the whole stack (no selector). -/
-def mainWin : LeanVM.Protocol.Verifier.Placement := ⟨22, 0⟩
-
-/-- The two windows' sizes as season 1's `Lay`. -/
-def layD : Lvm.M3.Lay := ⟨22, 16⟩
-
-/-- `C_main` of a stack: the whole stack. -/
-def mainOf (q : Stack) : LeanVM.Protocol.Column 22 := ⟨Vector.ofFn fun x ↦ q x.val⟩
-
-/-- `C_rec` of a stack: `STREAM`'s block. -/
-def recOf (q : Stack) : LeanVM.Protocol.Column 16 := ⟨Vector.ofFn fun x ↦ q (streamIdx x.val)⟩
-
-/-- CA's `STREAM` map at the season's shape: `σ'` at stream word `sB` (`sb` is the circuit cell of
-stream word 0, the generator's). -/
-def streamMap6 (sb : ℕ) : Lvm6.Q.StreamMap6 := ⟨sb, sB⟩
-
-/-- **The `P17` trace fits below `σ'`** (64,866 words ≤ `2^17`). -/
-theorem traceFits_P17 : (Lvm6.Q.hashedLen6 (Lvm6.Q.planOf P17) + 7) / 8 ≤ sB := by decide +kernel
 
 /-! ## The instance's stream regions -/
 
@@ -1267,10 +901,6 @@ def TyLayOk (Ti : TInst6) : Prop :=
   StreamRegs6 Ti ∧ Ti.lay.yregs.filter (fun r ↦ r.src == .pub) = [⟨pubBase Ti, 10, .pub⟩] ∧
     ∀ r ∈ Ti.lay.yregs, r.src ≠ .qlt
 
-/-- The public word `y` of a header's bytes `H` (lane `y − pubBase`, little-endian). -/
-def pwOf (Ti : TInst6) (H : List UInt8) (y : ℕ) : Lvm.FK :=
-  Lvm.QSig.w64 (Lvm6.Q.le8 H (8 * (y - pubBase Ti))).toUInt64
-
 /-! ## The item lists (FORMAT6 v2.3 §6.4) -/
 
 /-- §6.4a rows 1–3: `τ`, 20 equality-mode rounds, `A, B, C`. -/
@@ -1278,31 +908,6 @@ def zeroItems : List Item := rep xVars [.G gTau] ++ rep xVars (rnd 2 gZero) ++ [
 
 /-- §6.4a rows 4–7: `γ`, 21 plain rounds, matrix and region values. -/
 def wireItems : List Item := [.G gGamma] ++ rep yVars (rnd 2 gWire) ++ [.E 4, .E 4]
-
-/-- §6.4a rows 10–12: `κ`, `h`, `t`. -/
-def accItems : List Item := rep 2 [.G gKappa] ++ [.E (phiVarsE + 1), .G gT]
-
-/-- §6.4a (no relayout, no mini-bus). -/
-def tyItems : List Item := zeroItems ++ wireItems ++ accItems
-
-/-- Draws of an item list (`G` one, `D k` `k`). -/
-def drawsOf (its : List Item) : ℕ :=
-  (its.map fun | .G _ => 1 | .D k => k | _ => 0).sum
-
-/-- Bytes of an item list (`E` 16, `K` 8, a nonce 8). -/
-def bytesOf (its : List Item) : ℕ :=
-  (its.map fun | .E k => 16 * k | .K k => 8 * k | .G _ => 8 | _ => 0).sum
-
-/-- **§6.4a's counts** (no relayout): 65 draws, 2,712 bytes. -/
-theorem ty_counts : drawsOf tyItems = 65 ∧ bytesOf tyItems = 2712 := by decide +kernel
-
-/-! ## A HAR whose program reads input cells -/
-
-/-- **`HarIn`** (CB's `Har` with the program a function of the memory: its inputs are cells). -/
-def HarIn {α β : Type} (gate : Cell) (g : BM α) (prog : Mem → VerifierProgram β) (lay : List LEv)
-    (Rep : Mem → α → β → Prop) : Prop :=
-  ∀ (c : Ctx) (M : Mem), gate.val M = 1 → HsA c M g fun o ↦
-    PowLay M lay → ∀ evs, EvMatch M lay evs → ∃ out, (prog M).after evs = some (.ret out) ∧ Rep M o out
 
 /-! ## Outputs -/
 
@@ -1317,72 +922,6 @@ structure WireOutC where
   vs : List C2
   rv : List C2
 
-def ZeroRep (M : Mem) (o : ZeroOutC) (out : List E2 × List E2) : Prop :=
-  out.1 = o.rx.map (ev2 M) ∧ out.2 = o.abc.map (ev2 M)
-
-def WireRep (M : Mem) (o : WireOutC) (out : List E2 × List E2 × List E2) : Prop :=
-  out.1 = o.ry.map (ev2 M) ∧ out.2.1 = o.vs.map (ev2 M) ∧ out.2.2 = o.rv.map (ev2 M)
-
-/-! ## The accumulator (A23 at `Φ_Q`, 43 variables) -/
-
-/-- **The child's `accOut`** from its `accIn`, `κ ‖ r_x ‖ r_y`, `h` and `t` (`V_S` computes it,
-never sent; FORMAT6 §6.4a: `accOut = (line(t), h(t))`). -/
-def accOut6 (ain : List E2 × E2) (κ rxy hs : List E2) (t : E2) : List E2 × E2 :=
-  (lineE ain.1 (κ ++ rxy) t, hEvalE hs t)
-
-/-- **The honest `accIn` at `b = 0`** (FORMAT6 §2.1): `(0^v, Φ_Q(0^v))`. -/
-noncomputable def accIn0 (Ti : TInst6) : List E2 × E2 :=
-  (List.replicate phiVarsE 0, PhiQE Ti.Q Ti.lay (List.replicate phiVarsE 0))
-
-/-- The honest `accIn` at `b = 0` holds. -/
-theorem accIn0_ok (Ti : TInst6) : AccOkE Ti (accIn0 Ti) := rfl
-
-/-- **The accumulator argument at a node** (RV3): if `Φ_Q` holds at the node's `accIn` and the
-circuit tied it to the child's `accOut`, the child's own last check in `V_S` holds. -/
-theorem acc_child_of_tie (Ti : TInst6) {accIn accOut : List E2 × E2} (hok : AccOkE Ti accIn)
-    (htie : accOut = accIn) : PhiQE Ti.Q Ti.lay accOut.1 = accOut.2 := htie ▸ hok
-
-/-! ## The frozen HAR statements -/
-
-/-- **CD-1, the zerocheck** (statement): `G a gate` re-executes `zeroProgE` on the lanes laid out by
-`zeroItems` from `a`. -/
-def ZeroHarStmt (G : ℕ → Cell → BM ZeroOutC) : Prop :=
-  ∀ (a : ℕ) (gate : Cell), Lvm6.QK.Har gate (G a gate) zeroProgE (layItems zeroItems a) ZeroRep
-
-/-- **CD-2, the wiring** (statement): `G Ti pubC v a gate` re-executes `wireProgE Ti pw v` where the
-child's public words are cells (`pw y` = cell `pubC y`'s word) and `v` the zerocheck's `A, B, C`. -/
-def WireHarStmt (G : TInst6 → (ℕ → Cell) → List C2 → ℕ → Cell → BM WireOutC) : Prop :=
-  ∀ (Ti : TInst6), Ti.Ok → TyLayOk Ti → ∀ (pubC : ℕ → Cell) (v : List C2), v.length = 3 →
-    ∀ (a : ℕ) (gate : Cell),
-      HarIn gate (G Ti pubC v a gate) (fun M ↦ wireProgE Ti (fun y ↦ ((pubC y).val M).c₀) (v.map (ev2 M)))
-        (layItems wireItems a) WireRep
-
-/-- **CD-4, A23 and the `accIn` tie** (statement): `G Q lay ain yIn rxy vs own ownY a gate`, with the
-child's `accIn` cells `(ain, yIn)` (from the stream), `r_x ‖ r_y`, the four matrix values and the
-node's own `accIn` cells `(own, ownY)`: where its rows and gated assertions hold, (i) the child's
-`accOut` (`accOut6` on the stream lanes of `κ`, `h`, `t`) **is** the node's `accIn` (the tie), and
-(ii) under the promise `Φ_Q(own) = ownY` (the node's `AccOkE`), `accProgE` returns. -/
-def AccHarStmt (G : Program → Lay → List C2 → C2 → List C2 → List C2 → List C2 → C2 → ℕ → Cell →
-    BM Unit) : Prop :=
-  ∀ (Q : Program) (lay : Lay) (ain : List C2) (yIn : C2) (rxy vs own : List C2) (ownY : C2),
-    ain.length = phiVarsE → rxy.length = xVars + yVars → vs.length = 4 → own.length = phiVarsE →
-    ∀ (a : ℕ) (gate : Cell) (c : Ctx) (M : Mem), gate.val M = 1 →
-      HsA c M (G Q lay ain yIn rxy vs own ownY a gate) fun _ ↦
-        accOut6 (ain.map (ev2 M), ev2 M yIn) (Lvm6.QK.gdraws M a 2) (rxy.map (ev2 M))
-            (Lvm6.QK.scal M (a + 20) (phiVarsE + 1)) (ev2 M (ld2 (a + 20 + 2 * (phiVarsE + 1) + 1))) =
-          (own.map (ev2 M), ev2 M ownY) ∧
-        (PhiQE Q lay (own.map (ev2 M)) = ev2 M ownY →
-          PowLay M (layItems accItems a) → ∀ evs, EvMatch M (layItems accItems a) evs →
-            (accProgE Q lay (ev2 M yIn) (ain.map (ev2 M)) (rxy.map (ev2 M)) (vs.map (ev2 M))).after evs =
-              some (.ret ()))
-
-/-! ## CD's conjunct of `node6`'s relation -/
-
-/-- **The typed part of the good relation** at a node with header bytes `H` and `accIn`: the typed
-relation at `E` on `(mainOf q, recOf q)` with the node's public words (`TGoodE`), and `Φ_Q` at `accIn` (`AccOkE`). -/
-def TyRest6 (Ti : TInst6) (H : List UInt8) (accIn : List E2 × E2) (q : Stack) : Prop :=
-  TGoodE Ti layD (pwOf Ti H) (mainOf q, recOf q) ∧ AccOkE Ti accIn
-
 end Lvm6.QD
 
 end ScopeLvm6QDStmt
@@ -1392,8 +931,6 @@ section ScopeLvm6QKRound
 -- HARs on the DSL: plain rounds of count 3 (season 1's `sc2`, the same 14-lane geometry under
 -- FORMAT6 §4), plain rounds of count 4 (`sc4`, 16 lanes) and K0's normalized eq-mode pack rounds
 -- (`eqRounds6`, no scale).
-
-
 
 /-!
 # Sumcheck rounds (generator and HAR)
@@ -1650,8 +1187,6 @@ section ScopeLvm6XFront6Run
 -- against the chain scan's messages and the proof's bytes. New; the invariant is X3's `RS` (`Lvm6XChainRun`), the
 -- induction LEN's `trun_len` (`Lvm6LenRun`), here over `Follows` instead of V1's walk.
 
-
-
 /-!
 # The replay's challenges and commitments, from its operations
 
@@ -1728,318 +1263,6 @@ def srcsOp : List (ℕ × ℕ × ℕ) → List ℕ → ℕ → ℕ → List Op �
 
 end Walk
 
-/-- **An event and its source**: a read is the scheme's scalar of its bytes of π, a draw the challenge of the chain's
-answer at its position. -/
-def EvSrc (S : Scheme) (sh : Shape) (π : Proof) (L : Log) : Src → Ev → Prop
-  | .rd off w, .read x => x = S.decE ((π.data.toList.drop off).take w)
-  | .smp p, .sample c => ∃ a, fmAns (fsQ6 sh π) zeroDL L p = some a ∧ c = Lvm.FS.chalOf a
-  | .cap, .commit _ _ _ => True
-  | .opn, .query _ => True
-  | _, _ => False
-
-/-- **A returning run of a following program has one event per operation.** -/
-theorem after_length {α : Type} (p : VerifierProgram α) :
-    ∀ {os : List Op} {l : List Ev} {a : α}, Follows p os → p.after l = some (.ret a) → l.length = os.length := by
-  induction p with
-  | ret r =>
-    intro os l a hF h
-    have hos : os = [] := hF
-    subst hos
-    cases l with
-    | nil => rfl
-    | cons e es => cases e <;> simp [VerifierProgram.after] at h
-  | fail =>
-    intro os l a _ h
-    cases l with
-    | nil => simp [VerifierProgram.after] at h
-    | cons e es => cases e <;> simp [VerifierProgram.after] at h
-  | grind _ _ _ => intro _ _ _ hF; exact hF.elim
-  | read k ih =>
-    intro os l a hF h
-    obtain ⟨h1, h2⟩ := hF
-    cases os with
-    | nil => simp at h1
-    | cons o os =>
-      cases l with
-      | nil => simp [VerifierProgram.after] at h
-      | cons e es =>
-        cases e <;> simp [VerifierProgram.after] at h
-        rename_i x
-        simpa using ih x (h2 x) h
-  | sample k ih =>
-    intro os l a hF h
-    obtain ⟨h1, h2⟩ := hF
-    cases os with
-    | nil => simp at h1
-    | cons o os =>
-      cases l with
-      | nil => simp [VerifierProgram.after] at h
-      | cons e es =>
-        cases e <;> simp [VerifierProgram.after] at h
-        rename_i x
-        simpa using ih x (h2 x) h
-  | commit ht w k ih =>
-    intro os l a hF h
-    obtain ⟨h1, h2⟩ := hF
-    cases os with
-    | nil => simp at h1
-    | cons o os =>
-      cases l with
-      | nil => simp [VerifierProgram.after] at h
-      | cons e es =>
-        cases e <;> simp [VerifierProgram.after] at h
-        simpa using ih h2 h.2
-  | query i ps k ih =>
-    intro os l a hF h
-    obtain ⟨h1, h2⟩ := hF
-    cases os with
-    | nil => simp at h1
-    | cons o os =>
-      cases l with
-      | nil => simp [VerifierProgram.after] at h
-      | cons e es =>
-        cases e <;> simp [VerifierProgram.after] at h
-        rename_i x
-        simpa using ih x (h2 x) h
-
-/-- **The history's challenges are the scan's chain**, inside the scan's targets. -/
-def ChainHist (sh : Shape) (π : Proof) (L : Log) (H : List Ev) : Prop :=
-  ∀ j (hj : j < (samples H).length), ∃ a, fmAns (fsQ6 sh π) zeroDL L (j + 2) = some a ∧
-    (samples H)[j] = Lvm.FS.chalOf a ∧ j + 2 < nCh6 sh
-
-theorem commits_snoc (h : List Ev) (e : Ev) :
-    commits (h ++ [e]) = commits h ++ commits [e] := by
-  induction h with
-  | nil => simp [commits]
-  | cons e' h ih => cases e' <;> simp [commits, ih]
-
-/-- The commitment record of a cap at π offset `o`, as the history holds it. -/
-def capEnt (S : Scheme) (L : Log) (π : Proof) (c : ℕ × ℕ × ℕ) : ℕ × ℕ × LeanVM.Protocol.Compile.Word :=
-  (c.1, c.2.1, S.wordOf L (S.capI c.1 c.2.1 (π.data.toList.drop c.2.2)))
-
-/-! ## The induction -/
-
-/-- **The replay of a following program**: from `RS` at chain position `P` (π offset `o`, `b` buffered bytes),
-with the messages still to come those of `os`, an accepting replay's history has the chain's challenges and
-its commitments are `capsOp`'s caps. -/
-theorem trun_front (S : Scheme) (hc : ∀ a, S.chal a = Lvm.FS.chalOf a) (sh : Shape) (π : Proof) (L : Log)
-    (t : ℕ → ℕ) :
-    ∀ (p : VerifierProgram Bool) (os : List Op) (ws : List ℕ) (P o b : ℕ) (st : Digest) (buf : List UInt8)
-      (caps : List CapI) (body : List UInt8) (h h' : List Ev),
-    Follows p os → QLen t p → (∀ k, S.rw (nReads h + k) = ws.getD k 8) →
-    RS sh π L P o b st buf body h → P ≤ (msgs6 sh).length →
-    (msgs6 sh).drop P = msgsOp S.capOf S.occ t (caps.map shp) ws o b os →
-    contigOp S.capOf (caps.map shp) ws b os = true →
-    S.trun L p st buf caps body h = some (true, h') →
-    ChainHist sh π L h' ∧
-      commits h' = commits h ++ (capsOp S.capOf S.occ t (caps.map shp) ws o os).map (capEnt S L π) ∧
-      ∃ evs, h' = h ++ evs ∧ List.Forall₂ (EvSrc S sh π L) (srcsOp S.capOf S.occ t (caps.map shp) ws o P os) evs := by
-  intro p
-  induction p with
-  | ret r =>
-    intro os ws P o b st buf caps body h h' hF _ _ hR hP _ _ hT
-    have hos : os = [] := hF
-    subst hos
-    have hH := trun_ret S L hT
-    subst hH
-    refine ⟨fun j hj => ?_, by simp [capsOp], [], by simp, by simp [srcsOp]⟩
-    obtain ⟨a, ha1, ha2⟩ := hR.hist j hj
-    have := hR.len
-    exact ⟨a, ha1, ha2, by simp only [nCh6]; omega⟩
-  | fail => intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hT; exact (trun_fail S L hT).elim
-  | grind _ _ _ => intro _ _ _ _ _ _ _ _ _ _ _ hF; exact hF.elim
-  | read k ih =>
-    intro os ws P o b st buf caps body h h' hF hQ hw hR hP hm hct hT
-    obtain ⟨h1, h2⟩ := hF
-    cases os with
-    | nil => simp at h1
-    | cons o' os =>
-      have ho : o' = .rd := by simpa using h1
-      subst ho
-      have hT' := trun_read S L hT
-      have h0 : S.rw (nReads h) = ws.getD 0 8 := by simpa using hw 0
-      rw [h0] at hT'
-      have hw' : ∀ j, S.rw (nReads (h ++ [Ev.read (S.decE (body.take (ws.getD 0 8)))]) + j) =
-          ws.tail.getD j 8 := by
-        intro j
-        rw [Len.getD_tail, ← hw (j + 1), nReads_read, Nat.add_assoc, Nat.add_comm 1 j]
-      have hR' := hR.absorb (ws.getD 0 8) (h ++ [Ev.read (S.decE (body.take (ws.getD 0 8)))])
-        (samples_read _ _)
-      obtain ⟨e1, e2, evs, e3, e4⟩ := ih _ os ws.tail P _ _ st _ caps _ _ h' (h2 _) (hQ _) hw' hR' hP
-        (by rw [hm]; rfl) (by rw [← hct]; rfl) hT'
-      refine ⟨e1, ?_, Ev.read (S.decE (body.take (ws.getD 0 8))) :: evs, by rw [e3, List.append_assoc]; rfl,
-        List.Forall₂.cons ?_ e4⟩
-      · rw [e2, commits_snoc]
-        simp [commits, capsOp]
-      · show _ = _
-        rw [hR.body]
-  | sample k ih =>
-    intro os ws P o b st buf caps body h h' hF hQ hw hR hP hm hct hT
-    obtain ⟨h1, h2⟩ := hF
-    cases os with
-    | nil => simp at h1
-    | cons o' os =>
-      have ho : o' = .smp := by simpa using h1
-      subst ho
-      obtain ⟨e, hf, hT'⟩ := trun_sample S L hT
-      rw [msgsOp] at hm
-      obtain ⟨hm1, hm2⟩ := msgs_cons hm
-      have hPl : P < (msgs6 sh).length := by
-        by_contra hc'
-        rw [List.drop_eq_nil_of_le (by omega)] at hm
-        exact List.cons_ne_nil _ _ hm.symm
-      have hfm : fmAns (fsQ6 sh π) zeroDL L (P + 1) = some e.2 := by
-        simp only [fmAns, hR.fm, Option.bind_some]
-        rw [fsQ6_msg hm1, ← hR.buf, hf]; rfl
-      have hR' : RS sh π L (P + 1) o 0 e.2 [] body (h ++ [Ev.sample (S.chal e.2)]) := by
-        refine ⟨hR.body, by simp, Nat.zero_le _, hfm, ?_, ?_⟩
-        · rw [samples_sample, List.length_append, List.length_singleton, hR.len]
-        · intro j hj
-          rw [samples_sample, List.length_append, List.length_singleton] at hj
-          by_cases hjl : j < (samples h).length
-          · obtain ⟨a, ha1, ha2⟩ := hR.hist j hjl
-            refine ⟨a, ha1, ?_⟩
-            simp only [samples_sample, List.getElem_append_left hjl, ha2]
-          · have hj' : j = (samples h).length := by omega
-            subst hj'
-            refine ⟨e.2, by rw [show (samples h).length + 2 = P + 1 by have := hR.len; omega]; exact hfm, ?_⟩
-            simp [samples_sample, hc]
-      have hw' : ∀ j, S.rw (nReads (h ++ [Ev.sample (S.chal e.2)]) + j) = ws.getD j 8 := by
-        intro j; rw [nReads_sample]; exact hw j
-      obtain ⟨e1, e2, evs, e3, e4⟩ := ih _ os ws (P + 1) o 0 e.2 [] caps body _ h' (h2 _) (hQ _) hw' hR'
-        (by omega) hm2 (by rw [← hct]; rfl) hT'
-      refine ⟨e1, ?_, Ev.sample (S.chal e.2) :: evs, by rw [e3, List.append_assoc]; rfl,
-        List.Forall₂.cons ⟨e.2, hfm, hc _⟩ e4⟩
-      rw [e2, commits_snoc]
-      simp [commits, capsOp]
-  | commit ht w k ih =>
-    intro os ws P o b st buf caps body h h' hF hQ hw hR hP hm hct hT
-    obtain ⟨h1, h2⟩ := hF
-    cases os with
-    | nil => simp at h1
-    | cons o' os =>
-      have ho : o' = .cap ht w := by simpa using h1
-      subst ho
-      have hT' := trun_commit S L hT
-      have hcb : S.capBytes ht w = 32 * 2 ^ S.capOf ht w := rfl
-      rw [hcb] at hT'
-      have hR' := hR.absorb (32 * 2 ^ S.capOf ht w)
-        (h ++ [Ev.commit ht w (S.wordOf L (S.capI ht w body))]) (samples_commit _ _ _ _)
-      have hw' : ∀ j, S.rw (nReads (h ++ [Ev.commit ht w (S.wordOf L (S.capI ht w body))]) + j) =
-          ws.getD j 8 := by
-        intro j; rw [nReads_commit]; exact hw j
-      have hs : (caps ++ [S.capI ht w body]).map shp = caps.map shp ++ [(ht, w, S.capOf ht w)] := by
-        rw [List.map_append]; rfl
-      obtain ⟨e1, e2, evs, e3, e4⟩ := ih os ws P _ _ st _ _ _ _ h' h2 hQ hw' hR' hP
-        (by rw [hm, hs]; rfl) (by rw [← hct, hs]; rfl) hT'
-      rw [hs] at e4
-      refine ⟨e1, ?_, Ev.commit ht w (S.wordOf L (S.capI ht w body)) :: evs, by rw [e3, List.append_assoc]; rfl,
-        List.Forall₂.cons trivial e4⟩
-      rw [e2, commits_snoc, hs, hR.body]
-      simp [commits, capsOp, capEnt]
-  | query i ps k ih =>
-    intro os ws P o b st buf caps body h h' hF hQ hw hR hP hm hct hT
-    obtain ⟨h1, h2⟩ := hF
-    cases os with
-    | nil => simp at h1
-    | cons o' os =>
-      have ho : o' = .opn i := by simpa using h1
-      subst ho
-      obtain ⟨hq1, hq2⟩ := hQ
-      simp only [contigOp, Bool.and_eq_true, beq_iff_eq] at hct
-      obtain ⟨hb, hct⟩ := hct
-      subst hb
-      obtain ⟨ci, rows, rest, hci, ho, hT'⟩ := trun_query S L hT
-      have hrest := openAll_rest S L ci ps body rest rows ho
-      have hm' : (caps.map shp)[i]? = some (ci.ht, ci.wd, ci.lv) := by
-        rw [List.getElem?_map, hci]; rfl
-      have hn : opnB S.occ t (caps.map shp) i = ps.length * (S.lb ci + 32 * (ci.ht - ci.lv)) := by
-        rw [opnB, hm', hq1]; rfl
-      have hbuf : buf = [] := by rw [hR.buf]; simp
-      have hR' : RS sh π L P (o + ps.length * (S.lb ci + 32 * (ci.ht - ci.lv))) 0 st buf rest
-          (h ++ [Ev.query rows]) :=
-        ⟨by rw [hrest, hR.body, List.drop_drop], by rw [hbuf]; simp, Nat.zero_le _, hR.fm,
-          by rw [samples_query]; exact hR.len, by rw [samples_query]; exact hR.hist⟩
-      have hw' : ∀ j, S.rw (nReads (h ++ [Ev.query rows]) + j) = ws.getD j 8 := by
-        intro j; rw [nReads_query]; exact hw j
-      obtain ⟨e1, e2, evs, e3, e4⟩ := ih rows os ws P _ 0 st buf caps rest _ h' (h2 rows) (hq2 rows) hw' hR'
-        hP (by rw [hm, msgsOp, hn]) hct hT'
-      rw [← hn] at e4
-      refine ⟨e1, ?_, Ev.query rows :: evs, by rw [e3, List.append_assoc]; rfl, List.Forall₂.cons trivial e4⟩
-      rw [e2, commits_snoc]
-      simp [commits, capsOp, hn]
-
 end Lvm6.X
 
 end ScopeLvm6XFront6Run
-
-section ScopeLvm6QDSig
--- New for lvm6 (WP CD). `σ_leaf`'s copy rows: `STREAM` holds `σ_leaf` in `readSig`'s order (CD's
--- frozen layout, X2's reader), season 1's leaf walk reads it in `permC` order (`sigAtP`, roll #33).
-
-
-
-/-!
-# `σ_leaf`'s copy rows
-
-**`sigLeafCopy6 dst src fg`**: 597 gated equalities, from the stream cells of `σ_leaf` (from `src`,
-`readSig`'s order: index, 133 chain values, 16 siblings, 4 words each) to the cells the leaf walk
-reads (from `dst`, chain `i` at `dst + 1 + 4·posC i`). **`sigLeafCopy6_spec`**: with the gate on,
-`sigAtP M.k dst = sigAt' M.k src`, so `qsig6 I Il sb` with `Il.sg = dst` checks `σ_leaf` as stored.
--/
-
-set_option autoImplicit false
-
-namespace Lvm6.QD
-
-open RecursionFast Lvm Lvm.Loop Lvm.Loop.Build Lvm.QSig
-
-/-- The copies `(walk cell, stream cell)`. -/
-def sigPairs6 (dst src : ℕ) : List (ℕ × ℕ) :=
-  [(dst, src)] ++ (List.range wotsLen).flatMap (fun i ↦ (List.range 4).map fun l ↦
-    (dst + 1 + 4 * posC i + l, src + 1 + 4 * i + l)) ++
-    (List.range (4 * sigHeight)).map fun j ↦ (dst + 533 + j, src + 533 + j)
-
-/-- **The copy rows**, gated by the cell `fg`. -/
-def sigLeafCopy6 (dst src fg : ℕ) : BM Unit := do
-  let _ ← seqAll ((sigPairs6 dst src).map fun pr ↦ assertEq (kc pr.1) (kc pr.2) (kc fg))
-  pure ()
-
-section
-variable {c : Ctx} {M : Mem}
-
-/-- **The copy rows give the leaf walk's signature**: `σ_leaf` as stored. -/
-theorem sigLeafCopy6_spec {dst src fg : ℕ} {p : Ptr} (h : Ok c M (sigLeafCopy6 dst src fg) p)
-    (hg : M.k fg = 1) : sigAtP M.k dst = sigAt' M.k src := by
-  unfold sigLeafCopy6 at h
-  obtain ⟨q1, h1, -⟩ := ok_bind h
-  have hp : ∀ pr ∈ sigPairs6 dst src, M.k pr.1 = M.k pr.2 := fun pr hpr ↦ by
-    obtain ⟨q, hq⟩ := ok_seqAll _ _ h1 _ (List.mem_map.mpr ⟨pr, hpr, rfl⟩)
-    exact assertEqKK_spec hq.1 hq.2 hg
-  have h0 : M.k dst = M.k src :=
-    hp (dst, src) (List.mem_append_left _ (List.mem_append_left _ (List.mem_singleton_self _)))
-  have e1 : (List.range wotsLen).map (fun i ↦ digAt M.k (dst + 1 + 4 * posC i)) =
-      (List.range wotsLen).map (fun i ↦ digAt M.k (src + 1 + 4 * i)) := by
-    refine List.map_congr_left fun i hi ↦ ?_
-    unfold digAt
-    refine Lvm.QSig.SigH.digOfW_congr fun l hl ↦ ?_
-    rw [hp (dst + 1 + 4 * posC i + l, src + 1 + 4 * i + l) (List.mem_append_left _ (List.mem_append_right _
-      (List.mem_flatMap.mpr ⟨i, hi, List.mem_map.mpr ⟨l, List.mem_range.mpr hl, rfl⟩⟩)))]
-  have e2 : (List.range sigHeight).map (fun t ↦ digAt M.k (dst + 533 + 4 * t)) =
-      (List.range sigHeight).map (fun t ↦ digAt M.k (src + 533 + 4 * t)) := by
-    refine List.map_congr_left fun t ht ↦ ?_
-    unfold digAt
-    refine Lvm.QSig.SigH.digOfW_congr fun l hl ↦ ?_
-    have hj : 4 * t + l < 4 * sigHeight := by have := List.mem_range.mp ht; omega
-    have := hp (dst + 533 + (4 * t + l), src + 533 + (4 * t + l))
-      (List.mem_append_right _ (List.mem_map.mpr ⟨4 * t + l, List.mem_range.mpr hj, rfl⟩))
-    rw [show dst + 533 + 4 * t + l = dst + 533 + (4 * t + l) by ring,
-      show src + 533 + 4 * t + l = src + 533 + (4 * t + l) by ring, this]
-  unfold sigAtP sigAt'
-  rw [h0, e1, e2]
-
-end
-
-end Lvm6.QD
-
-end ScopeLvm6QDSig

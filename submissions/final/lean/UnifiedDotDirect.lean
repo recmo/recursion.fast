@@ -126,39 +126,4 @@ theorem localCache_eq : localCache = liveCache := by
 
 def productBank := Products.prepare localCache.plan.grpMid
 
-def wireDirect : VF Wire.FastResult :=
-  VF.bind fZero fun z =>
-  VF.bind (fWireSumQ2BB z.2) fun w =>
-  VF.pure ⟨w.2.1.1, w.2.2, localCache.direct productBank w.1 (z.1 ++ w.2.1.1), w.2.1.2⟩
-
-theorem wireDirect_eq (h : liveOk = true) : wireDirect = wireLookup := by
-  have hc := (live_sound h).2.2.2
-  rw [← localCache_eq] at hc
-  simp only [wireDirect,Matrix.Cache.direct_eq localCache productBank hc]
-  simp only [wireLookup,localCache_eq]
-
-def captureDirect (x : Hdr) : VF Captured :=
-  VF.bind fSpongeBodyBB fun sp =>
-  VF.bind wireDirect fun o =>
-  VF.bind (fAccProgBothPair TwinRuns.paired
-    (x.accIn.1.map FE2.ofE2, FE2.ofE2 x.accIn.2)) fun _ =>
-  VF.bind (fE2Sample 2) fun μ =>
-  VF.bind (fE2Reads 31) fun ts =>
-  VF.guard (decide (Params17BS.admitsT ((P17B.J₀ + 1) * P17B.L₀) Params17BS.batchT = true ∧
-      Params17BS.batchT ≤ 2 ^ 64)) <|
-  VF.bind (VF.bind fSample fun _ => VF.pure ()) fun _ =>
-  VF.bind fRead fun _ =>
-  VF.bind (fSamples 13) fun ds =>
-  VF.guard (powHeadT Params17BS.batchT ds) (VF.pure ⟨sp,o,μ,ts,ds⟩)
-
-def observedDirect (x : Hdr) : VF (FE2 × Dot7) :=
-  VF.guard liveOk <| VF.bind (captureDirect x) fun a => VF.pure (a.outputs x)
-
-theorem observedDirect_eq (x : Hdr) : observedDirect x = observed x := by
-  rw [← observedLookup_eq]
-  by_cases h : liveOk = true
-  · simp only [observedDirect,observedLookup,captureDirect,captureLookup,TwinRuns.paired_eq,wireDirect_eq h]
-  · funext π tr
-    simp [observedDirect,observedLookup,VF.guard,h]
-
 end Packed674.Unified.Terminal.Grid

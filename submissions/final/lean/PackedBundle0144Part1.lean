@@ -16,8 +16,6 @@ section ScopeLvm6FormatP17B
 -- `4×8` `RingSwitch32` (`ringPartB = [.B, .G 0, .D 12]`), 3-level WHIR `[25, 24, 24]`, `q = [22, 17, 13]`,
 -- `tail = 0`, `finalLen = 132`, `J₀ = 4`, `L₀ = 2527`, `qS = 1646`, `piLen = 74728`.
 
-
-
 set_option autoImplicit false
 
 namespace Lvm6
@@ -115,82 +113,6 @@ def levsB (sh : Shape) : List V.Lev := (List.range sh.levels.length).map (levB s
 /-- **The shape V1's scheme walks at shape B**. -/
 def toVB (sh : Shape) : V.VShape := ⟨2 ^ sh.logN, sh.phiVars, levsB sh, sched6B sh⟩
 
-/-- The number of queries of an accepted shape-B proof (`q₀`, the seed, the schedule's). -/
-def qSOfB (sh : Shape) : ℕ := 2 + V.queriesOf (levsB sh) (sched6B sh)
-
-/-- The length of a shape-B `BODY`. -/
-def bodyLenB (sh : Shape) : ℕ := V.bytesOf (levsB sh) (sched6B sh)
-
-/-- The length of a shape-B proof. -/
-def piLenOfB (sh : Shape) : ℕ := hdrLen sh + bodyLenB sh
-
-/-- The length rule for shape B's schedule. -/
-def fsLenOKB (sh : Shape) : Bool := V.fsLenOK (levsB sh) (sched6B sh)
-
-/-- `shapeOK` with level 0's fold 6 (`32` `u64`-words = `64` `u32` lanes = `256 B` leaf, `M_32 = 21 = 6 + 4 + 4 + 7`). -/
-def shapeOKB (sh : Shape) : Bool :=
-  decide (sh.lanes ≤ 32) && !sh.levels.isEmpty && decide ((sh.lvl 0).fold = 6) &&
-    decide ((sh.lvl 0).leafB = 8 * sh.lanes) &&
-    (sh.levels.drop 1).all (fun lv => decide (lv.leafB = 16 * 2 ^ lv.fold)) &&
-    sh.levels.all (fun lv => decide (lv.lv ≤ lv.ht) && decide (lv.ht ≤ 128) && decide (0 < lv.ht)) &&
-    decide ((sh.levels.map (·.fold)).sum + Params17B.residualLog = sh.M) &&
-    decide (sh.finalLen = 2 ^ Params17B.residualLog + (sh.lvl (sh.levels.length - 1)).fold) &&
-    (levsB sh).all (fun l => V.capOfL (levsB sh) l.ht l.wd == l.lv && V.occL (levsB sh) l.ht l.wd == l.oc)
-
-/-! ## The counts of `P17B` (kernel-checked against `Lvm6.Params17B` / `Lvm6.Params17BS`) -/
-
-/-- **`qS` is the schedule's query count** (1,646). -/
-theorem qS_P17B : qSOfB P17B = P17B.qS := by decide +kernel
-
-/-- **`|π|` is the header and the schedule's bytes** (74,728 = 840 + 73,888). -/
-theorem piLen_P17B : piLenOfB P17B = P17B.piLen := by decide +kernel
-
-/-- **The length rule holds** for shape B's schedule. -/
-theorem fsLenOK_P17B : fsLenOKB P17B = true := by decide +kernel
-
-theorem shapeOKB_P17B : shapeOKB P17B = true := by decide +kernel
-
-/-- The seed and header of `P17B` (`phiVars = 44`). -/
-theorem seedLen_P17B : seedLen P17B = 872 ∧ hdrLen P17B = 840 := by decide
-
-/-- **`Params17B.qS` is the schedule's count.** -/
-theorem qS_eq_params17B : qSOfB P17B = Params17B.qS := by decide +kernel
-
-/-- `qV` is within `2^16` and covers `qS · 3/2`. -/
-theorem qV_ok_P17B : Params17B.qV ≤ 2 ^ 16 ∧ qSOfB P17B * 3 / 2 ≤ Params17B.qV := by decide +kernel
-
-/-- **`P17B` is the slack ledger's row** (`Lvm6.Params17BS`, direct `P_final` `tail = 0`). -/
-theorem P17B_params :
-    P17B.M = Params17B.stackLog ∧ P17B.lanes = Params17B.leaf0Lanes ∧ P17B.tail = 0 ∧
-    P17B.J₀ = Params17BS.stackedClaims ∧
-    P17B.L₀ = Params17B.listOf (Params17BS.levels.getD 0 (0, 0, 0, 0, [])) ∧
-    P17B.levels.map (fun l => (l.ht, l.fold)) =
-      Params17BS.levels.map (fun l => (l.1 + l.2.1, l.2.2.1)) ∧
-    P17B.levels.map (·.nOpen) = Params17BS.queries ∧ P17B.levels.map (·.lv) = Params17B.logCaps ∧
-    P17B.levels.map (·.gFold) = [0, 0, 0] ∧ P17B.levels.map (·.gOod) = [0, 0, 0] ∧
-    P17B.levels.map (·.gQuery) = [0, 0, 0] ∧ P17B.gRing = 0 ∧ Params17BS.oodT = [2 ^ 64, 2 ^ 64, 2 ^ 64] ∧
-    P17B.gr.tail = (Params17B.groups.getD 12 (0, 0)).2 := by
-  decide +kernel
-
-/-- **Section bytes and queries of shape B**. -/
-theorem sections_P17B :
-    V.bytesOf (levsB P17B) (spongePartB P17B) = 8 + 3992 + 0 ∧ V.bytesOf (levsB P17B) subTB.typed = 1904 ∧
-      V.bytesOf (levsB P17B) subTB.bus = 504 ∧ V.queriesOf (levsB P17B) subTB.typed = 64 ∧
-      V.queriesOf (levsB P17B) subTB.bus = 1 ∧ V.noncesOf subTB.typed = 64 ∧ V.noncesOf subTB.bus = 1 ∧
-      V.bytesOf (levsB P17B) (openPartB P17B) = 29480 + 22200 + 15720 ∧
-      V.queriesOf (levsB P17B) (openPartB P17B) = 622 + 462 + 337 := by
-  decide +kernel
-
-/-- The read widths of shape B: 1322 reads, 1158 of 16 bytes and 164 of 8 (the nonces). -/
-theorem widths_P17B :
-    (V.widths (sched6B P17B)).length = 1322 ∧ (V.widths (sched6B P17B)).count 16 = 1158 ∧
-      (V.widths (sched6B P17B)).count 8 = 164 := by
-  decide +kernel
-
-/-- Shape B's levels (`256 B` leaves on all 3 levels). -/
-theorem levsB_P17B : levsB P17B =
-    [⟨25, 0, 32, 32, 22⟩, ⟨24, 0, 32, 32, 17⟩, ⟨24, 0, 32, 32, 13⟩] := by decide +kernel
-
 end Lvm6
 
 end ScopeLvm6FormatP17B
@@ -199,10 +121,6 @@ section ScopeLvmE2VBaseLemmas
 -- New for lvm2 S1 (E2-F, E2F-V): field-generic lemmas about `LvmE2VBase` (the `PolyLE` API, `polyEvalF`
 -- as a polynomial, `sumF`, the round splits), the twins of `LvmPolyLE`'s and `LvmKeccakRounds`' `E3`
 -- lemmas, and the characteristic of `E2`.
-
-
-
-
 
 /-!
 # Lemmas on the front's base over a field `F`
@@ -368,9 +286,6 @@ section ScopeLvmWhirSpec
   with the explicit escape bound `whirEpsUd`.
 -/
 
-
-
-
 -- (GOLF2: 4 declarations that `certified` does not use moved verbatim to `LvmWhirSuffixROff`, outside its import closure.)
 
 /-!
@@ -406,22 +321,9 @@ open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 
 section
 
-/-! ## The levels' arithmetic and escapes -/
-
 section Ladder
 
 variable (μ per : ℕ) (codes : ℕ → LevelCode)
-
-/-- The arithmetic of the levels, the query groups' escapes below `1`, the positions' width and
-the next codes' list bound. -/
-def LadderArithUd : ℕ → ℕ → List Whir.Level → Prop
-  | _, _, [] => True
-  | i, pre, [level] => (codes i).κ + pre + level.fold = μ ∧ (codes i).R = level.logInvRate ∧
-      eQueryFinal (codes i) level.queries < 1 ∧ per * ((codes i).κ + (codes i).R) ≤ 192
-  | i, pre, level :: next :: rest => (codes i).κ + pre + level.fold = μ ∧
-      (codes i).R = level.logInvRate ∧ eQueryUd (codes i) (codes (i + 1)) level.queries < 1 ∧
-      per * ((codes i).κ + (codes i).R) ≤ 192 ∧ (codes (i + 1)).listMax ≤ 1 ∧
-      LadderArithUd (i + 1) (pre + level.fold) (next :: rest)
 
 end Ladder
 
@@ -429,163 +331,9 @@ section Eps
 
 variable (codes : ℕ → LevelCode) (g : ℕ)
 
-/-- **The largest group escape** of the levels from level `i`, the query groups discounted by the
-proof of work of `g` bits (PI-GRIND; `2^-0 = 1`). -/
-noncomputable def levelEpsUd : ℕ → List Whir.Level → ENNReal
-  | _, [] => 0
-  | i, [level] => max (eFold (codes i) level.fold)
-      (max ((2 : ENNReal)⁻¹ ^ g * eQueryFinal (codes i) level.queries) eTail)
-  | i, level :: next :: rest => max (max (eFold (codes i) level.fold)
-      ((2 : ENNReal)⁻¹ ^ g * eQueryUd (codes i) (codes (i + 1)) level.queries))
-      (levelEpsUd (i + 1) (next :: rest))
-
 end Eps
 
-/-- The doom at the start of the levels from `i`. -/
-def LevelPreL (μ : ℕ) (codes : ℕ → LevelCode) (ℓ₀ : ℕ) (w : List E → E) :
-    ℕ → ℕ → List Whir.Level → WhirStateT → List (ℕ × ℕ × Word) → Prop
-  | _, _, [], _, _ => True
-  | i, pre, level :: _, s, cs => LevelPre μ ℓ₀ w i (codes i) level.fold pre s cs
-
-/-! ## A return in doom is impossible -/
-
-/-- A specification whose program never returns in doom admits any follower's allowance. -/
-def anyT {α : Type} {p : VerifierProgram α} {Pre : List Ev → Prop} {εmax L T : ENNReal}
-    (S : Spec p Pre (fun _ _ ↦ False) εmax L T) (T' : ENNReal) :
-    Spec p Pre (fun _ _ ↦ False) εmax L T' :=
-  { S with retDoom := fun hl ha hD ↦ (S.post hl ha hD).elim }
-
-/-! ## The levels -/
-
 variable {μ ℓ₀ per c₀ n₀ g : ℕ} {dir : Bool} {w : List E → E} {codes : ℕ → LevelCode} {εmax : ENNReal}
-
-/-! ## The opening -/
-
-/-- `verifyWhirUd` on a configuration with levels: the first round polynomial, then the levels. -/
-theorem verifyWhirUd_eq {cfg : UdConfig} {t : E} {level : Whir.Level} {rest : List Whir.Level}
-    (hc : cfg.levels = level :: rest) :
-    verifyWhirUd cfg t w = (sumcheckRoundPoly 3 t none).bind fun quad ↦
-      whirLevelsUd cfg.μ level.fold cfg.per cfg.c₀ cfg.n₀ cfg.grind cfg.direct w 0 (level :: rest)
-        ⟨t, quad, [], []⟩ := by
-  rw [verifyWhirUd, hc]
-  rfl
-
-/-! ## The stacked opening -/
-
-/-- The batching challenge's escape: `(J − 1)·L₀ / |E|`. -/
-noncomputable def eBatch (J : ℕ) (P₀ : LevelCode) : ENNReal :=
-  (((J - 1) * P₀.listMax : ℕ) : ENNReal) / Fintype.card E
-
-/-- The opening's pooled relation: the history has the `n₀` commitments, the root has the right
-shape and every candidate of its word violates at least one of the claims. -/
-def StackedPreUd (cfg : UdConfig) (P₀ : LevelCode) (claims : List StackClaim)
-    (cs : List (ℕ × ℕ × Word)) : Prop :=
-  cfg.c₀ < cfg.n₀ ∧ cs.length = cfg.n₀ ∧
-    (∃ W, cs[cfg.c₀]? = some (P₀.κ + P₀.R, 2 ^ laneBits, W) ∧ WellShaped (2 ^ laneBits) W) ∧
-    ∀ q ∈ Candidates cfg.μ P₀.R P₀.thr (wordOf cs cfg.c₀), ∃ c ∈ claims,
-      ¬ StackClaim.Holds cfg.μ c q
-
-/-- `dot (powersFrom acc ρ J) (l.map f)` is `Σ_t acc ρ^t f(l_t)`. -/
-theorem dot_powersFrom_map {α : Type*} (ρ : E) (f : α → E) :
-    ∀ (l : List α) (acc : E), dot (powersFrom acc ρ l.length) (l.map f) =
-      ∑ k : Fin l.length, acc * ρ ^ (k : ℕ) * f l[k]
-  | [], acc => by simp [dot, powersFrom]
-  | x :: l, acc => by
-    have ih := dot_powersFrom_map ρ f l (acc * ρ)
-    rw [dot, foldl_add_eq, zero_add] at ih ⊢
-    simp only [List.length_cons, powersFrom, List.map_cons, List.zipWith_cons_cons,
-      List.sum_cons, ih, Fin.sum_univ_succ, Fin.val_zero, pow_zero, mul_one, Fin.val_succ]
-    exact congrArg₂ (· + ·) (by simp) (Finset.sum_congr rfl fun k _ ↦ by
-      simp only [Fin.getElem_fin, Fin.val_succ, List.getElem_cons_succ]; ring)
-
-/-- `dot (powers ρ J) (l.map f)` is `Σ_t ρ^t f(l_t)`. -/
-theorem dot_powers_map {α : Type*} (ρ : E) (f : α → E) (l : List α) :
-    dot (powers ρ l.length) (l.map f) = ∑ k : Fin l.length, ρ ^ (k : ℕ) * f l[k] := by
-  rw [powers, dot_powersFrom_map]
-  simp
-
-/-- The batched weight of multiaffine claims is multiaffine. -/
-theorem isMultiaffine_batched {μ : ℕ} (claims : List StackClaim)
-    (hcl : ∀ c ∈ claims, IsMultiaffine μ c.1) (ρ : E) :
-    IsMultiaffine μ fun point ↦ dot (powers ρ claims.length) (claims.map fun c ↦ c.1 point) := by
-  simp only [dot_powers_map]
-  exact IsMultiaffine.sum _ _ fun k _ ↦ (hcl _ (List.getElem_mem _)).const_mul _
-
-/-- The batched claim holds exactly when the discrepancies' power combination vanishes. -/
-theorem batch_iff {J N : ℕ} (A : Fin J → Fin N → E) (g : Fin N → E) (c : Fin J → E) (ρ : E) :
-    (∑ j : Fin N, (∑ k : Fin J, ρ ^ (k : ℕ) * A k j) * g j = ∑ k : Fin J, ρ ^ (k : ℕ) * c k) ↔
-      ∑ k : Fin J, ((∑ j : Fin N, A k j * g j) - c k) * ρ ^ (k : ℕ) = 0 := by
-  have h : ∑ k : Fin J, ((∑ j : Fin N, A k j * g j) - c k) * ρ ^ (k : ℕ) =
-      (∑ j : Fin N, (∑ k : Fin J, ρ ^ (k : ℕ) * A k j) * g j) -
-        ∑ k : Fin J, ρ ^ (k : ℕ) * c k := by
-    calc ∑ k : Fin J, ((∑ j : Fin N, A k j * g j) - c k) * ρ ^ (k : ℕ)
-        = ∑ k : Fin J, (∑ j : Fin N, A k j * g j) * ρ ^ (k : ℕ) -
-            ∑ k : Fin J, c k * ρ ^ (k : ℕ) := by
-          rw [← Finset.sum_sub_distrib]
-          exact Finset.sum_congr rfl fun k _ ↦ by ring
-      _ = _ := by
-          refine congrArg₂ (· - ·) ?_ (Finset.sum_congr rfl fun k _ ↦ by ring)
-          simp only [Finset.sum_mul]
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun j _ ↦ Finset.sum_congr rfl fun k _ ↦ by ring
-  rw [h, sub_eq_zero]
-
-open Classical in
-/-- **The batching step**: at most `(J − 1)·listMax₀` challenges `ρ` let a candidate satisfy the
-batched claim when every candidate violates one of the claims. -/
-theorem card_batch_bad_le {μ R : ℕ} (P₀ : LevelCode) (hκ : P₀.κ = μ - laneBits)
-    (hR : P₀.R = R) (hμ : laneBits ≤ μ) (claims : List StackClaim) (W₀ : Word)
-    (hviol : ∀ q ∈ Candidates μ R P₀.thr W₀, ∃ c ∈ claims, ¬ StackClaim.Holds μ c q) :
-    (univ.filter fun ρ : E ↦ ∃ q ∈ Candidates μ R P₀.thr W₀,
-        StackClaim.Holds μ (fun point ↦ dot (powers ρ claims.length)
-          (claims.map fun c ↦ c.1 point), dot (powers ρ claims.length) (claims.map (·.2))) q).card ≤
-      P₀.listMax * (claims.length - 1) := by
-  rcases P₀ with ⟨κ, R', h64, hκ1, hR1, thr, lM, mM, facts⟩
-  simp only at hκ hR
-  subst hκ hR
-  set P₀ : LevelCode := ⟨μ - laneBits, R', h64, hκ1, hR1, thr, lM, mM, facts⟩
-  set L := iList (rsCode (domain (μ - laneBits) R' h64) (2 ^ (μ - laneBits))) P₀.thr
-    (laneWord μ R' W₀)
-  -- The discrepancy of a candidate.
-  let d : Column μ → Fin claims.length → E := fun q k ↦
-    (∑ j : Fin (2 ^ μ), claims[k].1 (boolPoint μ j) * ofK (q.values.getD j 0)) - claims[k].2
-  have hhold : ∀ ρ q, StackClaim.Holds μ (fun point ↦ dot (powers ρ claims.length)
-      (claims.map fun c ↦ c.1 point), dot (powers ρ claims.length) (claims.map (·.2))) q ↔
-      ∑ k : Fin claims.length, d q k * ρ ^ (k : ℕ) = 0 := by
-    intro ρ q
-    simp only [StackClaim.Holds, dot_powers_map]
-    exact batch_iff (fun k j ↦ claims[k].1 (boolPoint μ j)) (fun j ↦ ofK (q.values.getD j 0))
-      (fun k ↦ claims[k].2) ρ
-  refine (Finset.card_le_card fun ρ hρ ↦ ?_).trans ((card_filter_exists_le L (fun
-      (V : Fin (2 ^ laneBits) → Fin (2 ^ (μ - laneBits + R')) → E) (ρ : E) ↦
-      ∃ q ∈ Candidates μ R' P₀.thr W₀, encStack μ R' q = V ∧
-        ∑ k : Fin claims.length, d q k * ρ ^ (k : ℕ) = 0) (N := claims.length - 1)
-      fun V _ ↦ ?_).trans ?_)
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hρ ⊢
-    obtain ⟨q, hq, hh⟩ := hρ
-    exact ⟨encStack μ R' q, mem_iList_of_candidate h64 hq, q, hq, rfl, (hhold ρ q).mp hh⟩
-  · by_cases hex : ∃ q ∈ Candidates μ R' P₀.thr W₀, encStack μ R' q = V
-    · obtain ⟨q₀, hq₀, rfl⟩ := hex
-      obtain ⟨c, hc, hnot⟩ := hviol q₀ hq₀
-      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hc
-      have hd : ∃ k, d q₀ k ≠ 0 := ⟨⟨k, hk⟩, by
-        simp only [d, sub_ne_zero]
-        exact hnot⟩
-      refine (Finset.card_le_card fun ρ hρ ↦ ?_).trans (card_powerBatch_eq_zero_le (d q₀) hd)
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hρ ⊢
-      obtain ⟨q, -, hqV, hz⟩ := hρ
-      rwa [encStack_injective hμ h64 hqV] at hz
-    · refine le_trans (Finset.card_le_card (t := ∅) fun ρ hρ ↦ ?_) (by simp)
-      rw [Finset.mem_filter] at hρ
-      obtain ⟨q, hq, hqV, -⟩ := hρ.2
-      exact absurd ⟨q, hq, hqV⟩ hex
-  · exact Nat.mul_le_mul_right _ (P₀.card_iList_le _)
-
-/-- `verifyStackedUd`: the batching challenge, then the opening. -/
-theorem verifyStackedUd_eq (cfg : UdConfig) (claims : List StackClaim) :
-    verifyStackedUd cfg claims = VerifierProgram.sampleChallenge.bind fun ρ ↦
-      verifyWhirUd cfg (dot (powers ρ claims.length) (claims.map (·.2)))
-        (fun point ↦ dot (powers ρ claims.length) (claims.map fun c ↦ c.1 point)) := rfl
 
 end
 end LeanVM.Protocol.Whir.Sound
@@ -596,7 +344,6 @@ section ScopeLvm6Place
 -- New for lvm6 (PORT17, package L2). The node circuit's stack placement as one record (`Place`) with one decided
 -- interface (`Place.Ok`), its two instances `place18` (deployed until PORT17;(in `Lvm6P18Park` since INT11)) and `place17` (P17-freeze §3.3, with the
 -- coordinator's fallback: `X` at slot 42); the shapes are `P18` and L1's `P17` (`Lvm6FormatP17`).
-
 
 /-!
 # The stack placement of the node circuit (`Place`, PORT17 L2)
@@ -671,148 +418,7 @@ namespace Place
 
 variable (pl : Place)
 
-/-- `C_rec`'s offset on the stack (`recSlot * 2^relay`). -/
-def recOff : ℕ := pl.recSlot * 2 ^ pl.relay
-
-/-- The stream word of `σ_leaf`. -/
-def sLB : ℕ := pl.sB + 597
-
-/-- `SP`'s selector value (`SP` is a block of `2^20` words: `2^12` rows of `2^8` sub-slots). -/
-def spSel : ℕ := pl.spOff / 2 ^ 20
-
-/-- `Y`'s first lane index (in lanes of `2^yLog` words). -/
-def yIdx : ℕ := pl.yBase / 2 ^ pl.yLog
-
-/-- `SP`'s first lane index (in lanes of `2^yLog` words). -/
-def spIdx : ℕ := pl.spOff / 2 ^ pl.yLog
-
-/-- `X`'s first lane index (in lanes of `2^xLog` words). -/
-def xIdx : ℕ := pl.xBase / 2 ^ pl.xLog
-
-/-- **The blocks `(base, words)`**: zero-midstate tree inputs (`[0, 2^21)`, half-slots `0..15`),
-`SP` active window (`200·2^12` words from `2^21`), `X`, `STREAM` (`2^16` words at `45·2^16`), `Y`,
-and `com` (`2^20` words at `3·2^20`). -/
-def blocks : List (ℕ × ℕ) :=
-  [(0, 16 * 2 ^ pl.slotLog), (pl.spOff, 200 * 2 ^ pl.yLog), (pl.xBase, 17 * 2 ^ pl.xLog),
-    (pl.recOff, 2 ^ pl.relay), (pl.yBase, 25 * 2 ^ pl.yLog), (pl.comOff, 2 ^ pl.comLog)]
-
-/-- Two blocks do not meet. -/
-def Apart (a b : ℕ × ℕ) : Prop := a.1 + a.2 ≤ b.1 ∨ b.1 + b.2 ≤ a.1
-
-instance (a b : ℕ × ℕ) : Decidable (Apart a b) := by unfold Apart; infer_instance
-
-/-- **The placement's interface** (42-lane Blueprint A-2, no mini-bus). -/
-structure Ok : Prop where
-  -- 1. alignment
-  recAl : 2 ^ pl.relay ∣ pl.recOff
-  spAl : 2 ^ 20 ∣ pl.spOff
-  comAl : 2 ^ pl.comLog ∣ pl.comOff
-  yAl : 2 ^ (pl.yLog + 5) ∣ pl.yBase
-  spLaneAl : 2 ^ (pl.yLog + 5) ∣ pl.spOff
-  xAl : 2 ^ (pl.xLog + pl.xGrp) ∣ pl.xBase
-  -- 2. order, disjointness, bounds
-  apart : pl.blocks.Pairwise Apart
-  inUsed : ∀ b ∈ pl.blocks, b.1 + b.2 ≤ pl.used * 2 ^ pl.slotLog
-  usedLe : pl.used ≤ pl.lanes
-  lanesLe : pl.lanes * 2 ^ pl.slotLog ≤ 2 ^ pl.M
-  recSlotW : pl.relay ≤ pl.slotLog
-  relayLe : pl.relay ≤ pl.M
-  -- 3. stream
-  mFit : 17 * pl.split ≤ pl.sB
-  sigFit : pl.sB + 2 ^ pl.sigLog ≤ 2 ^ pl.relay
-  sigLen : 2 * 597 ≤ 2 ^ pl.sigLog
-  sigAl : 2 ^ pl.sigLog ∣ pl.sB
-  -- 4. sponge
-  bLe : pl.B ≤ pl.split
-  k1 : pl.K₁ = pl.split + 399
-  k2 : pl.K₂ = pl.split + 864
-  -- 5. selectors
-  spSelLt : pl.spSel < 2 ^ pl.spSelBits
-  spBits : pl.spSelBits + 20 = pl.M
-  spLanes : pl.yLog + 8 = 20
-  recSel : pl.recSlot < 2 ^ (pl.M - pl.relay)
-  yLt : pl.yLog < pl.M
-  yIdxFit : pl.yIdx + 25 ≤ 2 ^ (pl.M - pl.yLog)
-  spIdxFit : pl.spIdx + 25 ≤ 2 ^ (pl.M - pl.yLog)
-  xLe : pl.xLog + pl.xGrp ≤ pl.M
-  xGrpFit : 17 ≤ 2 ^ pl.xGrp
-  xSel : pl.xIdx / 2 ^ pl.xGrp < 2 ^ (pl.M - pl.xLog - pl.xGrp)
-
-/-- **`Ok` as one Boolean** (one kernel evaluation decides an instance). -/
-def okB : Bool :=
-  decide (2 ^ pl.relay ∣ pl.recOff) && decide (2 ^ 20 ∣ pl.spOff) && decide (2 ^ pl.comLog ∣ pl.comOff) &&
-  decide (2 ^ (pl.yLog + 5) ∣ pl.yBase) && decide (2 ^ (pl.yLog + 5) ∣ pl.spOff) &&
-  decide (2 ^ (pl.xLog + pl.xGrp) ∣ pl.xBase) &&
-  decide (pl.blocks.Pairwise Apart) && decide (∀ b ∈ pl.blocks, b.1 + b.2 ≤ pl.used * 2 ^ pl.slotLog) &&
-  decide (pl.used ≤ pl.lanes) && decide (pl.lanes * 2 ^ pl.slotLog ≤ 2 ^ pl.M) &&
-  decide (pl.relay ≤ pl.slotLog) && decide (pl.relay ≤ pl.M) &&
-  decide (17 * pl.split ≤ pl.sB) && decide (pl.sB + 2 ^ pl.sigLog ≤ 2 ^ pl.relay) &&
-  decide (2 * 597 ≤ 2 ^ pl.sigLog) && decide (2 ^ pl.sigLog ∣ pl.sB) &&
-  decide (pl.B ≤ pl.split) && decide (pl.K₁ = pl.split + 399) && decide (pl.K₂ = pl.split + 864) &&
-  decide (pl.spSel < 2 ^ pl.spSelBits) && decide (pl.spSelBits + 20 = pl.M) && decide (pl.yLog + 8 = 20) &&
-  decide (pl.recSlot < 2 ^ (pl.M - pl.relay)) && decide (pl.yLog < pl.M) &&
-  decide (pl.yIdx + 25 ≤ 2 ^ (pl.M - pl.yLog)) && decide (pl.spIdx + 25 ≤ 2 ^ (pl.M - pl.yLog)) &&
-  decide (pl.xLog + pl.xGrp ≤ pl.M) && decide (17 ≤ 2 ^ pl.xGrp) &&
-  decide (pl.xIdx / 2 ^ pl.xGrp < 2 ^ (pl.M - pl.xLog - pl.xGrp))
-
-theorem ok_of_okB (h : pl.okB = true) : pl.Ok := by
-  simp only [okB, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩, h12⟩, h13⟩, h14⟩,
-    h15⟩, h16⟩, h17⟩, h18⟩, h19⟩, h20⟩, h21⟩, h22⟩, h23⟩, h24⟩, h25⟩, h26⟩, h27⟩, h28⟩, h29⟩ := h
-  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20,
-    h21, h22, h23, h24, h25, h26, h27, h28, h29⟩
-
 end Place
-
-/-! ## The deployed instance -/
-
-/-- **The `P17` placement (Strike 2B, `M = 22`, 32 half-slots of `2^17` words, `sp_log = 12`)**:
-zero-midstate tree inputs at `[0, 2^21)` (half-slots `0..15`), `SP` active at `2^21` (`200·2^12`),
-`X` at `2^21 + 200·2^12 = 2848·2^10`, `STREAM` at `2^21 + 208·2^12 = 45·2^16`, `Y` at `2^21 + 224·2^12 = 736·2^12`,
-`com` at `3·2^20` (half-slots `24..31`); all 32 half-slots used and hashed. -/
-def place17 : Place where
-  M := 22
-  slotLog := 17
-  lanes := 32
-  used := 32
-  recSlot := 45
-  relay := 16
-  sB := 31 * 2 ^ 11
-  sigLog := 11
-  spOff := 2 ^ 21
-  spSelBits := 2
-  comOff := 3 * 2 ^ 20
-  comLog := 20
-  yBase := 2 ^ 21 + 224 * 2 ^ 12
-  yLog := 12
-  xBase := 2 ^ 21 + 200 * 2 ^ 12
-  xLog := 10
-  xGrp := 5
-  B := 2954
-  K₁ := 3471
-  K₂ := 3936
-  split := 3072
-
-theorem place17_okB : place17.okB = true := by decide +kernel
-
-/-- **The `P17` placement meets the interface.** -/
-theorem place17_ok : place17.Ok := place17.ok_of_okB place17_okB
-
-/-- The stack offsets of Strike 2B (`M = 22`), as numbers. -/
-theorem place17_offsets :
-    place17.recOff = 2949120 ∧ place17.spOff = 2097152 ∧ place17.comOff = 3145728 ∧
-      place17.yBase = 3014656 ∧ place17.xBase = 2916352 ∧
-      place17.spSel = 2 ∧ place17.yIdx = 736 ∧ place17.spIdx = 512 ∧ place17.xIdx = 2848 ∧
-      place17.sLB = 31 * 2 ^ 11 + 597 := by
-  decide
-
-/-- **A placement fits a shape**: the same stack, slots of `2^(M - fold0)` words, the leaf's lanes. -/
-def Place.Fits (pl : Place) (sh : Shape) : Prop :=
-  pl.M = sh.M ∧ pl.slotLog = sh.M - (sh.lvl 0).fold ∧ pl.lanes = sh.lanes ∧ pl.yLog = sh.κs
-
-instance (pl : Place) (sh : Shape) : Decidable (pl.Fits sh) := by unfold Place.Fits; infer_instance
-
-theorem place17_fits : place17.Fits P17 := by decide
 
 end Lvm6
 
@@ -834,8 +440,6 @@ section ScopeLvmWhirDoom
   its blocks fold to the residual, and the agreement set of the folded word with the residual's
   encoding is the word's agreement set with the candidate's encoding (off the luck event).
 -/
-
-
 
 -- (GOLF2: 21 declarations that `certified` does not use moved verbatim to `LvmXDec1UdOff`, outside its import closure.)
 
@@ -875,103 +479,15 @@ open Finset
 
 variable {F : Type*} [Field F] {ι M : Type*}
 
-/-! ## Rows on `m + 1` bits, split on the low bit -/
-
-/-- The rows of a word on `m + 1` bits, split on the low bit (leanVM `consRows`). -/
-def splitLow {m : ℕ} (Q : (Fin (m + 1) → Bool) → ι → M) : Bool × (Fin m → Bool) → ι → M :=
-  fun r ↦ Q (Fin.cons r.1 r.2)
-
-/-- Rejoin split rows (leanVM `unconsRows`). -/
-def joinLow {m : ℕ} (Q : Bool × (Fin m → Bool) → ι → M) : (Fin (m + 1) → Bool) → ι → M :=
-  fun u ↦ Q (u 0, Fin.tail u)
-
 section Reindex
 
 variable [Fintype F] [Fintype ι] {ρ ρ' : Type*} [Fintype ρ] [Fintype ρ']
 
-/-- Reindexing the rows keeps list membership. -/
-theorem comp_mem_iList (C : Submodule F (ι → F)) {A : ℕ} {O U : ρ → ι → F} (f : ρ' → ρ)
-    (hU : U ∈ iList C A O) : (fun r ↦ U (f r)) ∈ iList C A (fun r ↦ O (f r)) := by
-  rw [mem_iList] at hU ⊢
-  obtain ⟨hcw, S, hS, hag⟩ := hU
-  exact ⟨fun r ↦ hcw (f r), S, hS, fun r x hx ↦ hag (f r) x hx⟩
-
-omit [Field F] [Fintype F] in
-/-- The agreement set does not see the row order. -/
-theorem agreeSet_splitLow [DecidableEq F] {m : ℕ} (O U : (Fin (m + 1) → Bool) → ι → F) :
-    agreeSet (splitLow O) (splitLow U) = agreeSet O U := by
-  ext x
-  simp only [mem_agreeSet, splitLow]
-  constructor
-  · intro h u
-    simpa [Fin.cons_self_tail] using h (u 0, Fin.tail u)
-  · intro h r
-    exact h _
-
 end Reindex
-
-/-! ## The fold by `m` challenges -/
-
-/-- **The fold by `α ∈ F^m`**: bit `0` at `α 0` first, then the rest. The result has the single
-row `Fin 0 → Bool`. -/
-def foldAll : {m : ℕ} → (Fin m → F) → ((Fin m → Bool) → ι → F) → (Fin 0 → Bool) → ι → F
-  | 0, _, O => O
-  | _ + 1, α, O => foldAll (Fin.tail α) (fold (α 0) (splitLow O))
-
-theorem foldAll_zero (α : Fin 0 → F) (O : (Fin 0 → Bool) → ι → F) : foldAll α O = O := rfl
-
-theorem foldAll_succ {m : ℕ} (α : Fin (m + 1) → F) (O : (Fin (m + 1) → Bool) → ι → F) :
-    foldAll α O = foldAll (Fin.tail α) (fold (α 0) (splitLow O)) := rfl
-
-theorem foldAll_cons {m : ℕ} (s : F) (α : Fin m → F) (O : (Fin (m + 1) → Bool) → ι → F) :
-    foldAll (Fin.cons s α : Fin (m + 1) → F) O = foldAll α (fold s (splitLow O)) := by
-  rw [foldAll_succ, Fin.tail_cons, Fin.cons_zero]
-
-omit [Field F] in
-/-- `Fin.consEquiv` on constant fibres is `Fin.cons`. -/
-theorem consEquiv_apply' {α : Type*} {m : ℕ} (p : α × (Fin m → α)) :
-    (Fin.consEquiv fun _ : Fin (m + 1) ↦ α) p = Fin.cons p.1 p.2 := rfl
-
-/-- The weight `eq(α, u) = Π_i (u_i ? α_i : 1 − α_i)`. -/
-def eqW {m : ℕ} (α : Fin m → F) (u : Fin m → Bool) : F :=
-  ∏ i, if u i then α i else 1 - α i
-
-/-- **The fold is the eq-weighted sum** `Σ_u eq(α, u) O[u, x]` (Annex B, `def:interleaved`). -/
-theorem foldAll_eq_sum : ∀ {m : ℕ} (α : Fin m → F) (O : (Fin m → Bool) → ι → F)
-    (v : Fin 0 → Bool) (x : ι), foldAll α O v x = ∑ u, eqW α u * O u x
-  | 0, α, O, v, x => by
-    rw [foldAll_zero, Fintype.sum_unique]
-    simp only [eqW, Finset.univ_eq_empty, Finset.prod_empty, one_mul]
-    exact congrArg (O · x) (Subsingleton.elim _ _)
-  | m + 1, α, O, v, x => by
-    rw [foldAll_succ, foldAll_eq_sum, ← (Fin.consEquiv fun _ ↦ Bool).sum_comp,
-      Fintype.sum_prod_type, Fintype.sum_bool, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun u _ ↦ ?_
-    simp only [fold, splitLow, eqW, consEquiv_apply', Fin.prod_univ_succ, Fin.cons_zero,
-      Fin.cons_succ, Fin.tail, ite_true, Bool.false_eq_true, ite_false]
-    ring
-
-/-! ## Counts over `α ∈ F^m` -/
 
 section Counts
 
 variable [Fintype F] [DecidableEq F] [Fintype ι] [DecidableEq ι]
-
-omit [Fintype F] [DecidableEq ι] in
-/-- Folding never shrinks the agreement set. -/
-theorem agreeSet_subset_foldAll : ∀ {m : ℕ} (α : Fin m → F) (O U : (Fin m → Bool) → ι → F),
-    agreeSet O U ⊆ agreeSet (foldAll α O) (foldAll α U)
-  | 0, _, _, _ => subset_rfl
-  | m + 1, α, O, U => by
-    rw [foldAll_succ, foldAll_succ, ← agreeSet_splitLow]
-    exact (agreeSet_subset_agreeSet_fold _ _ _).trans (agreeSet_subset_foldAll _ _ _)
-
-omit [Fintype F] [DecidableEq ι] in
-/-- Off the luck event the agreement set of the fold is that of the word. -/
-theorem agreeSet_foldAll_eq {m : ℕ} {α : Fin m → F} {O U : (Fin m → Bool) → ι → F}
-    (h : agreeSet (foldAll α O) (foldAll α U) ⊆ agreeSet O U) :
-    agreeSet (foldAll α O) (foldAll α U) = agreeSet O U :=
-  Finset.Subset.antisymm h (agreeSet_subset_foldAll α O U)
 
 end Counts
 
@@ -1018,93 +534,6 @@ open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 
 section
 
-/-! ## Folding a list member -/
-
-/-- **The fold of row-wise encodings is the encoding of the folded messages** (`enc` linear). -/
-theorem foldAll_enc {m κ R : ℕ} (α : Fin m → E) (g : (Fin m → Bool) → (Fin κ → Bool) → E) :
-    foldAll α (fun u ↦ enc κ R (g u)) = fun _ ↦ enc κ R (∑ u, eqW α u • g u) := by
-  funext v x
-  rw [foldAll_eq_sum, map_sum, Finset.sum_apply]
-  refine Finset.sum_congr rfl fun u _ ↦ ?_
-  rw [map_smul, Pi.smul_apply, smul_eq_mul]
-
-/-- **The opening's fold rounds are WP-6's `foldAll`**: folding an integer-indexed lane oracle by
-the challenges `l` (first challenge, low bit) is `foldAll` of its rows by `l`. -/
-theorem rowsOf_foldsN_eq_foldAll {ι : Type*} :
-    ∀ (m : ℕ) (l : List E), l.length = m → ∀ (O : ℕ → ι → E),
-      rowsOf 0 (foldsN l O) = foldAll (fun i : Fin m ↦ l.getD i 0) (rowsOf m O)
-  | 0, l, hl, O => by
-    obtain rfl : l = [] := List.eq_nil_of_length_eq_zero hl
-    rfl
-  | m + 1, l, hl, O => by
-    obtain ⟨s, l', rfl⟩ : ∃ s l', l = s :: l' := by
-      cases l with
-      | nil => simp at hl
-      | cons s l' => exact ⟨s, l', rfl⟩
-    have hl' : l'.length = m := by simpa using hl
-    have h1 : foldsN (s :: l') O = foldsN l' (foldN s O) := rfl
-    rw [h1, rowsOf_foldsN_eq_foldAll m l' hl' (foldN s O), rowsOf_foldN, foldAll_succ]
-    rfl
-
-/-! ## The level-0 rows -/
-
-/-- The root's lanes as rows indexed by six lane bits. -/
-def laneRows (μ R : ℕ) (W : Word) : (Fin laneBits → Bool) → Fin (2 ^ (μ - laneBits + R)) → E :=
-  fun u ↦ laneWord μ R W (bitsEquiv laneBits u)
-
-/-- A stack's lane-wise encoding as rows indexed by six lane bits. -/
-noncomputable def encRows (μ R : ℕ) (q : Column μ) :
-    (Fin laneBits → Bool) → Fin (2 ^ (μ - laneBits + R)) → E :=
-  fun u ↦ enc (μ - laneBits) R (blockOf q (bitsEquiv laneBits u))
-
-/-- The fold of a stack's blocks by `α ∈ E^6`: `Σ_u eq(α, u) · block_u(q)`. -/
-noncomputable def foldMsg {μ : ℕ} (α : Fin laneBits → E) (q : Column μ) :
-    (Fin (μ - laneBits) → Bool) → E :=
-  ∑ u, eqW α u • blockOf q (bitsEquiv laneBits u)
-
-/-! ## The doom predicates -/
-
-/-- Luck over `α ∈ E^m`: a column on which `O` and `U` differ agrees after the fold. -/
-def FoldAllLuck {ι : Type*} [Fintype ι] {m : ℕ} (α : Fin m → E)
-    (O U : (Fin m → Bool) → ι → E) : Prop :=
-  ¬ agreeSet (foldAll α O) (foldAll α U) ⊆ agreeSet O U
-
-/-- **The luck event splits by rounds**: lucky for `cons s α` is lucky at the first round or for
-`α` after it. -/
-theorem foldAllLuck_cons {ι : Type*} [Fintype ι] {m : ℕ} (s : E) (α : Fin m → E)
-    (O U : (Fin (m + 1) → Bool) → ι → E)
-    (h : FoldAllLuck (Fin.cons s α : Fin (m + 1) → E) O U) :
-    ¬ agreeSet (fold s (splitLow O)) (fold s (splitLow U)) ⊆
-        agreeSet (splitLow O) (splitLow U) ∨
-      FoldAllLuck α (fold s (splitLow O)) (fold s (splitLow U)) := by
-  simp only [FoldAllLuck] at h ⊢
-  by_contra hgood
-  push Not at hgood
-  apply h
-  rw [foldAll_cons, foldAll_cons, ← agreeSet_splitLow]
-  exact hgood.2.trans hgood.1
-
-/-! ## The extractor's facts -/
-
-/-- The encoding rows are the candidates' encoding `encStack`, reindexed by the lane bits. -/
-theorem encRows_eq {μ R : ℕ} (q : Column μ) :
-    encRows μ R q = fun u ↦ encStack μ R q (bitsEquiv laneBits u) := rfl
-
-/-- The fold of the encoding rows is the encoding of the folded blocks. -/
-theorem foldAll_encRows {μ R : ℕ} (α : Fin laneBits → E) (q : Column μ) :
-    foldAll α (encRows μ R q) = fun _ ↦ enc (μ - laneBits) R (foldMsg α q) :=
-  foldAll_enc α _
-
-/-! ## From the WHIR specification's doom -/
-
-/-- `ResC`'s bookkeeping and the negation of `ResC` give the negation of `FinViol`. -/
-theorem not_finViol_of_not_resC {μ ℓ₀ : ℕ} {w : List E → E} {i : ℕ} {P : LevelCode} {ℓ pre : ℕ}
-    {r : WhirStateT × List E} {res : List E} {cs : List (ℕ × ℕ × Word)}
-    (hbook : res.length = 2 ^ (μ - r.1.folds.length) ∧ FinBook μ i P ℓ pre r cs)
-    (h : ¬ ResC μ ℓ₀ w i P ℓ pre r res cs) :
-    ¬ FinViol P (foldedW i P r cs) (runW w ℓ₀ r.1) r.1.target (resMsg res) :=
-  fun hv ↦ h ⟨hbook, hv⟩
-
 end
 end LeanVM.Protocol.Whir.Sound
 
@@ -1121,8 +550,6 @@ section ScopeLvmWhirParams
   `LadderArithUd`, the escape bounds `whirEpsUd ≤ 2^-129` (P20) and `≤ 2^-20` (P8), and the
   stacked-opening specifications at those parameters.
 -/
-
-
 
 -- (GOLF2: 15 declarations that `certified` does not use moved verbatim to `LvmWhirSuffixROff`, outside its import closure.)
 
@@ -1162,174 +589,6 @@ set_option exponentiation.threshold 512
 
 section
 
-/-! ## Inequalities in `ENNReal` from inequalities in `ℕ` -/
-
-theorem two_pow_cast (k : ℕ) : ((2 ^ k : ℕ) : ENNReal) = 2 ^ k := by
-  rw [Nat.cast_pow, Nat.cast_ofNat]
-
-theorem card_E_ennreal : (Fintype.card E : ENNReal) = 2 ^ 192 := by
-  rw [card_E, two_pow_cast]
-
-/-- `N / M ≤ 2^-c` from `N · 2^c ≤ M`. -/
-theorem natCast_div_le_inv_pow {N M c : ℕ} (_hM : 0 < M) (h : N * 2 ^ c ≤ M) :
-    (N : ENNReal) / M ≤ (2 : ENNReal)⁻¹ ^ c := by
-  apply ENNReal.div_le_of_le_mul
-  rw [← ENNReal.inv_pow, ← ENNReal.div_eq_inv_mul,
-    ENNReal.le_div_iff_mul_le (Or.inl (by simp)) (Or.inl (by simp))]
-  exact_mod_cast h
-
-/-- `A / B + C / D ≤ 2^-c` from `(A D + C B) · 2^c ≤ B D`. -/
-theorem natCast_div_add_div_le {A B C D c : ℕ} (hB : 0 < B) (hD : 0 < D)
-    (h : (A * D + C * B) * 2 ^ c ≤ B * D) :
-    (A : ENNReal) / B + (C : ENNReal) / D ≤ (2 : ENNReal)⁻¹ ^ c := by
-  have hB0 : (B : ENNReal) ≠ 0 := by exact_mod_cast hB.ne'
-  have hD0 : (D : ENNReal) ≠ 0 := by exact_mod_cast hD.ne'
-  have h1 : (A : ENNReal) / B = ((A * D : ℕ) : ENNReal) / ((B * D : ℕ) : ENNReal) := by
-    push_cast
-    exact (ENNReal.mul_div_mul_right _ _ hD0 (ENNReal.natCast_ne_top D)).symm
-  have h2 : (C : ENNReal) / D = ((C * B : ℕ) : ENNReal) / ((B * D : ℕ) : ENNReal) := by
-    push_cast
-    rw [mul_comm (B : ENNReal) (D : ENNReal)]
-    exact (ENNReal.mul_div_mul_right _ _ hB0 (ENNReal.natCast_ne_top B)).symm
-  rw [h1, h2, ENNReal.div_add_div_same, ← Nat.cast_add]
-  exact natCast_div_le_inv_pow (Nat.mul_pos hB hD) h
-
-/-- `(a / n)^t = a^t / n^t` in `ENNReal`, for naturals. -/
-theorem natCast_div_pow (a n t : ℕ) :
-    ((a : ENNReal) / n) ^ t = ((a ^ t : ℕ) : ENNReal) / ((n ^ t : ℕ) : ENNReal) := by
-  push_cast
-  rw [ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul, mul_pow, ENNReal.inv_pow]
-
-theorem inv_two_pow_lt_one {c : ℕ} (hc : 0 < c) : (2 : ENNReal)⁻¹ ^ c < 1 :=
-  pow_lt_one₀ (by simp) (ENNReal.inv_lt_one.mpr (by norm_num)) hc.ne'
-
-theorem inv_two_pow_anti {a b : ℕ} (h : a ≤ b) : (2 : ENNReal)⁻¹ ^ b ≤ (2 : ENNReal)⁻¹ ^ a :=
-  pow_le_pow_right_of_le_one' (by simp [ENNReal.inv_le_one]) h
-
-/-! ## The escapes of a unique-decoding level -/
-
-/-- **The fold escape** of a UD level from its numerator: `(2 + 2^(ℓ−1)·udMca)·2^c ≤ 2^192`. -/
-theorem eFold_ud_le {κ R : ℕ} {h64 hκ hR} (ℓ c : ℕ)
-    (h : (2 * 1 + 2 ^ (ℓ - 1) * udMca κ R) * 2 ^ c ≤ 2 ^ 192) :
-    eFold (LevelCode.ud κ R h64 hκ hR) ℓ ≤ (2 : ENNReal)⁻¹ ^ c := by
-  rw [eFold, card_E_ennreal, ← two_pow_cast 192]
-  exact natCast_div_le_inv_pow (by positivity) h
-
-/-- **The final query group** of a UD level: positions and `λ`. -/
-theorem eQueryFinal_ud_le {κ R : ℕ} {h64 hκ hR} (t c : ℕ)
-    (h : ((udThr κ R - 1) ^ t * 2 ^ 192 + t * (2 ^ (κ + R)) ^ t) * 2 ^ c ≤
-      (2 ^ (κ + R)) ^ t * 2 ^ 192) :
-    eQueryFinal (LevelCode.ud κ R h64 hκ hR) t ≤ (2 : ENNReal)⁻¹ ^ c := by
-  rw [eQueryFinal, card_E_ennreal]
-  simp only [LevelCode.ud_thr, LevelCode.n, LevelCode.ud_κ, LevelCode.ud_R]
-  rw [natCast_div_pow, ← two_pow_cast 192]
-  exact natCast_div_add_div_le (by positivity) (by positivity) h
-
-/-- **The query group of a level with a next UD level**: positions and `λ` (`L' = 1`). -/
-theorem eQueryUd_ud_le {κ R κ' R' : ℕ} {h64 hκ hR h64' hκ' hR'} (t c : ℕ)
-    (h : ((udThr κ R - 1) ^ t * 2 ^ 192 + t * (2 ^ (κ + R)) ^ t) * 2 ^ c ≤
-      (2 ^ (κ + R)) ^ t * 2 ^ 192) :
-    eQueryUd (LevelCode.ud κ R h64 hκ hR) (LevelCode.ud κ' R' h64' hκ' hR') t ≤
-      (2 : ENNReal)⁻¹ ^ c := by
-  have := eQueryFinal_ud_le (h64 := h64) (hκ := hκ) (hR := hR) t c h
-  rwa [eQueryUd, LevelCode.ud_listMax, mul_one, ← eQueryFinal]
-
-/-- The tail rounds: `2/|E| ≤ 2^-191`. -/
-theorem eTail_le : eTail ≤ (2 : ENNReal)⁻¹ ^ 191 := by
-  rw [eTail, card_E_ennreal, ← two_pow_cast 192,
-    show (2 : ENNReal) = ((2 : ℕ) : ENNReal) by norm_num]
-  exact natCast_div_le_inv_pow (by positivity) (by norm_num)
-
-/-! ## The configurations -/
-
-/-- `C_main` at P20: `μ = 26`, levels `(6,1,311) (4,2,191) (4,3,156) (4,4,142)`, root `0` of `2`. -/
-def cfgMain20 : UdConfig := ⟨26, [⟨6, 1, 311⟩, ⟨4, 2, 191⟩, ⟨4, 3, 156⟩, ⟨4, 4, 142⟩], 8, 0, 2, false, 0⟩
-
-/-- `C_rec` at P20: `μ = 19`, one level `(6,2,191)`, final `2^13` scalars, root `1` of `2`; no direct
-final check (A20). -/
-def cfgRec20 : UdConfig := ⟨19, [⟨6, 2, 191⟩], 8, 1, 2, false, 0⟩
-
-/-- `C_main` at P8: `μ = 23`, levels `(6,1,49) (4,2,30) (4,3,25) (4,4,22)`, root `0` of `2`. -/
-def cfgMain8 : UdConfig := ⟨23, [⟨6, 1, 49⟩, ⟨4, 2, 30⟩, ⟨4, 3, 25⟩, ⟨4, 4, 22⟩], 8, 0, 2, false, 0⟩
-
-/-- The UD codes of `C_main` at P20: `κ = 20, 16, 12, 8`, `R = 1, 2, 3, 4`. -/
-noncomputable def codesMain20 : ℕ → LevelCode
-  | 0 => LevelCode.ud 20 1 (by norm_num) (by norm_num) (by norm_num)
-  | 1 => LevelCode.ud 16 2 (by norm_num) (by norm_num) (by norm_num)
-  | 2 => LevelCode.ud 12 3 (by norm_num) (by norm_num) (by norm_num)
-  | _ => LevelCode.ud 8 4 (by norm_num) (by norm_num) (by norm_num)
-
-/-- The UD code of `C_rec` at P20: `κ = 13`, `R = 2`. -/
-noncomputable def codesRec20 : ℕ → LevelCode
-  | 0 => LevelCode.ud 13 2 (by norm_num) (by norm_num) (by norm_num)
-  | _ => LevelCode.ud 9 3 (by norm_num) (by norm_num) (by norm_num)
-
-/-- The UD codes of `C_main` at P8: `κ = 17, 13, 9, 5`, `R = 1, 2, 3, 4`. -/
-noncomputable def codesMain8 : ℕ → LevelCode
-  | 0 => LevelCode.ud 17 1 (by norm_num) (by norm_num) (by norm_num)
-  | 1 => LevelCode.ud 13 2 (by norm_num) (by norm_num) (by norm_num)
-  | 2 => LevelCode.ud 9 3 (by norm_num) (by norm_num) (by norm_num)
-  | _ => LevelCode.ud 5 4 (by norm_num) (by norm_num) (by norm_num)
-
-/-- The UD code of `C_rec` at P8: `κ = 11`, `R = 2`. -/
-noncomputable def codesRec8 : ℕ → LevelCode
-  | _ => LevelCode.ud 11 2 (by norm_num) (by norm_num) (by norm_num)
-
-/-! ## P20: per-group bounds (A13) -/
-
-/-- The query groups (positions and `λ`) of `C_main` at P20. -/
-theorem eQuery_main20 :
-    eQueryUd (codesMain20 0) (codesMain20 1) 311 ≤ (2 : ENNReal)⁻¹ ^ 129 ∧
-      eQueryUd (codesMain20 1) (codesMain20 2) 191 ≤ (2 : ENNReal)⁻¹ ^ 129 ∧
-      eQueryUd (codesMain20 2) (codesMain20 3) 156 ≤ (2 : ENNReal)⁻¹ ^ 129 ∧
-      eQueryFinal (codesMain20 3) 142 ≤ (2 : ENNReal)⁻¹ ^ 129 := by
-  refine ⟨eQueryUd_ud_le _ _ ?_, eQueryUd_ud_le _ _ ?_, eQueryUd_ud_le _ _ ?_,
-    eQueryFinal_ud_le _ _ ?_⟩ <;> simp only [udThr] <;> norm_num
-
-/-- **Fold of `C_rec`'s level 1** (S4: `κ = 9`, `R = 3`, four folds): `≤ 2^-166` per challenge. -/
-theorem eFold_rec20_1 : eFold (codesRec20 1) 4 ≤ (2 : ENNReal)⁻¹ ^ 166 :=
-  eFold_ud_le _ _ (by simp only [udMca, mcaUd, udThr]; norm_num)
-
-/-- The query group of `C_rec` at P20. -/
-theorem eQuery_rec20 : eQueryFinal (codesRec20 0) 191 ≤ (2 : ENNReal)⁻¹ ^ 129 :=
-  eQueryFinal_ud_le _ _ (by simp only [udThr]; norm_num)
-
-/-- **The levels' arithmetic of `C_main` at P20.** -/
-theorem ladderArith_main20 :
-    LadderArithUd cfgMain20.μ cfgMain20.per codesMain20 0 0 cfgMain20.levels := by
-  obtain ⟨q0, q1, q2, q3⟩ := eQuery_main20
-  have h := inv_two_pow_lt_one (c := 129) (by norm_num)
-  exact ⟨rfl, rfl, q0.trans_lt h, by norm_num [cfgMain20, codesMain20], le_rfl, rfl, rfl, q1.trans_lt h, by norm_num [cfgMain20, codesMain20], le_rfl,
-    rfl, rfl, q2.trans_lt h, by norm_num [cfgMain20, codesMain20], le_rfl, rfl, rfl, q3.trans_lt h, by norm_num [cfgMain20, codesMain20]⟩
-
-/-- **The levels' arithmetic of `C_rec` at P20.** -/
-theorem ladderArith_rec20 :
-    LadderArithUd cfgRec20.μ cfgRec20.per codesRec20 0 0 cfgRec20.levels :=
-  ⟨rfl, rfl, eQuery_rec20.trans_lt (inv_two_pow_lt_one (by norm_num)),
-    by norm_num [cfgRec20, codesRec20]⟩
-
-/-! ## P8: the test set, `2^-20` -/
-
-/-- The query groups of P8 (for the arithmetic). -/
-theorem eQuery_P8 :
-    eQueryUd (codesMain8 0) (codesMain8 1) 49 ≤ (2 : ENNReal)⁻¹ ^ 20 ∧
-      eQueryUd (codesMain8 1) (codesMain8 2) 30 ≤ (2 : ENNReal)⁻¹ ^ 20 ∧
-      eQueryUd (codesMain8 2) (codesMain8 3) 25 ≤ (2 : ENNReal)⁻¹ ^ 20 ∧
-      eQueryFinal (codesMain8 3) 22 ≤ (2 : ENNReal)⁻¹ ^ 20 ∧
-      eQueryFinal (codesRec8 0) 30 ≤ (2 : ENNReal)⁻¹ ^ 20 := by
-  refine ⟨eQueryUd_ud_le _ _ ?_, eQueryUd_ud_le _ _ ?_, eQueryUd_ud_le _ _ ?_,
-    eQueryFinal_ud_le _ _ ?_, eQueryFinal_ud_le _ _ ?_⟩ <;> simp only [udThr] <;> norm_num
-
-/-- **The levels' arithmetic of `C_main` at P8.** -/
-theorem ladderArith_main8 :
-    LadderArithUd cfgMain8.μ cfgMain8.per codesMain8 0 0 cfgMain8.levels := by
-  obtain ⟨q0, q1, q2, q3, -⟩ := eQuery_P8
-  have h := inv_two_pow_lt_one (c := 20) (by norm_num)
-  exact ⟨rfl, rfl, q0.trans_lt h, by norm_num [cfgMain8, codesMain8], le_rfl, rfl, rfl, q1.trans_lt h, by norm_num [cfgMain8, codesMain8], le_rfl,
-    rfl, rfl, q2.trans_lt h, by norm_num [cfgMain8, codesMain8], le_rfl, rfl, rfl, q3.trans_lt h, by norm_num [cfgMain8, codesMain8]⟩
-
-/-! ## The stacked openings at lvm's parameters -/
-
 end
 end LeanVM.Protocol.Whir.Sound
 
@@ -1346,8 +605,6 @@ section ScopeLvmWhirParams24
   `LadderArithUd`, the escape bounds `whirEpsUd ≤ 2^-129` (P20) and `≤ 2^-20` (P8), and the
   stacked-opening specifications at those parameters. `C_rec` at P20 stays v1's `cfgRec20`.
 -/
-
-
 
 -- (GOLF2: 9 declarations that `certified` does not use moved verbatim to `LvmWhirSuffixROff`, outside its import closure.)
 
@@ -1383,81 +640,6 @@ set_option exponentiation.threshold 512
 
 section
 
-/-! ## The configurations -/
-
-/-- `C_main` at S2 P20: `μ = 24`, levels `(6,1,311) (4,2,191) (4,3,156)`, root `0` of `2`. -/
-def cfgMain24 : UdConfig := ⟨24, [⟨6, 1, 311⟩, ⟨4, 2, 191⟩, ⟨4, 3, 156⟩], 8, 0, 2, false, 0⟩
-
-/-- `C_main` at S2 P8: `μ = 23`, levels `(6,1,49) (4,2,30) (4,3,25)`, root `0` of `2`. -/
-def cfgMain23 : UdConfig := ⟨23, [⟨6, 1, 49⟩, ⟨4, 2, 30⟩, ⟨4, 3, 25⟩], 8, 0, 2, false, 0⟩
-
-/-- `C_rec` at S2 P8: `μ = 18`, one level `(6,2,30)`, final `2^12` scalars, root `1` of `2`. -/
-def cfgRec18 : UdConfig := ⟨18, [⟨6, 2, 30⟩], 8, 1, 2, false, 0⟩
-
-/-- The UD codes of `C_main` at S2 P20: `κ = 18, 14, 10`, `R = 1, 2, 3`. -/
-noncomputable def codesMain24 : ℕ → LevelCode
-  | 0 => LevelCode.ud 18 1 (by norm_num) (by norm_num) (by norm_num)
-  | 1 => LevelCode.ud 14 2 (by norm_num) (by norm_num) (by norm_num)
-  | _ => LevelCode.ud 10 3 (by norm_num) (by norm_num) (by norm_num)
-
-/-- The UD codes of `C_main` at S2 P8: `κ = 17, 13, 9`, `R = 1, 2, 3`. -/
-noncomputable def codesMain23 : ℕ → LevelCode
-  | 0 => LevelCode.ud 17 1 (by norm_num) (by norm_num) (by norm_num)
-  | 1 => LevelCode.ud 13 2 (by norm_num) (by norm_num) (by norm_num)
-  | _ => LevelCode.ud 9 3 (by norm_num) (by norm_num) (by norm_num)
-
-/-- The UD codes of `C_rec` at S2 P8: `κ = 12`, `R = 2`; level 1 (S4) `κ = 8`, `R = 3`. -/
-noncomputable def codesRec18 : ℕ → LevelCode
-  | 0 => LevelCode.ud 12 2 (by norm_num) (by norm_num) (by norm_num)
-  | _ => LevelCode.ud 8 3 (by norm_num) (by norm_num) (by norm_num)
-
-/-! ## P20: per-group bounds (A13) -/
-
-/-- The query groups (positions and `λ`) of `C_main` at S2 P20. -/
-theorem eQuery_main24 :
-    eQueryUd (codesMain24 0) (codesMain24 1) 311 ≤ (2 : ENNReal)⁻¹ ^ 129 ∧
-      eQueryUd (codesMain24 1) (codesMain24 2) 191 ≤ (2 : ENNReal)⁻¹ ^ 129 ∧
-      eQueryFinal (codesMain24 2) 156 ≤ (2 : ENNReal)⁻¹ ^ 129 := by
-  refine ⟨eQueryUd_ud_le _ _ ?_, eQueryUd_ud_le _ _ ?_, eQueryFinal_ud_le _ _ ?_⟩ <;>
-    simp only [udThr] <;> norm_num
-
-/-- **The levels' arithmetic of `C_main` at S2 P20.** -/
-theorem ladderArith_main24 :
-    LadderArithUd cfgMain24.μ cfgMain24.per codesMain24 0 0 cfgMain24.levels := by
-  obtain ⟨q0, q1, q2⟩ := eQuery_main24
-  have h := inv_two_pow_lt_one (c := 129) (by norm_num)
-  exact ⟨rfl, rfl, q0.trans_lt h, by norm_num [cfgMain24, codesMain24], le_rfl,
-    rfl, rfl, q1.trans_lt h, by norm_num [cfgMain24, codesMain24], le_rfl,
-    rfl, rfl, q2.trans_lt h, by norm_num [cfgMain24, codesMain24]⟩
-
-/-! ## S2 P8: the test set, `2^-20` -/
-
-/-- The query groups of S2 P8 (for the arithmetic). -/
-theorem eQuery_P8s2 :
-    eQueryUd (codesMain23 0) (codesMain23 1) 49 ≤ (2 : ENNReal)⁻¹ ^ 20 ∧
-      eQueryUd (codesMain23 1) (codesMain23 2) 30 ≤ (2 : ENNReal)⁻¹ ^ 20 ∧
-      eQueryFinal (codesMain23 2) 25 ≤ (2 : ENNReal)⁻¹ ^ 20 ∧
-      eQueryFinal (codesRec18 0) 30 ≤ (2 : ENNReal)⁻¹ ^ 20 := by
-  refine ⟨eQueryUd_ud_le _ _ ?_, eQueryUd_ud_le _ _ ?_, eQueryFinal_ud_le _ _ ?_,
-    eQueryFinal_ud_le _ _ ?_⟩ <;> simp only [udThr] <;> norm_num
-
-/-- **The levels' arithmetic of `C_main` at S2 P8.** -/
-theorem ladderArith_main23 :
-    LadderArithUd cfgMain23.μ cfgMain23.per codesMain23 0 0 cfgMain23.levels := by
-  obtain ⟨q0, q1, q2, -⟩ := eQuery_P8s2
-  have h := inv_two_pow_lt_one (c := 20) (by norm_num)
-  exact ⟨rfl, rfl, q0.trans_lt h, by norm_num [cfgMain23, codesMain23], le_rfl,
-    rfl, rfl, q1.trans_lt h, by norm_num [cfgMain23, codesMain23], le_rfl,
-    rfl, rfl, q2.trans_lt h, by norm_num [cfgMain23, codesMain23]⟩
-
-/-- **The levels' arithmetic of `C_rec` at S2 P8.** -/
-theorem ladderArith_rec18 :
-    LadderArithUd cfgRec18.μ cfgRec18.per codesRec18 0 0 cfgRec18.levels :=
-  ⟨rfl, rfl, eQuery_P8s2.2.2.2.trans_lt (inv_two_pow_lt_one (by norm_num)),
-    by norm_num [cfgRec18, codesRec18]⟩
-
-/-! ## The stacked openings at S2's parameters -/
-
 end
 end LeanVM.Protocol.Whir.Sound
 
@@ -1474,8 +656,6 @@ section ScopeLvmWhirParamsG
   the stacked-opening specifications. The codes are `LvmWhirParams24`'s and v1's: grinding changes
   only the query counts.
 -/
-
-
 
 -- (GOLF2: 8 declarations that `certified` does not use moved verbatim to `LvmWhirSuffixROff`, outside its import closure.)
 
@@ -1502,96 +682,6 @@ open LeanVM.Parameters LeanVM.Protocol.Compile LeanVM.Protocol.Verifier
 set_option exponentiation.threshold 512
 
 section
-
-/-- The discount turns a `2^-c` escape into `2^-(g + c)`. -/
-theorem disc_le {x : ENNReal} {c : ℕ} (g : ℕ) (h : x ≤ (2 : ENNReal)⁻¹ ^ c) :
-    (2 : ENNReal)⁻¹ ^ g * x ≤ (2 : ENNReal)⁻¹ ^ (g + c) := by
-  rw [pow_add]; gcongr
-
-/-! ## The configurations -/
-
-/-- `C_main` at S2 P20 with grinding: levels `(6,1,278) (4,2,170) (4,3,139)`, `g = 14`. -/
-def cfgMain24G : UdConfig := ⟨24, [⟨6, 1, 278⟩, ⟨4, 2, 170⟩, ⟨4, 3, 139⟩], 8, 0, 3, false, 14⟩
-
-/-- `C_rec` at P20 with grinding: one level `(6,2,170)`, `g = 14`. -/
-def cfgRec20G : UdConfig := ⟨19, [⟨6, 2, 170⟩, ⟨4, 3, 139⟩], 8, 1, 2, false, 14⟩
-
-/-- `C_main` at S2 P8 with grinding: levels `(6,1,39) (4,2,24) (4,3,20)`, `g = 4`. -/
-def cfgMain23G : UdConfig := ⟨23, [⟨6, 1, 39⟩, ⟨4, 2, 24⟩, ⟨4, 3, 20⟩], 8, 0, 3, false, 4⟩
-
-/-- `C_rec` at S2 P8 with grinding: one level `(6,2,24)`, `g = 4`. -/
-def cfgRec18G : UdConfig := ⟨18, [⟨6, 2, 24⟩, ⟨4, 3, 20⟩], 8, 1, 2, false, 4⟩
-
-/-! ## P20 -/
-
-/-- The query groups at P20 with `g = 14`: `≤ 2^-115` before the discount. -/
-theorem eQuery_main24G :
-    eQueryUd (codesMain24 0) (codesMain24 1) 278 ≤ (2 : ENNReal)⁻¹ ^ 115 ∧
-      eQueryUd (codesMain24 1) (codesMain24 2) 170 ≤ (2 : ENNReal)⁻¹ ^ 115 ∧
-      eQueryFinal (codesMain24 2) 139 ≤ (2 : ENNReal)⁻¹ ^ 115 ∧
-      eQueryFinal (codesRec20 0) 170 ≤ (2 : ENNReal)⁻¹ ^ 115 := by
-  refine ⟨eQueryUd_ud_le _ _ ?_, eQueryUd_ud_le _ _ ?_, eQueryFinal_ud_le _ _ ?_,
-    eQueryFinal_ud_le _ _ ?_⟩ <;> simp only [udThr] <;> norm_num
-
-/-- The query groups of `C_rec`'s two levels at P20 with `g = 14` (S4): `≤ 2^-115` before the
-discount. -/
-theorem eQuery_rec20G :
-    eQueryUd (codesRec20 0) (codesRec20 1) 170 ≤ (2 : ENNReal)⁻¹ ^ 115 ∧
-      eQueryFinal (codesRec20 1) 139 ≤ (2 : ENNReal)⁻¹ ^ 115 :=
-  ⟨eQueryUd_ud_le _ _ (by simp only [udThr]; norm_num), eQueryFinal_ud_le _ _ (by simp only [udThr]; norm_num)⟩
-
-/-- **The levels' arithmetic of `C_main` at S2 P20 with grinding.** -/
-theorem ladderArith_main24G :
-    LadderArithUd cfgMain24G.μ cfgMain24G.per codesMain24 0 0 cfgMain24G.levels := by
-  obtain ⟨q0, q1, q2, -⟩ := eQuery_main24G
-  have h := inv_two_pow_lt_one (c := 115) (by norm_num)
-  exact ⟨rfl, rfl, q0.trans_lt h, by norm_num [cfgMain24G, codesMain24], le_rfl,
-    rfl, rfl, q1.trans_lt h, by norm_num [cfgMain24G, codesMain24], le_rfl,
-    rfl, rfl, q2.trans_lt h, by norm_num [cfgMain24G, codesMain24]⟩
-
-/-- **The levels' arithmetic of `C_rec` at P20 with grinding.** -/
-theorem ladderArith_rec20G :
-    LadderArithUd cfgRec20G.μ cfgRec20G.per codesRec20 0 0 cfgRec20G.levels := by
-  obtain ⟨q0, q1⟩ := eQuery_rec20G
-  have h := inv_two_pow_lt_one (c := 115) (by norm_num)
-  exact ⟨rfl, rfl, q0.trans_lt h, by norm_num [cfgRec20G, codesRec20], le_rfl, rfl, rfl, q1.trans_lt h,
-    by norm_num [cfgRec20G, codesRec20]⟩
-
-/-! ## P8 -/
-
-/-- The query groups at P8 with `g = 4`: `≤ 2^-16` before the discount. -/
-theorem eQuery_P8G :
-    eQueryUd (codesMain23 0) (codesMain23 1) 39 ≤ (2 : ENNReal)⁻¹ ^ 16 ∧
-      eQueryUd (codesMain23 1) (codesMain23 2) 24 ≤ (2 : ENNReal)⁻¹ ^ 16 ∧
-      eQueryFinal (codesMain23 2) 20 ≤ (2 : ENNReal)⁻¹ ^ 16 ∧
-      eQueryFinal (codesRec18 0) 24 ≤ (2 : ENNReal)⁻¹ ^ 16 := by
-  refine ⟨eQueryUd_ud_le _ _ ?_, eQueryUd_ud_le _ _ ?_, eQueryFinal_ud_le _ _ ?_,
-    eQueryFinal_ud_le _ _ ?_⟩ <;> simp only [udThr] <;> norm_num
-
-/-- The query groups of `C_rec`'s two levels at S2 P8 with `g = 4` (S4). -/
-theorem eQuery_rec18G :
-    eQueryUd (codesRec18 0) (codesRec18 1) 24 ≤ (2 : ENNReal)⁻¹ ^ 16 ∧
-      eQueryFinal (codesRec18 1) 20 ≤ (2 : ENNReal)⁻¹ ^ 16 :=
-  ⟨eQueryUd_ud_le _ _ (by simp only [udThr]; norm_num), eQueryFinal_ud_le _ _ (by simp only [udThr]; norm_num)⟩
-
-/-- **The levels' arithmetic of `C_main` at S2 P8 with grinding.** -/
-theorem ladderArith_main23G :
-    LadderArithUd cfgMain23G.μ cfgMain23G.per codesMain23 0 0 cfgMain23G.levels := by
-  obtain ⟨q0, q1, q2, -⟩ := eQuery_P8G
-  have h := inv_two_pow_lt_one (c := 16) (by norm_num)
-  exact ⟨rfl, rfl, q0.trans_lt h, by norm_num [cfgMain23G, codesMain23], le_rfl,
-    rfl, rfl, q1.trans_lt h, by norm_num [cfgMain23G, codesMain23], le_rfl,
-    rfl, rfl, q2.trans_lt h, by norm_num [cfgMain23G, codesMain23]⟩
-
-/-- **The levels' arithmetic of `C_rec` at S2 P8 with grinding.** -/
-theorem ladderArith_rec18G :
-    LadderArithUd cfgRec18G.μ cfgRec18G.per codesRec18 0 0 cfgRec18G.levels := by
-  obtain ⟨q0, q1⟩ := eQuery_rec18G
-  have h := inv_two_pow_lt_one (c := 16) (by norm_num)
-  exact ⟨rfl, rfl, q0.trans_lt h, by norm_num [cfgRec18G, codesRec18], le_rfl, rfl, rfl, q1.trans_lt h,
-    by norm_num [cfgRec18G, codesRec18]⟩
-
-/-! ## The stacked openings -/
 
 end
 end LeanVM.Protocol.Whir.Sound

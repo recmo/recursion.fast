@@ -9,10 +9,6 @@ section BroadLvmWiring
 -- 43 variables), the operand class data and the fast evaluator's interface. B1-K owns the evaluator `PhiQC`,
 -- its cache and the class check; L-A proves `PhiQC_eq`.
 
-
-
-
-
 -- ===== merged from `LvmWiringKD` (GOLF module merge: `LvmWiringKD.lean` is now a stub importing `LvmWiring`) =====
 section
 -- New for lvm2 (roll 8 = B1, B1-K): the matrices' entries read through array caches of the layout (`FL`), and the
@@ -225,11 +221,6 @@ def srcEnts : TSrc → ℕ → List Ent
   | .row b t, jf => F.rowEnts b t jf
   | .aux k r, j => F.auxEnts k r j
 
-/-- A source's `log₂` iterations. -/
-def srcL : TSrc → ℕ
-  | .row b _ => (F.qb.getD b default).lsize
-  | .aux k _ => (F.lay.aux.getD k default).l
-
 /-! ### Cell words with one owner search (B1-IX-S; `LvmQTypedSWire.cellEntsF_eq`) -/
 
 /-- `owner`'s binary search, structural on the guard (`LvmWiring.fl_bsLoop`'s recursion, without loop state). -/
@@ -353,262 +344,6 @@ def srcEnts : TSrc → ℕ → List Ent
 
 end FLF
 
-/-! ## The terms' words in one pass (B1-IX-S) -/
-
-/-- `Σ_k [bit (i + k) of jf]·cs[k]` in one pass (`Aff.at` sums over `List.range` with `getD`: quadratic in the
-iteration bits). -/
-def affAtGo (jf : ℕ) : List ℕ → ℕ → ℕ
-  | [], _ => 0
-  | c :: cs, i => (if jf.testBit i then c else 0) + affAtGo jf cs (i + 1)
-
-/-- `Aff.at` in one pass (`LvmQTypedSWire.aff_atF`). -/
-def _root_.Lvm.Typed.Aff.atF (a : Aff) (jf : ℕ) : ℕ := a.y0 + affAtGo jf a.coef 0
-
-/-- `OpClass.at` with `Aff.atF` (`LvmQTypedSWire.opClass_atF`). -/
-def _root_.Lvm.Typed.OpClass.atF : OpClass → ℕ → ℕ
-  | .aff a, jf => a.atF jf
-  | .shift p n sh ini, jf => if (jf / 2 ^ p) % 2 ^ n = 0 then ini.atF jf else sh.atF (jf - 2 ^ p)
-  | c, jf => c.at jf
-
-/-- `CTerm.at` with `OpClass.atF` (`LvmQTypedSWire.cterm_atF`). -/
-def _root_.Lvm.Typed.CTerm.atF (c : CTerm) (jf : ℕ) : Ent := ⟨c.o, c.x0 + jf, c.cls.atF jf, c.wAt jf⟩
-
-/-! ## Entry counts (they do not depend on the iteration) -/
-
-/-- The entries of a template row. -/
-def rowEntCount (r : Row) : ℕ :=
-  let a (k : ℕ) : ℕ := (r.args.getD k default).ty.limbs
-  match r.op with
-  | .muladd => a 0 + a 1 + a 2 + r.ty.limbs
-  | .lin .. => a 0 + a 1 + 1 + r.ty.limbs
-  | .assert0 => a 1 + a 0
-  | .fixmul => a 0 + a 1 + r.ty.limbs
-  | _ => 0
-
-/-- The entries of an auxiliary row. -/
-def auxEntCount (r : ARow) : ℕ :=
-  (r.ops.map fun e ↦ match e.2.1 with
-    | .cell a => a.ty.limbs
-    | _ => 1).sum
-
-/-! ## Fitting a word sequence to a class -/
-
-/-- The lowest set bit's index. -/
-def lowBit (jf : ℕ) : ℕ := Id.run do
-  let mut i := 0
-  while i < 64 && !jf.testBit i do
-    i := i + 1
-  return i
-
-/-- An affine fit of `f` on the sub-cube `k0 + [0, 2^a)` (free bits `[0, a)`): `y0 = f k0`,
-`coef_i = f(k0 + 2^i) − y0`, verified at every point. -/
-def fitAffOn (f : ℕ → ℕ) (k0 a : ℕ) : Option (ℕ × Array ℕ) := Id.run do
-  let y0 := f k0
-  let mut co : Array ℕ := Array.mkEmpty a
-  for i in [0:a] do
-    let v := f (k0 + 2 ^ i)
-    if v < y0 then return none
-    co := co.push (v - y0)
-  -- f(k0 + j) = f(k0 + j − lowbit) + coef_lowbit
-  let mut vals : Array ℕ := Array.mkEmpty (2 ^ a)
-  vals := vals.push y0
-  for j in [1:2 ^ a] do
-    let lb := lowBit j
-    let v := vals.getD (j - 2 ^ lb) 0 + co.getD lb 0
-    if f (k0 + j) != v then return none
-    vals := vals.push v
-  return some (y0, co)
-
-/-- **An affine fit** over the whole cube. -/
-def fitAff (ys : Array ℕ) (l : ℕ) : Option Aff :=
-  (fitAffOn (fun j ↦ ys.getD j 0) 0 l).map fun (y0, co) ↦ ⟨y0, co.toList⟩
-
-/-- An affine fit on the iterations whose field `[p, p + n)` is `0` (field coefficients `0`). -/
-def fitIni (ys : Array ℕ) (l p n : ℕ) : Option Aff := Id.run do
-  let y0 := ys.getD 0 0
-  let mut co : Array ℕ := #[]
-  for i in [0:l] do
-    if i ≥ p && i < p + n then co := co.push 0
-    else
-      let v := ys.getD (2 ^ i) 0
-      if v < y0 then return none
-      co := co.push (v - y0)
-  let a : Aff := ⟨y0, co.toList⟩
-  for jf in [0:2 ^ l] do
-    if (jf / 2 ^ p) % 2 ^ n == 0 && ys.getD jf 0 != a.atF jf then return none
-  return some a
-
-/-- An affine fit of `jf' ↦ ys[jf' + 2^p]` on the iterations whose field is at most `2^n − 2`. -/
-def fitSh (ys : Array ℕ) (l p n : ℕ) : Option Aff := Id.run do
-  let g (jf' : ℕ) : ℕ := ys.getD (jf' + 2 ^ p) 0
-  let y0 := g 0
-  let mut co : Array ℕ := #[]
-  for i in [0:l] do
-    -- bit `i` alone: in the domain unless it is the field's top bit with `n = 1`
-    if i ≥ p && i < p + n && 2 ^ (i - p) > 2 ^ n - 2 then co := co.push 0
-    else
-      let v := g (2 ^ i)
-      if v < y0 then return none
-      co := co.push (v - y0)
-  let a : Aff := ⟨y0, co.toList⟩
-  for jf in [0:2 ^ l] do
-    if (jf / 2 ^ p) % 2 ^ n != 0 && ys.getD jf 0 != a.atF (jf - 2 ^ p) then return none
-  return some a
-
-/-- **A shift fit** on field `[p, p + n)`. -/
-def fitShift (ys : Array ℕ) (l p n : ℕ) : Option OpClass :=
-  match fitSh ys l p n, fitIni ys l p n with
-  | some sh, some ini => some (.shift p n sh ini)
-  | _, _ => none
-
-/-- Aligned sub-cubes on which `f` is affine: `(k0, a, y0, coef)` (recursive halving on the high bits; the
-recursion is on `a`). -/
-def splitParts (f : ℕ → ℕ) (k0 : ℕ) : ℕ → ℕ → Option (List (ℕ × ℕ × ℕ × Array ℕ))
-  | a, budget =>
-    if budget == 0 then none else
-    match fitAffOn f k0 a with
-    | some (y0, co) => some [(k0, a, y0, co)]
-    | none =>
-      match a with
-      | 0 => none
-      | a' + 1 =>
-        match splitParts f k0 a' (budget - 1) with
-        | none => none
-        | some l1 =>
-          match splitParts f (k0 + 2 ^ a') a' (budget - 1 - l1.length) with
-          | none => none
-          | some l2 => some (l1 ++ l2)
-
-/-- **A split fit** with at most `maxParts` parts. -/
-def fitSplit (ys : Array ℕ) (l maxParts : ℕ) : Option OpClass :=
-  match splitParts (fun j ↦ ys.getD j 0) 0 l maxParts with
-  | none => none
-  | some ps =>
-    if ps.length > maxParts then none else
-    some (.split (ps.map fun (k0, a, y0, co) ↦
-      (((List.range l).filter (· ≥ a)).map fun i ↦ (i, k0.testBit i),
-        (⟨y0, (List.range l).map fun i ↦ if i < a then co.getD i 0 else 0⟩ : Aff))))
-
-/-- The candidate shift fields of a block: each loop dimension's bits, and the flat index. -/
-def fields (dims : List ℕ) : List (ℕ × ℕ) :=
-  let l := dims.sum
-  let ds := (List.range dims.length).map fun d ↦ ((dims.take d).sum, dims.getD d 0)
-  (ds ++ [(0, l)]).filter (fun (pn : ℕ × ℕ) ↦ pn.2 ≥ 1) |>.reverse
-
-/-- **The class of a word sequence**: affine, else a shift on a candidate field, else a split, else points. -/
-def fitClass (ys : Array ℕ) (l : ℕ) (flds : List (ℕ × ℕ)) : OpClass :=
-  match fitAff ys l with
-  | some a => .aff a
-  | none =>
-    match flds.findSome? fun (p, n) ↦ fitShift ys l p n with
-    | some c => c
-    | none =>
-      match (if l ≥ 4 then fitSplit ys l (2 ^ l / 8) else none) with
-      | some c => c
-      | none => .point ys.toList
-
-/-! ## The terms -/
-
-/-- The terms of row `s` (`2^l` iterations, `cnt` entries) from an entry function `ents` (as arrays): its entries at
-every iteration, fitted entry by entry. -/
-def rowTermsG (ents : TSrc → ℕ → Array Ent) (s : TSrc) (l cnt : ℕ) (flds : List (ℕ × ℕ)) : Array CTerm := Id.run do
-  if cnt == 0 then return #[]
-  let es : Array (Array Ent) := (Array.range (2 ^ l)).map fun jf ↦ ents s jf
-  let e0 := es.getD 0 #[]
-  let mut out : Array CTerm := Array.mkEmpty cnt
-  for k in [0:cnt] do
-    let ek := e0.getD k default
-    let ys : Array ℕ := es.map fun e ↦ (e.getD k default).y
-    let ws : Array FE := es.map fun e ↦ (e.getD k default).c
-    let wv : List FE := if ws.all (· == ek.c) then [] else ws.toList
-    out := out.push ⟨s, k, l, ek.o, ek.c, ek.x, fitClass ys l flds, wv⟩
-  return out
-
-/-- The terms of one row (its entries at every iteration, fitted entry by entry). -/
-def FL.rowTerms (F : FL) (s : TSrc) (cnt : ℕ) (flds : List (ℕ × ℕ)) : Array CTerm :=
-  rowTermsG (fun s jf ↦ (F.srcEnts s jf).toArray) s (F.srcL s) cnt flds
-
-/-- **The terms** of the program and layout cached in `F`, the entries read from `ents` (as arrays), in the canonical
-order (rows, then entry positions). -/
-def deriveTermsG (ents : TSrc → ℕ → Array Ent) (F : FL) : Array CTerm := Id.run do
-  let mut out : Array CTerm := #[]
-  for b in [0:F.qb.size] do
-    let Bq := F.qb.getD b default
-    let flds := fields Bq.dims
-    let tp := F.tpls.getD b #[]
-    for t in [0:tp.size] do
-      out := out ++ rowTermsG ents (.row b t) (F.srcL (.row b t)) (rowEntCount (tp.getD t default)) flds
-  for k in [0:F.lay.aux.length] do
-    let A := F.lay.aux.getD k default
-    for r in [0:A.rows.length] do
-      out := out ++ rowTermsG ents (.aux k r) (F.srcL (.aux k r)) (auxEntCount (A.rows.getD r default)) [(0, A.l)]
-  return out
-
-/-- **The terms of `(Q, lay)`**, in the canonical order (rows, then entry positions): `deriveTermsG` on the
-entries of `FLF` (B1-IX-S; `LvmQTypedSWire.deriveTerms_eq`: the same terms as on `FL`'s). -/
-def deriveTerms (Q : Program) (lay : Lay) : Array CTerm :=
-  let G := FLF.ofLay Q lay
-  deriveTermsG (fun s jf ↦ (G.srcEnts s jf).toArray) G.F
-
-/-- **The check of the terms against the entries**, by enumeration on the caches: every term is its row's
-entry at every iteration. -/
-def checkTerms (Q : Program) (lay : Lay) (ts : Array CTerm) : Bool := Id.run do
-  let F := FL.ofLay Q lay
-  let mut i := 0
-  while i < ts.size do
-    -- the terms of one row are consecutive: enumerate the row's entries once
-    let t0 := ts.getD i default
-    let mut j := i
-    while j < ts.size && (ts.getD j default).src == t0.src do
-      j := j + 1
-    for jf in [0:2 ^ t0.l] do
-      let es := (F.srcEnts t0.src jf).toArray
-      for k in [i:j] do
-        let t := ts.getD k default
-        if !(es.getD t.idx default == t.at jf) then return false
-    i := j
-  return true
-
-/-- `checkTerms` on an entry function `ents` (B1-IX-S: `checkTerms Q lay = checkTermsG (FL.ofLay Q lay).srcEnts`,
-`LvmQTypedSWire.checkTerms_eqG`). -/
-def checkTermsG (ents : TSrc → ℕ → List Ent) (ts : Array CTerm) : Bool := Id.run do
-  let mut i := 0
-  while i < ts.size do
-    let t0 := ts.getD i default
-    let mut j := i
-    while j < ts.size && (ts.getD j default).src == t0.src do
-      j := j + 1
-    for jf in [0:2 ^ t0.l] do
-      let es := (ents t0.src jf).toArray
-      for k in [i:j] do
-        let t := ts.getD k default
-        if !(es.getD t.idx default == t.at jf) then return false
-    i := j
-  return true
-
-/-- `checkTermsG` on an entry-array function `ents` and a term evaluation `atF` (`checkTermsG ents =
-checkTermsGA (fun s jf ↦ (ents s jf).toArray) CTerm.at`, `LvmQTypedSWire.checkTermsG_eqA`). -/
-def checkTermsGA (ents : TSrc → ℕ → Array Ent) (atF : CTerm → ℕ → Ent) (ts : Array CTerm) : Bool := Id.run do
-  let mut i := 0
-  while i < ts.size do
-    let t0 := ts.getD i default
-    let mut j := i
-    while j < ts.size && (ts.getD j default).src == t0.src do
-      j := j + 1
-    for jf in [0:2 ^ t0.l] do
-      let es := ents t0.src jf
-      for k in [i:j] do
-        let t := ts.getD k default
-        if !(es.getD t.idx default == atF t jf) then return false
-    i := j
-  return true
-
-/-- **`checkTerms` on `FLF`'s entries** and the one-pass words (B1-IX-S; `LvmQTypedSWire.checkTermsF_eq`: it is
-`checkTerms`). -/
-def checkTermsF (Q : Program) (lay : Lay) (ts : Array CTerm) : Bool :=
-  let G := FLF.ofLay Q lay
-  checkTermsGA (fun s jf ↦ (G.srcEnts s jf).toArray) CTerm.atF ts
-
 end Lvm.Typed.K
 end
 -- ===== end of `LvmWiringKD` =====
@@ -706,59 +441,8 @@ def auxEnts (lay : Lay) : List Ent :=
 /-- **The matrices' entries** of `(Q, lay)`: every instance's, then the auxiliary rows'. -/
 def ents (Q : Program) (lay : Lay) : List Ent := Q.insts.flatMap (instEnts Q lay) ++ auxEnts lay
 
-/-! ## The relation -/
-
-/-- **`(M_o z)(x)`**: matrix `o`'s row `x` against the words `z`. -/
-def matZ (Q : Program) (lay : Lay) (o : ℕ) (z : ℕ → FK) (x : ℕ) : FE :=
-  ((ents Q lay).filter fun e ↦ e.o == o && e.x == x).foldr (fun e acc ↦ e.c * FE.ofK (z e.y) + acc) 0
-
-/-- `(A z)(x)`. -/
-abbrev matA (Q : Program) (lay : Lay) (z : ℕ → FK) (x : ℕ) : FE := matZ Q lay 0 z x
-/-- `(B z)(x)`. -/
-abbrev matB (Q : Program) (lay : Lay) (z : ℕ → FK) (x : ℕ) : FE := matZ Q lay 1 z x
-/-- `(D z)(x)`. -/
-abbrev matD (Q : Program) (lay : Lay) (z : ℕ → FK) (x : ℕ) : FE := matZ Q lay 2 z x
-/-- `(W z)(x)`. -/
-abbrev matW (Q : Program) (lay : Lay) (z : ℕ → FK) (x : ℕ) : FE := matZ Q lay 3 z x
-
-/-- **The wiring relation** (B-DES §1.1): `A z·B z + D z + W z = 0` at every slot. -/
-def WiringRel (Q : Program) (lay : Lay) (z : ℕ → FK) : Prop :=
-  ∀ x, matA Q lay z x * matB Q lay z x + matD Q lay z x + matW Q lay z x = 0
-
-/-! ## `Φ_Q` -/
-
-/-- `Φ_Q`'s variables: the selector `o` (2), `x` (20), `y` (21). -/
-abbrev phiVars : ℕ := 2 + xVars + yVars
-
-/-- The sparse multilinear sum `Σ_e c_e · eq(pt, idx e)`. -/
-def phiSum (es : List Ent) (pt : List FE) : FE := es.foldr (fun e acc ↦ e.c * eqW pt e.idx + acc) 0
-
-/-- **`Φ_Q` natively** (the brute-force sparse evaluator, B1-P1P2 §3's reference): at a point of `phiVars`
-coordinates (`o ++ x ++ y`). -/
-def PhiQF (Q : Program) (lay : Lay) (pt : List FE) : FE := phiSum (ents Q lay) pt
-
-/-- **`Φ_Q` over `E`**: the `E`-valued multilinear map in `43` variables (the accumulator's `Φ`). -/
-def PhiQ (Q : Program) (lay : Lay) (pt : List E) : E := FE.toExt3 (PhiQF Q lay (pt.map FE.ofExt3))
-
-/-- **Matrix `o`'s extension at `(r_x, r_y)`** (natively; `rxy = r_x ++ r_y`, 41 coordinates): the value the
-prover sends as `v_o` (B-DES §1.2 step 2). -/
-def matMleF (Q : Program) (lay : Lay) (o : ℕ) (rxy : List FE) : FE :=
-  ((ents Q lay).filter fun e ↦ e.o == o).foldr (fun e acc ↦ e.c * eqW rxy (e.x + 2 ^ xVars * e.y) + acc) 0
-
-/-- Matrix `o`'s extension over `E`. -/
-def matMle (Q : Program) (lay : Lay) (o : ℕ) (rxy : List E) : E :=
-  FE.toExt3 (matMleF Q lay o (rxy.map FE.ofExt3))
-
 /-! ## The evaluator (classes in `LvmWiringKT`, fitting in `LvmWiringKD`, kernels in `LvmWiringK`, compiler in
 `LvmWiringKC`) -/
-
-/-- **The evaluator's cache** of `(Q, lay)`: the class data (the terms) and the compiled evaluator. -/
-structure PhiCache where
-  /-- The terms. -/
-  terms : List CTerm
-  /-- The compiled evaluator (`LvmWiringK.Comp`) of the terms. -/
-  comp : K.Comp
-  deriving Inhabited
 
 /-- A row's entries at an iteration. -/
 def srcEnts (Q : Program) (lay : Lay) : TSrc → ℕ → List Ent
@@ -774,40 +458,6 @@ def srcL (Q : Program) (lay : Lay) : TSrc → ℕ
 def rowsOf (Q : Program) (lay : Lay) : List TSrc :=
   (List.range Q.blocks.length).flatMap (fun b ↦ (List.range (Q.blk b).tpl.length).map (TSrc.row b)) ++
     (List.range lay.aux.length).flatMap fun k ↦ (List.range (lay.aux.getD k default).rows.length).map (TSrc.aux k)
-
-/-- A row's entry count (it does not depend on the iteration; `entCount_eq`). -/
-def entCount (Q : Program) (lay : Lay) : TSrc → ℕ
-  | .row b t => K.rowEntCount ((Q.blk b).tpl.getD t default)
-  | .aux k r => K.auxEntCount (((lay.aux.getD k default).rows).getD r default)
-
-/-- The canonical term keys: every row's entry positions. -/
-def termKeys (Q : Program) (lay : Lay) : List (TSrc × ℕ) :=
-  (rowsOf Q lay).flatMap fun s ↦ (List.range (entCount Q lay s)).map (s, ·)
-
-/-- **The class check** (decidable, against `Addr.at` through the layout): the terms are the canonical keys in
-order; every term has its row's iteration count, a matrix `o < 4` and aligned slots below `2^xVars`
-(`K.TermWF`); every term is its row's entry at every iteration (the cover check: the keys; the class check:
-the enumeration, on the layout's array caches `K.FL`, `K.checkTerms`; `rowEnts_eq` relates them to `srcEnts`).
-Natively about `3·10^6` entry comparisons at P20; it belongs with A24's static facts. -/
-def PhiCache.okB (Q : Program) (lay : Lay) (c : PhiCache) : Bool :=
-  let ls := Q.blocks.toArray.map (·.lsize)
-  let srcLF : TSrc → ℕ := fun
-    | .row b _ => ls.getD b 0
-    | .aux k _ => (lay.aux.getD k default).l
-  c.terms.map (fun t ↦ (t.src, t.idx)) == termKeys Q lay &&
-    c.terms.all (fun t ↦ t.l == srcLF t.src && K.termWFB t) &&
-    K.checkTerms Q lay c.terms.toArray
-
-/-- **The cache of `(Q, lay)`**: the terms fitted to the entries (`K.deriveTerms`), compiled
-(`K.compileT`). -/
-def cacheW (Q : Program) (lay : Lay) : PhiCache :=
-  let ts := K.deriveTerms Q lay
-  ⟨ts.toList, K.compileT ts⟩
-
-/-- **The fast evaluator**: the compiled tables, atoms and carry-automaton passes (`K.evalC`). -/
-def PhiQC (c : PhiCache) (pt : List FE) : FE := K.evalC c.comp pt
-
-/-! # WP L-A: `rowEnts_eq`, `entCount_eq` (helpers `fl_`) -/
 
 namespace K
 
@@ -855,7 +505,6 @@ theorem fl_forIn_push {α β : Type} (L : List α) (out : Array β) (P : α → 
     by_cases h : P x
     · simp only [h, ↓reduceIte]; refine (ih (out.push (g x))).trans ?_; simp only [Array.toList_push, List.append_assoc, List.cons_append, List.nil_append, h, ↓reduceIte, Option.some.injEq, List.filterMap_cons_some]
     · simp only [h, ↓reduceIte]; refine (ih out).trans ?_; simp only [h, ↓reduceIte, List.filterMap_cons_none]
-
 
 /-- The owner intervals of the layout's blocks (nonempty ones). -/
 def fl_ownL (lay : Lay) (τ : Ty) : List (ℕ × ℕ × ℕ) :=
@@ -923,7 +572,6 @@ theorem fl_xch (Q : Program) (lay : Lay) (b : ℕ) (hb : b < lay.blocks.length +
   conv => lhs; simp only [FL.ofLay, Id.run, bind_pure]
   rw [(fl_forIn_modify _ lay.xs _ (by simp only [List.size_toArray, Array.size_replicate, Nat.add_left_cancel_iff])).2 b (by simpa only [List.size_toArray] using hb)]
   simp only [List.size_toArray, Array.getD_eq_getD_getElem?, Array.size_replicate, hb, getElem?_pos, Array.getElem_replicate, Option.getD_some, Array.toList_empty, List.nil_append]
-
 
 /-! ## The owner search -/
 
@@ -1052,7 +700,6 @@ theorem fl_bsLoop_spec (a : Array (ℕ × ℕ × ℕ)) (n : ℕ) (hs : a.toList.
       have := hinv i hi' hc.1 hc.2
       (clear * - h1 hi this; omega)
 
-
 /-- `blocksOk` makes the blocks' cell ranges consecutive: each block's range ends before the next ones start. -/
 theorem fl_blocksOk_chain (nInK : ℕ) (xs : List XChunk) (τ : Ty) :
     ∀ (Bs : List BLay) (Bqs : List Block) (b sK sE : ℕ), blocksOk nInK xs b sK sE Bs Bqs = true →
@@ -1103,7 +750,6 @@ theorem fl_ownL_wf (lay : Lay) (τ : Ty) : ∀ x ∈ fl_ownL lay τ, x.1 ≤ x.2
   obtain ⟨b, -, hb⟩ := hx
   split at hb <;> simp only [Option.some.injEq, reduceCtorEq] at hb
   subst hb; simp only [List.getD_eq_getElem?_getD, le_add_iff_nonneg_right, zero_le]
-
 
 section
 variable (Q : Program) (lay : Lay)
@@ -1162,7 +808,6 @@ theorem fl_wordD (τ : Ty) (n m : ℕ) : (FL.ofLay Q lay).wordD τ n m = lay.wor
 theorem fl_wordC (B : BLay) (τ : Ty) (n s jf m : ℕ) :
     (FL.ofLay Q lay).wordC B τ n s jf m = lay.wordC B τ n s jf m := by
   unfold FL.wordC Lay.wordC; rw [fl_dreg]; rfl
-
 
 theorem fl_owner_eq (hlay : lay.Ok Q) (τ : Ty) (n : ℕ) : (FL.ofLay Q lay).owner τ n = lay.owner? τ n := by
   rw [fl_owner_bs, fl_owner?_ownL]
@@ -1300,226 +945,13 @@ theorem rowEnts_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (s : TSrc) (jf : 
     · rw [K.fl_getD_ge lay.aux k default (by (clear * - hk; omega))]
       rfl
 
-theorem fl_cellEnts_length (lay : Lay) (τ : Ty) (n : ℕ) (w : FE) : (lay.cellEnts τ n w).length = τ.limbs := by
-  cases τ
-  · simp only [Lay.cellEnts]; split <;> rfl
-  · rfl
-
-/-- **A row's entry count does not depend on the iteration** (statement). Owner L-A. -/
-theorem entCount_eq (Q : Program) (lay : Lay) (s : TSrc) (jf : ℕ) :
-    (srcEnts Q lay s jf).length = entCount Q lay s := by
-  cases s with
-  | row b t =>
-    unfold srcEnts rowEnts entCount instEnts K.rowEntCount
-    simp only [Program.inst, Lay.argEnts, Lay.resEnts]
-    generalize (Q.blk b).tpl.getD t default = row
-    obtain ⟨op, ty, args⟩ := row
-    cases op <;> simp only [tagE, List.getD_eq_getElem?_getD, List.append_assoc, List.length_append, List.length_map, fl_cellEnts_length, List.map_append, List.map_cons, List.map_nil, List.cons_append, List.nil_append, List.length_cons, Nat.add_left_cancel_iff, List.length_nil] <;> (clear * - args ty; omega)
-  | aux k r =>
-    unfold srcEnts auxRowEnts entCount K.auxEntCount
-    rw [List.length_flatMap]
-    congr 1
-    apply List.map_congr_left
-    intro e _
-    obtain ⟨o, op, w⟩ := e
-    cases op <;> simp only [tagE, Lay.aopEnts, List.map_cons, List.map_nil, List.length_cons, List.length_nil, zero_add, List.length_map, fl_cellEnts_length]
-
 /-! ## Helpers for `PhiQC_eq` (prefix `phi_`) -/
-
-theorem phi_id_bind {α β : Type} (x : Id α) (f : α → Id β) : x >>= f = f x := rfl
-
-theorem phi_loop_inv {β : Type} (f : Unit → β → Id (ForInStep β)) (P R : β → Prop) (μ : β → ℕ)
-    (hstep : ∀ b, P b → (∀ v, f () b = .done v → R v) ∧ (∀ v, f () b = .yield v → P v ∧ μ v < μ b)) :
-    ∀ b, P b → R (forIn (m := Id) Lean.Loop.mk b f) := by
-  intro b
-  induction h : μ b using Nat.strong_induction_on generalizing b with
-  | _ n ih =>
-    intro hb
-    change R (Lean.Loop.forIn Lean.Loop.mk b f)
-    rw [Lean.Loop.forIn_eq_of_monadTail]
-    obtain ⟨h1, h2⟩ := hstep b hb
-    cases hf : f () b with
-    | done v => exact h1 v hf
-    | yield v =>
-      obtain ⟨hv, hμ⟩ := h2 v hf
-      exact ih (μ v) (h ▸ hμ) v rfl hv
-
-theorem phi_forIn_early {α : Type} (l : List α)
-    (f : α → Option Bool × Unit → Id (ForInStep (Option Bool × Unit)))
-    (hf : ∀ a ∈ l, f a (none, ()) = .yield (none, ()) ∨ f a (none, ()) = .done (some false, ())) :
-    ((forIn (m := Id) l (none, ()) f).1 = none → ∀ a ∈ l, f a (none, ()) = .yield (none, ())) ∧
-      (forIn (m := Id) l (none, ()) f).1 ≠ some true := by
-  induction l with
-  | nil => simp only [List.forIn_nil, List.not_mem_nil, IsEmpty.forall_iff, implies_true, ne_eq, reduceCtorEq, not_false_eq_true, and_self]
-  | cons a l ih =>
-    have ih' := ih fun a' ha' => hf a' (List.mem_cons_of_mem a ha')
-    rw [List.forIn_cons]
-    rcases hf a List.mem_cons_self with h | h
-    · rw [h]
-      refine ⟨fun hn a' ha' => ?_, ih'.2⟩
-      rcases List.mem_cons.1 ha' with rfl | ha'
-      · exact h
-      · exact ih'.1 hn a' ha'
-    · rw [h]
-      refine ⟨fun hn => ?_, fun hn => ?_⟩ <;> cases hn
-
-theorem phi_forIn_early' {α : Type} (l : List α)
-    (f : α → Option Bool × Unit → Id (ForInStep (Option Bool × Unit))) (G : α → Prop) (C : Prop)
-    (hC : (∀ a ∈ l, G a) → C)
-    (hf : ∀ a ∈ l, (f a (none, ()) = .yield (none, ()) ∧ G a) ∨ f a (none, ()) = .done (some false, ())) :
-    ((forIn (m := Id) l (none, ()) f).1 = none → C) ∧ (forIn (m := Id) l (none, ()) f).1 ≠ some true := by
-  have h := phi_forIn_early l f fun a ha => (hf a ha).imp And.left id
-  refine ⟨fun hn => hC fun a ha => ?_, h.2⟩
-  rcases hf a ha with h' | h'
-  · exact h'.2
-  · have := h.1 hn a ha
-    rw [h'] at this
-    cases this
-
-theorem phi_checkTerms (Q : Program) (lay : Lay) (ts : Array CTerm)
-    (hl : ∀ k k', k < ts.size → k' < ts.size → (ts.getD k default).src = (ts.getD k' default).src →
-      (ts.getD k default).l = (ts.getD k' default).l)
-    (h : K.checkTerms Q lay ts = true) :
-    ∀ k < ts.size, ∀ jf < 2 ^ (ts.getD k default).l,
-      ((K.FL.ofLay Q lay).srcEnts (ts.getD k default).src jf).toArray.getD (ts.getD k default).idx default =
-        (ts.getD k default).at jf := by
-  unfold K.checkTerms at h
-  dsimp only [Id.run] at h
-  generalize hR : (forIn (m := Id) Lean.Loop.mk ((none : Option Bool), (0 : ℕ)) _) = R at h
-  have hpost : (R.1 = none → ∀ k < ts.size, ∀ jf < 2 ^ (ts.getD k default).l,
-      ((K.FL.ofLay Q lay).srcEnts (ts.getD k default).src jf).toArray.getD (ts.getD k default).idx default =
-        (ts.getD k default).at jf) ∧ R.1 ≠ some true := by
-    rw [← hR]
-    refine phi_loop_inv _ (fun s : Option Bool × ℕ => s.1 = none ∧ s.2 ≤ ts.size ∧ ∀ k < s.2, ∀ jf < 2 ^ (ts.getD k default).l,
-      ((K.FL.ofLay Q lay).srcEnts (ts.getD k default).src jf).toArray.getD (ts.getD k default).idx default =
-        (ts.getD k default).at jf)
-      (fun s : Option Bool × ℕ => (s.1 = none → ∀ k < ts.size, ∀ jf < 2 ^ (ts.getD k default).l,
-      ((K.FL.ofLay Q lay).srcEnts (ts.getD k default).src jf).toArray.getD (ts.getD k default).idx default =
-        (ts.getD k default).at jf) ∧ s.1 ≠ some true) (fun s : Option Bool × ℕ => ts.size - s.2) ?_ _ ⟨rfl, Nat.zero_le _, by simp only [not_lt_zero, Array.getD_eq_getD_getElem?, List.getElem?_toArray, IsEmpty.forall_iff, implies_true]⟩
-    rintro ⟨o, i⟩ ⟨ho, hi, hgood⟩
-    dsimp only at ho hi hgood ⊢
-    subst ho
-    by_cases hlt : i < ts.size
-    · rw [ite_eq_left hlt]
-      simp only [phi_id_bind]
-      generalize hJd : (forIn (m := Id) Lean.Loop.mk i _) = J
-      obtain ⟨J, rfl⟩ : ∃ J' : ℕ, J' = J := ⟨J, rfl⟩
-      have hJ : i < J ∧ J ≤ ts.size ∧
-          ∀ k, i ≤ k → k < J → (ts.getD k default).src = (ts.getD i default).src := by
-        rw [← hJd]
-        refine phi_loop_inv _ (fun j : ℕ => i ≤ j ∧ j ≤ ts.size ∧
-            ∀ k, i ≤ k → k < j → (ts.getD k default).src = (ts.getD i default).src)
-          (fun j : ℕ => i < j ∧ j ≤ ts.size ∧
-            ∀ k, i ≤ k → k < j → (ts.getD k default).src = (ts.getD i default).src)
-          (fun j => ts.size - j) ?_ i ⟨le_rfl, hi, fun k h1 h2 => absurd h2 (by (clear * - h1 h2; omega))⟩
-        rintro j ⟨h1, h2, h3⟩
-        by_cases hc : (decide (j < ts.size) && (ts.getD j default).src == (ts.getD i default).src) = true
-        · rw [ite_eq_left hc]
-          simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
-          refine ⟨fun v hv => (by cases hv), fun v hv => ?_⟩
-          cases hv
-          refine ⟨⟨by (clear * - h1; omega), by (clear * - hc; omega), fun k hk1 hk2 => ?_⟩, by (clear * - hc; omega)⟩
-          rcases Nat.lt_succ_iff_lt_or_eq.1 hk2 with hk | rfl
-          · exact h3 k hk1 hk
-          · exact hc.2
-        · rw [ite_eq_right hc]
-          refine ⟨fun v hv => ?_, fun v hv => by cases hv⟩
-          cases hv
-          refine ⟨?_, h2, h3⟩
-          rcases Nat.lt_or_eq_of_le h1 with h | rfl
-          · exact h
-          · exact absurd (by simp only [hlt, decide_true, Array.getD_eq_getD_getElem?, getElem?_pos, Option.getD_some, BEq.rfl, Bool.and_self]) hc
-      generalize hSd : (forIn (m := Id) [:2 ^ (ts.getD i default).l] ((none : Option Bool), ()) _) = S
-      obtain ⟨S, rfl⟩ : ∃ S' : Option Bool × Unit, S' = S := ⟨S, rfl⟩
-      have hS : (S.1 = none → ∀ jf < 2 ^ (ts.getD i default).l, ∀ k, i ≤ k → k < J →
-          ((K.FL.ofLay Q lay).srcEnts (ts.getD i default).src jf).toArray.getD (ts.getD k default).idx default =
-            (ts.getD k default).at jf) ∧ S.1 ≠ some true := by
-        rw [← hSd, Std.Legacy.Range.forIn_eq_forIn_range']
-        refine phi_forIn_early' _ _ (fun jf => ∀ k, i ≤ k → k < J →
-          ((K.FL.ofLay Q lay).srcEnts (ts.getD i default).src jf).toArray.getD (ts.getD k default).idx default =
-            (ts.getD k default).at jf) _ (fun H jf hjf => H jf (List.mem_range'_1.2 ⟨Nat.zero_le _, by simp only [Std.Legacy.Range.size]; (clear * - hjf; omega)⟩)) ?_
-        intro jf _
-        generalize hKd : (forIn (m := Id) [i:J] ((none : Option Bool), ()) _) = KR
-        obtain ⟨KR, rfl⟩ : ∃ K' : Option Bool × Unit, K' = KR := ⟨KR, rfl⟩
-        have hK : (KR.1 = none → ∀ k, i ≤ k → k < J →
-            ((K.FL.ofLay Q lay).srcEnts (ts.getD i default).src jf).toArray.getD (ts.getD k default).idx default =
-              (ts.getD k default).at jf) ∧ KR.1 ≠ some true := by
-          rw [← hKd, Std.Legacy.Range.forIn_eq_forIn_range']
-          refine phi_forIn_early' _ _ (fun k =>
-            ((K.FL.ofLay Q lay).srcEnts (ts.getD i default).src jf).toArray.getD (ts.getD k default).idx default =
-              (ts.getD k default).at jf) _
-            (fun H k hk1 hk2 => H k (List.mem_range'_1.2 ⟨hk1, by simp only [Std.Legacy.Range.size]; (clear * - hJ hk2; omega)⟩)) ?_
-          intro k _
-          by_cases hc : (!((K.FL.ofLay Q lay).srcEnts (ts.getD i default).src jf).toArray.getD
-              (ts.getD k default).idx default == (ts.getD k default).at jf) = true
-          · rw [ite_eq_left hc]; right; rfl
-          · rw [ite_eq_right hc]
-            left
-            exact ⟨rfl, by simpa only [Array.getD_eq_getD_getElem?, List.getElem?_toArray, Bool.not_eq_eq_eq_not, Bool.not_true, beq_eq_false_iff_ne, ne_eq, Decidable.not_not] using hc⟩
-        obtain ⟨o', u⟩ := KR
-        cases o' with
-        | none => exact Or.inl ⟨rfl, hK.1 rfl⟩
-        | some r =>
-          cases r
-          · exact Or.inr rfl
-          · exact absurd rfl hK.2
-      obtain ⟨o'', u⟩ := S
-      cases o'' with
-      | none =>
-        refine ⟨fun v hv => (by cases hv), fun v hv => ?_⟩
-        cases hv
-        refine ⟨⟨rfl, hJ.2.1, fun k hk jf hjf => ?_⟩, by dsimp only; (clear * - hlt hJ; omega)⟩
-        by_cases hki : k < i
-        · exact hgood k hki jf hjf
-        · have hsrc := hJ.2.2 k (by (clear * - hki; omega)) hk
-          have hlk := hl k i (by (clear * - hJ hk; omega)) hlt hsrc
-          rw [hsrc]
-          exact hS.1 rfl jf (hlk ▸ hjf) k (by (clear * - hki; omega)) hk
-      | some r =>
-        refine ⟨fun v hv => ?_, fun v hv => by cases hv⟩
-        cases hv
-        exact ⟨fun hn => (by cases hn), hS.2⟩
-    · rw [ite_eq_right hlt]
-      refine ⟨fun v hv => ?_, fun v hv => ?_⟩
-      · cases hv
-        exact ⟨fun _ k hk => hgood k (by (clear * - hi hlt hk; omega)), by simp only [ne_eq, reduceCtorEq, not_false_eq_true]⟩
-      · cases hv
-  obtain ⟨o, n⟩ := R
-  cases o with
-  | none => exact hpost.1 rfl
-  | some r =>
-    cases r
-    · change false = true at h
-      cases h
-    · exact absurd rfl hpost.2
 
 theorem phi_foldr_eq_sum {α : Type} (f : α → FE) (l : List α) :
     l.foldr (fun x acc => f x + acc) 0 = (l.map f).sum := by
   induction l with
   | nil => rfl
   | cons a l ih => simp only [List.foldr_cons, ih, List.map_cons, List.sum_cons]
-
-theorem phi_sum_flatMap {α β : Type} (l : List α) (f : α → List β) (h : β → FE) :
-    ((l.flatMap f).map h).sum = (l.map fun a => ((f a).map h).sum).sum := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp only [List.flatMap_cons, List.map_append, List.sum_append, ih, List.map_cons, List.sum_cons]
-
-theorem phi_sum_comm (m n : ℕ) (f : ℕ → ℕ → FE) :
-    ((List.range m).map fun a => ((List.range n).map fun b => f a b).sum).sum =
-      ((List.range n).map fun b => ((List.range m).map fun a => f a b).sum).sum := by
-  induction m with
-  | zero => simp only [List.range_zero, List.map_nil, List.sum_nil, List.map_const', List.length_range, List.sum_replicate, nsmul_zero]
-  | succ m ih => simp only [List.sum_range_succ, ih, List.sum_map_add]
-
-theorem phi_sum_getD {α : Type} [Inhabited α] (l : List α) (h : α → FE) :
-    ((List.range l.length).map fun i => h (l.getD i default)).sum = (l.map h).sum := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, List.sum_cons, List.map_cons,
-      List.sum_cons, ← ih]
-    rfl
 
 theorem phi_tplInsts (b jf : ℕ) (j : List ℕ) : ∀ (rs : List Row) (t k e : ℕ),
     tplInsts b jf j t k e rs = (List.range rs.length).map fun m =>
@@ -1545,120 +977,6 @@ theorem phi_insts (Q : Program) : Q.insts = (List.range Q.blocks.length).flatMap
   intro m _
   simp only [Program.inst, Block.rank, Nat.zero_add]
 
-theorem phi_phiSum (es : List Ent) (pt : List FE) :
-    phiSum es pt = (es.map fun e => e.c * eqW pt e.idx).sum := by
-  unfold phiSum
-  exact phi_foldr_eq_sum (α := Ent) (fun e : Ent => e.c * eqW pt e.idx) es
-
-theorem phi_termSum (t : CTerm) (pt : List FE) :
-    K.termSum t pt = ((List.range (2 ^ t.l)).map (K.termAt t pt)).sum := by
-  unfold K.termSum
-  exact phi_foldr_eq_sum (K.termAt t pt) _
-
-theorem phi_termSum_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (t : CTerm) (pt : List FE)
-    (hl : t.l = srcL Q lay t.src)
-    (hg : ∀ jf < 2 ^ t.l, ((K.FL.ofLay Q lay).srcEnts t.src jf).toArray.getD t.idx default = t.at jf) :
-    K.termSum t pt = ((List.range (2 ^ srcL Q lay t.src)).map fun jf =>
-      ((srcEnts Q lay t.src jf).getD t.idx default).c *
-        eqW pt ((srcEnts Q lay t.src jf).getD t.idx default).idx).sum := by
-  rw [phi_termSum, ← hl]
-  congr 1
-  apply List.map_congr_left
-  intro jf hjf
-  have hw : t.wAt jf = (t.at jf).c := rfl
-  rw [K.termAt, hw, ← hg jf (List.mem_range.1 hjf), rowEnts_eq Q lay hlay, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
-    List.getD_eq_getElem?_getD]
-
-theorem phi_sum_keys (Q : Program) (lay : Lay) (ts : List CTerm) (F : TSrc → ℕ → FE)
-    (hkeys : ts.map (fun t => (t.src, t.idx)) = termKeys Q lay) :
-    (ts.map fun t => F t.src t.idx).sum =
-      ((rowsOf Q lay).map fun s => ((List.range (entCount Q lay s)).map (F s)).sum).sum := by
-  have : (ts.map fun t => F t.src t.idx) = (ts.map fun t => (t.src, t.idx)).map fun p => F p.1 p.2 := by
-    rw [List.map_map]; rfl
-  rw [this, hkeys, termKeys, phi_sum_flatMap]
-  simp only [List.map_map, Function.comp_def]
-
-theorem phi_row_swap (Q : Program) (lay : Lay) (pt : List FE) (s : TSrc) :
-    ((List.range (entCount Q lay s)).map fun i => ((List.range (2 ^ srcL Q lay s)).map fun jf =>
-      ((srcEnts Q lay s jf).getD i default).c * eqW pt ((srcEnts Q lay s jf).getD i default).idx).sum).sum =
-    ((List.range (2 ^ srcL Q lay s)).map fun jf =>
-      ((srcEnts Q lay s jf).map fun e => e.c * eqW pt e.idx).sum).sum := by
-  rw [phi_sum_comm (entCount Q lay s) (2 ^ srcL Q lay s) fun i jf =>
-      ((srcEnts Q lay s jf).getD i default).c * eqW pt ((srcEnts Q lay s jf).getD i default).idx]
-  apply congrArg
-  apply List.map_congr_left
-  intro jf _
-  rw [← entCount_eq Q lay s jf]
-  exact phi_sum_getD (srcEnts Q lay s jf) fun e => e.c * eqW pt e.idx
-
-theorem phi_rows_sum (Q : Program) (lay : Lay) (pt : List FE) :
-    ((rowsOf Q lay).map fun s => ((List.range (2 ^ srcL Q lay s)).map fun jf =>
-      ((srcEnts Q lay s jf).map fun e => e.c * eqW pt e.idx).sum).sum).sum = PhiQF Q lay pt := by
-  unfold PhiQF ents rowsOf auxEnts
-  simp only [phi_phiSum, List.map_append, List.sum_append, phi_sum_flatMap, phi_insts, List.map_map,
-    Function.comp_def, srcL, srcEnts, rowEnts]
-  refine congrArg₂ (· + ·) ?_ ?_
-  · apply congrArg
-    apply List.map_congr_left
-    intro b _
-    exact phi_sum_comm _ _ _
-  · apply congrArg
-    apply List.map_congr_left
-    intro k _
-    exact phi_sum_comm _ _ _
-
-theorem phi_getD_mem (ts : Array CTerm) (k : ℕ) (hk : k < ts.size) : ts.getD k default ∈ ts.toList := by
-  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hk]
-  simp only [Option.getD_some, Array.mem_toList_iff, Array.getElem_mem]
-
-theorem phi_mem_getD (ts : Array CTerm) (t : CTerm) (ht : t ∈ ts.toList) :
-    ∃ k < ts.size, ts.getD k default = t := by
-  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 ht
-  refine ⟨k, by simpa only [Array.length_toList] using hk, ?_⟩
-  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (by simpa only [Array.length_toList] using hk)]
-  simp only [Option.getD_some, Array.getElem_toList]
-
-theorem phi_termWF (t : CTerm) (h : K.termWFB t = true) : K.TermWF t := by
-  simp only [K.termWFB, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-  exact ⟨h.1.1, h.1.2, h.2⟩
-
-theorem phi_lsize_getD (Q : Program) (b : ℕ) :
-    (Array.map (fun x => x.lsize) Q.blocks.toArray).getD b 0 = (Q.blk b).lsize := by
-  rw [Array.getD_eq_getD_getElem?, Program.blk, List.getD_eq_getElem?_getD]
-  simp only [Array.getElem?_map, List.getElem?_toArray]
-  cases Q.blocks[b]? <;> rfl
-
-/-- **The fast evaluator is `Φ_Q`** (B-DES §2, as `lvmTabsC_eq` today): on a checked layout and a checked
-cache, at every point of `phiVars` coordinates. Owner **L-A** (with B1-K's evaluator and check). -/
-theorem PhiQC_eq (Q : Program) (lay : Lay) (hlay : lay.Ok Q) (hc : (cacheW Q lay).okB Q lay = true)
-    (pt : List FE) (hpt : pt.length = phiVars) :
-    PhiQC (cacheW Q lay) pt = PhiQF Q lay pt := by
-  have hc' := hc
-  unfold PhiCache.okB cacheW at hc'
-  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, Array.toArray_toList] at hc'
-  obtain ⟨⟨hkeys, hall⟩, hchk⟩ := hc'
-  have hl : ∀ t ∈ (K.deriveTerms Q lay).toList, t.l = srcL Q lay t.src := by
-    intro t ht
-    have h := (hall t ht).1
-    revert h
-    cases t.src with
-    | row b r => intro h; rw [h]; exact phi_lsize_getD Q b
-    | aux k r => intro h; exact h
-  have hwf : ∀ t ∈ K.deriveTerms Q lay, K.TermWF t := fun t ht =>
-    phi_termWF t (hall t (Array.mem_toList_iff.2 ht)).2
-  have hg := phi_checkTerms Q lay (K.deriveTerms Q lay)
-    (fun k k' hk hk' hs => by
-      rw [hl _ (phi_getD_mem _ k hk), hl _ (phi_getD_mem _ k' hk'), hs]) hchk
-  show K.evalC (K.compileT (K.deriveTerms Q lay)) pt = _
-  rw [K.compileT_eq (K.deriveTerms Q lay) hwf pt hpt]
-  rw [List.map_congr_left fun t ht => phi_termSum_eq Q lay hlay t pt (hl t ht) (by
-    obtain ⟨k, hk, rfl⟩ := phi_mem_getD _ t ht
-    exact hg k hk)]
-  rw [phi_sum_keys Q lay _ (fun s i => ((List.range (2 ^ srcL Q lay s)).map fun jf =>
-      ((srcEnts Q lay s jf).getD i default).c * eqW pt ((srcEnts Q lay s jf).getD i default).idx).sum) hkeys]
-  simp only [phi_row_swap]
-  exact phi_rows_sum Q lay pt
-
 end Lvm.Typed
 end BroadLvmWiring
 
@@ -1667,7 +985,6 @@ section ScopeLvmTypedLHolds
 -- New for lvm2 (roll 8 = B1, wave L, L-B): facts of a checked typed layout (`Lay.Ok`) that the typed
 -- certificate reads: every matrix entry lies on `Φ_Q`'s cube (`ents_fit`; `phiQ_fold`, `typedSpecR`), and the
 -- per-slot facts behind `LvmTyped.holds_of_wiring`.
-
 
 /-!
 # Facts of a checked typed layout
@@ -2339,10 +1656,6 @@ def lh_val (z : ℕ → FK) (es : List Ent) : FE := (es.map fun e ↦ e.c * FE.o
 /-- A word list's value against `z`. -/
 def lh_psum (z : ℕ → FK) (l : List (ℕ × FE)) : FE := (l.map fun p ↦ p.2 * FE.ofK (z p.1)).sum
 
-theorem lh_matZ_eq (Q : Program) (lay : Lay) (o : ℕ) (z : ℕ → FK) (x : ℕ) :
-    matZ Q lay o z x = lh_val z ((ents Q lay).filter fun e ↦ e.o == o && e.x == x) :=
-  phi_foldr_eq_sum (fun e : Ent ↦ e.c * FE.ofK (z e.y)) _
-
 theorem lh_flatMap_single {β : Type} (n a0 : ℕ) (f : ℕ → List β) (h0 : a0 < n) (h : ∀ a < n, a ≠ a0 → f a = []) :
     (List.range n).flatMap f = f a0 := by
   induction n with
@@ -2354,47 +1667,6 @@ theorem lh_flatMap_single {β : Type} (n a0 : ℕ) (f : ℕ → List β) (h0 : a
       rw [List.flatMap_eq_nil_iff.mpr fun a ha ↦ h a (by rw [List.mem_range] at ha; (clear * - ha; omega))
         (by rw [List.mem_range] at ha; (clear * - ha; omega)), List.nil_append]
     · rw [ih (by (clear * - h0 hn; omega)) (fun a ha hne ↦ h a (by (clear * - ha; omega)) hne), h n (by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - n; omega))) (Ne.symm hn), List.append_nil]
-
-/-- **At a constraint slot only its instance has entries.** -/
-theorem lh_ents_at {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {b t jf : ℕ}
-    (hb : b < Q.blocks.length) (ht : t < (Q.blk b).tpl.length) (hjf : jf < 2 ^ (Q.blk b).lsize)
-    (hc : Row.isCon ((Q.blk b).tpl.getD t default) = true) (o : ℕ) :
-    (ents Q lay).filter (fun e ↦ e.o == o && e.x == lay.slot b t jf) =
-      (instEnts Q lay (Q.inst b jf t)).filter (·.o == o) := by
-  have hother : ∀ b' < Q.blocks.length, ∀ jf' < 2 ^ (Q.blk b').lsize, ∀ t' < (Q.blk b').tpl.length,
-      ¬ (b' = b ∧ jf' = jf ∧ t' = t) →
-        (instEnts Q lay (Q.inst b' jf' t')).filter (fun e ↦ e.o == o && e.x == lay.slot b t jf) = [] := by
-    intro b' hb' jf' hjf' t' ht' hne
-    rw [List.filter_eq_nil_iff]
-    intro e he hp
-    have h2 := (lh_instEnts_mem Q lay _ he).2.1
-    have hcon := lh_instEnts_con Q lay _ he
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    have := lh_slot_inj hlay hb' ht' hjf' hcon hb ht hjf hc (h2.symm.trans hp.2)
-    exact hne ⟨this.1, this.2.2, this.2.1⟩
-  have haux : (auxEnts lay).filter (fun e ↦ e.o == o && e.x == lay.slot b t jf) = [] := by
-    rw [List.filter_eq_nil_iff]
-    intro e he hp
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    exact lh_aux_ne_slot hlay hb ht hjf hc e he hp.2
-  rw [ents, List.filter_append, haux, List.append_nil, List.filter_flatMap, phi_insts, List.flatMap_assoc]
-  rw [lh_flatMap_single _ b _ hb ?_]
-  · rw [List.flatMap_assoc, lh_flatMap_single _ jf _ hjf ?_]
-    · rw [List.flatMap_map, lh_flatMap_single _ t _ ht ?_]
-      · refine List.filter_congr fun e he ↦ ?_
-        have h2 : e.x = lay.slot b t jf := (lh_instEnts_mem Q lay _ he).2.1
-        simp only [h2, beq_self_eq_true, Bool.and_true]
-      · intro t' ht' hne; exact hother b hb jf hjf t' ht' fun h ↦ hne h.2.2
-    · intro jf' hjf' hne
-      rw [List.flatMap_map, List.flatMap_eq_nil_iff]
-      intro t' ht'
-      exact hother b hb jf' hjf' t' (List.mem_range.mp ht') fun h ↦ hne h.2.1
-  · intro b' hb' hne
-    rw [List.flatMap_assoc, List.flatMap_eq_nil_iff]
-    intro jf' hjf'
-    rw [List.flatMap_map, List.flatMap_eq_nil_iff]
-    intro t' ht'
-    exact hother b' hb' jf' (List.mem_range.mp hjf') t' (List.mem_range.mp ht') fun h ↦ hne h.1
 
 theorem lh_val_tagE (z : ℕ → FK) (o x : ℕ) (l : List (ℕ × FE)) (o' : ℕ) :
     lh_val z ((tagE o x l).filter (·.o == o')) = if o = o' then lh_psum z l else 0 := by
@@ -2636,29 +1908,6 @@ theorem lh_row_at (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf = true)
     refine ⟨hrd lo m hop, ?_⟩
     simp only [Program.RowAssert, hop]
 
-/-- **One instance's relation and assertion** (L-B, for `LvmTyped.rowDef_of_wiring`): with the program check,
-on a checked layout, with `z(one) = 1` and the relation at every slot; a `readd` instance's relation is assumed
-(the mini-bus's or the static one), no other instance needs it; no `e2` instance (roll 11's programs). -/
-theorem lh_row (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf = true) (hlay : lay.Ok Q)
-    (hone : z lay.one = 1) (h : WiringRel Q lay z) {i : Inst} (hi : i ∈ Q.insts)
-    (hrd : ∀ lo m, i.row.op = .readd lo m → Q.RowDef (memOf lay z) i) (he2 : ∀ f h, i.row.op ≠ .e2 f h) :
-    Q.RowDef (memOf lay z) i ∧ Program.RowAssert (memOf lay z) i := by
-  obtain ⟨b, hb, jf, hjf, t, ht, rfl⟩ := lh_mem_insts hi
-  refine lh_row_at Q lay z hwf hlay hone hb hjf ht hi (fun hc ↦ ?_) hrd he2
-  have := h (lay.slot b t jf)
-  simp only [matA, matB, matD, matW, lh_matZ_eq, lh_ents_at hlay hb ht hjf hc] at this
-  exact this
-/-- **The wiring relation is the program's relations** (`LvmTyped.holds_of_wiring`): with the program check (for
-`loadE`'s operand count), on a checked layout, with `z(one) = 1`, the relation at every slot and every `readd`'s
-relation. -/
-theorem lh_holds (Q : Program) (lay : Lay) (z : ℕ → FK) (hwf : Q.wf = true) (hlay : lay.Ok Q)
-    (hone : z lay.one = 1) (h : WiringRel Q lay z)
-    (hrd : ∀ i ∈ Q.insts, ∀ lo m, i.row.op = .readd lo m → Q.RowDef (memOf lay z) i)
-    (hno : ∀ i ∈ Q.insts, ∀ f h, i.row.op ≠ .e2 f h) :
-    Q.Holds (memOf lay z) ∧ Q.Asserts (memOf lay z) :=
-  ⟨fun i hi ↦ (lh_row Q lay z hwf hlay hone h hi (hrd i hi) (hno i hi)).1,
-    fun i hi ↦ (lh_row Q lay z hwf hlay hone h hi (hrd i hi) (hno i hi)).2⟩
-
 /-! ## The auxiliary rows (`BITS`) -/
 
 /-- An auxiliary operand's value at iteration `j`: a free word, a cell of the memory read off `z`, the constant
@@ -2675,58 +1924,6 @@ def aRowMat (lay : Lay) (z : ℕ → FK) (j : ℕ) (row : ARow) (o : ℕ) : FE :
 /-- **An auxiliary row holds at an iteration**: `A·B + D + W = 0`. -/
 def ARowHolds (lay : Lay) (z : ℕ → FK) (j : ℕ) (row : ARow) : Prop :=
   aRowMat lay z j row 0 * aRowMat lay z j row 1 + aRowMat lay z j row 2 + aRowMat lay z j row 3 = 0
-
-/-- **At an auxiliary slot only its row has entries.** -/
-theorem lh_ents_at_aux {Q : Program} {lay : Lay} (hlay : lay.Ok Q) {k r j : ℕ} (hk : k < lay.aux.length)
-    (hr : r < (lay.aux.getD k default).rows.length) (hj : j < 2 ^ (lay.aux.getD k default).l) (o : ℕ) :
-    (ents Q lay).filter (fun e ↦ e.o == o && e.x == lay.auxSlot k r j) =
-      (auxRowEnts lay k r j).filter (·.o == o) := by
-  obtain ⟨c, hc, hcl⟩ := lh_aux_chunk hlay hk hr
-  have hinst : (Q.insts.flatMap (instEnts Q lay)).filter (fun e ↦ e.o == o && e.x == lay.auxSlot k r j) = [] := by
-    rw [List.filter_eq_nil_iff]
-    intro e he hp
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    obtain ⟨i, hi, he⟩ := List.mem_flatMap.mp he
-    obtain ⟨b, hb, jf, hjf, t, ht, rfl⟩ := lh_mem_insts hi
-    have hcon := lh_instEnts_con Q lay _ he
-    have hx : e.x = lay.slot b t jf := (lh_instEnts_mem Q lay _ he).2.1
-    obtain ⟨c', hcr, hx1, hl⟩ := lh_con_chunk hlay hb ht hcon
-    unfold Lay.slot at hx
-    rw [hcr] at hx
-    have := (lh_slotR_inj hlay hx1 hc (hl ▸ hjf) (hcl ▸ hj) (hx.symm.trans hp.2)).1
-    have : b < lay.blocks.length := by rw [(lh_ok hlay).2.2.1]; exact hb
-    (clear hb hc hcl hcon hcr he hi hj hjf hk hl hlay hp hr ht hx hx1; omega)
-  have haux : ∀ k' < lay.aux.length, ∀ j' < 2 ^ (lay.aux.getD k' default).l,
-      ∀ r' < (lay.aux.getD k' default).rows.length, ¬ (k' = k ∧ j' = j ∧ r' = r) →
-        (auxRowEnts lay k' r' j').filter (fun e ↦ e.o == o && e.x == lay.auxSlot k r j) = [] := by
-    intro k' hk' j' hj' r' hr' hne
-    rw [List.filter_eq_nil_iff]
-    intro e he hp
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    unfold auxRowEnts at he
-    obtain ⟨op, -, he⟩ := List.mem_flatMap.mp he
-    obtain ⟨-, h2, -⟩ := lh_mem_tagE he
-    obtain ⟨c', hc', hcl'⟩ := lh_aux_chunk hlay hk' hr'
-    have := lh_slotR_inj hlay hc' hc (hcl' ▸ hj') (hcl ▸ hj) (h2.symm.trans hp.2)
-    exact hne ⟨by (clear * - this; omega), this.2.2, this.2.1⟩
-  rw [ents, List.filter_append, hinst, List.nil_append, auxEnts]
-  simp only [List.filter_flatMap]
-  rw [lh_flatMap_single _ k _ hk fun k' hk' hne ↦ ?_]
-  · rw [lh_flatMap_single _ j _ hj fun j' hj' hne ↦ ?_]
-    · rw [lh_flatMap_single _ r _ hr fun r' hr' hne ↦ haux k hk j hj r' hr' fun h ↦ hne h.2.2]
-      refine List.filter_congr fun e he ↦ ?_
-      unfold auxRowEnts at he
-      obtain ⟨op, -, he⟩ := List.mem_flatMap.mp he
-      have h2 : e.x = lay.auxSlot k r j := (lh_mem_tagE he).2.1
-      simp only [h2, beq_self_eq_true, Bool.and_true]
-    · rw [List.flatMap_eq_nil_iff]
-      intro r' hr'
-      exact haux k hk j' hj' r' (List.mem_range.mp hr') fun h ↦ hne h.2.1
-  · rw [List.flatMap_eq_nil_iff]
-    intro j' hj'
-    rw [List.flatMap_eq_nil_iff]
-    intro r' hr'
-    exact haux k' hk' j' (List.mem_range.mp hj') r' (List.mem_range.mp hr') fun h ↦ hne h.1
 
 theorem lh_aopSum {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (j : ℕ) (w : FE) (op : AOp) :
     lh_psum z (lay.aopEnts j w op) = w * aopVal lay z j op := by
@@ -2747,15 +1944,6 @@ theorem lh_auxVal {lay : Lay} {z : ℕ → FK} (hone : z lay.one = 1) (k r j o :
     · simp [h]
     · simp [h]
 
-/-- **An auxiliary row holds** at every iteration (a checked layout, `z(one) = 1`, the wiring relation). -/
-theorem lh_auxRow (Q : Program) (lay : Lay) (z : ℕ → FK) (hlay : lay.Ok Q) (hone : z lay.one = 1)
-    (h : WiringRel Q lay z) {k r j : ℕ} (hk : k < lay.aux.length) (hj : j < 2 ^ (lay.aux.getD k default).l)
-    (hr : r < (lay.aux.getD k default).rows.length) :
-    ARowHolds lay z j ((lay.aux.getD k default).rows.getD r default) := by
-  have := h (lay.auxSlot k r j)
-  simp only [matA, matB, matD, matW, lh_matZ_eq, lh_ents_at_aux hlay hk hr hj, lh_auxVal hone] at this
-  exact this
-
 end Lvm.Typed
 
 end ScopeLvmTypedLHolds
@@ -2765,7 +1953,6 @@ section ScopeLvmTypedLay
 -- LoopIR program: binary-chunked slot regions with iteration bits low, dense regions in cell order to a fixpoint,
 -- the `E` space with its three limb copies, the input regions, the `BITS` rows as auxiliary blocks, and the
 -- constraint chunks. Adapted from B1-W's probe (§4, §7b) onto `LvmTypedLayout.Lay`.
-
 
 /-!
 # The layout solver
@@ -2813,8 +2000,6 @@ structure LSpec where
   `lo + R·x + l` is lane `l`'s row `x`, each lane its own aligned word region, `DReg.laneBases`). -/
   inLanes : List ℕ := []
 
-instance : Inhabited LSpec := ⟨⟨[], fun _ _ ↦ none, [], fun _ ↦ [], [], []⟩⟩
-
 /-! ## Helpers -/
 
 /-- `⌈log₂ n⌉`. -/
@@ -2854,379 +2039,11 @@ def packSeq (items : Array (ℕ × ℕ × Bool)) : Array ℕ × ℕ := Id.run do
       ptr := ptr + sz
   return (base, ptr)
 
-/-- First-fit placement of power-of-two items `(id, log size)`, largest first, into the free intervals `free`
-(aligned inside them), else at the top (from `top`, aligned). Returns the bases (by id) and the extent. -/
-def packFF (items : Array (ℕ × ℕ)) (free : List (ℕ × ℕ)) (top : ℕ) : Array ℕ × ℕ := Id.run do
-  let sorted := items.qsort fun a b ↦ a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)
-  let mut base := Array.replicate (items.foldl (fun m it ↦ max m (it.1 + 1)) 0) 0
-  let mut fr : Array (ℕ × ℕ) := free.toArray
-  let mut ptr := top
-  for (id, lg) in sorted do
-    let sz := 2 ^ lg
-    let mut placed := false
-    for k in [0:fr.size] do
-      if !placed then
-        let (a, b) := fr.getD k (0, 0)
-        let a' := (a + sz - 1) / sz * sz
-        if a' + sz ≤ b then
-          base := base.set! id a'
-          -- the interval's left gap stays free, the rest shrinks
-          fr := (fr.set! k (a' + sz, b)).push (a, a')
-          placed := true
-    if !placed then
-      let a' := (ptr + sz - 1) / sz * sz
-      base := base.set! id a'
-      if a' > ptr then fr := fr.push (ptr, a')
-      ptr := a' + sz
-  return (base, ptr)
-
-/-! ## The layout with given dense intervals -/
-
-/-- A `y` item of the solver. -/
-inductive YItem where
-  /-- Committed chunk `c` of block `b`, type `τ`. -/
-  | ch (b : ℕ) (τ : Ty) (c : ℕ)
-  /-- Dense interval `k`. -/
-  | dn (k : ℕ)
-  /-- Input region `k`. -/
-  | inp (k : ℕ)
-  /-- Lane `l` of input region `k` (`LSpec.inLanes`). -/
-  | inpL (k l : ℕ)
-  /-- `BITS` table `k`'s bit columns. -/
-  | bits (k : ℕ)
-  /-- The constant `1`. -/
-  | one
-  deriving BEq, Inhabited
-
-/-- Solver statistics. -/
-structure LayStats where
-  /-- Committed words, dense (cells × limbs). -/
-  wDense : ℕ
-  /-- Committed words, padded (the committed regions' sizes). -/
-  wPad : ℕ
-  /-- Constraint rows. -/
-  rows : ℕ
-  /-- Constraint slots (padded). -/
-  slots : ℕ
-  /-- The `y` extent. -/
-  yExt : ℕ
-  /-- `log₂` of the committed region. -/
-  comLog : ℕ
-  /-- The `x` extent. -/
-  xExt : ℕ
-  /-- `log₂` of the `E` space. -/
-  e : ℕ
-  deriving Repr, Inhabited
-
-/-- **The layout of `Q` with the dense cell intervals `dints`** (sorted, disjoint `(τ, lo, hi)`). -/
-def mkLayD (Q : Program) (S : LSpec) (dints : Array (Ty × ℕ × ℕ)) : Lay × LayStats := Id.run do
-  let qb := Q.blocks.toArray
-  let nB := qb.size
-  let stK := K.psumA (qb.map fun B ↦ B.tw .K * B.size) Q.nInK
-  let stE := K.psumA (qb.map fun B ↦ B.tw .E * B.size) Q.nInE
-  -- the dense interval of a block's τ results, if any
-  let dOf (τ : Ty) (b : ℕ) : Option ℕ :=
-    let lo := if τ == .K then stK.getD b 0 else stE.getD b 0
-    (List.range dints.size).find? fun k ↦
-      let (τ', l, h) := dints.getD k (.K, 0, 0)
-      τ' == τ && decide (l ≤ lo ∧ lo < h)
-  -- per block: the writers' sources, committed slot counts, constraint ranks
-  let mut srcK : Array (List CSrc) := #[]
-  let mut srcE : Array (List CSrc) := #[]
-  let mut nComK : Array ℕ := #[]
-  let mut nComE : Array ℕ := #[]
-  let mut crs : Array (List (Option ℕ)) := #[]
-  let mut nCon : Array ℕ := #[]
-  for b in [0:nB] do
-    let B := qb.getD b default
-    let mut sK : Array CSrc := #[]
-    let mut sE : Array CSrc := #[]
-    let mut cr : Array (Option ℕ) := #[]
-    let mut nk := 0
-    let mut ne := 0
-    let mut nc := 0
-    let tp := B.tpl.toArray
-    for t in [0:tp.size] do
-      let r := tp.getD t default
-      cr := cr.push (if Row.isCon r then some nc else none)
-      if Row.isCon r then nc := nc + 1
-      match r.writes with
-      | some .K =>
-        match r.op, S.aliasOf b t with
-        | .readd .., some tg => sK := sK.push (.alias tg)
-        | _, _ =>
-          sK := sK.push (.slot nk)
-          nk := nk + 1
-      | some .E =>
-        if r.op.kind == .loadE then sE := sE.push (.load r.args)
-        else
-          sE := sE.push (.slot ne)
-          ne := ne + 1
-      | none => pure ()
-    srcK := srcK.push sK.toList
-    srcE := srcE.push sE.toList
-    nComK := nComK.push nk
-    nComE := nComE.push ne
-    crs := crs.push cr.toList
-    nCon := nCon.push nc
-  -- y items: (id, log size, isE)
-  let mut items : Array (YItem × ℕ × Bool) := #[]
-  for b in [0:nB] do
-    let B := qb.getD b default
-    let l := B.lsize
-    if (dOf .K b).isNone then
-      for (c, (_, n)) in (chunksOf (nComK.getD b 0)).zipIdx.map (fun (x, i) ↦ (i, x)) do
-        items := items.push (.ch b .K c, l + clog2 n, false)
-    if (dOf .E b).isNone then
-      for (c, (_, n)) in (chunksOf (nComE.getD b 0)).zipIdx.map (fun (x, i) ↦ (i, x)) do
-        items := items.push (.ch b .E c, l + clog2 n, true)
-  for k in [0:dints.size] do
-    let (τ, lo, hi) := dints.getD k (.K, 0, 0)
-    items := items.push (.dn k, clog2 (hi - lo), τ == .E)
-  let inK := S.inK.toArray
-  let laneOf (k : ℕ) : ℕ := S.inLanes.getD k 1
-  for k in [0:inK.size] do
-    let (lo, hi, _) := inK.getD k (0, 0, .com)
-    if laneOf k ≤ 1 then items := items.push (.inp k, clog2 (hi - lo), false)
-    else
-      for l in [0:laneOf k] do
-        items := items.push (.inpL k l, clog2 ((hi - lo) / laneOf k), false)
-  let auxW := S.auxWords.toArray
-  for k in [0:auxW.size] do
-    items := items.push (.bits k, clog2 (auxW.getD k 0), false)
-  items := items.push (.one, 0, false)
-  let virt (it : YItem) : Bool :=
-    match it with
-    | .inp k => (inK.getD k (0, 0, .com)).2.2 != .com
-    | .inpL k _ => (inK.getD k (0, 0, .com)).2.2 != .com
-    | .one => true
-    | _ => false
-  -- the E space
-  let eIdx := (List.range items.size).filter fun i ↦ (items.getD i default).2.2
-  let (ebase, eext) := packSeq (eIdx.toArray.map fun i ↦ (i, (items.getD i default).2.1, false))
-  let e := clog2 eext
-  -- the committed region `[0, 2^comLog)`: the E block (id = items.size) and the committed K items; then the
-  -- virtual items above it
-  let kIdx := (List.range items.size).filter fun i ↦ !(items.getD i default).2.2 && !virt (items.getD i default).1
-  let vIdx := (List.range items.size).filter fun i ↦ virt (items.getD i default).1
-  -- the E block at 0 (`4·2^e`); the K items first-fit into its free parts: each limb copy's tail past the E
-  -- space's extent, and the fourth quarter
-  let eTop := if eIdx.isEmpty then 0 else 4 * 2 ^ e
-  let eFree : List (ℕ × ℕ) := if eIdx.isEmpty then [] else
-    [(eext, 2 ^ e), (2 ^ e + eext, 2 * 2 ^ e), (2 * 2 ^ e + eext, 3 * 2 ^ e), (3 * 2 ^ e, 4 * 2 ^ e)]
-  let (cbaseK, cext) := packFF (kIdx.toArray.map fun i ↦ (i, (items.getD i default).2.1)) eFree eTop
-  let comLog := clog2 cext
-  let (vbase, vext) := packSeq (vIdx.toArray.map fun i ↦ (i, (items.getD i default).2.1, false))
-  let yext := 2 ^ comLog + vext
-  let eb := 0
-  -- limb-m base of item i
-  let baseOf (i m : ℕ) : ℕ :=
-    if (items.getD i default).2.2 then eb + m * 2 ^ e + ebase.getD i 0
-    else if virt (items.getD i default).1 then 2 ^ comLog + vbase.getD i 0 else cbaseK.getD i 0
-  let idOf (it : YItem) : ℕ := (List.range items.size).find? (fun i ↦ (items.getD i default).1 == it) |>.getD 0
-  -- block layouts
-  let mut blocks : Array BLay := #[]
-  let mut wPad := 0
-  let mut wDense := 0
-  for b in [0:nB] do
-    let B := qb.getD b default
-    let l := B.lsize
-    let mkCh (τ : Ty) (n : ℕ) : List RChunk :=
-      if (dOf τ b).isSome then [] else
-      (chunksOf n).zipIdx.map fun ((s0, m), c) ↦
-        let i := idOf (.ch b τ c)
-        ⟨s0, m, (List.range τ.limbs).map (baseOf i)⟩
-    let chK := mkCh .K (nComK.getD b 0)
-    let chE := mkCh .E (nComE.getD b 0)
-    wPad := wPad + (chK.map fun c ↦ c.n * 2 ^ l).sum + 3 * (chE.map fun c ↦ c.n * 2 ^ l).sum
-    wDense := wDense + (nComK.getD b 0 + 3 * nComE.getD b 0) * 2 ^ l
-    blocks := blocks.push ⟨B.dims, stK.getD b 0, stE.getD b 0, B.tw .K, B.tw .E, srcK.getD b [], srcE.getD b [],
-      chK, chE, crs.getD b []⟩
-  -- dense and input regions
-  let dense : List DReg := (List.range dints.size).map fun k ↦
-    let (τ, lo, hi) := dints.getD k (.K, 0, 0)
-    let i := idOf (.dn k)
-    ⟨τ, lo, hi - lo, (List.range τ.limbs).map (baseOf i), 1, []⟩
-  for k in [0:dints.size] do
-    let (τ, lo, hi) := dints.getD k (.K, 0, 0)
-    wPad := wPad + τ.limbs * 2 ^ clog2 (hi - lo)
-  let inp : List DReg := (List.range inK.size).map fun k ↦
-    let (lo, hi, _) := inK.getD k (0, 0, .com)
-    if laneOf k ≤ 1 then ⟨.K, lo, hi - lo, [baseOf (idOf (.inp k)) 0], 1, []⟩
-    else
-      let lb := (List.range (laneOf k)).map fun l ↦ baseOf (idOf (.inpL k l)) 0
-      ⟨.K, lo, hi - lo, [lb.headD 0], laneOf k, lb⟩
-  -- the auxiliary blocks (`BITS` rows) on their word regions
-  let aux := (S.auxOf fun k ↦ baseOf (idOf (.bits k)) 0).toArray
-  for k in [0:auxW.size] do
-    wPad := wPad + 2 ^ clog2 (auxW.getD k 0)
-    wDense := wDense + auxW.getD k 0
-  -- constraint chunks: blocks then auxiliary blocks; x items (id, log size)
-  let mut xcs : Array XChunk := #[]
-  for b in [0:nB] do
-    let l := (qb.getD b default).lsize
-    for (r0, n) in chunksOf (nCon.getD b 0) do
-      xcs := xcs.push ⟨b, l, r0, n, 0⟩
-  for k in [0:aux.size] do
-    let A := aux.getD k default
-    for (r0, n) in chunksOf A.rows.length do
-      xcs := xcs.push ⟨nB + k, A.l, r0, n, 0⟩
-  let (xbase, xext) := packSeq ((Array.range xcs.size).map fun i ↦
-    let c := xcs.getD i default
-    (i, c.l + clog2 c.n, false))
-  let xsS := ((Array.range xcs.size).map fun i ↦ { xcs.getD i default with base := xbase.getD i 0 }).qsort
-    fun a b ↦ a.base < b.base
-  -- y regions: the committed region, then the virtual items
-  let ysS := #[(⟨0, comLog, .com⟩ : YReg)] ++ (vIdx.toArray.map (fun i ↦
-    let (it, lg, _) := items.getD i default
-    (⟨2 ^ comLog + vbase.getD i 0, lg, match it with
-      | .inp k => (inK.getD k (0, 0, .com)).2.2
-      | .inpL k _ => (inK.getD k (0, 0, .com)).2.2
-      | _ => .one⟩ : YReg))).qsort fun a b ↦ a.base < b.base
-  let one := baseOf (idOf .one) 0
-  let rows := nCon.foldl (· + ·) 0 + (aux.toList.map fun A ↦ A.rows.length * 2 ^ A.l).sum
-  let slots := xsS.foldl (fun s c ↦ s + c.n * 2 ^ c.l) 0
-  (⟨Q.nInK, Q.nInE, inp, dense, blocks.toList, aux.toList, xsS.toList, one, ysS.toList, S.cst⟩,
-    ⟨wDense, wPad, rows, slots, yext, comLog, xext, e⟩)
-
-/-! ## Dense intervals to a fixpoint -/
-
-/-- The argument of entry `idx` of a template row (its operand list position), if the entry is an operand's. -/
-def entArg (r : Row) (idx : ℕ) : Option ℕ :=
-  let lm (k : ℕ) : ℕ := (r.args.getD k default).ty.limbs
-  let walk (ks : List ℕ) : Option ℕ := Id.run do
-    let mut acc := 0
-    for k in ks do
-      if idx < acc + lm k then return some k
-      acc := acc + lm k
-    return none
-  match r.op with
-  | .muladd => walk [0, 1, 2]
-  | .lin .. => walk [0, 1]
-  | .assert0 => walk [1, 0]
-  | .fixmul => walk [0, 1]
-  | _ => none
-
-/-- Whether a term's class is a poor fit (points or many sub-cubes over at least 16 iterations). -/
-def poorFit (t : CTerm) : Bool :=
-  t.l ≥ 4 && match t.cls with
-    | .point _ => true
-    | .split ps => ps.length * 8 > 2 ^ t.l
-    | _ => false
-
-/-- The cell intervals of the poorly fitted reads, extended to the whole blocks they touch. -/
-def denseInts (Q : Program) (lay : Lay) : Array (Ty × ℕ × ℕ) := Id.run do
-  let ts := K.deriveTerms Q lay
-  let qb := Q.blocks.toArray
-  let F := K.FL.ofLay Q lay
-  let mut out : Array (Ty × ℕ × ℕ) := #[]
-  for t in ts do
-    if !poorFit t then continue
-    match t.src with
-    | .row b r =>
-      let B := qb.getD b default
-      let row := B.tpl.getD r default
-      match entArg row t.idx with
-      | none => pure ()
-      | some k =>
-        let a := row.args.getD k default
-        let lo := a.base
-        let hi := a.base + dot a.strides (B.dims.map fun d ↦ 2 ^ d - 1)
-        -- whole blocks of the read's type, committed writers only (no `loadE`, no alias)
-        match F.owner a.ty lo, F.owner a.ty hi with
-        | some b1, some b2 =>
-          if b1 == b2 && lo == hi then pure () else
-          let B1 := F.bl.getD b1 default
-          let B2 := F.bl.getD b2 default
-          let allCom := (List.range (b2 + 1 - b1)).all fun i ↦
-            ((F.bl.getD (b1 + i) default).src a.ty).all fun s ↦ match s with | .slot _ => true | _ => false
-          if allCom then out := out.push (a.ty, B1.st a.ty, B2.st a.ty + B2.tw a.ty * 2 ^ B2.l)
-        | _, _ => pure ()
-    | .aux .. => pure ()
-  return out
-
-/-- Merge intervals (per type, sorted, overlapping or touching merged). -/
-def mergeInts (iv : Array (Ty × ℕ × ℕ)) : Array (Ty × ℕ × ℕ) := Id.run do
-  let mut out : Array (Ty × ℕ × ℕ) := #[]
-  for τ in [Ty.K, Ty.E] do
-    let xs := (iv.filter (·.1 == τ)).qsort fun a b ↦ a.2.1 < b.2.1 || (a.2.1 == b.2.1 && a.2.2 < b.2.2)
-    for (_, lo, hi) in xs do
-      let (τ', _, h') := out.back?.getD (.K, 0, 0)
-      if out.size > 0 && τ' == τ && lo < h' then
-        out := out.modify (out.size - 1) fun e ↦ (e.1, e.2.1, max e.2.2 hi)
-      else out := out.push (τ, lo, hi)
-  return out
-
-/-- **The layout of `Q`**: the dense intervals to a fixpoint (at most `rounds`). -/
-def mkLayR (Q : Program) (S : LSpec) (rounds : ℕ) : Lay × LayStats × Array (Ty × ℕ × ℕ) := Id.run do
-  let mut dints : Array (Ty × ℕ × ℕ) := #[]
-  let mut L := mkLayD Q S dints
-  for _ in [0:rounds] do
-    let m := mergeInts (dints ++ denseInts Q L.1)
-    if m == dints then break
-    dints := m
-    L := mkLayD Q S dints
-  return (L.1, L.2, dints)
-
-/-- **The layout of `Q`** (dense intervals to a fixpoint, at most 8 rounds). -/
-def mkLay (Q : Program) (S : LSpec) : Lay := (mkLayR Q S 8).1
-
 end Lvm.Typed
 
 namespace Lvm.Typed
 
-/-! ## The dump for the prover (B1-P) -/
-
 open Lvm.Loop
-
-/-- A cell source in the dump: `s <slot>`, `l` (a `loadE`: limb `m` is operand `m`'s `K` word), `a <first target>
-<stride>` (an alias; targets listed in full when not affine). -/
-def csrcDump : CSrc → String
-  | .slot s => s!"s {s}"
-  | .load _ => "l"
-  | .alias tg => "a " ++ " ".intercalate (tg.map toString)
-
-/-- **The layout as text** (one line per item; `LvmTypedLayout`'s formulas read it): `N nInK nInE one`, `Y base log
-src`, `I lo n bases…` (input regions), `D ty lo n bases…` (dense regions), `C lo n` (constant cells), per block
-`B b dims… | stK stE twK twE`, `SK`/`SE` its writers' sources, `HK`/`HE s0 n bases…` its chunks, `R` its constraint
-ranks, then `X blk l r0 n base` (constraint chunks) and `A k l` + `O o kind args… w` (auxiliary rows). A word of
-limb `m` of slot `s` at iteration `jf` is `bases[m] + (s − s0)·2^l + jf`; a constraint at rank `r`, iteration `jf`
-is `base + (r − r0)·2^l + jf`. -/
-def layDump (lay : Lay) : String := Id.run do
-  let ns (l : List ℕ) : String := " ".intercalate (l.map toString)
-  let ty (t : Ty) : String := if t == .K then "K" else "E"
-  let mut out : Array String := #[s!"N {lay.nInK} {lay.nInE} {lay.one}"]
-  for r in lay.yregs do
-    out := out.push s!"Y {r.base} {r.log} {repr r.src}"
-  for d in lay.inp do
-    -- B1-IX: a lane-split region (`lanes > 1`): `I lo n base0 | L lanes laneBase_0 … laneBase_{lanes−1}`
-    out := out.push (s!"I {d.lo} {d.n} {ns d.bases}" ++ if d.lanes ≤ 1 then "" else s!" | L {d.lanes} {ns d.laneBases}")
-  for d in lay.dense do
-    out := out.push s!"D {ty d.ty} {d.lo} {d.n} {ns d.bases}"
-  for c in lay.cst do
-    out := out.push s!"C {c.1} {c.2.length}"
-  for (B, b) in lay.blocks.zipIdx do
-    out := out.push s!"B {b} {ns B.dims} | {B.stK} {B.stE} {B.twK} {B.twE}"
-    out := out.push ("SK " ++ " ; ".intercalate (B.srcK.map csrcDump))
-    out := out.push ("SE " ++ " ; ".intercalate (B.srcE.map csrcDump))
-    for c in B.chK do
-      out := out.push s!"HK {c.s0} {c.n} {ns c.bases}"
-    for c in B.chE do
-      out := out.push s!"HE {c.s0} {c.n} {ns c.bases}"
-    out := out.push ("R " ++ ns (B.cr.map fun o ↦ o.getD 999999999))
-  for c in lay.xs do
-    out := out.push s!"X {c.blk} {c.l} {c.r0} {c.n} {c.base}"
-  for (A, k) in lay.aux.zipIdx do
-    out := out.push s!"A {k} {A.l} {A.rows.length}"
-    for r in A.rows do
-      for (o, a, w) in r.ops do
-        let ad := match a with
-          | .word b s => s!"w {b} {s}"
-          | .cell a => s!"c {ty a.ty} {a.base} {ns a.strides}"
-          | .one => "1"
-        out := out.push s!"O {o} {ad} {w.c₀.val} {w.c₁.val} {w.c₂.val}"
-      out := out.push "."
-  return "\n".intercalate out.toList ++ "\n"
 
 end Lvm.Typed
 
@@ -3236,7 +2053,6 @@ section ScopeLvmTyped
 -- New for lvm2 (roll 8 = B1, B1-S0 skeleton; B-DES §0.4, §2): the circuit theorem of the typed backend. The
 -- wiring relation is `Program.Holds` and `Program.Asserts` on the memory read off the words (`holds_of_wiring`,
 -- L-B); then WP-10's `Program.interp_unique` (`LvmLoopInterp`, unchanged) gives the interpreter (`typed_sound`).
-
 
 -- (GOLF2: 5 declarations that `certified` does not use moved verbatim to `LvmE2VWidthsFOff`, outside its import closure.)
 
@@ -3264,18 +2080,6 @@ open Lvm.Loop
 /-- **The mini-bus obligation** (B-DES §1.5): every `readd` instance reads its cell. -/
 def ReaddOk (Q : Program) (M : Mem) : Prop :=
   ∀ i ∈ Q.insts, ∀ lo m, i.row.op = .readd lo m → Q.RowDef M i
-
-/-- **No `E2` row** (lvm2 E2F: roll 11's programs; `LvmTypedX.holds_of_wiringX` is the theorem with `E2` rows). -/
-def NoE2 (Q : Program) : Prop := ∀ i ∈ Q.insts, ∀ f h, i.row.op ≠ .e2 f h
-
-/-- **The auxiliary (`BITS`) rows hold** (L-D's `nodeT20`): on a checked layout, with `z(one) = 1` and the wiring
-relation, row `r` of auxiliary block `k` at iteration `j` meets `A·B + D + W = 0` on its operands' values
-(`aopVal`: a free word `z(b + s·j)`, a cell of `memOf lay z`, the constant `1`). -/
-theorem auxRow_of_wiring (Q : Program) (lay : Lay) (z : ℕ → FK) (hlay : lay.Ok Q) (hone : z lay.one = 1)
-    (h : WiringRel Q lay z) {k r j : ℕ} (hk : k < lay.aux.length) (hj : j < 2 ^ (lay.aux.getD k default).l)
-    (hr : r < (lay.aux.getD k default).rows.length) :
-    ARowHolds lay z j ((lay.aux.getD k default).rows.getD r default) :=
-  lh_auxRow Q lay z hlay hone h hk hj hr
 
 -- B1-S0's statement lacked `hwf`: a `loadE` row with a missing operand reads a constant cell through `Mem.arg`
 -- but a free word through `memOf` (L-B H1 counterexample).

@@ -7,8 +7,6 @@ import Batteries.Tactic.OpenPrivate
 
 section ScopePackedBEEPSequence
 
-
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Balanced Adaptive Adaptive.DensePruning
 open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir LeanVM.Parameters Finset
@@ -132,7 +130,6 @@ end ScopePackedBEEPSequence
 
 section ScopePackedMaskCert
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced RowFold Adaptive.DensePruning
@@ -187,23 +184,6 @@ theorem probe_resources (setup : Fin 3 → XIR) (finish : XIR)
     specialize hc t
     norm_num [domainSize,Rows.quota,Recovery.quota,terms,Recovery.degree] at a b c
     omega
-
-theorem certificate_of_masks (setup : Fin 3 → XIR) (finish : XIR)
-    (hs : ∀ i, SafeStage (setup i)) (ho : ∀ i, hasOut (setup i) = false)
-    (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
-    (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 250000000000000 + 309*t)
-    (off : Log → Prop)
-    (small : ∀ (G : OProg (Digest × Proof)) (n : Nat), (∀ H, (G.queries H).length ≤ n) → n ≤ logCap →
-      prob (fun _ L => off L) G [] ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 141)
-    (p : Digest → Plans) (sep : ∀ vk u i, Future.Separate (p vk u i))
-    (hex : ∀ vk u i L q, (p vk u i).excess L q = 0)
-    (recover : ∀ vk, MaskRecovery off (indexed (ingest setup) finish) (p vk) vk) :
-    CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) := by
-  obtain ⟨ok,size⟩ := probe_resources setup finish hs ho hf hout hz hc
-  exact certificate_of_ks _ ok size fun vk =>
-    mask_ks (load_budget small) _ vk (Plans.law (p vk) (sep vk) (hex vk)) (recover vk).extract
 
 end Packed674.Machine
 
@@ -267,8 +247,6 @@ end ScopePackedMaskOutside
 
 section ScopePackedExtSlice
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.Balanced LeanVM.Parameters
 set_option maxRecDepth 7000
@@ -314,8 +292,6 @@ end ScopePackedExtSlice
 
 section ScopePackedRaggedPositions
 
-
-
 namespace Packed674.Binding
 open RecursionFast Lvm.Bip Lvm6.Params17BS Layer Finset
 open scoped Classical
@@ -325,7 +301,6 @@ set_option maxHeartbeats 550000
 set_option maxRecDepth 7000
 
 variable {l : Layer} {i p : Nat} {q : ByteArray} {L : Log} {a root : Digest}
-
 
 def slot (l : Layer) (p : Nat) := if p < l.deep then l.leaf p else 2*l.leaf p
 
@@ -390,8 +365,6 @@ end Packed674.Binding
 end ScopePackedRaggedPositions
 
 section ScopePackedBEEPBatch
-
-
 
 -- The scalar unbatching argument is from #901 BalancedProof2.
 namespace Lvm6.Balanced.Adaptive
@@ -490,7 +463,6 @@ end ScopePackedBEEPBatch
 
 section ScopePackedBEEPForward
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Balanced Adaptive Adaptive.DensePruning
 open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir LeanVM.Parameters Finset
@@ -582,7 +554,6 @@ end ScopePackedBEEPForward
 
 section ScopePackedBEEPSqueeze
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6.Balanced Adaptive
 open Machine.Future
@@ -600,12 +571,6 @@ def squeezeStep (_ : Nat) (ws : Array FE2) : Wire.Read (ForInStep (Array FE2)) :
 
 def consDraw {n : Nat} (d : Digest) (x : Draw n) : Draw (n+1) :=
   Fin.cons (α := fun _ => Digest) d x
-
-theorem record_cons {n : Nat} {q : ByteArray} {d : Digest} {x : Draw n}
-    (mem : (q,d) ∈ L) (rest : Recorded L (digestBytes d) x) :
-    Recorded L q (consDraw d x) := by
-  rw [Recorded,consDraw,Fin.cons_zero,Fin.tail_cons]
-  exact ⟨mem,rest⟩
 
 def val (d : Digest) := readE ⟨d.toArray⟩ 0
 
@@ -674,9 +639,6 @@ end ScopePackedBEEPSqueeze
 
 section ScopePackedExtJoin
 
-
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced
@@ -711,41 +673,11 @@ theorem rebuild_static (l : Fin 3) (t : Nat) :
 
 def stagedSetup (prepare : Fin 3 → XIR) (k : Fin 3) := XIR.seq (prepare k) (rebuild k)
 
-theorem staged_resources (prepare : Fin 3 → XIR)
-    (safe : ∀ i, SafeStage (prepare i)) (quiet : ∀ i, hasOut (prepare i) = false)
-    (size : sizeIR (prepare 0) + sizeIR (prepare 1) + sizeIR (prepare 2) ≤ 235000)
-    (steps : ∀ t, cost (prepare 0) t + cost (prepare 1) t + cost (prepare 2) t ≤ 240000000000000 + 309*t) :
-    TerminalOk (indexed (ingest (stagedSetup prepare)) finish) ∧
-    sizeIR (indexed (ingest (stagedSetup prepare)) finish) ≤ 793000 := by
-  apply probe_resources
-  · exact fun i => (safe i).seq (rebuild_static i 0).1
-  · intro i
-    simp only [stagedSetup,hasOut,quiet,(rebuild_static i 0).2.1,Bool.or_self]
-  · exact (finish_static 0).1
-  · exact fun t => (finish_static t).2.1
-  · have := (rebuild_static 0 0).2.2.1
-    have := (rebuild_static 1 0).2.2.1
-    have := (rebuild_static 2 0).2.2.1
-    have := (finish_static 0).2.2.1
-    simp only [stagedSetup,sizeIR]
-    omega
-  · intro t
-    have := (rebuild_static 0 t).2.2.2
-    have := (rebuild_static 1 t).2.2.2
-    have := (rebuild_static 2 t).2.2.2
-    have := (finish_static t).2.2.2
-    specialize steps t
-    simp only [stagedSetup,cost]
-    omega
-
 end Packed674.Machine
 
 end ScopePackedExtJoin
 
 section ScopePackedSchedule
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Finset Lvm6 Lvm6.Balanced PackedTable Table
@@ -845,7 +777,6 @@ end ScopePackedSchedule
 
 section ScopePackedRaggedCount
 
-
 namespace Packed674.Binding
 open RecursionFast Lvm.Bip Lvm6.Params17BS Layer Finset
 open scoped Classical
@@ -855,7 +786,6 @@ set_option maxHeartbeats 550000
 set_option maxRecDepth 7000
 
 variable {l : Layer} {i p : Nat} {q : ByteArray} {L : Log} {a root : Digest}
-
 
 theorem exceptions_le_truncHitWeight (l : Layer) (top : ¬ragBadTop28 L) :
     (exceptions l L).card ≤ truncHitWeight l.idx L := by
@@ -910,8 +840,6 @@ end Packed674.Binding
 end ScopePackedRaggedCount
 
 section ScopePackedBEEPMix
-
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Balanced Adaptive Adaptive.DensePruning
@@ -988,7 +916,6 @@ end ScopePackedBEEPMix
 
 section ScopePackedBEEPData
 
-
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS LeanVM.Parameters Lvm6.Balanced Adaptive
 open Machine.Future
@@ -1062,10 +989,8 @@ end ScopePackedBEEPData
 
 section ScopePackedHistory
 
-
 open private Lvm6.UnifiedPot.digestBytes_eq_toQ from Lvm6UnifiedPot
 open private Lvm6.UnifiedPot.toQ_append_inj from Lvm6UnifiedPot
-open private Lvm6.Inner4Ary.Whir4Ext.win_digestBytes_append from Lvm6Inner4Whir4Ext
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.V Lvm6.UnifiedPot
@@ -1147,7 +1072,7 @@ theorem prior_index (clean : ¬FullBad L) (i : Nat) (hi : i < L.length)
     rw [eq,h]
     exact ⟨size,0,mem_refOffsets_zero _,by
       rw [ByteArray.size_append,show (digestBytes d).size = 32 from d.size_toArray]; omega,
-      (Lvm6.Inner4Ary.Whir4Ext.win_digestBytes_append _ _).symm⟩
+      (Lvm6.Inner4Ary.Whir4Ext.Transcript.win_digestBytes_append _ _).symm⟩
   exact ⟨j,earlier,h⟩
 
 theorem History.earlier (clean : ¬FullBad L) (h : History L q t)
@@ -1170,7 +1095,6 @@ end Packed674.Machine
 end ScopePackedHistory
 
 section ScopePackedRecoverBEEP
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -1233,7 +1157,6 @@ end ScopePackedRecoverBEEP
 
 section ScopePackedRaggedCanonical
 
-
 namespace Packed674.Binding
 open RecursionFast Lvm.Bip Lvm6.Params17BS Layer Finset
 open scoped Classical
@@ -1243,7 +1166,6 @@ set_option maxHeartbeats 550000
 set_option maxRecDepth 7000
 
 variable {l : Layer} {i p : Nat} {q : ByteArray} {L : Log} {a root : Digest}
-
 
 theorem unique_path (clean : ¬Lvm.FS.FullBad L) (hp : p < l.count)
     (miss : p ∉ exceptions l L) (root : Digest) : l.Unambiguous L root p := by
@@ -1278,8 +1200,6 @@ end Packed674.Binding
 end ScopePackedRaggedCanonical
 
 section ScopePackedBEEPRecode
-
-
 
 -- Normalized coefficient linearity and low recoding, adapted from #901 BalancedProof4.
 namespace Packed674.BEEP
@@ -1383,8 +1303,6 @@ end Packed674.BEEP
 end ScopePackedBEEPRecode
 
 section ScopePackedBEEPSwitch
-
-
 
 namespace Packed674.BEEP
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Balanced Adaptive Adaptive.DensePruning

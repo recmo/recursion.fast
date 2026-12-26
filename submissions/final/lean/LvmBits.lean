@@ -6,8 +6,6 @@ section BroadLvmFieldKCorrect
 -- renamed `FR.B64` → `Lvm.FK`; the `beta`/`mulBeta` lemmas dropped. FR's file is a copy of spartan-srom's
 -- `SpartanSromFieldBaseCorrect.lean` with the product proved through `P_clmul64`.
 
-
-
 /-!
 # `FK` agrees with CompPoly's `BF64`
 
@@ -88,19 +86,8 @@ private theorem toPoly_mul_X_pow (x : BitVec 64) (k : ℕ) (hk : k ≤ 64) :
     simp [h64, this, e, show k ≤ n by (clear * - hk h64; omega)]
   · by_cases hkn : k ≤ n <;> simp [h64, hkn, show n < 64 by (clear * - h64; omega)]
 
-/-- The low bit splits off a word: `a = x * (a >>> 1) + (a &&& 1)`. -/
-private theorem toPoly_split_low (a : BitVec 64) :
-    toPoly a = toPoly (a >>> 1) * X + toPoly (a &&& 1#64) := by
-  ext n
-  rcases n with _ | n
-  · simp [coeff_toPoly]
-  · simp [coeff_toPoly, BitVec.getLsbD_and, BitVec.getLsbD_one, coeff_mul_X,
-      BitVec.getLsbD_ushiftRight, Nat.add_comm 1 n]
-
 theorem P_xor (x y : UInt64) : P (x ^^^ y) = P x + P y := by
   simp [P, toPoly_xor]
-
-private theorem P_zero : P 0 = 0 := toPoly_zero_eq_zero
 
 /-- `mk_reduce`'s closing identity over any ring of characteristic two (checked once here: `linear_combination`
 in `(ZMod 2)[X]` cost the kernel 0.3 s). -/
@@ -137,72 +124,6 @@ theorem P_shiftLeft (x : UInt64) (k : ℕ) (hk : k ≤ 64) {s r : UInt64}
   have h := toPoly_mul_X_pow x.toBitVec k hk
   simp only [P, hs, hr]
   exact fk_ids.2.2 _ _ _ h
-
-/-- The mask `0 - (a &&& 1)` selects `x` exactly when bit `0` of `a` is set. -/
-private theorem and_mask (a x : UInt64) :
-    x &&& (0 - (a &&& 1)) = if a.toBitVec.getLsbD 0 then x else 0 := by
-  have h : a &&& 1 = if a.toBitVec.getLsbD 0 then 1 else 0 := by
-    apply UInt64.toBitVec_inj.mp
-    apply BitVec.eq_of_getLsbD_eq
-    rintro (_ | i) hi <;> split_ifs <;> simp_all
-  rw [h]
-  split_ifs <;> simp
-
-/-! ## The product loop -/
-
-/-- The polynomial a product state stands for: the accumulator plus what is left to add. -/
-private noncomputable def Φ (s : MulState) : (ZMod 2)[X] :=
-  P s.lo + X ^ 64 * P s.hi + P s.a * (P s.bl + X ^ 64 * P s.bh)
-
-/-- The bounds that keep the shifted multiplicand inside 128 bits: `r` bits of `a` are left. -/
-private def Good (r : ℕ) (s : MulState) : Prop := s.a.toNat < 2 ^ r ∧ s.bh.toNat < 2 ^ (64 - r)
-
-/-- One step keeps the denoted polynomial, provided the top bit of `bh` is clear. -/
-private theorem mulStep_inv (s : MulState) (h : s.bh.toNat < 2 ^ 63) :
-    Φ (mulStep s) = Φ s := by
-  have hbh : s.bh >>> 63 = 0 := by
-    apply UInt64.toNat_inj.mp
-    simp only [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
-    simpa using h
-  have e1 := P_shiftLeft s.bl 1 (by norm_num) (s := 1) (r := 63) (by simp) (by simp)
-  have e2 := P_shiftLeft s.bh 1 (by norm_num) (s := 1) (r := 63) (by simp) (by simp)
-  have hand : s.a.toBitVec &&& 1#64 = if s.a.toBitVec.getLsbD 0 then 1#64 else 0#64 := by
-    apply BitVec.eq_of_getLsbD_eq
-    intro i hi
-    rcases i with _ | i
-    · split_ifs with h <;> simp_all [BitVec.getLsbD_eq_getElem]
-    · split_ifs <;> simp
-  have ea : P s.a = P (s.a >>> 1) * X + if s.a.toBitVec.getLsbD 0 then 1 else 0 := by
-    have h1 : toPoly (1#64) = 1 := toPoly_one_eq_one (by norm_num)
-    have hA : (s.a >>> 1).toBitVec = s.a.toBitVec >>> 1 := by simp
-    simp only [P, hA]
-    rw [toPoly_split_low s.a.toBitVec, hand]
-    split_ifs <;> simp [h1, toPoly_zero_eq_zero]
-  simp only [Φ, mulStep, P_xor, and_mask, hbh, P_zero, mul_zero, sub_zero] at e2 ⊢
-  rw [e1, e2, ea]
-  split_ifs <;> (try simp only [P_zero]) <;> ring
-
-/-- One step uses up one bit of `a` and keeps the multiplicand inside 128 bits. -/
-private theorem mulStep_good {r : ℕ} {s : MulState} (h : Good (r + 1) s) (hr : r < 64) :
-    Good r (mulStep s) ∧ Φ (mulStep s) = Φ s := by
-  obtain ⟨ha, hb⟩ := h
-  have hb63 : s.bh.toNat < 2 ^ 63 :=
-    lt_of_lt_of_le hb (Nat.pow_le_pow_right (by norm_num) (by (clear * - hr; omega)))
-  refine ⟨⟨?_, ?_⟩, mulStep_inv s hb63⟩
-  · simp only [mulStep, UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
-    rw [Nat.div_lt_iff_lt_mul (by norm_num)]
-    simpa [pow_succ] using ha
-  · simp only [mulStep, UInt64.toNat_xor, UInt64.toNat_shiftLeft, UInt64.toNat_shiftRight,
-      Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
-    refine Nat.xor_lt_two_pow ?_ ?_
-    · refine lt_of_le_of_lt (Nat.mod_le _ _) ?_
-      have : 64 - r = (64 - (r + 1)) + 1 := by (clear * - hr; omega)
-      rw [this, pow_succ]
-      simpa using hb
-    · have : s.bl.toNat / 2 ^ 63 < 2 := by
-        rw [Nat.div_lt_iff_lt_mul (by norm_num)]; exact s.bl.toNat_lt
-      exact lt_of_lt_of_le this
-        (by simpa using Nat.pow_le_pow_right (n := 2) (by norm_num) (show 1 ≤ 64 - r by (clear * - hr; omega)))
 
 /-! ## The reduction -/
 
@@ -260,32 +181,6 @@ theorem mk_reduce (lo hi : UInt64) : Q (reduce lo hi) = AdjoinRoot.mk BF64.baseP
   generalize P hi = h
   generalize (X : (ZMod 2)[X]) = x at hb ⊢
   exact fk_mk x l h a b c hb
-
-/-! ## The product -/
-
-/-- `n` rounds of the loop compute the class of the polynomial the start state stands for. -/
-private theorem mulLoop_spec (n : ℕ) (a bl bh lo hi : UInt64) (hn : 4 * n ≤ 64)
-    (h : Good (4 * n) ⟨a, bl, bh, lo, hi⟩) :
-    Q (mulLoop n a bl bh lo hi) = AdjoinRoot.mk BF64.basePoly (Φ ⟨a, bl, bh, lo, hi⟩) := by
-  induction n generalizing a bl bh lo hi with
-  | zero =>
-    have ha : a = 0 := UInt64.toNat_inj.mp (by simpa [Good] using h.1)
-    simp [mulLoop, mk_reduce, Φ, ha, P_zero]
-  | succ n ih =>
-    rw [show 4 * (n + 1) = 4 * n + 3 + 1 by ring] at h
-    obtain ⟨g1, e1⟩ := mulStep_good h (by (clear * - hn; omega))
-    obtain ⟨g2, e2⟩ := mulStep_good g1 (by (clear * - hn; omega))
-    obtain ⟨g3, e3⟩ := mulStep_good g2 (by (clear * - hn; omega))
-    obtain ⟨g4, e4⟩ := mulStep_good g3 (by (clear * - hn; omega))
-    rw [mulLoop]
-    set s4 := mulStep (mulStep (mulStep (mulStep ⟨a, bl, bh, lo, hi⟩)))
-    exact (ih s4.a s4.bl s4.bh s4.lo s4.hi (by (clear * - hn; omega)) g4).trans
-      (congrArg _ (e4.trans (e3.trans (e2.trans e1))))
-
-/-- The class of v3's loop product is the product of the classes. -/
-private theorem Q_mulLoop (a b : FK) : Q (mulLoop 16 a.val b.val 0 0 0) = Q a.val * Q b.val := by
-  rw [mulLoop_spec 16 _ _ _ _ _ (by norm_num) ⟨a.val.toNat_lt, by simp⟩, ← map_mul]
-  simp [Φ, P_zero]
 
 /-! ## The product of words below `2^32` (`clmul32`)
 
@@ -345,7 +240,6 @@ private theorem testBit_eval_two_sparse (n : ℕ) : ∀ (D : ℕ[X]) (t : ℕ), 
     · rw [ih (n - 4) (by (clear * - hn ht hlt; omega)) D4 0 (fun k => by rw [c4]; exact hb _)
         (fun k hk => by rw [c4] at hk; have := hs _ hk; (clear * - ht this; omega)) (by (clear * - hn ht hlt; omega)), c4,
         Nat.sub_add_cancel (by (clear * - hn ht hlt; omega))]
-
 
 /-- The `ℕ`-polynomial of the bits of `u` below `2^64`. -/
 private noncomputable def bpN (u : ℕ) : ℕ[X] :=
@@ -420,7 +314,6 @@ private theorem testBit_mul_holes {u v r s : ℕ} (hu : Holes u r) (hv : Holes v
     (fun k => lt_of_le_of_lt (coeff_holes_le (v := v) hu hr k) (by norm_num))
     (fun k hk => (support_holes hu hv hk).1) hn
 
-
 /-- The bits of a constant below `2^k`, from its bits below `k`. -/
 private theorem testBit_const {m k : ℕ} {p : ℕ → Bool} (hm : m < 2 ^ k)
     (h : ∀ i < k, m.testBit i = p i) (hp : ∀ i, k ≤ i → p i = false) (i : ℕ) :
@@ -447,7 +340,6 @@ private theorem holes_maskIn (u : ℕ) {r : ℕ} (hr : r < 4) : Holes (u &&& mas
   intro i hi
   rw [Nat.testBit_and, testBit_maskIn hr, Bool.and_eq_true, decide_eq_true_eq] at hi
   exact hi.2
-
 
 private theorem testBit_lt_of_lt {x k : ℕ} (hx : x < 2 ^ k) {i : ℕ} (hi : k ≤ i) :
     x.testBit i = false :=
@@ -565,8 +457,6 @@ private theorem testBit_clmul32 {x y : UInt64} (hx : x.toNat < 2 ^ 32) (hy : y.t
       Bool.false_or, Bool.or_false] <;>
     refine z_bit hx hy h ?_ ?_ ?_ ?_ <;> rfl
 
-
-
 private theorem P_eq_map (w : UInt64) : P w = (bpN w.toNat).map (Nat.castRingHom (ZMod 2)) := by
   ext n
   rw [coeff_map, coeff_bpN, P, coeff_toPoly]
@@ -643,18 +533,10 @@ theorem Q_mul (a b : FK) : Q (a * b).val = Q a.val * Q b.val := by
   generalize P b.val = B
   rw [map_mul]
 
-/-- **The product is v3's shift-and-add loop's** (the verifier's arithmetic is unchanged). -/
-theorem mul_eq_mulLoop (a b : FK) : a * b = ⟨mulLoop 16 a.val b.val 0 0 0⟩ := by
-  apply toBF64_injective
-  apply BF64.toQuot_injective
-  rw [toQuot_toBF64, toQuot_toBF64, Q_mul, Q_mulLoop]
-
 /-- **Multiplication is `BF64`'s.** -/
 @[simp] theorem toBF64_mul (a b : FK) : toBF64 (a * b) = toBF64 a * toBF64 b := by
   apply BF64.toQuot_injective
   rw [BF64.toQuot_mul, toQuot_toBF64, toQuot_toBF64, toQuot_toBF64, Q_mul]
-
-/-! ## Squaring -/
 
 /-! ### `spread`, one mask-and-shift step at a time
 
@@ -920,38 +802,12 @@ def ringEquivBF64 : FK ≃+* BF64 where
   map_mul' := toBF64_mul
   map_add' := toBF64_add
 
-@[simp] theorem ringEquivBF64_apply (a : FK) : ringEquivBF64 a = toBF64 a := rfl
-
-@[simp] theorem toBF64_div (a b : FK) : toBF64 (a / b) = toBF64 a / toBF64 b := by
-  change toBF64 (a * b⁻¹) = _
-  rw [toBF64_mul, toBF64_inv, div_eq_mul_inv]
-
 instance : CharP FK 2 where
   cast_eq_zero_iff n := by
     rw [← toBF64_inj, toBF64_natCast, toBF64_zero]
     exact CharP.cast_eq_zero_iff BF64 2 n
 
-/-! ## Cardinality -/
-
-instance : Finite FK := Finite.of_equiv BF64 equivBF64.symm
-
-/-- `FK` has `2 ^ 64` elements. -/
-theorem nat_card_FK : Nat.card FK = 2 ^ 64 := by
-  rw [Nat.card_congr equivBF64, BF64.nat_card_bf64]
-
-/-- An enumeration of `FK`, for statements that need one. It is noncomputable on purpose: a
-computable enumeration of `2 ^ 64` elements would be a closed term built at program start. -/
-noncomputable instance : Fintype FK := Fintype.ofFinite FK
-
-/-- Every enumeration of `FK` has `2 ^ 64` elements. -/
-theorem card_FK [Fintype FK] : Fintype.card FK = 2 ^ 64 := by
-  rw [← Nat.card_eq_fintype_card, nat_card_FK]
-
 /-! ## Word access, Frobenius powers and the conjugates of `x` -/
-
-@[simp] theorem toUInt64_ofUInt64 (w : UInt64) : (ofUInt64 w).toUInt64 = w := rfl
-
-@[simp] theorem ofUInt64_toUInt64 (a : FK) : ofUInt64 a.toUInt64 = a := rfl
 
 theorem sq_eq_mul (a : FK) : sq a = a * a := toBF64_injective (by rw [toBF64_sq, toBF64_mul])
 
@@ -1063,47 +919,6 @@ theorem eq_iff_toNat {a b : FK} : a = b ↔ a.val.toNat = b.val.toNat := by
 
 theorem mul_self_toNat (a : FK) : (a * a).val.toNat = sqN a.val.toNat := by rw [← sq_eq_mul, sq_toNat]
 
-/-- No two entries are equal (by `Nat.beq`, for kernel checks). -/
-def natDistinct : List ℕ → Bool
-  | [] => true
-  | a :: l => l.all (fun b => !Nat.beq a b) && natDistinct l
-
-theorem nodup_of_natDistinct : ∀ {l : List ℕ}, natDistinct l = true → l.Nodup
-  | [], _ => List.nodup_nil
-  | a :: l, h => by
-    rw [natDistinct, Bool.and_eq_true, List.all_eq_true] at h
-    refine List.nodup_cons.2 ⟨fun ha => ?_, nodup_of_natDistinct h.2⟩
-    have := h.1 a ha
-    simp [Nat.beq_refl] at this
-
-/-- **The 64 conjugates `x^(2^k)`, `k < 64`, of the generator over `GF(2)` are distinct.**
-Kernel-decided on the words as natural numbers (`frob_toNat`, `natDistinct`). -/
-theorem conj_distinct : ((List.range 64).map (fun k => x ^ (2 ^ k))).Nodup := by
-  have h : (fun k => x ^ (2 ^ k)) = (fun k => frob k x) := funext fun k => (frob_eq_pow k x).symm
-  rw [h]
-  refine List.Nodup.of_map (fun a : FK => a.val.toNat) ?_
-  rw [List.map_map]
-  have e : ((fun a : FK => a.val.toNat) ∘ fun k => frob k x) = fun k => frobN k 2 :=
-    funext fun k => frob_toNat k x
-  rw [e]
-  exact nodup_of_natDistinct (by decide +kernel)
-
-/-- The power `x ^ i`, `i < 64`, is the word with only bit `i` set (no reduction below degree
-64). Proved through the polynomial, not by evaluation, so its kernel check is cheap. -/
-theorem x_pow_word (i : Fin 64) : x ^ (i : ℕ) = ⟨(1 : UInt64) <<< i.val.toUInt64⟩ := by
-  apply toBF64_injective
-  apply BF64.toQuot_injective
-  rw [toBF64_npow, BF64.toQuot_npow, toQuot_toBF64, toQuot_toBF64]
-  have h1 : ((1 : UInt64) <<< i.val.toUInt64).toBitVec = ((1 <<< i.val : ℕ) : BitVec 64) := by
-    have := i.isLt
-    apply BitVec.eq_of_toNat_eq
-    simp [Nat.mod_eq_of_lt i.isLt, Nat.toUInt64, Nat.shiftLeft_eq]
-  have h2 : x.val.toBitVec = ((1 <<< 1 : ℕ) : BitVec 64) := by decide
-  show AdjoinRoot.mk BF64.basePoly (toPoly x.val.toBitVec) ^ (i : ℕ) =
-    AdjoinRoot.mk BF64.basePoly (toPoly ((1 : UInt64) <<< i.val.toUInt64).toBitVec)
-  rw [h1, h2, toPoly_one_shiftLeft (w := 64) _ i.isLt,
-    toPoly_one_shiftLeft (w := 64) 1 (by norm_num), pow_one, map_pow]
-
 /-! ## Bytes -/
 
 /-- The encoding is the eight little-endian bytes of the word. -/
@@ -1111,14 +926,6 @@ theorem toBytes_toList (a : FK) : (toBytes a).toList = CompPoly.Bytes.toListLE 8
   simp [toBytes, CompPoly.Bytes.toListLE]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> apply UInt8.toNat_inj.mp <;>
     simp [UInt64.toNat_shiftRight, Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul]
-
-/-- **The encoding is CompPoly's `ByteCodec BF64` encoding.** -/
-theorem toBytes_eq (a : FK) :
-    (toBytes a).toList = (CompPoly.ByteCodec.toBytes (toBF64 a)).toList := by
-  rw [toBytes_toList]
-  change _ = CompPoly.Bytes.toListLE (CompPoly.ByteCodec.width BF64) a.val.toBitVec.toNat
-  rw [BF64.byteCodec_width]
-  rfl
 
 /-- The decoding reads the little-endian natural of the bytes. -/
 theorem ofBytes_toNat (v : Vector UInt8 8) : (ofBytes v).val.toNat = CompPoly.Bytes.ofVecLE v := by
@@ -1134,16 +941,6 @@ theorem ofBytes_toNat (v : Vector UInt8 8) : (ofBytes v).val.toNat = CompPoly.By
     have := b4.toNat_lt; have := b5.toNat_lt; have := b6.toNat_lt; have := b7.toNat_lt
     omega
 
-/-- **The decoding is CompPoly's** (`CanonicalNat.ofBytesModOrder`, the total decoder; on
-eight bytes it never reduces). -/
-theorem ofBytes_eq (v : Vector UInt8 8) :
-    toBF64 (ofBytes v) = CompPoly.CanonicalNat.ofBytesModOrder v := by
-  apply BF64.ext
-  change (ofBytes v).val.toBitVec = BitVec.ofNat 64 (CompPoly.Bytes.ofVecLE v)
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_ofNat, ← ofBytes_toNat]
-  simp [Nat.mod_eq_of_lt (ofBytes v).val.toNat_lt]
-
 /-- Decoding inverts encoding. -/
 @[simp] theorem ofBytes_toBytes (a : FK) : ofBytes (toBytes a) = a := by
   have h : (ofBytes (toBytes a)).val.toNat = a.val.toNat := by
@@ -1151,12 +948,6 @@ theorem ofBytes_eq (v : Vector UInt8 8) :
       CompPoly.Bytes.ofListLE_toListLE_of_lt (by simpa using a.val.toNat_lt)]
   cases a
   exact congrArg FK.mk (UInt64.toNat_inj.mp h)
-
-/-- Encoding inverts decoding: every eight-byte string is the encoding of one element. -/
-@[simp] theorem toBytes_ofBytes (v : Vector UInt8 8) : toBytes (ofBytes v) = v := by
-  apply Vector.toList_inj.mp
-  rw [toBytes_toList, ofBytes_toNat, CompPoly.Bytes.ofVecLE]
-  simpa using CompPoly.Bytes.toListLE_ofListLE v.toList
 
 end Lvm.FK
 end BroadLvmFieldKCorrect
@@ -1205,9 +996,6 @@ theorem ubit_xor (a b : UInt64) (i : Nat) : ubit (a ^^^ b) i = (ubit a i ^^ ubit
   simp [ubit]
 
 theorem ubit_and (a b : UInt64) (i : Nat) : ubit (a &&& b) i = (ubit a i && ubit b i) := by
-  simp [ubit]
-
-theorem ubit_or (a b : UInt64) (i : Nat) : ubit (a ||| b) i = (ubit a i || ubit b i) := by
   simp [ubit]
 
 theorem ubit_zero (i : Nat) : ubit 0 i = false := by simp [ubit]
@@ -1359,13 +1147,6 @@ def BOut.Valid : BOut → Prop
   | .bit z => z < 64
   | .fld z m d => z < 64 ∧ 1 ≤ m ∧ m + d ≤ 64
 
-/-- The bit an output's bit `i` comes from (meaningful when `BOut.hit`). -/
-def BOut.src : BOut → Nat → Nat
-  | .shl k, i => i - k
-  | .shr k, i => i + k
-  | .bit z, i => i + z
-  | .fld z _ d, i => i + z - d
-
 /-- Where bit `z` of the word lands in the output, and whether it lands. -/
 def BOut.dst : BOut → Nat → Nat
   | .shl k, z => z + k
@@ -1393,9 +1174,6 @@ structure Row where
 
 /-- The weight of bit `z` in the word: `x^z`, as a word. -/
 def wt (z : Nat) : FK := ⟨(1 : UInt64) <<< z.toUInt64⟩
-
-theorem wt_eq_pow {z : Nat} (hz : z < 64) : wt z = FK.x ^ z :=
-  (FK.x_pow_word ⟨z, hz⟩).symm
 
 /-- **The row's constraints** (degree 2): Boolean bits, and the word is their weighted sum. -/
 def Row.Constraints (r : Row) : Prop :=

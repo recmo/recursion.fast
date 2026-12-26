@@ -27,9 +27,6 @@ theorem triple_count (bits : Nat) (L : Log) (a : Finset (Block 0 L)) (b : Finset
 
 def markedSet (l : Fin 3) : Finset (Block l []) := univ.filter fun a => MarkedFamily (iid l a)
 def repeatedSet (l : Fin 3) : Finset (Block l []) := univ.filter fun a => Repeats 16 (iid l a)
-def markedAny := three [] (markedSet 0) (markedSet 1) (markedSet 2)
-def repeatedAny := three [] (repeatedSet 0) (repeatedSet 1) (repeatedSet 2)
-
 private theorem add_joint {m r t n : Nat} (a : m * 2^256 ≤ 3*n) (b : r * 2^288 ≤ 3*n)
     (h : t ≤ m+r) : t * 2^288 ≤ (3 * 2^32 + 3) * n := by
   refine (Nat.mul_le_mul_right _ h).trans ?_

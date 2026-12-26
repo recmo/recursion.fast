@@ -72,12 +72,6 @@ theorem hasOut_cpsIR : ∀ tab, hasOut (cpsIR tab) = false
     rcases e with ⟨b, _, _⟩
     cases b <;> simp [cpsIR, cp1IR, hasOut, hasOut_cpsIR es]
 
-theorem outs_cpsIR (t : ℕ) : ∀ tab, outs (cpsIR tab) t = 0
-  | [] => rfl
-  | e :: es => by
-    rcases e with ⟨b, _, _⟩
-    cases b <;> simp [cpsIR, cp1IR, outs, outs_cpsIR t es]
-
 theorem cost_cp1IR (e : Bool × ℕ × ℕ) (t : ℕ) : cost (cp1IR e) t = cost (cp1IR (false, 0, 0)) 0 := by
   rcases e with ⟨b, _, _⟩; cases b <;> rfl
 
@@ -207,7 +201,6 @@ def cpOf : Src → ℕ → List (Bool × ℕ × ℕ)
   | .smp p, dst => [(true, ansB + 4 * p, dst), (true, ansB + 4 * p + 1, dst + 1)]
   | .rd off _, dst => [(false, 5 + off / 8, dst), (false, 5 + off / 8 + 1, dst + 1)]
   | _, _ => []
-
 
 /-- `getD` past a prefix is `getD` of the `drop`. -/
 theorem getD_eq_getD_drop {α : Type*} (l : List α) (d : α) {n i : ℕ} (h : n ≤ i) :
@@ -373,57 +366,11 @@ theorem nodup_of_sortedLt : ∀ {l : List ℕ}, sortedLt l = true → l.Nodup
 
 /-! ## The request geometry -/
 
-/-- **The fill's request geometry** at a shape. -/
-structure FillGeo where
-  /-- Level `i`'s fold rounds. -/
-  rnd : ℕ → ℕ
-  /-- Tail `i`'s events. -/
-  tl : ℕ → ℕ
-  /-- The final polynomial's scalars. -/
-  nFin : ℕ
-  /-- The opening's first event in the history. -/
-  N : ℕ
-
-/-- Level `i`'s first event in the opening's log. -/
-def FillGeo.base (fg : FillGeo) : ℕ → ℕ
-  | 0 => 0
-  | i + 1 => fg.base i + 7 * fg.rnd i + fg.tl i
-
-/-- **The requests** `(event index, cell)`, the cells `ch i k` (challenge pairs), `hi i` (high parts), `s` (final
-scalars). -/
-def reqsOf (fg : FillGeo) (ch : ℕ → ℕ → ℕ) (hi : ℕ → ℕ) (s : ℕ) : List (ℕ × ℕ) :=
-  ((List.range 5).flatMap fun i ↦ (List.range (fg.rnd i)).flatMap fun k ↦
-    [(fg.N + fg.base i + 7 * k + 5, ch i k), (fg.N + fg.base i + 7 * k + 6, ch i k + 2)]) ++
-  ((List.range 4).flatMap fun i ↦ (List.range (fg.rnd i)).map fun k ↦
-    (fg.N + fg.base i + 7 * fg.rnd i + k, hi i + 2 * k)) ++
-  ((List.range fg.nFin).map fun k ↦ (fg.N + fg.base 4 + 7 * fg.rnd 4 + k, s + 2 * k))
-
-/-- **The copies** of the requests from the sources `srcs`. -/
-def fillTabOf (srcs : List Src) (fg : FillGeo) (ch : ℕ → ℕ → ℕ) (hi : ℕ → ℕ) (s : ℕ) : List (Bool × ℕ × ℕ) :=
-  (reqsOf fg ch hi s).flatMap fun r ↦ cpOf (srcs.getD r.1 default) r.2
-
 /-- A request's check from its source: a draw inside the chain of `n` targets, or a word-aligned 16-byte read inside
 a proof of `pz` bytes. -/
 def srcOKAt (pz n : ℕ) : Src → Bool
   | .smp p => decide (p < n)
   | .rd off w => decide (w = 16) && decide (off % 8 = 0) && decide (off + 16 ≤ pz)
   | _ => false
-
-/-- **A table whose requests lie past event `N₀`** reads only the sources from `N₀` on. -/
-theorem fillTabOf_drop (srcs : List Src) (fg : FillGeo) (ch : ℕ → ℕ → ℕ) (hi : ℕ → ℕ) (s N₀ : ℕ)
-    (h : (reqsOf fg ch hi s).all (fun r => decide (N₀ ≤ r.1)) = true) :
-    fillTabOf srcs fg ch hi s =
-      (reqsOf fg ch hi s).flatMap fun r ↦ cpOf ((srcs.drop N₀).getD (r.1 - N₀) default) r.2 :=
-  flatMap_getD_drop srcs default N₀ cpOf _ h
-
-/-- **The opening's operations**: per level `rnd i` rounds, then the tail `tails i` (levels 0–3); at the last level
-its rounds, `nFin` final scalars, the position group (`kqF + 1` draws), the openings and `nSum` tail sumcheck rounds. -/
-def openOpsOf (rnd : ℕ → ℕ) (tails : ℕ → List Op) (nFin kqF nSum : ℕ) : List Op :=
-  (List.replicate (rnd 0) roundOps).flatten ++ (tails 0 ++
-  ((List.replicate (rnd 1) roundOps).flatten ++ (tails 1 ++
-  ((List.replicate (rnd 2) roundOps).flatten ++ (tails 2 ++
-  ((List.replicate (rnd 3) roundOps).flatten ++ (tails 3 ++
-  ((List.replicate (rnd 4) roundOps).flatten ++ (List.replicate nFin .rd ++
-    ((.rd :: List.replicate (kqF + 1) .smp) ++ ([.opn 4] ++ sumOps nSum)))))))))))
 
 end Lvm6.X

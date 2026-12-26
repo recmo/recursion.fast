@@ -5,10 +5,6 @@ import PackedJoint
 
 section ScopePackedGroup
 
-
-
-
-
 namespace Packed674.Wire
 open RecursionFast Lvm Lvm.X Lvm.Bip Lvm6.Balanced LeanVM.Parameters Finset
 open scoped Classical
@@ -90,7 +86,6 @@ theorem group_success {L : Log} {c t : Cursor} {x : FE2} {price : Nat}
     change some (none,v) = some (some a,w) at hg
     cases hg
 
-
 open scoped NNReal
 open Packed674.Machine Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary Lvm6.Inner4Ary.Whir4Ext
 
@@ -107,24 +102,6 @@ theorem charged_nn (price : Nat) (bad : Finset E2) (h : bad.card ≤ price) :
 
 -- One query can increase the clean potential by at most one on a
 -- charged answer. Every other answer has nonpositive drift.
-theorem group_drift (f : Log → ℝ≥0) (L : Log) (q : ByteArray) (hq : Quiet L q)
-    (price : Nat) (bad : Finset E2) (h : bad.card ≤ price)
-    (bound : ∀ a, clean f (L ++ [(q,a)]) ≤ f L + 1)
-    (rise : ∀ a, f L < clean f (L ++ [(q,a)]) → ticket a < fee price ∧ fieldOf a ∈ bad) :
-    ∑ a : Digest, clean f (L ++ [(q,a)]) ≤
-      (f L + if Quiet L q then ε4_nn else 0) * 2^256 := by
-  apply le_trans (b := ∑ a : Digest, (f L + if a ∈ charged price bad then 1 else 0))
-  · refine sum_le_sum fun a _ => ?_
-    split
-    · exact bound a
-    next ha =>
-      rw [add_zero]
-      exact le_of_not_gt fun e => ha (mem_filter.mpr ⟨mem_univ _,rise _ e⟩)
-  rw [sum_add_distrib,← sum_filter,sum_const,sum_const,card_univ,fintype_card_digest,
-    nsmul_eq_mul,nsmul_eq_mul,mul_one,filter_mem_eq_inter,univ_inter,ite_eq_left hq,add_mul,
-    Nat.cast_pow,Nat.cast_ofNat,mul_comm _ (f L)]
-  exact add_le_add le_rfl (charged_nn price bad h)
-
 end
 end Packed674.Wire
 
@@ -149,38 +126,6 @@ def answer (L : Log) (q : ByteArray) := L.find? fun e => e.1 = q
 
 def complete (L : Log) (u : Assignment D) : Assignment D :=
   fun i => ((answer L i.val).map Prod.snd).getD (u i)
-
-def rest (D : Finset ByteArray) (L : Log) := L.filter fun e => e.1 ∉ D
-
-def frozen (u : Assignment D) : OProg α → OProg α
-  | .ret x => .ret x
-  | .query q k =>
-    if h : q ∈ D then frozen u (k (u ⟨q,h⟩))
-    else .query q fun d => frozen u (k d)
-
-theorem frozen_queries (u : Assignment D) (H : ByteArray → Digest) (p : OProg α) :
-    ((frozen u p).queries H).length ≤
-      (p.queries (fun q => if h : q ∈ D then u ⟨q,h⟩ else H q)).length := by
-  induction p with
-  | ret => simp [frozen,OProg.queries]
-  | query q k ih =>
-    rw [frozen,OProg.queries,List.length_cons]
-    split
-    · exact (ih _).trans (Nat.le_succ _)
-    · rw [OProg.queries,List.length_cons]
-      exact Nat.succ_le_succ (ih _)
-
-theorem answer_rest (L : Log) {q : ByteArray} (hq : q ∉ D) :
-    answer (rest D L) q = answer L q := by
-  induction L with
-  | nil => rfl
-  | cons e L ih =>
-    by_cases h : e.1 ∈ D
-    · have he : e.1 ≠ q := by intro eq; exact hq (eq ▸ h)
-      simpa [answer,rest,List.filter_cons,h,List.find?_cons,he] using ih
-    · simp only [rest,List.filter_cons,decide_eq_true_eq,h,not_false_eq_true,ite_true,
-        answer,List.find?_cons] at *
-      rw [ih]
 
 theorem complete_other (L : Log) (u : Assignment D) {q : ByteArray} (d : Digest) (hq : q ∉ D) :
     complete (L ++ [(q,d)]) u = complete L u := by
@@ -234,10 +179,6 @@ theorem mem_keys (l : Fin 3) (g : Nat) (hg : g < domainSize l / 4) :
     DomainLog.request l.val g ∈ keys :=
   mem_biUnion.mpr ⟨l,mem_univ _,mem_image.mpr ⟨g,mem_range.mpr hg,rfl⟩⟩
 
-theorem key_size {q : ByteArray} (hq : q ∈ keys) : q.size = 16 := by
-  obtain ⟨l,_,h⟩ := mem_biUnion.mp hq
-  obtain ⟨g,_,rfl⟩ := mem_image.mp h
-  exact DomainLog.length_request _ _
 abbrev Missing (L : Log) := HiddenGroup 0 L ⊕ HiddenGroup 1 L ⊕ HiddenGroup 2 L
 
 def groupKey {l : Fin 3} {L : Log} (g : HiddenGroup l L) : ↥keys :=
@@ -275,7 +216,6 @@ theorem take_complete (L : Log) (u : Assignment keys) :
     takeMissing L (Table.complete L u) = takeMissing L u := by
   funext i
   rcases i with a|a|a <;> exact complete_group a u
-
 
 def toBlocks (L : Log) : (Missing L → Digest) ≃ Completion L where
   toFun v := (fun i => v (.inl i), fun i => v (.inr (.inl i)), fun i => v (.inr (.inr i)))
@@ -339,7 +279,6 @@ end ScopePackedTable
 
 section ScopePackedLateBad
 
-
 namespace Packed674.Late
 open RecursionFast Lvm Lvm6.Balanced Finset Layer LeanVM.Parameters Lvm.Bip Multiproof.TruncatedMerkle
 open scoped Classical NNReal
@@ -386,7 +325,6 @@ theorem paid_tail (l : Layer) (G : OProg α) :
 def layers : Finset Layer := {.first,.middle,.last}
 theorem layer_mem (l : Layer) : l ∈ layers := by cases l <;> decide
 
-
 def Bad (L : Log) := ∃ l ∈ layers, passing l < counter always (paid l) logCap L
 
 theorem not_bad_nil : ¬Bad [] := by
@@ -413,7 +351,6 @@ end ScopePackedLateBad
 
 section ScopePackedLatePrice
 
-
 namespace Packed674.Late
 open RecursionFast Finset Layer Lvm.Bip Multiproof.TruncatedMerkle
 open scoped Classical NNReal
@@ -433,7 +370,6 @@ theorem band_mem {l : Layer} {i : Nat} (hi : 0 < i) (top : i < 2*l.count) (short
   have hn := Nat.pow_le_pow_right (by decide : 0 < 2) (show l.height+1 ≤ i.log2 by omega)
   have hc : 2*l.count ≤ 2^(l.height+1) := by cases l <;> decide
   omega
-
 
 -- Charging every passing ground request covers raw queries between continuation
 -- answers. Even the shortest label supports this entire pool.

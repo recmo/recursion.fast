@@ -61,7 +61,6 @@ theorem le8 (b : ByteArray) (i : Nat) (hi : i+8 ≤ b.size) :
   simp [ofLE,List.ofFn_succ,Nat.shiftLeft_eq]
   ring
 
-
 theorem answer_word (d : Digest) (m : Nat) (hm : m < 4) :
     ((packBytes d.toList).getD m 0).toNat = Wire.le (Wire.bytes d) (8*m) 8 := by
   have hs : (Wire.bytes d).size = 32 := d.size_toArray
@@ -394,7 +393,6 @@ theorem deposit_slot (I : Array Word) (s : St) (hs : Inv s.M) (hz : XB.mem6B ≤
       exact hf _ (by omega)
   · simp only [h,ite_false,false_and]; rfl
 
-
 /-- The state transition at any legal group depends only on exact equality
 of the log request. All other records leave its five words untouched. -/
 theorem visit_log (c : Digest) (p : Proof) (log : Log) {k : Nat} (hk : k < log.length)
@@ -673,27 +671,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 260000
 set_option maxRecDepth 10000
 
-/-- Lazy sampling cannot append an already recorded query. This property
-holds for the joint prover and verifier program, regardless of adaptivity. -/
-theorem restrict_logs {α : Type} (B : α → Log → Prop) (A : OProg α) (log : Log)
-    (h : (log.map Prod.fst).Nodup) :
-    prob B A log = prob (fun x L => (L.map Prod.fst).Nodup ∧ B x L) A log := by
-  apply le_antisymm
-  · refine prob_mono_of_inv (fun L => (L.map Prod.fst).Nodup) ?_
-      (fun x L hl hb => ⟨hl,hb⟩) A h
-    intro L q a hl he
-    have hn : q ∉ L.map Prod.fst := by
-      intro hq
-      obtain ⟨e,hm,eq⟩ := List.mem_map.mp hq
-      have hf := List.find?_eq_none.mp he e hm
-      simp [eq] at hf
-    rw [List.map_append,List.map_singleton,List.nodup_append]
-    refine ⟨hl,by simp,?_⟩
-    intro b hb d hd heq
-    have hbq : b = q := heq.trans (List.mem_singleton.mp hd)
-    exact hn (hbq ▸ hb)
-  · exact prob_mono (fun _ _ h' => h'.2) A log
-
 theorem missing (l g m : Nat) (log : Log) (h : request l g ∉ log.map Prod.fst) (z : Nat) :
     log.foldl (update l g m) z = z := by
   induction log generalizing z with
@@ -719,7 +696,6 @@ theorem fold_lookup (l g m : Nat) (log : Log) (h : (log.map Prod.fst).Nodup) (z 
       simp [lookup,List.find?,update,he]
     · rw [List.foldl_cons,update,ite_eq_right he,ih h.2]
       simp [lookup,List.find?,he]
-
 
 abbrev initial := initStFinal
 theorem initial_spec (x : List Word) :
@@ -763,6 +739,5 @@ theorem point_spec (c : Digest) (p : Proof) (log : Log)
   unfold point
   rw [hw 4 (by decide),hw (j%4) (by omega)]
   cases lookup log l (j/4) <;> simp [show j%4 ≠ 4 by omega]
-
 
 end Lvm6.Balanced.DomainLog

@@ -93,69 +93,8 @@ def Trial.Valid (T : Trial) (N : ℕ) : Prop :=
 def Trial.cost (T : Trial) (n q d m N : ℕ) (ε : ℝ) :=
   bandCost n q T.t d m N T.g T.r T.x T.z T.K ε
 
-def Trial.score (T : Trial) (inside : Prop) (u : ℝ) : ℝ :=
-  binMean T.t u (fun c => if inside ∧ 3 ≤ c ∧ T.v ≤ (c : ℝ)*T.a+T.b
-    then (c : ℝ)*T.a+T.b else if 2 ≤ c then T.v else 0)
-
-theorem Trial.eq_score {J : Type} (T : Trial) (P : Finset J) (j : J) (u : ℝ) :
-    T.score (j ∈ P) u = binMean T.t u (roundedScore T.a T.b T.v P j) := by
-  unfold Trial.score
-  congr 1
-  funext c
-  unfold roundedScore useStar
-  split_ifs <;> rfl
-
-structure Mixture where
-  count : ℕ
-  trial : Fin count → Trial
-  w : Fin count → ℝ
-  D : ℝ
-  H : ℝ
-  B : ℝ
-  lo : ℝ
-  hi : ℝ
-
-def Mixture.Valid (M : Mixture) (n q d m N : ℕ) (ε : ℝ) : Prop :=
-  (∀ i, (M.trial i).Valid N) ∧ (∀ i, 0 ≤ M.w i) ∧ 0 < ∑ i, M.w i ∧
-  M.H ≤ 0 ∧ 0 ≤ M.B ∧
-  (∀ u : ℝ, 0 ≤ u → u ≤ 1 → ∀ inside : Prop,
-    (inside → M.lo ≤ u) → (¬inside → u ≤ M.hi) →
-    u ≤ M.D + M.H * (if inside then u else 0) + M.B*u^2 +
-      ∑ i, M.w i * (M.trial i).score inside u) ∧
-  n*M.D + M.H*((d+1 : Nat) : ℝ) + M.B*(d + ((m:ℝ)-d)/N) +
-    ∑ i, M.w i * ((M.trial i).cost n q d m N ε + Real.log ((2:ℝ)^261)) ≤ m
-
 variable {F I J : Type} [Field F] [Fintype I] [Nonempty I] [Fintype J]
     {d m N : Nat} {ε : ℝ}
-
-theorem mixture_bound (embed : I ↪ F) (bad : Finset (J → I)) (ne : bad.Nonempty)
-    (P : (J → I) → Finset J) (p : (J → I) → J → ℝ)
-    (wit : ∀ u ∈ bad, Witness embed u (P u) (p u) d m N ε)
-    (M : Mixture) (ok : M.Valid (Fintype.card J) (Fintype.card I) d m N ε)
-    (band : ∀ u ∈ bad, ∀ j, (j ∈ P u → M.lo ≤ p u j) ∧ (j ∉ P u → p u j ≤ M.hi)) :
-    Real.log ((2:ℝ)^261) ≤ Real.log ((Fintype.card (J → I) : ℝ) / bad.card) := by
-  obtain ⟨trials,weights,pos,hH,hB,point,budget⟩ := ok
-  refine conditional_dual bad ne p (fun u => prefixFreq (P u) (p u))
-    (fun i u j => (M.trial i).score (j ∈ P u) (p u j)) M.w
-    (fun i => (M.trial i).cost (Fintype.card J) (Fintype.card I) d m N ε)
-    m (↑(d+1 : Nat)) (d + ((m:ℝ)-d)/N) M.D M.H M.B _ _
-    (fun u hu => (wit u hu).2.1) (fun u hu => (wit u hu).2.2.1)
-    (fun u hu => (wit u hu).2.2.2.1) weights pos hH hB ?_ ?_ budget
-  · intro u hu j
-    obtain ⟨lo,hi⟩ := (wit u hu).2.2.2.2.1 j
-    have h := point (p u j) lo hi (j ∈ P u) (band u hu j).1 (band u hu j).2
-    unfold prefixFreq
-    by_cases hj : j ∈ P u
-    · simp only [if_pos hj] at h ⊢
-      exact h
-    · simp only [if_neg hj] at h ⊢
-      exact h
-  · intro i
-    obtain ⟨ht,cap,hg,hr,hx,le,hz,ha,hb,hv,hK,hp,h0,hs⟩ := trials i
-    letI : NeZero (M.trial i).t := ⟨ht.ne'⟩
-    simp_rw [Trial.eq_score]
-    exact iid_conditional (t := (M.trial i).t) (d := d) (m := m) (N := N) (ε := ε) embed hg hr hx le hz ha hb hv hK hp h0 hs cap P p bad ne
-      (fun u hu => (wit u hu).1 _)
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -237,14 +176,6 @@ theorem rs_log_lo (y p q c : Nat) {u : ℝ} (hy : 2^100 ≤ y)
   have b := rs_binary_bound sp 48 y hy
   rw [bits] at b
   norm_num at b ⊢
-  linarith
-
-theorem rs_log_hi (y p q c : Nat) {u : ℝ} (hy : 2^100 ≤ y)
-    (bits : rsBinary (2^100) 48 y = c) (hu : 0 < u)
-    (arg : (y : ℝ) / (↑(2^100 : Nat) : ℝ) * 2^p ≤ u⁻¹ * 2^q) :
-    Real.log u ≤ -((c : ℝ) / 2^48 + p - q) * Real.log 2 := by
-  have h := rs_log_lo y p q c hy bits arg
-  rw [Real.log_inv] at h
   linarith
 
 end
@@ -506,40 +437,8 @@ structure Layer where
   N : Nat
   e : Nat
 
-def Layer.loss (L : Layer) : ℝ := ((L.e : ℝ)/1000) * (L.d+1 : Nat)
-
-def RawTrial.testFee (R : RawTrial) (L : Layer) (fee : ℤ) : Bool :=
-  decide (R.K * (↑(R.t*L.e*(L.d+1)*L.N + L.m*(R.t*(R.t-1)/2)*1000 : Nat) : ℤ) ≤
-    fee * (1000*L.N))
-
 def RawTrial.price (R : RawTrial) (L : Layer) (fee : ℤ) :=
   -(R.lu.lower)*(L.n : ℤ) - R.lx.lower*↑((R.t-1)*(L.d+1)) + fee
-
-theorem RawTrial.fee_le (R : RawTrial) (L : Layer) (fee : ℤ)
-    (pos : 0 < L.N) (ok : R.testFee L fee = true) :
-    (R.K : ℝ) * (R.t*L.loss + (L.m : ℝ)*R.t.choose 2/L.N) ≤ fee := by
-  have pn : (0 : ℝ) < L.N := by exact_mod_cast pos
-  simp only [testFee,← Nat.choose_two_right] at ok
-  have h := Int.cast_le (R := ℝ) |>.mpr (of_decide_eq_true ok)
-  push_cast at h
-  unfold Layer.loss
-  push_cast
-  field_simp
-  linarith only [h]
-
-theorem RawTrial.cost_le (R : RawTrial) (L : Layer) (fee : ℤ)
-    (pos : 0 < L.N) (ok : R.good L.N = true) (check : R.checkMass L.d = true)
-    (feeOk : R.testFee L fee = true) :
-    R.trial.cost L.n (2^64) L.d L.m L.N L.loss ≤ (R.price L fee : ℝ)*unitLog := by
-  obtain ⟨_,_,_,_,hx,hy⟩ := R.valid _ ok
-  have hu := R.mass_bound _ hy check
-  have a := mul_le_mul_of_nonneg_left hu (Nat.cast_nonneg L.n)
-  have b := mul_le_mul_of_nonneg_left hx (Nat.cast_nonneg ((R.t-1)*(L.d+1)))
-  have c := mul_le_mul_of_nonneg_right (R.fee_le L fee pos feeOk) unitLog_pos.le
-  simp only [Trial.cost,trial,bandCost,Nat.cast_pow,Nat.cast_ofNat,Real.log_pow,price,
-    Int.cast_add,Int.cast_sub,Int.cast_mul,Int.cast_neg,Int.cast_natCast]
-  unfold mass at a
-  linarith only [a,b,c]
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -605,23 +504,6 @@ theorem binMean_mono (n : Nat) (hp : 0 ≤ p) (hpq : p ≤ q) (hq : q ≤ 1)
       (mul_le_mul_of_nonneg_left (ih mono) (sub_nonneg.mpr hq)))
     linarith only [mul_nonneg (sub_nonneg.mpr hpq) (sub_nonneg.mpr up)]
 
-theorem roundedScore_mono (ha : 0 ≤ a) (hv : 0 ≤ v) (P : Finset J) (j : J) :
-    Monotone (roundedScore a b v P j) := by
-  apply monotone_nat_of_le_succ
-  intro i
-  by_cases small : i < 3
-  · interval_cases i <;> norm_num [roundedScore,useStar] <;> (try split_ifs) <;>
-      first | linarith | grind
-  have h2 : 2 ≤ i := by omega
-  have h3 : 3 ≤ i := by omega
-  have h2' : 2 ≤ i+1 := by omega
-  have h3' : 3 ≤ i+1 := by omega
-  simp only [roundedScore,useStar,h2,h3,h2',h3',true_and,ite_true,Nat.cast_add,Nat.cast_one]
-  by_cases hj : j ∈ P
-  · simp only [hj,true_and]
-    split_ifs <;> linarith
-  · simp [hj]
-
 theorem binMean_affine (n : Nat) (p a b : ℝ) :
     binMean n p (fun i => (i : ℝ)*a+b) = (n : ℝ)*p*a+b := by
   induction n generalizing b with
@@ -662,63 +544,6 @@ theorem binMean_corrected (h : 2 ≤ t) (p a b y z w : ℝ) :
   rw [point 0 (by omega),point 1 (by omega),point 2 h,
       ← binMean_sum t p (fun i => (i : ℝ)*a+b),binMean_affine]
 
-def pairLower (t : Nat) (p v : ℝ) :=
-  v*(1-(1-p)^(t-2)*((1-p)^2+t*p*(1-p)))
-
-def starCoeff (t : Nat) (p a b v : ℝ) :=
-  -a*(t*p*(1-p)+2*(t.choose 2 : ℝ)*p^2) -
-  b*((1-p)^2+t*p*(1-p)+(t.choose 2 : ℝ)*p^2) + v*(t.choose 2 : ℝ)*p^2
-
-def starLower (t : Nat) (p a b v : ℝ) :=
-  a*t*p+b+(1-p)^(t-2)*starCoeff t p a b v
-
-theorem binMass_small (ht : 2 ≤ t) (p : ℝ) :
-    binMass t p 0 = (1-p)^(t-2)*(1-p)^2 ∧
-    binMass t p 1 = (1-p)^(t-2)*t*p*(1-p) ∧
-    binMass t p 2 = (1-p)^(t-2)*(t.choose 2 : ℝ)*p^2 := by
-  simp only [binMass,Nat.choose_zero_right,Nat.choose_one_right,Nat.cast_one,
-    pow_zero,pow_one,Nat.sub_zero,one_mul]
-  constructor
-  · rw [← pow_add,Nat.sub_add_cancel ht]
-  · constructor
-    · rw [show t-1 = t-2+1 by omega,pow_succ]
-      ring
-    · ring
-
-theorem pairLower_le (ht : 2 ≤ t) (hp : 0 ≤ p) (h1 : p ≤ 1) (a b v : ℝ)
-    (P : Finset J) (j : J) :
-    pairLower t p v ≤ binMean t p (roundedScore a b v P j) := by
-  have h := binMean_corrected ht p 0 v v v 0
-  obtain ⟨z,o,two⟩ := binMass_small ht p
-  refine le_trans (le_of_eq (Eq.trans ?_ h.symm)) (binMean_mono_score t hp h1 ?_)
-  · rw [z,o,pairLower]
-    ring
-  · intro i
-    by_cases small : i < 2
-    · interval_cases i <;> norm_num [roundedScore,useStar]
-    have ge : 2 ≤ i := by omega
-    simp only [roundedScore,ge,ite_true,show i ≠ 0 by omega,show i ≠ 1 by omega,
-      ite_false,mul_zero,zero_add,sub_zero,ite_self]
-    split
-    · next hs => exact hs.2.2
-    · exact le_rfl
-
-theorem starLower_le (ht : 2 ≤ t) (hp : 0 ≤ p) (h1 : p ≤ 1) (a b v : ℝ)
-    (P : Finset J) (j : J) (hj : j ∈ P) :
-    starLower t p a b v ≤ binMean t p (roundedScore a b v P j) := by
-  have h := binMean_corrected ht p a b b (a+b) (2*a+b-v)
-  obtain ⟨z,o,two⟩ := binMass_small ht p
-  refine le_trans (le_of_eq (Eq.trans ?_ h.symm)) (binMean_mono_score t hp h1 ?_)
-  · rw [z,o,two,starLower,starCoeff]
-    ring
-  · intro i
-    by_cases small : i < 3
-    · interval_cases i <;> norm_num [roundedScore,useStar] <;> linarith
-    have ge : 3 ≤ i := by omega
-    simp only [roundedScore,useStar,hj,ge,show 2 ≤ i by omega,true_and,ite_true,
-      show i ≠ 0 by omega,show i ≠ 1 by omega,show i ≠ 2 by omega,ite_false,sub_zero]
-    split <;> linarith
-
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
 
@@ -732,55 +557,6 @@ noncomputable section
 
 variable {p q a b v lo hi : ℝ} {J : Type} {t : Nat}
 
-/-- Lower endpoint evaluation using an enclosure of the power. The sign
-of the star coefficient can change within one band. -/
-def intervalScore (t : Nat) (p a b v lo hi : ℝ) (pre : Prop) : ℝ :=
-  let pair := v*(1-hi*((1-p)^2+t*p*(1-p)))
-  let coeff := starCoeff t p a b v
-  let star := a*t*p+b+min (lo*coeff) (hi*coeff)
-  if pre then max pair star else pair
-
-theorem intervalScore_le (ht : 2 ≤ t) (hp : 0 ≤ p) (pq : p ≤ q) (hq : q ≤ 1)
-    (ha : 0 ≤ a) (hv : 0 ≤ v) (b : ℝ)
-    (low : lo ≤ (1-p)^(t-2)) (high : (1-p)^(t-2) ≤ hi)
-    (P : Finset J) (j : J) :
-    intervalScore t p a b v lo hi (j ∈ P) ≤
-      binMean t q (roundedScore a b v P j) := by
-  have h1 := pq.trans hq
-  have nonneg := sub_nonneg.mpr h1
-  refine le_trans ?_ (binMean_mono t hp pq hq (roundedScore_mono ha hv P j))
-  have pair : v*(1-hi*((1-p)^2+t*p*(1-p))) ≤
-      binMean t p (roundedScore a b v P j) := by
-    refine le_trans ?_ (pairLower_le ht hp h1 a b v P j)
-    exact mul_le_mul_of_nonneg_left (sub_le_sub_left
-      (mul_le_mul_of_nonneg_right high (by positivity)) _) hv
-  simp only [intervalScore]
-  split
-  · next hj =>
-    refine max_le pair (le_trans ?_ (starLower_le ht hp h1 a b v P j hj))
-    unfold starLower
-    refine add_le_add le_rfl ?_
-    rcases le_total 0 (starCoeff t p a b v) with h|h
-    · exact (min_le_left _ _).trans (mul_le_mul_of_nonneg_right low h)
-    · exact (min_le_right _ _).trans (mul_le_mul_of_nonpos_right high h)
-  · exact pair
-
-theorem intervalScore_prop (ht : 2 ≤ t) (hp : 0 ≤ p) (pq : p ≤ q) (hq : q ≤ 1)
-    (ha : 0 ≤ a) (hv : 0 ≤ v) (b : ℝ)
-    (low : lo ≤ (1-p)^(t-2)) (high : (1-p)^(t-2) ≤ hi) (inside : Prop) :
-    intervalScore t p a b v lo hi inside ≤
-      binMean t q (fun c => if inside ∧ 3 ≤ c ∧ v ≤ (c : ℝ)*a+b then (c : ℝ)*a+b
-        else if 2 ≤ c then v else 0) := by
-  let P := univ.filter fun _ : Unit => inside
-  have mem : () ∈ P ↔ inside := by simp only [P,mem_filter,mem_univ,true_and]
-  have eq : roundedScore a b v P () =
-      (fun c : Nat => if inside ∧ 3 ≤ c ∧ v ≤ (c : ℝ)*a+b then (c : ℝ)*a+b
-        else if 2 ≤ c then v else 0) := by
-    funext c
-    simp only [roundedScore,useStar,mem]
-  have h := intervalScore_le ht hp pq hq ha hv b low high P ()
-  rwa [eq,propext mem] at h
-
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
 
@@ -790,112 +566,7 @@ set_option maxHeartbeats 650000
 set_option maxRecDepth 10000
 noncomputable section
 
-/-- Fixed point repeated squaring with truncation after every multiplication.
-The accumulator and the base use denominator P throughout. -/
-def downPowAux (P : Nat) : Nat → Nat → Nat → Nat → Nat
-  | 0, _, z, _ => z
-  | fuel+1, a, z, e => if e = 0 then z else
-      downPowAux P fuel (a*a/P) (if e%2 = 1 then z*a/P else z) (e/2)
-
-def downPow (P a z e : Nat) : Nat := downPowAux P e a z e
-
-def scaled (P a : Nat) := (a : ℝ) / P
-
 variable {P a z : Nat} {x y δ : ℝ}
-
-theorem scaled_mul (hp : 0 < P) (a z : Nat) :
-    scaled P (z*a/P) ≤ scaled P z * scaled P a ∧
-    scaled P z * scaled P a ≤ scaled P (z*a/P) + 1/(P:ℝ) := by
-  have pos : (0 : ℝ) < P := by exact_mod_cast hp
-  have l : ((z*a/P : Nat) : ℝ)*P ≤ (z:ℝ)*a := by exact_mod_cast Nat.div_mul_le_self (z*a) P
-  have h : (z:ℝ)*a ≤ ((z*a/P : Nat) : ℝ)*P + P := by
-    have d := Nat.mod_add_div (z*a) P
-    have r := Nat.mod_lt (z*a) hp
-    rw [Nat.mul_comm P] at d
-    exact_mod_cast (show z*a ≤ z*a/P*P + P by omega)
-  unfold scaled
-  constructor <;> field_simp <;> linarith only [l,h]
-
-theorem scaled_le (hp : 0 < P) (ha : a ≤ P) : scaled P a ≤ 1 :=
-  (div_le_one (by exact_mod_cast hp : (0:ℝ) < P)).mpr (by exact_mod_cast ha)
-
-theorem power_gap_le (hy : 0 ≤ y) (hx : x ≤ 1) (le : y ≤ x)
-    (close : x ≤ y+δ) (n : Nat) : x^n ≤ y^n + n*δ := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have gap : 0 ≤ δ := by linarith only [close,le]
-    have a := mul_le_mul_of_nonneg_right ih (hy.trans le)
-    have b := mul_le_mul_of_nonneg_left close (pow_nonneg hy n)
-    have c := mul_le_mul_of_nonneg_right (show y^n ≤ 1 from pow_le_one₀ hy (le.trans hx)) gap
-    have d := mul_le_mul_of_nonneg_left hx (mul_nonneg (Nat.cast_nonneg n) gap)
-    rw [pow_succ,pow_succ,Nat.cast_succ]
-    linarith only [a,b,c,d]
-
-theorem downPowAux_bound (hp : 0 < P) (fuel e : Nat) (fit : e ≤ fuel)
-    (ha : a ≤ P) (hz : z ≤ P) :
-    scaled P (downPowAux P fuel a z e) ≤ scaled P z * scaled P a ^ e ∧
-    scaled P z * scaled P a ^ e ≤ scaled P (downPowAux P fuel a z e) + 2*e*(1/(P:ℝ)) := by
-  induction fuel generalizing e a z with
-  | zero =>
-    have eq : e = 0 := by omega
-    simp [eq,downPowAux]
-  | succ fuel ih =>
-    rw [downPowAux]
-    split
-    · next eq => simp [eq]
-    · next ne =>
-      let a' := a*a/P
-      let z' := if e%2 = 1 then z*a/P else z
-      let δ := 1/(P:ℝ)
-      have hd : 0 ≤ δ := by unfold δ; positivity
-      have ha0 : 0 ≤ scaled P a := by unfold scaled; positivity
-      have hz0 : 0 ≤ scaled P z := by unfold scaled; positivity
-      have hb0 : 0 ≤ scaled P a' := by unfold scaled; positivity
-      have hb : a' ≤ P := (Nat.div_le_of_le_mul (by
-        exact Nat.mul_le_mul ha ha))
-      have hc : z' ≤ P := by
-        unfold z'
-        split
-        · exact Nat.div_le_of_le_mul (Nat.mul_le_mul hz ha)
-        · exact hz
-      have hc0 : 0 ≤ scaled P z' := by unfold scaled; positivity
-      have sq : scaled P a' ≤ scaled P a ^ 2 ∧ scaled P a ^ 2 ≤ scaled P a' + δ := by
-        rw [sq]
-        exact scaled_mul hp a a
-      have hacc : scaled P z' ≤ scaled P z * scaled P a ^ (e%2) ∧
-          scaled P z * scaled P a ^ (e%2) ≤ scaled P z' + δ := by
-        unfold z'
-        rcases (show e%2 = 0 ∨ e%2 = 1 by omega) with h|h
-        · simp [h,hd]
-        · simpa only [h,ite_true,pow_one] using scaled_mul hp a z
-      have pw := power_gap_le hb0 (show scaled P a ^ 2 ≤ 1 from pow_le_one₀ ha0 (scaled_le hp ha)) sq.1 sq.2 (e/2)
-      have recur := ih (e/2) (by omega) hb hc
-      have eq : scaled P a ^ e = scaled P a ^ (e%2) * (scaled P a ^ 2)^(e/2) := by
-        rw [← pow_mul,← pow_add,Nat.mod_add_div]
-      rw [eq,← mul_assoc]
-      constructor
-      · exact recur.1.trans (mul_le_mul hacc.1 (pow_le_pow_left₀ hb0 sq.1 _)
-          (pow_nonneg hb0 _) (mul_nonneg hz0 (pow_nonneg ha0 _)))
-      · have err1 := mul_le_mul_of_nonneg_right hacc.2
-          (pow_nonneg (pow_nonneg ha0 2) (e/2))
-        have err2 := mul_le_mul_of_nonneg_left pw hc0
-        have err3 := mul_le_mul_of_nonneg_left
-          (show (scaled P a ^ 2)^(e/2) ≤ 1 from pow_le_one₀ (pow_nonneg ha0 2)
-            (pow_le_one₀ ha0 (scaled_le hp ha))) hd
-        have err4 := mul_le_mul_of_nonneg_right (scaled_le hp hc)
-          (mul_nonneg (Nat.cast_nonneg (e/2)) hd)
-        have bound : 3*((e/2 : Nat) : ℝ) + 1 ≤ 2*(e : ℝ) := by
-          exact_mod_cast (show 3*(e/2)+1 ≤ 2*e by omega)
-        have err5 := mul_le_mul_of_nonneg_right bound hd
-        change _ ≤ scaled P (downPowAux P fuel a' z' (e/2)) + 2*e*δ
-        unfold δ at *
-        linarith only [err1,err2,err3,err4,err5,recur.2]
-
-theorem downPow_bound (hp : 0 < P) (e : Nat) (ha : a ≤ P) (hz : z ≤ P) :
-    scaled P (downPow P a z e) ≤ scaled P z * scaled P a ^ e ∧
-    scaled P z * scaled P a ^ e ≤ scaled P (downPow P a z e) + 2*e*(1/(P:ℝ)) :=
-  downPowAux_bound hp e e le_rfl ha hz
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -906,43 +577,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 650000
 set_option maxRecDepth 10000
 noncomputable section
-
-/-- Starting with the exact grid point leaves at most 2t units of power
-error. No real exponentiation is needed to evaluate either endpoint. -/
-theorem grid_power {P G j : Nat} (hG : 0 < G) (hP : 0 < P) (dvd : G ∣ P)
-    (hj : j ≤ G) (t : Nat) :
-    let z := downPow P ((G-j)*(P/G)) P (t-2)
-    scaled P z ≤ (1-(j:ℝ)/G)^(t-2) ∧
-      (1-(j:ℝ)/G)^(t-2) ≤ scaled P (z+2*t) := by
-  let a := (G-j)*(P/G)
-  have hp : (0:ℝ) < P := by exact_mod_cast hP
-  have hg : (0:ℝ) < G := by exact_mod_cast hG
-  have eq := Nat.mul_div_cancel' dvd
-  have ha : a ≤ P := (Nat.mul_le_mul_right (P/G) (Nat.sub_le G j)).trans_eq eq
-  have exactA : scaled P a = 1-(j:ℝ)/G := by
-    have mul : (G:ℝ) * ((P/G : Nat) : ℝ) = P := by exact_mod_cast eq
-    unfold scaled a
-    rw [Nat.cast_mul,Nat.cast_sub hj]
-    field_simp
-    linarith only [mul,congrArg (fun x : ℝ => x*j) mul,congrArg (fun x : ℝ => x*G) mul]
-  have h := downPow_bound hP (t-2) ha (le_refl P)
-  rw [exactA,show scaled P P = 1 by exact div_self hp.ne',one_mul] at h
-  refine ⟨h.1,h.2.trans ?_⟩
-  have ht : ((t-2 : Nat) : ℝ) ≤ t := Nat.cast_le.mpr (Nat.sub_le _ _)
-  unfold scaled
-  push_cast
-  field_simp
-  linarith only [ht]
-
-theorem grid_score {P G j t : Nat} (hG : 0 < G) (hP : 0 < P) (dvd : G ∣ P)
-    (hj : j ≤ G) (ht : 2 ≤ t) {q a v : ℝ} (pq : (j:ℝ)/G ≤ q) (hq : q ≤ 1)
-    (ha : 0 ≤ a) (hv : 0 ≤ v) (b : ℝ) (inside : Prop) :
-    let z := downPow P ((G-j)*(P/G)) P (t-2)
-    intervalScore t ((j:ℝ)/G) a b v (scaled P z) (scaled P (z+2*t)) inside ≤
-      binMean t q (fun c => if inside ∧ 3 ≤ c ∧ v ≤ (c : ℝ)*a+b then (c : ℝ)*a+b
-        else if 2 ≤ c then v else 0) := by
-  obtain ⟨lower,upper⟩ := grid_power hG hP dvd hj t
-  exact intervalScore_prop ht (by positivity) pq hq ha hv b lower upper inside
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -954,85 +588,10 @@ set_option maxHeartbeats 850000
 set_option maxRecDepth 10000
 noncomputable section
 
-/-- All signed arithmetic is done before the final floor, including the
-minimum over the two endpoints of the power interval. -/
-def gridPair (G P j t high : Nat) (V : ℤ) : ℤ :=
-  V * ((G:ℤ)^2*P - high * (((G:ℤ)-j)^2 + (t:ℤ)*j*((G:ℤ)-j)))
-
-def gridCoeff (G j t : Nat) (A B V : ℤ) : ℤ :=
-  let c0 := ((G:ℤ)-j)^2
-  let c1 := (t:ℤ)*j*((G:ℤ)-j)
-  let c2 := ((t*(t-1)/2 : Nat) : ℤ)*(j:ℤ)^2
-  (-A)*(c1+2*c2)-B*(c0+c1+c2)+V*c2
-
-def gridStar (G P j t low high : Nat) (A B V : ℤ) : ℤ :=
-  let coeff := gridCoeff G j t A B V
-  A*t*j*G*P + B*(G:ℤ)^2*P + min (low*coeff) (high*coeff)
-
-def gridValue (G P j t : Nat) (A B V : ℤ) (inside : Bool) : ℤ :=
-  let z := downPow P ((G-j)*(P/G)) P (t-2)
-  let pair := gridPair G P j t (z+2*t) V
-  if inside then max pair (gridStar G P j t z (z+2*t) A B V) else pair
-
 variable {G P j t : Nat} {s : ℝ}
-
-theorem gridPair_eq (hg : 0 < G) (hp : 0 < P) (j t high : Nat) (V : ℤ) (s : ℝ) :
-    (gridPair G P j t high V : ℝ)*s =
-    ((G:ℝ)^2*P) * ((V*s)*(1-scaled P high*((1-(j:ℝ)/G)^2+t*((j:ℝ)/G)*(1-(j:ℝ)/G)))) := by
-  have hG : (0:ℝ) < G := by exact_mod_cast hg
-  have hP : (0:ℝ) < P := by exact_mod_cast hp
-  unfold gridPair scaled
-  push_cast
-  field_simp
-
-theorem gridCoeff_eq (hg : 0 < G) (j t : Nat) (A B V : ℤ) (s : ℝ) :
-    (gridCoeff G j t A B V : ℝ)*s =
-      (G:ℝ)^2 * starCoeff t ((j:ℝ)/G) (A*s) (B*s) (V*s) := by
-  have hG : (0:ℝ) < G := by exact_mod_cast hg
-  simp only [gridCoeff,starCoeff,← Nat.choose_two_right]
-  push_cast
-  field_simp <;> ring
-
-theorem gridStar_eq (hg : 0 < G) (hp : 0 < P) (j t low high : Nat)
-    (A B V : ℤ) (hs : 0 ≤ s) :
-    (gridStar G P j t low high A B V : ℝ)*s =
-      ((G:ℝ)^2*P)*((A*s)*t*((j:ℝ)/G)+B*s +
-        min (scaled P low * starCoeff t ((j:ℝ)/G) (A*s) (B*s) (V*s))
-          (scaled P high * starCoeff t ((j:ℝ)/G) (A*s) (B*s) (V*s))) := by
-  have hG : (0:ℝ) < G := by exact_mod_cast hg
-  have hP : (0:ℝ) < P := by exact_mod_cast hp
-  have cp (z : Nat) :
-      ((z:ℝ) * (gridCoeff G j t A B V : ℝ))*s =
-        ((G:ℝ)^2*P)*(scaled P z * starCoeff t ((j:ℝ)/G) (A*s) (B*s) (V*s)) := by
-    rw [mul_assoc,gridCoeff_eq hg]
-    unfold scaled
-    field_simp
-  simp only [gridStar,Int.cast_add,Int.cast_mul,Int.cast_natCast,Int.cast_pow,Int.cast_min]
-  rw [add_mul,min_mul_of_nonneg _ _ hs,cp,cp,mul_add ((G:ℝ)^2*P),
-    mul_min_of_nonneg _ _ (by positivity)]
-  congr 1
-  field_simp
 
 def numericScore (a b v : ℝ) (inside : Prop) (c : Nat) : ℝ :=
   if inside ∧ 3 ≤ c ∧ v ≤ (c : ℝ)*a+b then (c : ℝ)*a+b else if 2 ≤ c then v else 0
-
-theorem gridValue_le (hG : 0 < G) (hP : 0 < P) (dvd : G ∣ P) (hj : j ≤ G)
-    (ht : 2 ≤ t) {q : ℝ} (pq : (j:ℝ)/G ≤ q) (hq : q ≤ 1) (hs : 0 ≤ s)
-    (A B V : ℤ) (ha : 0 ≤ A) (hv : 0 ≤ V) (inside : Bool) :
-    (gridValue G P j t A B V inside : ℝ)*s ≤ ((G:ℝ)^2*P) *
-      binMean t q (numericScore (A*s) (B*s) (V*s) (inside = true)) := by
-  have h := grid_score hG hP dvd hj ht pq hq
-    (mul_nonneg (Int.cast_nonneg ha) hs) (mul_nonneg (Int.cast_nonneg hv) hs)
-    (B*s) (inside = true)
-  dsimp only at h
-  have den : (0:ℝ) ≤ (G:ℝ)^2*P := by positivity
-  refine le_trans (le_of_eq ?_) (mul_le_mul_of_nonneg_left h den)
-  cases inside
-  · simp only [gridValue,intervalScore,Bool.false_eq_true,ite_false]
-    exact gridPair_eq hG hP _ _ _ _ _
-  · simp only [gridValue,intervalScore,ite_true,Int.cast_max]
-    rw [max_mul_of_nonneg _ _ hs,mul_max_of_nonneg _ _ den,gridPair_eq hG hP,
-      gridStar_eq hG hP _ _ _ _ _ _ _ hs]
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -1043,26 +602,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 650000
 set_option maxRecDepth 10000
 noncomputable section
-
-def gridWeighted (G P j t : Nat) (A B V w : ℤ) (inside : Bool) : ℤ :=
-  (w * gridValue G P j t A B V inside) / ((G:ℤ)^2*P)
-
-theorem gridWeighted_le {G P j t : Nat} {s : ℝ} (hG : 0 < G) (hP : 0 < P)
-    (dvd : G ∣ P) (hj : j ≤ G) (ht : 2 ≤ t) {q : ℝ} (pq : (j:ℝ)/G ≤ q)
-    (hq : q ≤ 1) (hs : 0 ≤ s) (A B V w : ℤ) (ha : 0 ≤ A) (hv : 0 ≤ V)
-    (hw : 0 ≤ w) (inside : Bool) :
-    (gridWeighted G P j t A B V w inside : ℝ)*s ≤ (w:ℝ) *
-      binMean t q (numericScore (A*s) (B*s) (V*s) (inside = true)) := by
-  have den : (0:ℝ) < (G:ℝ)^2*P := by positivity
-  have denZ : (0:ℤ) < (G:ℤ)^2*P := by positivity
-  have lower : (gridWeighted G P j t A B V w inside : ℝ)*((G:ℝ)^2*P) ≤
-      (w:ℝ)*(gridValue G P j t A B V inside : ℝ) := by
-    unfold gridWeighted
-    exact_mod_cast Int.ediv_mul_le (w*gridValue G P j t A B V inside) denZ.ne'
-  apply le_of_mul_le_mul_right _ den
-  have h := mul_le_mul_of_nonneg_left (gridValue_le hG hP dvd hj ht pq hq hs A B V ha hv inside)
-    (Int.cast_nonneg hw)
-  linarith only [mul_le_mul_of_nonneg_right lower hs,h]
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -1123,29 +662,6 @@ end Lvm6.Balanced.Adaptive.DensePrefix
 
 namespace Lvm6.Balanced.Adaptive.DensePrefix
 set_option autoImplicit false
-
-/-- Kernel checks of different chunks can be cached separately. Their
-composition only requires equality of the adjacent boundary points. -/
-theorem checkGrid_join {G lo mid hi : Nat} {test : Nat → Nat → Bool}
-    {left right : List Nat} (a : checkGrid G lo mid test left = true)
-    (b : checkGrid G mid hi test right = true) :
-    checkGrid G lo hi test (left ++ right) = true := by
-  have ne : right.isEmpty = false := by
-    cases right with
-    | nil => simp [checkGrid] at b
-    | cons => rfl
-  induction left generalizing lo with
-  | nil => simp [checkGrid] at a
-  | cons h rest ih =>
-    rw [checkGrid,Bool.and_eq_true] at a
-    rw [List.cons_append,checkGrid,Bool.and_eq_true]
-    refine ⟨a.1,?_⟩
-    cases rest with
-    | nil =>
-      have eq : h = mid := by simpa using a.2
-      simpa only [List.nil_append,ne,Bool.false_eq_true,ite_false,eq] using b
-    | cons k ks =>
-      exact ih a.2
 
 end Lvm6.Balanced.Adaptive.DensePrefix
 
@@ -1216,8 +732,6 @@ noncomputable section
 
 def scale : Nat := 2^48
 def grid : Nat := 2^30
-def precision : Nat := 2^160
-
 structure Entry where
   raw : RawTrial
   fee : ℤ
@@ -1227,43 +741,6 @@ structure Entry where
   b : ℤ
   V : ℤ
   cost : ℤ
-
-def Entry.check (E : Entry) (L : Layer) : Bool :=
-  E.raw.good L.N && E.raw.checkMass L.d && E.raw.testFee L E.fee &&
-    decide (0 < E.w) && decide (E.t = E.raw.t) && decide (E.A = E.raw.A) &&
-    decide (E.b = E.raw.B) && decide (E.V = E.raw.V) &&
-    decide (E.cost = E.raw.price L E.fee)
-
-def Entry.weight (E : Entry) : ℝ := (E.w : ℝ)/((scale : ℝ)^2*unitLog)
-def Entry.charge (E : Entry) : ℤ := E.w*(E.cost+261*scale)
-def Entry.value (E : Entry) (pre : Bool) (l : Nat) : ℤ :=
-  gridWeighted grid precision l E.t E.A E.b E.V E.w pre
-
-structure RawBand where
-  D : ℤ
-  H : ℤ
-  B : ℤ
-  lo : Nat
-  hi : Nat
-  tests : List Entry
-  front : List Nat
-  rest : List Nat
-
-def RawBand.mix (M : RawBand) : Mixture :=
-  ⟨M.tests.length,fun i => (M.tests.get i).raw.trial,fun i => (M.tests.get i).weight,
-    (M.D:ℝ)/(scale:ℝ)^2,(M.H:ℝ)/scale,(M.B:ℝ)/scale,(M.lo:ℝ)/grid,(M.hi:ℝ)/grid⟩
-
-def RawBand.cell (M : RawBand) (pre : Bool) (l h : Nat) : Bool :=
-  cellCheck scale grid M.D M.H M.B ((M.tests.map fun E => E.value pre l).sum) pre l h
-
-def RawBand.budget (M : RawBand) (L : Layer) : Bool :=
-  decide (((L.n:ℤ)*M.D + M.H*(L.d+1)*scale + (M.tests.map Entry.charge).sum)*L.N +
-    M.B*scale*((L.d:ℤ)*L.N + L.m - L.d) ≤ (L.m:ℤ)*scale^2*L.N)
-
-def RawBand.check (M : RawBand) (L : Layer) : Bool :=
-  decide (0 < L.N) && decide (0 < M.tests.length) && decide (M.H ≤ 0) &&
-  decide (0 ≤ M.B) && M.tests.all (fun E => E.check L) && M.budget L &&
-  checkBandGrid grid M.lo M.hi M.cell M.front M.rest
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -1278,56 +755,7 @@ noncomputable section
 
 theorem scale_pos : (0 : ℝ) < scale := by unfold scale; positivity
 
-theorem entry_sum (tests : List Entry) (f : Entry → ℤ) :
-    ((tests.map f).sum : ℝ) = ∑ i : Fin tests.length, (f (tests.get i) : ℝ) := by
-  have eq : (tests.map f).sum = ∑ i : Fin tests.length, f (tests.get i) := by
-    rw [← Fin.sum_ofFn]
-    apply congrArg List.sum
-    apply List.ext_getElem
-    · simp
-    intro i hi _
-    simp
-  rw [eq,Int.cast_sum]
-
 variable {E : Entry} {L : Layer}
-
-theorem Entry.sound (ok : E.check L = true) (pos : 0 < L.N) :
-    E.raw.trial.Valid L.N ∧ 0 < E.weight ∧
-    E.weight * (E.raw.trial.cost L.n (2^64) L.d L.m L.N L.loss + Real.log ((2:ℝ)^261)) ≤
-      (E.charge : ℝ)/(scale:ℝ)^2 := by
-  simp only [check,Bool.and_eq_true,decide_eq_true_eq,and_assoc] at ok
-  obtain ⟨good,mass,fee,w,_,_,_,_,cost⟩ := ok
-  have sp := scale_pos
-  have wp : (0 : ℝ) < E.w := by exact_mod_cast w
-  have up := unitLog_pos
-  have pw : 0 < E.weight := by unfold weight; positivity
-  refine ⟨(E.raw.valid _ good).1,pw,?_⟩
-  have eq : Real.log ((2:ℝ)^261) = 261 * (scale : ℝ) * unitLog := by
-    rw [Real.log_pow]
-    unfold scale unitLog
-    push_cast
-    ring
-  rw [eq]
-  refine (mul_le_mul_of_nonneg_left (add_le_add (E.raw.cost_le L E.fee pos good mass fee) le_rfl) pw.le).trans_eq ?_
-  unfold charge weight
-  rw [cost]
-  push_cast
-  field_simp
-
-theorem Entry.score (ok : E.check L = true) {l : Nat} {u : ℝ}
-    (hl : l ≤ grid) (low : (l:ℝ)/grid ≤ u) (high : u ≤ 1) (pre : Bool) :
-    (E.value pre l : ℝ)/(scale:ℝ)^2 ≤ E.weight * E.raw.trial.score (pre = true) u := by
-  simp only [check,Bool.and_eq_true,decide_eq_true_eq,and_assoc] at ok
-  obtain ⟨good,_,_,w,t,a,b,v,_⟩ := ok
-  obtain ⟨_,ht,ha,hv,_⟩ := E.raw.valid _ good
-  have sp := scale_pos
-  have up := unitLog_pos
-  have h := gridWeighted_le (P := precision) (by decide : 0 < grid) (by decide)
-    (by decide) hl ht low high up.le E.raw.A E.raw.B E.raw.V E.w ha hv w.le pre
-  unfold value weight
-  rw [t,a,b,v,div_mul_eq_mul_div,div_le_div_iff₀ (by positivity) (by positivity)]
-  rw [mul_comm (_^2) unitLog,← mul_assoc]
-  exact mul_le_mul_of_nonneg_right h (sq_nonneg _)
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix
@@ -1339,51 +767,6 @@ set_option autoImplicit false
 set_option maxRecDepth 10000
 set_option maxHeartbeats 850000
 noncomputable section
-
-theorem RawBand.budget_le (M : RawBand) (L : Layer) (pos : 0 < L.N)
-    (ok : M.budget L = true) :
-    (L.n:ℝ)*M.mix.D + M.mix.H * ((L.d+1:Nat):ℝ) +
-    M.mix.B*(L.d + ((L.m:ℝ)-L.d)/L.N) +
-    ((M.tests.map Entry.charge).sum : ℝ)/(scale:ℝ)^2 ≤ L.m := by
-  have sp := scale_pos
-  have pn : (0 : ℝ) < L.N := by exact_mod_cast pos
-  unfold budget at ok
-  have h := (of_decide_eq_true ok)
-  have cast {x y : ℤ} (le : x ≤ y) : (x:ℝ) ≤ y := by exact_mod_cast le
-  have b := cast h
-  simp only [Int.cast_add,Int.cast_sub,Int.cast_mul,Int.cast_pow,Int.cast_natCast,Int.cast_one] at b
-  simp only [mix,Nat.cast_succ]
-  field_simp
-  linarith only [b]
-
-theorem RawBand.valid (M : RawBand) (L : Layer) (ok : M.check L = true) :
-    M.mix.Valid L.n (2^64) L.d L.m L.N L.loss := by
-  simp only [check,Bool.and_eq_true,decide_eq_true_eq,and_assoc,List.all_eq_true] at ok
-  obtain ⟨pn,count,hH,hB,tests,budget,cells⟩ := ok
-  have checked (i : Fin M.tests.length) := tests _ (List.get_mem M.tests i)
-  have sound (i : Fin M.tests.length) := Entry.sound (checked i) pn
-  have sp := scale_pos
-  letI : Nonempty (Fin M.tests.length) := ⟨⟨0,count⟩⟩
-  refine ⟨fun i => (sound i).1,fun i => (sound i).2.1.le,?_,?_,?_,?_,?_⟩
-  · exact sum_pos (fun i _ => (sound i).2.1) (univ_nonempty : (univ : Finset (Fin M.tests.length)).Nonempty)
-  · exact div_nonpos_of_nonpos_of_nonneg (by exact_mod_cast hH : (M.H:ℝ) ≤ 0) sp.le
-  · exact div_nonneg (by exact_mod_cast hB : (0:ℝ) ≤ M.B) sp.le
-  · intro u h0 h1 inside low high
-    obtain ⟨pre,l,h,e,lh,hg,a,b,c⟩ := band_grid_cover (by decide : 0 < grid)
-      cells h0 h1 inside low high
-    rw [← propext e]
-    unfold cell at c
-    have sc : (((M.tests.map fun E => E.value pre l).sum : ℤ) : ℝ)/(scale:ℝ)^2 ≤
-        ∑ i : Fin M.tests.length, (M.tests.get i).weight *
-          (M.tests.get i).raw.trial.score (pre = true) u := by
-      rw [entry_sum,sum_div]
-      exact sum_le_sum fun i _ => Entry.score (checked i) (lh.trans hg) a h1 pre
-    have cmp := cellCheck_sound (by decide : 0 < scale) (by decide : 0 < grid)
-      (by decide) hH hB a b c sc
-    cases pre <;> simp only [Bool.false_eq_true,ite_true,ite_false,mix] at cmp ⊢ <;> exact cmp
-  · refine le_trans (add_le_add le_rfl ?_) (M.budget_le L pn budget)
-    rw [entry_sum,sum_div]
-    exact sum_le_sum fun i _ => (sound i).2.2
 
 end
 end Lvm6.Balanced.Adaptive.DensePrefix

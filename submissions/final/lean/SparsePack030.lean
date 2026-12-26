@@ -38,19 +38,6 @@ variable (q : Stack) (pub : Nat → K)
 
 attribute [local irreducible] decoded Emit.packet parse replay decision
 
-open Lvm6.V Lvm6.Subfield32.Fast Lvm6.Subfield32.Snd Packed674.Machine in
-theorem checked {a : Packet} {π : Proof} {vk c : Digest} {L : Log} {h : Header}
-    (accepted : Packed674.Front.Accepted L vk c π) (valid : a.Valid L π)
-    (link : Links h (hdrView P17B (hdrBytesB a.front)))
-    (read : parse (decoded (view q pub)).π = some h)
-    (signed : SigOk h.vk (traceDigest (decoded (view q pub)).tr) (decoded (view q pub)).σ = true)
-    (run : (replay decision h).runSeq (decoded (view q pub)).tr = some true) :
-    Emit.Checked vk c q h := by
-  obtain ⟨key,stmt⟩ := bind_final accepted valid link
-  rw [decoded_eq] at read signed run
-  rw [key] at signed
-  exact Emit.checked_of_replay key stmt read signed run
-
 end Packed674.Unified.Terminal.Placement
 
 namespace Packed674.Unified.Terminal
@@ -216,8 +203,7 @@ theorem wiring (vk : Digest) : Emit.Wiring vk Binding.extra := by
   obtain ⟨_,base,aliasesOK,_⟩ := live_sound accepted.live_ok
   simp only [V.flagB, Bool.and_eq_true] at flag
   obtain ⟨⟨⟨⟨⟨⟨gs,ks⟩,_⟩,_⟩,_⟩,_⟩,_⟩ := flag
-  obtain ⟨h,ok⟩ := grid_checked accepted paid.valid gs ks base aliasesOK eligible
-  exact ⟨h,ok.key,ok.statement,ok.read,ok.signed,ok.replayed⟩
+  exact grid_checked accepted paid.valid gs ks base aliasesOK eligible
 
 end Packed674.Unified.Terminal
 end ScopeTerminalWiring

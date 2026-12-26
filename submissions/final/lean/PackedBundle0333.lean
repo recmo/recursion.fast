@@ -7,7 +7,6 @@ import PackedBundle0328
 
 section ScopePackedBEEPDot
 
-
 namespace Packed674.BEEP
 open Lvm LeanVM.Parameters
 set_option maxHeartbeats 350000
@@ -52,8 +51,6 @@ end Packed674.BEEP
 end ScopePackedBEEPDot
 
 section ScopePackedBEEPRoots
-
-
 
 namespace Packed674.BEEP
 open Lvm Lvm6.Subfield32.Whir LeanVM.Parameters
@@ -108,7 +105,6 @@ end ScopePackedBEEPRoots
 
 section ScopePackedBEEPDelta
 
-
 namespace Packed674.BEEP
 open Lvm Lvm6 Lvm6.Whir Lvm6.Balanced LeanVM.Parameters LeanVM.Protocol.Whir
 set_option maxHeartbeats 500000
@@ -142,7 +138,6 @@ end Packed674.BEEP
 end ScopePackedBEEPDelta
 
 section ScopePackedBEEPBytes
-
 
 namespace Packed674.BEEP
 open Lvm
@@ -197,7 +192,6 @@ end Packed674.BEEP
 end ScopePackedBEEPBytes
 
 section ScopePackedBEEPFactors
-
 
 namespace Packed674.BEEP
 open Lvm Lvm6.Subfield32.Whir LeanVM.Parameters Polynomial
@@ -304,8 +298,6 @@ end ScopePackedBEEPSuffix
 
 section ScopePackedCharts
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
@@ -374,8 +366,6 @@ end ScopePackedCharts
 
 section ScopePackedBEEPRestore
 
-
-
 namespace Packed674.BEEP
 open Lvm Lvm6 Lvm6.Balanced LeanVM.Parameters LeanVM.Protocol.Whir
 set_option maxHeartbeats 500000
@@ -410,9 +400,6 @@ end Packed674.BEEP
 end ScopePackedBEEPRestore
 
 section ScopePackedRecoverLayer
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -513,7 +500,6 @@ end ScopePackedRecoverLayer
 
 section ScopePackedChartList
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
@@ -579,8 +565,6 @@ end Packed674.Machine
 end ScopePackedChartList
 
 section ScopePackedProbe
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -684,27 +668,12 @@ theorem prime_sem (I : Array Word) (s : St) (hs : X.Inv s.M) (st : Staged k r ro
   · rw [prime,semXIR_seq,stageRoot_sem _ _ hv]
     exact dig.trans st.rootWords
 
-theorem locate_sem (s : St) (hs : X.Inv s.M) (st : Staged k r root s.M)
-    (j : Nat) (hj : rd s.M cursor = toWord j) (row : ByteArray)
-    (op : (tree k).Opened root (L.take r.cutoff) j row) (hc : (tree k).Clear r root j) :
-    let v := semXIR (crTape c π L) (locate k) s
-    rd v.M crOk = 1 ∧ ∃ a, ∃ ha : a < L.length,
-      L[a].1 = row ++ (tree k).header ((tree k).leaf j) ∧
-      rd v.M crX = toWord (posE4 r.start L a) ∧ rd v.M crQn = toWord L[a].1.size := by
-  let I := crTape c π L
-  have h := prime_sem I s hs st j hj
-  obtain ⟨ready,digest,_⟩ := prepared (tree k) r root j _ h op.1
-  obtain ⟨hv,hq⟩ := path_sem (tree k) r j root hc row op _ ready digest
-  rw [locate,semXIR_seq,route_sem _ _ _ _ h.inv j op.1 h.position,← st.base,← st.slot,
-    ← leaf_depth _ _ op.1]
-  exact ⟨hv.ok,hq⟩
-
 theorem locate_reads (s : St) (hs : X.Inv s.M) (st : Staged k r root s.M)
     (j : Nat) (hj : rd s.M cursor = toWord j) (row : ByteArray)
     (op : (tree k).Reads r root j row) :
     let v := semXIR (crTape c π L) (locate k) s
     rd v.M crOk = 1 ∧ ∃ a, ∃ ha : a < L.length, ∃ suffix : ByteArray,
-      L[a].1 = row ++ suffix ∧
+      L[a].1 = (tree k).payload row ++ suffix ∧
       rd v.M crX = toWord (posE4 r.start L a) ∧ rd v.M crQn = toWord L[a].1.size := by
   let I := crTape c π L
   have h := prime_sem I s hs st j hj
@@ -760,8 +729,6 @@ end Packed674.Machine
 end ScopePackedProbe
 
 section ScopePackedBEEPInvariant
-
-
 
 -- Adapted from the #901 BEEP proofs (3d5149f), using the packed verifier sample.
 namespace Lvm6.Balanced.Adaptive
@@ -874,24 +841,6 @@ theorem step_good (Q : Wd E2 n (m+1)) (W : Tup E2 (m+1) →ₗ[E2] E2) (σ : E2)
       (advance r.cs a b r.advice) := by
   intro P hd ha hp
   exact (not_not.mp h) P hd ha ⟨hp.1,(updated_iff _ _ _ _ _).mpr hp.2⟩
-
-theorem step_count (Q : Wd E2 n (m+1)) (W : Tup E2 (m+1) →ₗ[E2] E2) (σ : E2)
-    (A d : Nat) (B : Tup E2 (m+1) → Prop) (r : RoundData)
-    (pairs : Finset (Tup E2 m × Tup E2 m)) (exc : Finset (E2 × E2))
-    (near : ∀ p ∈ pairs, DegLE d (joinT p.1 p.2) ∧
-      A-1 ≤ (agree dom (joinT p.1 p.2) Q).card)
-    (lift : ∀ t ∉ exc, ∀ P : Tup E2 m, DegLE d P →
-      A ≤ (agree dom P (foldQ dom t.1 t.2 Q)).card → Updated (sampleAt m r.cs r.advice) t P →
-      ∃ p ∈ pairs, NearT dom Q d (agree dom P (foldQ dom t.1 t.2 Q)) (joinT p.1 p.2) ∧
-        P = fun j => p.2 j + lin t.1 t.2 * p.1 j)
-    (hv : invariant dom Q W σ (A-1) d B r.cs) :
-    (univ.filter (Escapes dom Q W σ A d B r)).card ≤
-      exc.card + pairs.card * (2 * Fintype.card E2) := by
-  refine le_trans (card_le_card ?_) (descent dom Q W (sampleAt m r.cs r.advice) B σ r.u r.v r.x r.y A d pairs exc near lift ?_)
-  · intro t ht
-    exact mem_filter.mpr ⟨mem_univ _,(mem_filter.mp ht).2⟩
-  intro P hd ha hp
-  exact hv P hd ha ⟨hp.1,(incoming_iff _ _ _).mp hp.2⟩
 
 end
 end Lvm6.Balanced.Adaptive
@@ -1044,9 +993,6 @@ end ScopePackedBEEPInvariant
 
 section ScopePackedJudge
 
-
-
-
 namespace Lvm6.Balanced.RowFold
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6.X Lvm6.CompactB LeanVM.Parameters
 open LeanVM.Protocol.Whir Lvm6.Whir Packed674
@@ -1148,7 +1094,6 @@ end ScopePackedJudge
 
 section ScopePackedEligibility
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced RowFold Adaptive.DensePruning
@@ -1160,23 +1105,22 @@ set_option maxHeartbeats 160000
 -- Keep the logical coordinate until the path search no longer needs
 -- its cutoff register. Reject a missing coordinate or missing path.
 def flags : XIR := .blk [.op .eq 208 192 cOne,.op .and 208 208 crOk,.op .or 186 187 187]
-def judge (k : Fin 3) : XIR := .seq (Rows.pull 32) (checkRow k)
+def judge (k : Fin 3) : XIR := .seq (Rows.pull (tree k).payloadSize 32) (checkRow k)
 def eligible (k : Fin 3) : XIR := .seq flags (.ite 208 (judge k) (.blk []))
 def probe (k : Fin 3) : XIR := .seq (probePrefix k) (eligible k)
 
-theorem pull_frame (n : Nat) (hn : n ≤ 32) (z : Nat) (hz : 184 ≤ z) :
-    ¬ Writes (Rows.pull n) z := by
+theorem pull_frame (bytes n : Nat) (hn : n ≤ 32) (z : Nat) (hz : 184 ≤ z) :
+    ¬ Writes (Rows.pull bytes n) z := by
   induction n with
   | zero => simp [Rows.pull,Writes]
   | succ n ih =>
-    simp [Rows.pull,Writes,Prim.dst,ih (by omega)]
-    omega
+    by_cases h : 8*n < bytes <;> simp [h,Rows.pull,Writes,Prim.dst,ih (by omega)] <;> omega
 
 theorem judge_static (k : Fin 3) (t : Nat) :
     WF (judge k) ∧ NoLoopT (judge k) ∧ hasOut (judge k) = false ∧
     sizeIR (judge k) ≤ 2400 ∧ cost (judge k) t ≤ 2400 + 44*terms k ∧
     ∀ z ∈ [cursor,196,209,187,crP], ¬ Writes (judge k) z := by
-  obtain ⟨⟨w,_,n,o,_,p⟩,s,c⟩ := Rows.pull_static 32 (by decide)
+  obtain ⟨⟨w,_,n,o,_,p⟩,s,c⟩ := Rows.pull_static (tree k).payloadSize 32 (by decide)
   obtain ⟨⟨wf,nl,ho,_,_⟩,nw⟩ := check_static k
   obtain ⟨ts,tc⟩ := tree_cost k (rounds k) 0 16 t
   obtain ⟨_,es,ec,_⟩ := eval_static k
@@ -1192,7 +1136,7 @@ theorem judge_static (k : Fin 3) (t : Nat) :
     refine not_or.mpr ⟨?_,nw z ?_ ?_ ?_⟩
     · by_cases eq : z = crP
       · exact eq.symm ▸ p
-      · apply pull_frame _ (by decide)
+      · apply pull_frame _ _ (by decide)
         simp [cursor] at hz
         omega
     all_goals simp [cursor,crP] at hz; omega
@@ -1246,37 +1190,11 @@ theorem ingest_static (setup : Fin 3 → XIR) (k : Fin 3)
       (187451 + 44*terms k) + (52 + 10*Rows.quota k) by omega,Nat.mul_add (domainSize k) (187451 + _)]
     omega
 
-theorem certificate_of_probe (setup : Fin 3 → XIR) (finish : XIR)
-    (hs : ∀ i, SafeStage (setup i)) (ho : ∀ i, hasOut (setup i) = false)
-    (hf : SafeStage finish) (hout : ∀ t, outs finish t ≤ outCap)
-    (hz : sizeIR (setup 0) + sizeIR (setup 1) + sizeIR (setup 2) + sizeIR finish ≤ 622408)
-    (hc : ∀ t, cost (setup 0) t + cost (setup 1) t + cost (setup 2) t +
-      cost finish t ≤ 250000000000000 + 309*t)
-    (pot : Digest → Log → ℝ≥0) (law : ∀ vk, RemainingLaw PackedTable.risk (pot vk))
-    (extract : ∀ vk, TerminalExtraction (indexed (ingest setup) finish)
-      (withDomain PackedTable.risk (pot vk)) vk) :
-    CertificateR XB.declared6B (candidate (indexed (ingest setup) finish)) := by
-  have h (k : Fin 3) := ingest_static setup k (hs k) (ho k)
-  refine certificate_with_domain _ finish (fun i => (h i).1) hf (fun i => (h i).2.1)
-    hout ?_ ?_ pot law extract
-  · have a := (h 0).2.2.1
-    have b := (h 1).2.2.1
-    have c := (h 2).2.2.1
-    omega
-  · intro t
-    have a := (h 0).2.2.2 t
-    have b := (h 1).2.2.2 t
-    have c := (h 2).2.2.2 t
-    specialize hc t
-    norm_num [domainSize,Rows.quota,Recovery.quota,terms,Recovery.degree] at a b c
-    omega
-
 end Packed674.Machine
 
 end ScopePackedEligibility
 
 section ScopePackedProbeRun
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
@@ -1310,25 +1228,22 @@ variable {c : Digest} {π : Proof} {L : Log}
 
 theorem judge_sem (r : Layer.Reader c π L) (s : St) (hs : X.Inv s.M) (tb : Tables k cs P s.M)
     (a : Nat) (ha : a < L.length) (hx : rd s.M crX = toWord (posE4 r.start L a))
-    (row hdr : ByteArray) (he : L[a].1 = row ++ hdr) (sz : row.size = 256) :
+    (row hdr : ByteArray) (he : L[a].1 = (tree k).payload row ++ hdr) (sz : (tree k).ValidRow row) :
     let t := semXIR (crTape c π L) (judge k) s
     (rd t.M 208 ≠ 0 ↔ RowFold.result (rd s.M 186) cs row = P.eval (algebraMap K E2 (rdK s.M 186))) ∧
     ∀ z, regs ≤ z → rd t.M z = rd s.M z := by
   let I := crTape c π L
-  let u := semXIR I (Rows.pull 32) s
-  obtain ⟨⟨w,lo,_⟩,_⟩ := Rows.pull_static 32 (by decide)
+  let u := semXIR I (Rows.pull (tree k).payloadSize 32) s
+  obtain ⟨⟨w,lo,_⟩,_⟩ := Rows.pull_static (tree k).payloadSize 32 (by decide)
   have hu : X.Inv u.M := inv_sem I w hs
   have high := hframe I _ s lo
   have tbl : Tables k cs P u.M := tb.high high
   have payload (j : Nat) (hj : j < 32) : rd u.M (150+j) = raw row j := by
-    have hm := Rows.pull_sem I s hs.1 32 (by decide) (150+j) (by omega)
+    have hm := Rows.pull_sem (tree k).payloadSize I s hs.1 32 (by decide) (150+j) (by omega)
     rw [ite_eq_left (by omega),Nat.add_sub_cancel_left,hx] at hm
-    have cp := cr_cpW_entry r.dom ha j
-    rw [crCpW,ite_eq_left (by rw [he,ByteArray.size_append,sz]; omega),
-      crLeafW,Option.getD_some,xQb,he,Layer.payload_word row hdr sz j hj] at cp
-    exact hm.trans cp
+    exact hm.trans (Layer.masked_tape (tree k) r a ha row hdr he sz j hj)
   have hp : rd u.M 186 = rd s.M 186 :=
-    frame I _ s w hs 186 (by decide) (pull_frame _ (by decide) _ (by decide))
+    frame I _ s w hs 186 (by decide) (pull_frame _ _ (by decide) _ (by decide))
   obtain ⟨eq,fr⟩ := check_sem k cs P I u hu row payload tbl.ch tbl.tab
   rw [judge,semXIR_seq]
   unfold Lvm.X.rdK at eq
@@ -1352,7 +1267,7 @@ theorem flags_frame (I : Array Word) (s : St) :
 theorem eligible_hit (r : Layer.Reader c π L) (s : St) (hs : X.Inv s.M) (tb : Tables k cs P s.M)
     (ok : rd s.M crOk = 1) (seen : rd s.M 192 = 1)
     (a : Nat) (ha : a < L.length) (hx : rd s.M crX = toWord (posE4 r.start L a))
-    (row hdr : ByteArray) (he : L[a].1 = row ++ hdr) (sz : row.size = 256) :
+    (row hdr : ByteArray) (he : L[a].1 = (tree k).payload row ++ hdr) (sz : (tree k).ValidRow row) :
     let t := semXIR (crTape c π L) (eligible k) s
     (rd t.M 208 ≠ 0 ↔ RowFold.result (rd s.M 187) cs row = P.eval (algebraMap K E2 (rdK s.M 187))) ∧
     ∀ z, regs ≤ z → rd t.M z = rd s.M z := by
@@ -1460,8 +1375,6 @@ end ScopePackedProbeRun
 
 section ScopePackedLedger
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm.X Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary
 open Lvm6.Inner4Ary.Whir4Ext Lvm6.Balanced.PackedTable LeanVM.Parameters Finset
@@ -1475,36 +1388,6 @@ set_option maxRecDepth 5000
 structure Pending where
   query : ByteArray
   loss : Digest → ℝ≥0
-
-def Pending.mean (p : Pending) := (∑ a, p.loss a) / 2^256
-
-def Pending.after (p : Pending) (q : ByteArray) (a : Digest) :=
-  if q = p.query then p.loss a else p.mean
-
-def reserve (ps : List Pending) := (ps.map Pending.mean).sum
-def settle (ps : List Pending) (q : ByteArray) (a : Digest) :=
-  (ps.map fun p => p.after q a).sum
-
-theorem pending_sum (p : Pending) (q : ByteArray) :
-    ∑ a, p.after q a = p.mean * 2^256 := by
-  by_cases h : q = p.query
-  · simp only [Pending.after,h,ite_true,Pending.mean,div_mul_cancel₀ _ (by norm_num : (2 : ℝ≥0)^256 ≠ 0)]
-  · simp only [Pending.after,ite_eq_right h,sum_const,card_univ,fintype_card_digest,
-      nsmul_eq_mul,Nat.cast_pow,Nat.cast_ofNat,mul_comm _ p.mean]
-
-theorem settle_sum (ps : List Pending) (q : ByteArray) :
-    ∑ a, settle ps q a = reserve ps * 2^256 := by
-  induction ps with
-  | nil => simp [settle,reserve]
-  | cons p ps ih =>
-    simp only [settle,reserve,List.map_cons,List.sum_cons,sum_add_distrib,pending_sum,add_mul]
-    exact congrArg (p.mean * 2^256 + ·) ih
-
-def pairPending (q : ByteArray) (S : Finset (Digest × Digest)) (a : Digest) : Pending :=
-  ⟨q,fun b => if (a,b) ∈ S then 1 else 0⟩
-
-theorem pending_pair (q : ByteArray) (S : Finset (Digest × Digest)) (a : Digest) :
-    (pairPending q S a).mean = Wire.credit S a := rfl
 
 -- At most one new charge is issued per fresh query. Previously reserved
 -- losses are independent of this limit.
@@ -1535,47 +1418,7 @@ structure Ledger where
   failed : Bool
   pending : List Pending
 
-def Ledger.value (b : Ledger) : ℝ≥0 := if b.failed then 1 else reserve b.pending
-
-structure Accounted (book : Log → Ledger) : Prop where
-  initial : (book []).value = 0
-  seed : ∀ q a, ¬ FullBad [(q,a)] → (book [(q,a)]).value = 0
-  transition : ∀ L q, L ≠ [] → L.length < logCap → ¬ FullBad L →
-    (book L).value + risk L < 1 → q ∉ L.map Prod.fst →
-    ∃ extra, Issued L q extra ∧ ∀ a, ¬ FullBad (L ++ [(q,a)]) →
-      (book (L ++ [(q,a)])).value ≤ settle (book L).pending q a + extra a
-
-theorem Ledger.live {b : Ledger} (h : b.value < 1) : b.failed = false ∧ b.value = reserve b.pending := by
-  unfold value at *
-  split at h
-  · exact False.elim ((lt_irrefl _) h)
-  next he => exact ⟨Bool.eq_false_iff.mpr he,ite_eq_right he⟩
-
 attribute [local irreducible] risk
-set_option linter.constructorNameAsVariable false in
-theorem Accounted.law {book : Log → Ledger} (h : Accounted book) :
-    RemainingLaw risk (fun L => (book L).value) where
-  empty := h.initial
-  first := by
-    intro q
-    have hz (a : Digest) : clean (fun L => (book L).value) [(q,a)] = 0 := by
-      unfold clean
-      split
-      · rfl
-      next he => exact h.seed q a he
-    simp only [hz,sum_const_zero,zero_le]
-  step := by
-    intro L q hn hl hb hs hf
-    obtain ⟨extra,hq,step⟩ := h.transition L q hn hl hb hs hf
-    apply le_trans (b := ∑ a, (settle (book L).pending q a + extra a))
-    · apply sum_le_sum
-      intro a _
-      unfold clean
-      split
-      · exact zero_le
-      next ha => exact step a ha
-    rw [sum_add_distrib,settle_sum,add_mul,(Ledger.live (lt_of_le_of_lt le_self_add hs)).2]
-    exact add_le_add le_rfl (hq.bound hb)
 
 end
 end Packed674.Machine
@@ -1583,8 +1426,6 @@ end Packed674.Machine
 end ScopePackedLedger
 
 section ScopePackedExtExpand
-
-
 
 -- Adapted from #901 CombinedCert by ext_transform.py.
 namespace Lvm6.Balanced.Basis.Zero
@@ -1696,9 +1537,6 @@ noncomputable section
 /-- The factor used to normalize the degree 2^v subspace polynomial. -/
 def root (v : Nat) : K := vanishingAt v (basisVec v)
 
-theorem root_ne {v : Nat} (hv : v < 64) : root v ≠ 0 :=
-  vanishingAt_basisVec_ne_zero hv
-
 /-- The two contributions in the next row of the triangular coefficient
 table come from scaling and squaring the preceding row. -/
 def weight : Nat → Nat → K
@@ -1711,11 +1549,6 @@ theorem weight_above (v d : Nat) (h : v < d) : weight v d = 0 := by
   | succ v ih =>
     rw [weight,ih d (by omega),ih (d-1) (by omega)]
     simp
-
-theorem weight_top (v : Nat) : weight v v = 1 := by
-  induction v with
-  | zero => simp [weight]
-  | succ v ih => simp [weight,weight_above v (v+1) (by omega),ih]
 
 theorem vanishing_sparse (v : Nat) :
     vanishing v = ∑ d ∈ Finset.range (v+1), C (weight v d) * X^(2^d) := by
@@ -1815,19 +1648,6 @@ theorem forward_coeff {v : Nat} (hv : v ≤ 64) (a : Nat → E2) (t : Nat) :
       show forward v (fun i => a (2^v+i)) = (message (2^v) (fun i => a (2^v+i))).coeff
         from funext (ih hv'.le _)]
 
-/-- A merge only needs base-field multiplication, with the same weight
-for the two limbs of each extension coefficient. -/
-theorem merge_limb (v : Nat) (lo hi : Nat → E2) (t : Nat) (k : Nat) :
-    Samples.project 1 k (merge v lo hi t) =
-      (if t < 2^v then Samples.project 1 k (lo t) else 0) +
-      ∑ d ∈ Finset.range (v+1), if 2^d ≤ t ∧ t-2^d < 2^v then
-        Samples.project 1 k (hi (t-2^d)) * factor v d else 0 := by
-  rw [merge,map_add,map_sum]
-  refine congrArg₂ (· + ·) ?_ ?_
-  · split <;> simp
-  · refine Finset.sum_congr rfl fun d _ => ?_
-    split <;> simp [Samples.project_linear]
-
 /-- Pad only to the next power of two. No element past the end of the
 actual normalized coefficient vector is read. -/
 def pad (n : Nat) (a : Nat → E2) (j : Nat) := if j < n then a j else 0
@@ -1862,10 +1682,6 @@ theorem expanded_degree (l : Fin 3) (a : Nat → E2) :
   obtain ⟨hl,hp,hb,_⟩ := stages_bound l
   exact message_lt hp (hb.trans (Nat.pow_le_pow_right (by decide) (by omega))) a
 
-theorem expanded_tail (l : Fin 3) (a : Nat → E2) {t : Nat} (ht : RowFold.terms l ≤ t) :
-    expanded l a t = 0 := by
-  rw [expanded_coeff,coeff_eq_zero_of_natDegree_lt ((expanded_degree l a).trans_le ht)]
-
 /-- Reverse the retained monomial coefficients to feed the Horner evaluator. -/
 theorem expanded_table (l : Fin 3) (a : Nat → E2) (M : Mem)
     (h : ∀ j < RowFold.terms l, rdE2 M (RowFold.coeffBase+2*j) =
@@ -1879,8 +1695,6 @@ end Lvm6.Balanced.Basis
 end ScopePackedExtExpand
 
 section ScopePackedExtScatter
-
-
 
 namespace Packed674.Machine.Transfer
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.CompactB Lvm6.X Lvm6.Balanced

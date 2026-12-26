@@ -20,14 +20,8 @@ abbrev shortFrontBytes : Nat := 19622
 /-- Number of 8-byte logical words in the Shape-B front (`20,776 / 8 = 2,597`). -/
 abbrev denseWordsB : Nat := 2597
 
-/-- Leading prefix bytes before the aligned kept data words (`0x53` + 48 tail nonce bits + `0x03`). -/
-abbrev wirePrefixBytesB : Nat := 8
-
 /-- Number of kept 8-byte data words in the physical prefix (`2,430 * 8 = 19,440 B`). -/
 abbrev wireDataWordsB : Nat := 2430
-
-/-- Byte length of the kept data-word region (`19,440 B`). -/
-abbrev wireDataBytesB : Nat := 19440
 
 /-- Byte offset where the trailing main nonce bit stream starts (`8 + 19,440 = 19,448`). -/
 abbrev wireDataEndB : Nat := 19448
@@ -42,11 +36,6 @@ abbrev wireNonceBitsB : Nat := 1440
 wireMainNonceBitsB`: `0` with this ladder). The expansion rejects a nonzero padding bit, the top
 `wirePadBitsB` bits of the last byte (the stream is little-endian: its last bit is the byte's low bits). -/
 abbrev wirePadBitsB : Nat := 0
-
-/-- The wire front's bytes are the prefix, the data words, the trailing nonce stream and its padding, exactly. -/
-theorem wirePad_eq : 8 * shortFrontBytes = 8 * wireDataEndB + wireMainNonceBitsB + wirePadBitsB ∧
-    0 ≤ wirePadBitsB ∧ wirePadBitsB < 8 := by
-  decide
 
 /-- Compact `(tag, arg)` specification of all 2,597 logical words (`310` entries, zero-backtrack GW):
   - `(0, count)`: `count` consecutive kept 8-byte data words at `8 + 8 * dWord`,
@@ -91,21 +80,10 @@ def frontSpec : Array (Nat × Nat) := #[
 /-- Static 8-byte zero buffer for single-buffer `copySlice` expansion. -/
 def zeroPad8 : ByteArray := ⟨Array.replicate 8 0⟩
 
-theorem copySlice_append_end (src dest : ByteArray) (srcOff len : Nat) (exact : Bool) :
-    src.copySlice srcOff dest dest.size len exact = dest ++ src.extract srcOff (srcOff + len) := by
-  rw [ByteArray.copySlice_eq_append]
-  have h1 : dest.extract 0 dest.size = dest := ByteArray.extract_zero_size
-  have h2 : dest.extract (dest.size + min len (src.data.size - srcOff)) dest.data.size = ByteArray.empty := by
-    rw [ByteArray.extract_eq_empty_iff, ByteArray.size_data]
-    omega
-  rw [h1, h2, ByteArray.append_empty]
-
 /-- Encode the low 64 bits of `v` as an 8-byte little-endian `ByteArray`. -/
 def putLE64 (v : Nat) : ByteArray :=
   ⟨#[UInt8.ofNat v, UInt8.ofNat (v / 2 ^ 8), UInt8.ofNat (v / 2 ^ 16), UInt8.ofNat (v / 2 ^ 24),
      UInt8.ofNat (v / 2 ^ 32), UInt8.ofNat (v / 2 ^ 40), UInt8.ofNat (v / 2 ^ 48), UInt8.ofNat (v / 2 ^ 56)]⟩
-
-theorem putLE64_size (v : Nat) : (putLE64 v).size = 8 := rfl
 
 /-- Push the 8 little-endian bytes of a `UInt64` onto `out`. -/
 @[inline] def pushU64LE (out : ByteArray) (v : UInt64) : ByteArray :=
@@ -434,15 +412,6 @@ theorem inflateWord_aligned64 (p : ByteArray) (k : Nat) (h : 8 * k + 8 ≤ p.siz
     Nat.mod_eq_of_lt (getLE64Nat_lt p _)]
   exact putLE64_getLE64Nat p (8 * k) h
 
-theorem inflateWord_zero (p : ByteArray) : inflateWord p (0, 0) = zeroPad8 := by
-  unfold inflateWord extractBitsNat
-  simp only [show (0 : Nat) ≠ 65 by decide, ↓reduceIte]
-  simp only [Nat.pow_zero, Nat.mod_one]
-  rfl
-
-theorem inflateWord_const (p : ByteArray) (v : Nat) : inflateWord p (v, 65) = putLE64 v := by
-  simp [inflateWord]
-
 /-- Bit offset of nonce stream bit `nBit`: trailing stream for `nBit < 1472`, header bytes `1..7` for `1472..1520`. -/
 @[inline] def nonceBitOff (nBit : Nat) : Nat :=
   if nBit < wireMainNonceBitsB then 8 * wireDataEndB + nBit else 8 + (nBit - wireMainNonceBitsB)
@@ -484,82 +453,10 @@ def capFrontWord : Nat → Nat
   | 1 => 982
   | _ => 1741
 
-set_option maxRecDepth 24000 in
-theorem frontSlots_length : frontSlots.length = denseWordsB := by
-  decide +kernel
-
-set_option maxRecDepth 24000 in
-theorem frontSlots_valid :
-    frontSlots.all (fun w =>
-      decide ((w.2 = 65 ∧ w.1 < 2 ^ 64) ∨ (w.2 ≤ 64 ∧ w.1 + w.2 ≤ 8 * shortFrontBytes))) = true := by
-  decide +kernel
-
-set_option maxRecDepth 24000 in
-/-- Check that `frontSpec` is well-formed: every `(tag, arg)` entry satisfies its range invariants. -/
-theorem frontSpec_valid :
-    (frontSpec.toList.all fun e =>
-      if e.1 = 0 then decide (0 < e.2)
-      else if e.1 = 1 then decide (0 < e.2)
-      else if e.1 = 2 then decide (e.2 < wireDataWordsB)
-      else if e.1 = 3 then decide (1 ≤ e.2 ∧ e.2 < 64)
-      else decide (e.1 = 4 ∧ e.2 < 2 ^ 64)) = true := by
-  decide +kernel
-
-set_option maxRecDepth 24000 in
-/-- Check that all 12 cap words are stored uncompressed as aligned 64-bit data words. -/
-theorem caps_width8B : (List.range 3).all (fun i => (List.range 4).all fun k =>
-    let s := frontSlots.getD (capFrontWord i + k) (0, 0)
-    s.2 == 64 && s.1 % 64 == 0) = true := by
-  decide +kernel
-
-set_option maxRecDepth 24000 in
-/-- Check header words 0..2 are constants (`MAGIC_B`, `b=1`, `n=2^17`) and words 3..104 sit at physical words 1..102. -/
-theorem hdr_specB :
-    frontSlots.getD 0 (0, 0) == (216173015878495315, 65) &&
-    frontSlots.getD 1 (0, 0) == (1, 65) &&
-    frontSlots.getD 2 (0, 0) == (131072, 65) &&
-    (List.range 102).all (fun k =>
-      let s := frontSlots.getD (k + 3) (0, 0)
-      s.2 == 64 && s.1 == 64 * (k + 1)) = true := by
-  decide +kernel
-
 /-- Append `count` zero words (`8 * count` zero bytes) using `copySlice`. -/
 def pushZerosFast : Nat → ByteArray → ByteArray
   | 0, out => out
   | n + 1, out => pushZerosFast n (zeroPad8.copySlice 0 out out.size 8 false)
-
-theorem pushZerosFast_eq (p : ByteArray) (n : Nat) (out : ByteArray) :
-    pushZerosFast n out = out ++ concatBytes ((List.replicate n (0, 0)).map (inflateWord p)) := by
-  induction n generalizing out with
-  | zero => simp [pushZerosFast, concatBytes]
-  | succ n ih =>
-    rw [pushZerosFast, ih, copySlice_append_end, Nat.zero_add]
-    have hz : zeroPad8.extract 0 8 = zeroPad8 := ByteArray.extract_zero_size
-    rw [hz, List.replicate_succ, List.map_cons]
-    change (out ++ zeroPad8) ++ _ = out ++ (inflateWord p (0, 0) ++ _)
-    rw [inflateWord_zero, ByteArray.append_assoc]
-    rfl
-
-/-- Reference specification loop inflating `frontSpec` sequentially. -/
-def expandSpec (packed : ByteArray) : List (Nat × Nat) → Nat → Nat → ByteArray → ByteArray × Nat × Nat
-  | [], dWord, nBit, front => (front, dWord, nBit)
-  | (tag, arg) :: rest, dWord, nBit, front =>
-    if tag = 0 then
-      let front := packed.copySlice (8 * (1 + dWord)) front front.size (8 * arg) false
-      expandSpec packed rest (dWord + arg) nBit front
-    else if tag = 1 then
-      let front := pushZerosFast arg front
-      expandSpec packed rest dWord nBit front
-    else if tag = 2 then
-      let front := packed.copySlice (8 * (1 + arg)) front front.size 8 false
-      expandSpec packed rest dWord nBit front
-    else if tag = 3 then
-      let v := extractBitsU64 packed (nonceBitOff nBit) arg
-      let front := pushU64LE front v
-      expandSpec packed rest dWord (nBit + arg) front
-    else
-      let front := pushU64LE front (UInt64.ofNat arg)
-      expandSpec packed rest dWord nBit front
 
 /-- Fast array-indexed inflation of all `frontSpec` entries into a pre-allocated buffer. -/
 def expandSpecArr (packed : ByteArray) (spec : Array (Nat × Nat))
@@ -588,41 +485,6 @@ def expandSpecArr (packed : ByteArray) (spec : Array (Nat × Nat))
     (front, dWord, nBit)
 termination_by spec.size - idx
 
-theorem expandSpecArr_eq (packed : ByteArray) (spec : Array (Nat × Nat)) :
-    ∀ (idx dWord nBit : Nat) (front : ByteArray),
-      expandSpecArr packed spec idx dWord nBit front =
-        expandSpec packed (spec.toList.drop idx) dWord nBit front := by
-  intro idx
-  induction hrem : spec.size - idx generalizing idx with
-  | zero =>
-    intro dWord nBit front
-    have hge : spec.size ≤ idx := by omega
-    rw [expandSpecArr, dite_eq_right (by omega), List.drop_of_length_le (by simpa using hge)]
-    rfl
-  | succ rem ih =>
-    intro dWord nBit front
-    have hlt : idx < spec.size := by omega
-    have hltL : idx < spec.toList.length := by simpa using hlt
-    rw [expandSpecArr, dite_eq_left hlt, List.drop_eq_getElem_cons hltL]
-    have hget : spec.toList[idx]'hltL = spec[idx]'hlt := rfl
-    rw [hget]
-    cases hpair : spec[idx]'hlt with
-    | mk tag arg =>
-      dsimp only
-      rw [expandSpec]
-      by_cases h0 : tag = 0
-      · rw [ite_eq_left h0, ite_eq_left h0]; exact ih (idx + 1) (by omega) _ _ _
-      · rw [ite_eq_right h0, ite_eq_right h0]
-        by_cases h1 : tag = 1
-        · rw [ite_eq_left h1, ite_eq_left h1]; exact ih (idx + 1) (by omega) _ _ _
-        · rw [ite_eq_right h1, ite_eq_right h1]
-          by_cases h2 : tag = 2
-          · rw [ite_eq_left h2, ite_eq_left h2]; exact ih (idx + 1) (by omega) _ _ _
-          · rw [ite_eq_right h2, ite_eq_right h2]
-            by_cases h3 : tag = 3
-            · rw [ite_eq_left h3, ite_eq_left h3]; exact ih (idx + 1) (by omega) _ _ _
-            · rw [ite_eq_right h3, ite_eq_right h3]; exact ih (idx + 1) (by omega) _ _ _
-
 /-- Expand the DIET-Wire v2 physical front prefix of `packed` into the 16,520-byte logical front.
 Rejects if `packed.size < shortFrontBytes` or if any of the `wirePadBitsB` trailing padding bits of the last byte
 is nonzero. -/
@@ -633,308 +495,6 @@ def expandFront (packed : ByteArray) : Option ByteArray :=
     let (front, dWord, nBit) := expandSpecArr packed frontSpec 0 0 0 (ByteArray.emptyWithCapacity logicalFrontB)
     if front.size = logicalFrontB ∧ dWord = wireDataWordsB ∧ nBit = wireNonceBitsB then some front else none
 
-theorem expandFront_eq_spec (packed : ByteArray) :
-    expandFront packed =
-      if h : packed.size < shortFrontBytes then none
-      else if (packed[shortFrontBytes - 1]'(by unfold shortFrontBytes at h ⊢; omega)).toNat >>> (8 - wirePadBitsB) ≠ 0 then none
-      else
-        let (front, dWord, nBit) := expandSpec packed frontSpec.toList 0 0 ByteArray.empty
-        if front.size = logicalFrontB ∧ dWord = wireDataWordsB ∧ nBit = wireNonceBitsB then some front else none := by
-  unfold expandFront
-  have h : expandSpecArr packed frontSpec 0 0 0 (ByteArray.emptyWithCapacity logicalFrontB) =
-      expandSpec packed frontSpec.toList 0 0 ByteArray.empty := by
-    rw [expandSpecArr_eq, List.drop_zero]
-    rfl
-  rw [h]
-
-private theorem dataRun_eq (p : ByteArray) (wStart count : Nat) (h : 8 * (wStart + count) ≤ p.size) :
-    concatBytes (((List.range count).map fun i => (64 * (wStart + i), 64)).map (inflateWord p)) =
-      p.extract (8 * wStart) (8 * wStart + 8 * count) := by
-  induction count generalizing wStart with
-  | zero =>
-    simp [concatBytes]
-  | succ count ih =>
-    rw [List.range_succ_eq_map, List.map_cons, List.map_cons]
-    have hmap : ((List.range count).map (· + 1)).map (fun i => (64 * (wStart + i), 64)) =
-        (List.range count).map (fun i => (64 * (wStart + 1 + i), 64)) := by
-      rw [List.map_map]
-      apply List.map_congr_left
-      intro i _
-      simp only [Function.comp_apply]
-      congr 1; omega
-    rw [hmap]
-    change inflateWord p (64 * (wStart + 0), 64) ++
-      concatBytes (((List.range count).map (fun i => (64 * (wStart + 1 + i), 64))).map (inflateWord p)) = _
-    rw [Nat.add_zero, ih (wStart + 1) (by omega), inflateWord_aligned64 p wStart (by omega)]
-    rw [show 8 * (wStart + 1) = 8 * wStart + 8 by omega, ByteArray.extract_append_extract]
-    rw [Nat.min_eq_left (by omega), Nat.max_eq_right (by omega)]
-    congr 1; omega
-
-private theorem specDataCount_mono (xs : List (Nat × Nat)) (p : ByteArray) (dWord nBit : Nat) (pref : ByteArray) :
-    dWord ≤ (expandSpec p xs dWord nBit pref).2.1 := by
-  induction xs generalizing dWord nBit pref with
-  | nil => exact Nat.le_refl _
-  | cons e rest ih =>
-    rcases e with ⟨tag, arg⟩
-    unfold expandSpec
-    by_cases h0 : tag = 0
-    · simp only [ite_eq_left h0]; exact Nat.le_trans (Nat.le_add_right _ _) (ih _ _ _)
-    · simp only [ite_eq_right h0]
-      by_cases h1 : tag = 1
-      · simp only [ite_eq_left h1]; exact ih _ _ _
-      · simp only [ite_eq_right h1]
-        by_cases h2 : tag = 2
-        · simp only [ite_eq_left h2]; exact ih _ _ _
-        · simp only [ite_eq_right h2]
-          by_cases h3 : tag = 3
-          · simp only [ite_eq_left h3]; exact ih _ _ _
-          · simp only [ite_eq_right h3]; exact ih _ _ _
-
-private theorem expandSpec_eq (p : ByteArray) (xs : List (Nat × Nat)) (dWord nBit : Nat) (pref : ByteArray)
-    (hp : shortFrontBytes ≤ p.size)
-    (hvalid : ∀ e ∈ xs,
-      if e.1 = 0 then 0 < e.2
-      else if e.1 = 1 then 0 < e.2
-      else if e.1 = 2 then e.2 < wireDataWordsB
-      else if e.1 = 3 then 1 ≤ e.2 ∧ e.2 < 64
-      else e.1 = 4 ∧ e.2 < 2 ^ 64)
-    (hfin : (expandSpec p xs dWord nBit pref).2.1 ≤ wireDataWordsB) :
-    (expandSpec p xs dWord nBit pref).1 =
-      pref ++ concatBytes ((specSlots xs dWord nBit).map (inflateWord p)) := by
-  induction xs generalizing dWord nBit pref with
-  | nil => simp [expandSpec, specSlots, concatBytes]
-  | cons e rest ih =>
-    rcases e with ⟨tag, arg⟩
-    have he := hvalid (tag, arg) (List.mem_cons_self ..)
-    have hrest : ∀ x ∈ rest,
-        if x.1 = 0 then 0 < x.2
-        else if x.1 = 1 then 0 < x.2
-        else if x.1 = 2 then x.2 < wireDataWordsB
-        else if x.1 = 3 then 1 ≤ x.2 ∧ x.2 < 64
-        else x.1 = 4 ∧ x.2 < 2 ^ 64 :=
-      fun x hx => hvalid x (List.mem_cons_of_mem _ hx)
-    rw [expandSpec] at hfin ⊢
-    rw [specSlots]
-    by_cases h0 : tag = 0
-    · simp only [ite_eq_left h0] at hfin ⊢
-      have hdw : dWord + arg ≤ wireDataWordsB :=
-        Nat.le_trans (specDataCount_mono rest p (dWord + arg) nBit _) hfin
-      have hfit : 8 * ((1 + dWord) + arg) ≤ p.size := by
-        unfold wireDataWordsB shortFrontBytes at *; omega
-      rw [ih (dWord + arg) nBit _ hrest hfin, List.map_append, concatBytes_append,
-        copySlice_append_end, dataRun_eq p (1 + dWord) arg hfit, ByteArray.append_assoc]
-    · simp only [ite_eq_right h0] at hfin ⊢
-      by_cases h1 : tag = 1
-      · simp only [ite_eq_left h1] at hfin ⊢
-        rw [ih dWord nBit _ hrest hfin, List.map_append, concatBytes_append,
-          pushZerosFast_eq p arg pref, ByteArray.append_assoc]
-      · simp only [ite_eq_right h1] at hfin ⊢
-        by_cases h2 : tag = 2
-        · simp only [ite_eq_left h2] at hfin ⊢
-          simp only [ite_eq_right h0, ite_eq_right h1, ite_eq_left h2] at he
-          have hfit : 8 * (1 + arg) + 8 ≤ p.size := by
-            unfold wireDataWordsB shortFrontBytes at *; omega
-          rw [ih dWord nBit _ hrest hfin, List.map_cons, copySlice_append_end]
-          change (pref ++ p.extract (8 * (1 + arg)) (8 * (1 + arg) + 8)) ++ _ =
-            pref ++ (inflateWord p (64 * (1 + arg), 64) ++ _)
-          rw [inflateWord_aligned64 p (1 + arg) hfit, ByteArray.append_assoc]
-          rfl
-        · simp only [ite_eq_right h2] at hfin ⊢
-          by_cases h3 : tag = 3
-          · simp only [ite_eq_left h3] at hfin ⊢
-            simp only [ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_left h3] at he
-            rw [ih dWord (nBit + arg) _ hrest hfin, List.map_cons, pushU64LE_eq,
-              extractBitsU64_toNat p (nonceBitOff nBit) arg he.2]
-            change (pref ++ putLE64 (extractBitsNat p (nonceBitOff nBit) arg)) ++ _ =
-              pref ++ (inflateWord p (nonceBitOff nBit, arg) ++ _)
-            have hne65 : arg ≠ 65 := by omega
-            simp only [inflateWord, hne65, ↓reduceIte, ByteArray.append_assoc]
-            rfl
-          · simp only [ite_eq_right h3] at hfin ⊢
-            simp only [ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3] at he
-            have hu : (UInt64.ofNat arg).toNat = arg := by
-              change (BitVec.ofNat 64 arg).toNat = arg
-              rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt he.2]
-            rw [ih dWord nBit _ hrest hfin, List.map_cons, pushU64LE_eq, hu]
-            change (pref ++ putLE64 arg) ++ _ = pref ++ (inflateWord p (arg, 65) ++ _)
-            rw [inflateWord_const, ByteArray.append_assoc]
-            rfl
-
-theorem expandedFront_words {packed front : ByteArray} (h : expandFront packed = some front) :
-    front = concatBytes (frontSlots.map (inflateWord packed)) := by
-  rw [expandFront_eq_spec] at h
-  split at h
-  · cases h
-  · rename_i hge
-    split at h
-    · cases h
-    · generalize hres : expandSpec packed frontSpec.toList 0 0 ByteArray.empty = res at h
-      rcases res with ⟨f, dWord, nBit⟩
-      dsimp only at h
-      split at h
-      · rename_i hok
-        cases h
-        have hvalid : ∀ e ∈ frontSpec.toList,
-            if e.1 = 0 then 0 < e.2
-            else if e.1 = 1 then 0 < e.2
-            else if e.1 = 2 then e.2 < wireDataWordsB
-            else if e.1 = 3 then 1 ≤ e.2 ∧ e.2 < 64
-            else e.1 = 4 ∧ e.2 < 2 ^ 64 := by
-          intro e he
-          have hb := List.all_eq_true.mp frontSpec_valid e he
-          by_cases h0 : e.1 = 0
-          · simp only [ite_eq_left h0] at hb ⊢; exact of_decide_eq_true hb
-          · simp only [ite_eq_right h0] at hb ⊢
-            by_cases h1 : e.1 = 1
-            · simp only [ite_eq_left h1] at hb ⊢; exact of_decide_eq_true hb
-            · simp only [ite_eq_right h1] at hb ⊢
-              by_cases h2 : e.1 = 2
-              · simp only [ite_eq_left h2] at hb ⊢; exact of_decide_eq_true hb
-              · simp only [ite_eq_right h2] at hb ⊢
-                by_cases h3 : e.1 = 3
-                · simp only [ite_eq_left h3] at hb ⊢; exact of_decide_eq_true hb
-                · simp only [ite_eq_right h3] at hb ⊢; exact of_decide_eq_true hb
-        have h1 : front = (expandSpec packed frontSpec.toList 0 0 ByteArray.empty).1 := by
-          rw [hres]
-        have hfin : (expandSpec packed frontSpec.toList 0 0 ByteArray.empty).2.1 ≤ wireDataWordsB := by
-          rw [hres]; dsimp only; omega
-        rw [h1, expandSpec_eq packed frontSpec.toList 0 0 ByteArray.empty (Nat.not_lt.mp hge) hvalid hfin,
-          ByteArray.empty_append]
-        rfl
-      · cases h
-
-theorem expandFront_size {packed front : ByteArray} (h : expandFront packed = some front) :
-    front.size = logicalFrontB ∧ shortFrontBytes ≤ packed.size := by
-  rw [expandFront_eq_spec] at h
-  split at h
-  · cases h
-  · rename_i hge
-    split at h
-    · cases h
-    · generalize hres : expandSpec packed frontSpec.toList 0 0 ByteArray.empty = res at h
-      rcases res with ⟨f, dWord, nBit⟩
-      dsimp only at h
-      split at h
-      · rename_i hok
-        cases h
-        exact ⟨hok.1, Nat.not_lt.mp hge⟩
-      · cases h
-
-theorem extractInflated (p : ByteArray) (slots : List (Nat × Nat)) {j : Nat} (hj : j < slots.length) :
-    (concatBytes (slots.map (inflateWord p))).extract (8 * j) (8 * j + 8) = inflateWord p slots[j] := by
-  induction slots generalizing j with
-  | nil => simp at hj
-  | cons head tail ih =>
-    have headSize : (inflateWord p head).size = 8 := inflateWord_size p head
-    change (inflateWord p head ++ concatBytes (tail.map (inflateWord p))).extract (8 * j) (8 * j + 8) = _
-    cases j with
-    | zero =>
-      simp only [Nat.mul_zero, Nat.zero_add, List.getElem_cons_zero]
-      rw [← headSize, ByteArray.extract_append]
-      simp
-    | succ j =>
-      rw [show 8 * (j + 1) = (inflateWord p head).size + 8 * j by omega,
-        show (inflateWord p head).size + 8 * j + 8 =
-          (inflateWord p head).size + (8 * j + 8) by omega, ByteArray.extract_append_size_add]
-      exact ih (by simpa using hj)
-
 attribute [local irreducible] frontSlots expandFront
-
-theorem expanded_read {p front : ByteArray} (h : expandFront p = some front) {j : Nat} (hj : j < denseWordsB) :
-    ∃ f, frontSlots[j]? = some f ∧ front.extract (8 * j) (8 * j + 8) = inflateWord p f := by
-  have ix : j < frontSlots.length := by rwa [frontSlots_length]
-  let slot := frontSlots[j]
-  have record : frontSlots[j]? = some slot := List.getElem?_eq_getElem ix
-  have e := extractInflated p frontSlots ix
-  rw [← expandedFront_words h] at e
-  exact ⟨slot, record, e⟩
-
-private theorem hdr_specB_parts :
-    frontSlots.getD 0 (0, 0) = (216173015878495315, 65) ∧
-    frontSlots.getD 1 (0, 0) = (1, 65) ∧
-    frontSlots.getD 2 (0, 0) = (131072, 65) ∧
-    ∀ k < 102, (frontSlots.getD (k + 3) (0, 0)).2 = 64 ∧ (frontSlots.getD (k + 3) (0, 0)).1 = 64 * (k + 1) := by
-  have hs := hdr_specB
-  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range, decide_eq_true_eq] at hs
-  exact ⟨hs.1.1.1, hs.1.1.2, hs.1.2, fun k hk => hs.2 k hk⟩
-
-theorem hdrSlotConstB :
-    frontSlots[0]? = some (216173015878495315, 65) ∧
-    frontSlots[1]? = some (1, 65) ∧
-    frontSlots[2]? = some (131072, 65) := by
-  have hp := hdr_specB_parts
-  have hget (j : Nat) (hj : j < 3) : frontSlots[j]? = some (frontSlots.getD j (0, 0)) := by
-    have bound : j < frontSlots.length := by rw [frontSlots_length]; unfold denseWordsB; omega
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem bound, Option.getD_some]
-  exact ⟨(hget 0 (by decide)).trans (congrArg some hp.1),
-         (hget 1 (by decide)).trans (congrArg some hp.2.1),
-         (hget 2 (by decide)).trans (congrArg some hp.2.2.1)⟩
-
-theorem hdrSlotTailB {k : Nat} (hk : k < 102) :
-    frontSlots[k + 3]? = some (64 * (k + 1), 64) := by
-  have hit := hdr_specB_parts.2.2.2 k hk
-  have bound : k + 3 < frontSlots.length := by rw [frontSlots_length]; unfold denseWordsB; omega
-  have hgetD : frontSlots.getD (k + 3) (0, 0) = frontSlots[k + 3] := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem bound, Option.getD_some]
-  rw [List.getElem?_eq_getElem bound]
-  apply congrArg some
-  apply Prod.ext
-  · rw [← hgetD]; exact hit.2
-  · rw [← hgetD]; exact hit.1
-
-/-- Logical header word 1 (`b`) is always constant `1` (`putLE64 1`). -/
-theorem expandedFront_hdrWord1 {p front : ByteArray} (h : expandFront p = some front) :
-    front.extract 8 16 = putLE64 1 := by
-  obtain ⟨f, hslot, hword⟩ := expanded_read h (j := 1) (by unfold denseWordsB; decide)
-  have hfEq : f = (1, 65) := Option.some.inj (hslot.symm.trans hdrSlotConstB.2.1)
-  subst hfEq
-  simpa [inflateWord_const] using hword
-
-/-- Logical header word 2 (`n`) is always constant `2^17 = 131072` (`putLE64 131072`). -/
-theorem expandedFront_hdrWord2 {p front : ByteArray} (h : expandFront p = some front) :
-    front.extract 16 24 = putLE64 131072 := by
-  obtain ⟨f, hslot, hword⟩ := expanded_read h (j := 2) (by unfold denseWordsB; decide)
-  have hfEq : f = (131072, 65) := Option.some.inj (hslot.symm.trans hdrSlotConstB.2.2)
-  subst hfEq
-  simpa [inflateWord_const] using hword
-
-/-- Logical header bytes `24..840` (`h`, `c'`, `vk`, `accIn`) match physical bytes `8..824`. -/
-theorem expandedFront_hdrTail {p front : ByteArray} (h : expandFront p = some front) :
-    front.extract 24 840 = p.extract 8 824 := by
-  have ⟨hfSz, hpGe⟩ := expandFront_size h
-  have hfSz' : front.data.size = 20776 := hfSz
-  have hpGe' : 19622 ≤ p.data.size := hpGe
-  apply ByteArray.ext
-  apply Array.ext
-  · simp only [ByteArray.data_extract, Array.size_extract, hfSz']
-    omega
-  · intro idx h1 h2
-    have hidx : idx < 816 := by
-      simp only [ByteArray.data_extract, Array.size_extract, hfSz'] at h1
-      omega
-    let k := idx / 8
-    let b := idx % 8
-    have hk : k < 102 := by omega
-    have hb : b < 8 := Nat.mod_lt idx (by decide)
-    obtain ⟨f, hslot, hword⟩ := expanded_read h (j := k + 3) (by unfold denseWordsB; omega)
-    have hfEq : f = (64 * (k + 1), 64) := Option.some.inj (hslot.symm.trans (hdrSlotTailB hk))
-    subst hfEq
-    rw [inflateWord_aligned64 p (k + 1) (by change 8 * (k + 1) + 8 ≤ p.data.size; omega)] at hword
-    have hget := congrArg (fun ba : ByteArray => ba.data[b]?) hword
-    have hbF : b < (front.data.extract (8 * (k + 3)) (8 * (k + 3) + 8)).size := by
-      rw [Array.size_extract, hfSz', Nat.min_eq_left (by omega : 8 * (k + 3) + 8 ≤ 20776)]
-      omega
-    have hbP : b < (p.data.extract (8 * (k + 1)) (8 * (k + 1) + 8)).size := by
-      rw [Array.size_extract, Nat.min_eq_left (by omega : 8 * (k + 1) + 8 ≤ p.data.size)]
-      omega
-    have hidxF : 8 * (k + 3) + b = 24 + idx := by omega
-    have hidxP : 8 * (k + 1) + b = 8 + idx := by omega
-    rw [ByteArray.data_extract, Array.getElem?_eq_getElem hbF, Array.getElem_extract,
-        ByteArray.data_extract, Array.getElem?_eq_getElem hbP, Array.getElem_extract] at hget
-    have hbyte : front.data[24 + idx]'(by omega) = p.data[8 + idx]'(by omega) := by
-      have h' := Option.some.inj hget
-      simpa only [hidxF, hidxP] using h'
-    simp only [ByteArray.data_extract, Array.getElem_extract]
-    exact hbyte
 
 end Lvm6.CompactB

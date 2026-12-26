@@ -1,4 +1,5 @@
-import PackedInner
+import Lvm6UnifiedPot
+import PackedBundle0308
 
 section ScopePackedRecovery
 
@@ -23,12 +24,6 @@ def Valid (s : Sample F ρ) (p : (ρ → F[X]) × (ρ → F[X])) : Prop :=
 def After (s : Sample F ρ) (p : (ρ → F[X]) × (ρ → F[X])) (t : F × F) : Prop :=
   s.read (fun r ↦ p.2 r + lin t.1 t.2 * p.1 r) =
     s.target + (t.1 + t.2 * s.z - s.u) * s.advice
-
-theorem honest_update (s : Sample F ρ) (p : (ρ → F[X]) × (ρ → F[X]))
-    (h : Valid s p) (ha : s.advice = s.read p.1) (t : F × F) : After s p t := by
-  unfold After
-  rw [map_fold, s.shift, ha, ← show _ = s.target from h]
-  ring
 
 variable [Fintype F]
 
@@ -107,10 +102,6 @@ noncomputable def tensor (z : F) : {m : ℕ} → (Fin m → F) → (Tup F m →�
       map_smul' := by intros; rfl })
     next.comp (half true) + us 0 • next.comp (half false)
 
-theorem tensor_join (z u : F) (us : Fin m → F) (P G : Tup F m) :
-    tensor z (Fin.cons u us) (joinT P G) = tensor z us G + u * tensor z us P := by
-  simp [tensor, LinearMap.comp_apply, joinT]
-
 theorem tensor_shift (z : F) (us : Fin m → F) (p : Tup F m) :
     tensor z us (fun i ↦ X * p i) = z * tensor z us p := by
   induction m with
@@ -125,12 +116,6 @@ theorem tensor_shift (z : F) (us : Fin m → F) (p : Tup F m) :
 noncomputable def live (z u target advice : F) (us : Fin m → F) : Sample F (Fin m → Bool) :=
   ⟨z,u,target,advice,tensor z us,tensor_shift z us⟩
 
-theorem tensor_update (z u : F) (us : Fin m → F) (P G : Tup F m) (a b : F) :
-    tensor z us (fun r ↦ G r + lin a b * P r) =
-    tensor z (Fin.cons u us) (joinT P G) + (a + b*z - u) * tensor z us P := by
-  rw [map_fold, tensor_shift, tensor_join]
-  ring
-
 end Lvm6.Balanced
 
 namespace Lvm6.Balanced
@@ -144,49 +129,7 @@ def Incoming (s : J → Sample F (Fin m → Bool)) (P : Tup F (m+1)) : Prop :=
 def Updated (s : J → Sample F (Fin m → Bool)) (t : F × F) (P : Tup F m) : Prop :=
   ∀ j, (s j).read P = (s j).target + (t.1 + t.2 * (s j).z - (s j).u) * (s j).advice
 
-/-- Descent for one checked round. Only the size of the predecessor list and
-the number of challenges without a checked lift enter the bound. -/
-theorem descent (dom : Fin n ↪ F) (Q : Wd F n (m+1)) (W : Tup F (m+1) →ₗ[F] F)
-    (s : J → Sample F (Fin m → Bool)) (B : Tup F (m+1) → Prop)
-    (σ u v x y : F) (A d : ℕ) (pairs : Finset (Tup F m × Tup F m)) (exc : Finset (F × F))
-    (near : ∀ p ∈ pairs, DegLE d (joinT p.1 p.2) ∧
-      A-1 ≤ (agree dom (joinT p.1 p.2) Q).card)
-    (lift : ∀ t ∉ exc, ∀ P : Tup F m, DegLE d P →
-      A ≤ (agree dom P (foldQ dom t.1 t.2 Q)).card → Updated s t P →
-      ∃ p ∈ pairs, NearT dom Q d (agree dom P (foldQ dom t.1 t.2 Q)) (joinT p.1 p.2) ∧
-        P = fun r ↦ p.2 r + lin t.1 t.2 * p.1 r)
-    (hv : TViol dom Q W σ (A-1) d (fun P ↦ B P ∧ Incoming s P)) :
-    (univ.filter fun t : F × F ↦ ¬ TViol dom (foldQ dom t.1 t.2 Q) (foldFn W t.1)
-      (foldClaim σ t.1 t.2 u v x y) A d
-      (fun P ↦ pullT dom Q A d t.1 t.2 B P ∧ Updated s t P)).card ≤
-        exc.card + pairs.card * (2 * Fintype.card F) := by
-  let eligible := pairs.filter fun p ↦ B (joinT p.1 p.2)
-  have bound := stack_le eligible s (W ∘ₗ inlT) (W ∘ₗ inrT) σ u v x y (by
-    intro p hp h
-    obtain ⟨hmem,hB⟩ := mem_filter.mp hp
-    obtain ⟨hd,ha⟩ := near p hmem
-    apply hv _ hd ha ⟨hB,?_⟩
-    · rw [map_joinT]
-      exact h.1
-    · simpa only [Incoming, joinT_false, joinT_true] using h.2)
-  refine le_trans (card_le_card ?_) ((card_union_le exc _).trans
-    (Nat.add_le_add_left (bound.trans (Nat.mul_le_mul_right _ (card_filter_le _ _))) _))
-  intro t ht
-  by_cases he : t ∈ exc
-  · exact mem_union_left _ he
-  have hh := (mem_filter.mp ht).2
-  simp only [TViol, not_forall, not_not, exists_prop] at hh
-  obtain ⟨P,hd,ha,⟨hpull,hs⟩,hc⟩ := hh
-  obtain ⟨p,hp,hn,heq⟩ := lift t he P hd ha hs
-  have hB := hpull ha _ hn
-  refine mem_union_right _ (mem_filter.mpr ⟨mem_univ _,p,mem_filter.mpr ⟨hp,hB⟩,?_,?_⟩)
-  · rw [← heq, ClaimHolds, ← foldClaim, ← hc, foldFn_apply]
-    rfl
-  · rw [heq] at hs
-    exact hs
-
 end Lvm6.Balanced
-
 
 /-! A counting bound for uniform 64-bit domain points sampled with replacement.
 A witness gives r distinct repeated positions, each with a smaller equal mate.
@@ -331,47 +274,6 @@ structure Fits {ι : Type*} (S : Finset (Fin n)) (Q : ι → Fin n → F)
 variable {ι : Type*} [Fintype ι] {S : Finset (Fin n)} {Q : ι → Fin n → F}
     {T : ι → F[X]} {r d : Nat}
 
-theorem locator_exists (hd : DegLE d T) (miss : (S \ agree dom T Q).card ≤ r) :
-    ∃ E N, Fits dom S Q r d E N := by
-  classical
-  let bad := S \ agree dom T Q
-  let E : F[X] := ∏ x ∈ bad, (X - C (dom x))
-  have ne : E ≠ 0 := prod_ne_zero_iff.mpr fun i _ => X_sub_C_ne_zero _
-  have small : E.natDegree ≤ r := by
-    unfold E
-    apply le_trans (natDegree_prod_le _ _)
-    simpa [bad] using miss
-  refine ⟨E, fun i => E * T i, ne,small,?_,?_⟩
-  · intro i
-    exact natDegree_mul_le.trans ((Nat.add_le_add small (hd i)).trans (by omega))
-  · intro x hx i
-    rw [eval_mul]
-    by_cases h : x ∈ agree dom T Q
-    · rw [(mem_agree dom T Q x).mp h i]
-    · have hzero : E.eval (dom x) = 0 := by
-        unfold E
-        rw [eval_prod]
-        exact prod_eq_zero (mem_sdiff.mpr ⟨hx,h⟩) (by simp)
-      rw [hzero,zero_mul,zero_mul]
-
-theorem exact_recovery (hd : DegLE d T) (miss : (S \ agree dom T Q).card ≤ r)
-    (enough : d+2*r < S.card) {E : F[X]} {N : ι → F[X]} (f : Fits dom S Q r d E N)
-    (i : ι) : N i / E = T i := by
-  classical
-  have ident : N i = T i * E := by
-    by_contra hn
-    have rd : (N i - T i * E).natDegree ≤ d+r :=
-      (natDegree_sub_le _ _).trans (max_le (f.num i) (natDegree_mul_le.trans (Nat.add_le_add (hd i) f.deg)))
-    have bound := card_filter_eval_eq_zero_le dom (sub_ne_zero.mpr hn)
-      (S ∩ agree dom T Q) (by
-        intro x hx
-        obtain ⟨hS,hQ⟩ := mem_inter.mp hx
-        rw [eval_sub,eval_mul,f.eqn x hS i,(mem_agree dom T Q x).mp hQ i,mul_comm,sub_self])
-    have split := card_sdiff_add_card_inter S (agree dom T Q)
-    omega
-  rw [ident,mul_div_cancel_right₀ _ f.nz]
-
-
 /-- Induction invariant for the reverse pass. Only the bad-descent
 predicate is pulled through the folds. Sample constraints are checked
 separately by the forward soundness proof. -/
@@ -393,37 +295,6 @@ theorem lift_step {l j : Nat} {base : Wd F n l} {B : Tup F l → Prop}
   obtain ⟨V,hv,hv',hp⟩ := descend dom current a b P U miss good
   obtain ⟨T,ht,ht',hb⟩ := prev V points (errs+1) hv hv' hp
   exact ⟨T,ht,ht'.trans (by omega),hb⟩
-
-/-- Only use the chosen lanes in the linear system. No agreement loss
-is charged for projecting the tuple, even if the lane map repeats. -/
-theorem selected {κ : Type*} [Fintype κ] (lanes : κ → ι)
-    (hd : DegLE d T) (miss : (S \ agree dom T Q).card ≤ r)
-    (enough : d+2*r < S.card) :
-    (∃ E N, Fits dom S (Q ∘ lanes) r d E N) ∧
-    ∀ E N, Fits dom S (Q ∘ lanes) r d E N → ∀ i, N i / E = T (lanes i) := by
-  have hd' : DegLE d (T ∘ lanes) := fun i => hd (lanes i)
-  have miss' : (S \ agree dom (T ∘ lanes) (Q ∘ lanes)).card ≤ r := by
-    refine le_trans (card_le_card ?_) miss
-    intro x hx
-    obtain ⟨hs,hx⟩ := mem_sdiff.mp hx
-    refine mem_sdiff.mpr ⟨hs, fun h => hx ?_⟩
-    exact (mem_agree _ _ _ _).mpr fun i => (mem_agree _ _ _ _).mp h (lanes i)
-  exact ⟨locator_exists dom hd' miss',fun _ _ h => exact_recovery dom hd' miss' enough h⟩
-
-/-- Once a folded agreement set has been located, all exact solutions
-on sufficiently many of its distinct positions give the same selected
-pre-fold polynomials. -/
-theorem from_folded {l j : Nat} {base : Wd F n l} {B : Tup F l → Prop}
-    {current : Wd F n m} {P : Tup F m → Prop}
-    (h : Lift dom base d B current P j) (U : Tup F m) (hd : DegLE d U) (good : ¬ P U)
-    (sub : S ⊆ agree dom U current) (many : d+2*j < S.card)
-    {κ : Type*} [Fintype κ] (lanes : κ → Fin l → Bool) :
-    ∃ T : Tup F l, DegLE d T ∧ ¬ B T ∧
-      (∃ E N, Fits dom S (base ∘ lanes) j d E N) ∧
-      ∀ E N, Fits dom S (base ∘ lanes) j d E N → ∀ i, N i / E = T (lanes i) := by
-  obtain ⟨T,ht,miss,hb⟩ := h U S 0 hd (by rw [sdiff_eq_empty_iff_subset.mpr sub]; simp) good
-  rw [zero_add] at miss
-  exact ⟨T,ht,hb,selected dom lanes ht miss many⟩
 
 end Lvm6.Balanced.Locate
 namespace Lvm6.Balanced.Solver
@@ -630,33 +501,7 @@ theorem solves {d r : Nat} (xs : List (Fin n)) (hd : xs.Nodup) (hc : xs.length =
   exact ⟨nz,Nat.le_of_add_le_add_left ((hb.2 nz).trans hw),fun _ => small,
     fun i hi _ => eqn i hi⟩
 
-def decode (d : Nat) (xs : List (Fin n)) : F[X] :=
-  let u := pick (run dom q d xs)
-  u.num / u.den
-
 variable {ι : Type*} [Fintype ι] {d r : Nat} {T : ι → F[X]} {Q : ι → Fin n → F}
-
-/-- Each lane can use a separate locator. The bad positions can differ
-between lanes, and the algorithm never needs to know which they are. -/
-theorem decode_lane (xs : List (Fin n)) (hd : xs.Nodup) (hc : xs.length = d+2*r+1)
-    (ht : DegLE d T) (miss : (xs.toFinset \ agree dom T Q).card ≤ r) (i : ι) :
-    decode dom (Q i) d xs = T i := by
-  have many : d+2*r < xs.toFinset.card := by
-    rw [List.toFinset_card_of_nodup hd,hc]; omega
-  exact (Locate.selected dom (fun _ : Unit => i) ht miss many).2 _ _
-    (solves dom (Q i) xs hd hc) ()
-
-theorem decode_folded {l j m : Nat} {base : Wd F n l} {B : Tup F l → Prop}
-    {current : Wd F n m} {P : Tup F m → Prop}
-    (lift : Locate.Lift dom base d B current P j) (U : Tup F m)
-    (hd : DegLE d U) (good : ¬ P U) (xs : List (Fin n)) (unique : xs.Nodup)
-    (hc : xs.length = d+2*j+1) (sub : xs.toFinset ⊆ agree dom U current) :
-    ∃ T : Tup F l, DegLE d T ∧ ¬ B T ∧
-      ∀ i, decode dom (base i) d xs = T i := by
-  obtain ⟨T,ht,miss,hb⟩ := lift U xs.toFinset 0 hd
-    (by rw [sdiff_eq_empty_iff_subset.mpr sub]; simp) good
-  rw [zero_add] at miss
-  exact ⟨T,ht,hb,decode_lane dom xs unique hc ht miss⟩
 
 section Components
 variable {E : Type*} [Field E] (embed : F →+* E) (proj : E →+ F)
@@ -689,26 +534,6 @@ theorem component_eval (linear : ∀ a b, proj (a * embed b) = proj a * b)
   apply Finset.sum_congr rfl
   intro i _
   rw [component_coeff,← map_pow,linear]
-
-/-- Recover a base-field component directly from its wire limb, even when
-the reverse-fold agreement statement is over the extension field. -/
-theorem decode_component (linear : ∀ a b, proj (a * embed b) = proj a * b)
-    (xs : List (Fin n)) (hd : xs.Nodup) (hc : xs.length = d+2*r+1)
-    (ext : Fin n ↪ E) (hdom : ∀ i, ext i = embed (dom i))
-    {P : ι → E[X]} {W : ι → Fin n → E} (ht : DegLE d P)
-    (miss : (xs.toFinset \ agree ext P W).card ≤ r) (i : ι) :
-    decode dom (fun x => proj (W i x)) d xs = component proj (P i) := by
-  classical
-  apply decode_lane dom (T := component proj ∘ P) (Q := fun a j => proj (W a j))
-    xs hd hc (fun a => (component_deg proj (P a)).trans (ht a)) _ i
-  refine le_trans (card_le_card ?_) miss
-  intro x hx
-  obtain ⟨hs,hx⟩ := mem_sdiff.mp hx
-  refine mem_sdiff.mpr ⟨hs, fun h => hx ?_⟩
-  apply (mem_agree _ _ _ _).mpr
-  intro a
-  change (component proj (P a)).eval (dom x) = proj (W a x)
-  rw [component_eval embed proj linear,← hdom,(mem_agree _ _ _ _).mp h a]
 
 end Components
 end
@@ -812,18 +637,6 @@ def points (xs : List (Fin n)) (h : (xs.map w).Nodup) : Fin xs.length ↪ S wher
 open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir
 variable {F : Type} [Field F] [DecidableEq F] {ι : Type} [Fintype ι]
 
-theorem decode_selected (x : Fin n → F) (xs : List (Fin n)) (ok : Fin n → Bool)
-    (d r : ℕ) (Q : ι → Fin n → F) (T : ι → Polynomial F) (ht : DegLE d T)
-    (enough : d+2*r+1 ≤ ((xs.filter ok).toFinset.image x).card) :
-    let ys := pick x ok xs (d+2*r+1)
-    let dom := points x ys (pick_spec x ok xs _ enough).1
-    let received := fun i j => Q i (ys.get j)
-    (univ \ agree dom T received).card ≤ r →
-    ∀ i, Solver.decode dom (received i) d (List.finRange ys.length) = T i := by
-  intro ys dom received miss
-  apply Solver.decode_lane dom _ (List.nodup_finRange _) _ ht
-  · simpa using miss
-  · simpa using (pick_spec x ok xs _ enough).2.1
 end Lvm6.Balanced.Select
 
 namespace Packed674.Recovery
@@ -835,32 +648,15 @@ def quota (i : Fin 3) : Nat := if i = 0 then 32782 else if i = 1 then 2060 else 
 theorem quota_eq (i : Fin 3) : quota i = degree i + 2 * 4 + 1 := by
   fin_cases i <;> decide
 
-theorem recover {n : Nat} {F ι : Type} [Field F] [DecidableEq F] [Fintype ι]
-    (i : Fin 3) (x : Fin n → F) (xs : List (Fin n)) (ok : Fin n → Bool)
-    (Q : ι → Fin n → F) (T : ι → Polynomial F) (ht : DegLE (degree i) T)
-    (enough : quota i ≤ ((xs.filter ok).toFinset.image x).card) :
-    let ys := Select.pick x ok xs (quota i)
-    let dom := Select.points x ys (Select.pick_spec x ok xs _ enough).1
-    let received := fun k j => Q k (ys.get j)
-    (univ \ agree dom T received).card ≤ 4 →
-    ∀ k, Solver.decode dom (received k) (degree i) (List.finRange ys.length) = T k := by
-  revert enough
-  rw [quota_eq]
-  intro enough
-  exact Select.decode_selected x xs ok (degree i) 4 Q T ht enough
-
 end Packed674.Recovery
 
 end ScopePackedRecovery
 
 section ScopePackedPotential
 
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm.T Lvm.X Lvm6 Lvm6.UnifiedPot
 open Lvm6.Inner4Ary Lvm6.Inner4Ary.Whir4Ext
-open Multiproof.TruncatedMerkle (satisfying)
-open CombinedCert Lvm.Nb
 open scoped NNReal
 open Classical
 noncomputable section
@@ -872,12 +668,6 @@ def clean (f : Log → ℝ≥0) (L : Log) : ℝ≥0 := if FullBad L then 0 else 
 def Quiet (L : Log) (q : ByteArray) : Prop :=
   ∀ a I, ¬ IsNode4 (L ++ [(q,a)]) L.length I
 
-structure TerminalLaw (f : Log → ℝ≥0) : Prop where
-  empty : f [] = 0
-  step : ∀ L q, L.length < logCap → ¬ FullBad L → f L < 1 → q ∉ L.map Prod.fst →
-    ∑ a : Digest, clean f (L ++ [(q,a)]) ≤
-      (f L + if Quiet L q then ε4_nn else 0) * 2^256
-
 def joint (f : Log → ℝ≥0) (L : Log) : ℝ≥0 :=
   if FullBad L then 1 else f L + sumT4Opt L
 
@@ -888,127 +678,9 @@ theorem joint_small {f : Log → ℝ≥0} {L : Log} (h : joint f L < 1) :
   · exact absurd h (lt_irrefl _)
   next hf =>
     refine ⟨hf,lt_of_le_of_lt le_self_add h,?_⟩
-    unfold μI_inner4
+    unfold μI_inner4 Transcript.potential
     rw [ite_eq_right (not_fullBad4_of_not_fullBad hf)]
     exact lt_of_le_of_lt le_add_self h
-
-theorem joint_step {f : Log → ℝ≥0} (law : TerminalLaw f) (L : Log) (q : ByteArray)
-    (hl : L.length < logCap) (h : joint f L < 1) (hq : q ∉ L.map Prod.fst) :
-    ∑ a : Digest, joint f (L ++ [(q,a)]) ≤
-      (joint f L + (ε4_nn + (fullBadCount : ℝ≥0) / 2^256)) * 2^256 := by
-  obtain ⟨hf,ht,_⟩ := joint_small h
-  have hb : (∑ a : Digest, if FullBad (L ++ [(q,a)]) then (1 : ℝ≥0) else 0) ≤
-      (fullBadCount : ℝ≥0) := by
-    rw [Finset.sum_boole]
-    exact_mod_cast full_bad_step_frac hf hq hl
-  have hi : ∑ a : Digest, clean sumT4Opt (L ++ [(q,a)]) ≤
-      (sumT4Opt L + if Quiet L q then 0 else ε4_nn) * 2^256 := by
-    split
-    · next hu =>
-      rw [add_zero]
-      calc
-        _ ≤ ∑ _ : Digest, sumT4Opt L := by
-          refine Finset.sum_le_sum fun a _ => ?_
-          unfold clean
-          split
-          · exact zero_le
-          next ha => exact sumT4Opt_le_of_no_new hf ha hq (hu a)
-        _ = _ := by
-          rw [Finset.sum_const,Finset.card_univ,fintype_card_digest,nsmul_eq_mul,
-            Nat.cast_pow,Nat.cast_ofNat,mul_comm]
-    · exact sumT4Opt_step L q hf hq
-  have eq : ∀ M, joint f M = (if FullBad M then 1 else 0) + clean f M + clean sumT4Opt M := by
-    intro M; unfold joint clean; split <;> simp
-  simp_rw [eq (L ++ _)]
-  rw [Finset.sum_add_distrib, Finset.sum_add_distrib]
-  refine (add_le_add (add_le_add hb (law.step L q hl hf ht hq)) hi).trans ?_
-  simp only [joint,ite_eq_right hf,add_mul,div_mul_cancel₀ _ (by norm_num : (2 : ℝ≥0)^256 ≠ 0)]
-  split <;> exact le_of_eq (by ring)
-
--- Adapted from #674 ks_of_unified with the WHIR potential removed.
-theorem joint_ks {f : Log → ℝ≥0} (law : TerminalLaw f)
-    {R : Digest → Wit → Prop} {V' : Digest → Proof → OProg Bool}
-    {E' : Digest → Proof → Log → Option Wit} {qV : ℕ}
-    (hqV : ∀ H c π, ((V' c π).queries H).length ≤ qV)
-    (hfinal : ∀ L c π, L.length ≤ logCap → ¬ BadOff L → joint f L < 1 →
-      (V' c π).runLog L = some true → ∃ w, E' c π L = some w ∧ R c w) :
-    KS R V' E' ((2 : ℝ≥0)⁻¹ ^ 128) qV := by
-  refine ⟨hqV, fun A Q hA hQ => ?_⟩
-  set G : OProg (Digest × Proof) := A.bind fun x => (V' x.1 x.2).bind fun _ => .ret x
-  set n := Q + qV
-  have hG : ∀ H, (G.queries H).length ≤ n := fun H => by
-    rw [OProg.queries_bind, OProg.queries_bind, List.length_append, List.length_append]
-    simp only [OProg.queries, List.length_nil, add_zero]
-    exact Nat.add_le_add (hA H) (hqV H _ _)
-  let Win : (Digest × Proof) → Log → Prop := fun x L =>
-    (V' x.1 x.2).runLog L = some true ∧ ¬ ∃ w, E' x.1 x.2 L = some w ∧ R x.1 w
-  have hsplit : prob Win G [] ≤ prob (fun _ L => BadOff L) G [] +
-      prob (fun x L => ¬ BadOff L ∧ Win x L) G [] := by
-    refine (prob_mono (fun x L hw => ?_) G []).trans (prob_or_le _ _ G [])
-    by_cases ho : BadOff L
-    · exact Or.inl ho
-    · exact Or.inr ⟨ho, hw⟩
-  have h1 : prob (fun _ L => BadOff L) G [] ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 :=
-    prob_badOff_le G n hG hQ
-  let kDummy : KState R (fun _ _ => .ret false) (fun _ _ _ => none) ((ε4_nn + (fullBadCount : ℝ≥0) / 2^256)) :=
-    { μ := joint f
-      empty := by simp [joint, not_fullBad_nil, law.empty, sumT4Opt_nil]
-      step := fun L q hl hμ hq => joint_step law L q hl hμ hq
-      final := fun _ _ _ _ _ h => by simp [OProg.runLog] at h }
-  have h2 : prob (fun x L => ¬ BadOff L ∧ Win x L) G [] ≤ (n : ℝ≥0) * (ε4_nn + (fullBadCount : ℝ≥0) / 2^256) :=
-    PaperTheorem.prob_le_of_pot kDummy (fun x L => ¬ BadOff L ∧ Win x L)
-      (fun x L ⟨hno, hacc, hext⟩ hlen => not_lt.mp fun hlt => hext (hfinal L x.1 x.2 hlen hno hlt hacc))
-      G n hG hQ
-  calc prob Win G []
-      ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 + (n : ℝ≥0) * (ε4_nn + (fullBadCount : ℝ≥0) / 2^256) := hsplit.trans (add_le_add h1 h2)
-    _ ≤ (n : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 + (n : ℝ≥0) * (2047 * (2 : ℝ≥0)⁻¹ ^ 139) :=
-        add_le_add le_rfl (mul_le_mul_of_nonneg_left ε4_plus_fullBad_le zero_le)
-    _ = ((Q : ℝ≥0) + (qV : ℝ≥0)) * (2 : ℝ≥0)⁻¹ ^ 128 := by
-        have h2048 : (2 : ℝ≥0)⁻¹ ^ 139 + 2047 * (2 : ℝ≥0)⁻¹ ^ 139 = (2 : ℝ≥0)⁻¹ ^ 128 := by
-          rw [← NNReal.coe_inj]; push_cast; norm_num
-        rw [← mul_add, h2048]; simp [n]
-
-def TerminalExtraction (terminal : XIR) (f : Log → ℝ≥0) (vk : Digest) : Prop :=
-  ∀ L c π, L.length ≤ logCap → ¬ BadOff L → ¬ FullBad L → f L < 1 →
-    isS π = true → Cert.isB π = true → V.flagB = true →
-    (Front.verify vk c π).runLog L = some true →
-    ∃ w, Rel (accV succinct vk) c w ∧
-      (InDomFinal c π L →
-        decodeWit (semXIR (extractorInput c π L).toArray terminal
-          (initStFinal (extractorInput c π L))).o.toList = some w)
-
-theorem packed_ks (terminal : XIR) (vk : Digest) {f : Log → ℝ≥0}
-    (law : TerminalLaw f) (extract : TerminalExtraction terminal f vk) :
-    KS (Rel (accV succinct vk)) (Vwith succinct vk)
-      (extractor terminal (accV succinct)) ((2 : ℝ≥0)⁻¹ ^ 128) qVlvm := by
-  refine joint_ks law ?_ ?_
-  · intro H c π
-    have h := queries H vk c π
-    rw [verifier,VTw.VwithS_eq,VTw.VwithT_eq] at h
-    exact h
-  intro L c π hl ho hμ hacc
-  obtain ⟨hf,ht,hi⟩ := joint_small hμ
-  cases hs : isS π
-  · obtain ⟨w, hw, hr⟩ := V_W_runLog succinct vk c π hs hacc
-    exact ⟨w, by rw [witness_branch _ _ c π L hs, hw], hr⟩
-  rw [V_S succinct vk c π hs] at hacc
-  cases hb : Cert.isB π
-  · rw [inner_unchanged vk c π hb,CombinedWire.VScFinal_notB vk c π hb] at hacc
-    exact inner4_branch_extract terminal hl hf hi hs hb hacc
-  · unfold succinct at hacc
-    rw [ite_eq_left hb] at hacc
-    split at hacc
-    · next hg =>
-      obtain ⟨flag,pos,key,guarded⟩ := hg
-      obtain ⟨w,hw,hm⟩ := extract L c π hl ho hf ht hs hb flag (limit_accept L _ _ hacc)
-      by_cases hd : InDomFinal c π L
-      · refine ⟨w,?_,hw⟩
-        rw [extractor,ite_eq_left hs,ite_eq_left hd,
-          terminal_den _ _ hs hb pos (lt_of_le_of_lt hd.1 (by unfold outCap; decide))]
-        exact hm hd
-      · rw [extractor,ite_eq_left hs,ite_eq_right hd,hdrKeyFinal,ite_eq_left hb,key]
-        exact search_spec_acc (fun _ _ hp => sFits_accV_final hp) ⟨w,hw⟩
-    · simp [OProg.runLog] at hacc
 
 end
 end Packed674.Machine

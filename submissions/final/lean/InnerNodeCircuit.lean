@@ -16,7 +16,6 @@ open Lvm6.Inner4Ary Lvm6.Inner4Ary.Asm Lvm6.Inner4Ary.Rel Lvm6.Inner4Ary.Phases
 open Lvm6.Inner4Ary.Link4 Lvm6.Inner4Ary.SpD8 Lvm6.Inner4Ary.Ty2 Lvm6.Inner4Ary.Whir4Ext
 open scoped NNReal ENNReal
 
-
 /-! ## 1. Generic `WiringRelE → SegsHold ∧ SegsAssert ∧ ARowHolds` (PT-28 Clean, Zero Legacy Imports) -/
 
 /-- `GInj N` from `FKx_pow_inj` for any `N < 2^64 - 1`. -/
@@ -1276,8 +1275,6 @@ theorem tr_caps_of_plan {P : List PE6} {os : List Open4Q} {ws : List Word}
   · subst hi0; rw [h0]; decide
   · exact (htail i (by omega) hi).2
 
-/-! ## 4c. Honest 2-Child `Pure4` (`b ∈ {1, 2}`) HARs, Claim Weights & `ChildOk4` Soundness -/
-
 /-! ### 4c.1. Mode Selector `mkIsB2` HAR -/
 
 theorem hs_mkIsB2 {c : Ctx} {M : Mem} {z : C2} (hz : z.val M = 0)
@@ -2525,6 +2522,5 @@ theorem pure4E_har {c : Ctx} {M : Mem} (lyL lyP : Lay) (isB2 : Bool) (xHdr : Hdr
   refine hsA_bind (ksLinkG6_2_har isB2 aLinkPure4 isB2C gate hg hisB2) fun l hl => ?_
   refine hsA_bind (ty6_2_har lyL lyP isB2 xHdr isB2C ain yIn own ownY hain hown aTyPure4 gate hg
       hisB2 hH hCp hVk hAcc) fun y hy => hsA_pure ⟨hisB2, hs, hl, hy⟩
-
 
 end Lvm6.Inner4Ary.Node

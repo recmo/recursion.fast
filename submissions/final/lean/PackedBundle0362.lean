@@ -12,9 +12,6 @@ import PackedBundle0348
 
 section ScopePackedFunded
 
-
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery Layer Polynomial Finset
@@ -85,8 +82,6 @@ end ScopePackedFunded
 
 section ScopePackedBEEPPureStack
 
-
-
 namespace Packed674.Machine.Packet
 open LeanVM.Protocol.Whir
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -139,8 +134,6 @@ end Packed674.Machine.Packet
 end ScopePackedBEEPPureStack
 
 section ScopePackedBEEPGridLookup
-
-
 
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.CompactB
@@ -223,8 +216,6 @@ end ScopePackedBEEPGridLookup
 
 section ScopePackedPaidTask
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery Layer Polynomial Finset
@@ -240,7 +231,6 @@ open Lvm6.CombinedCert Cascade
 namespace Packet
 variable {L : Log} {a : Packet} {π : Proof} {u : Assignment keys}
     {vk c : Digest} {extra : Extras}
-
 
 def HiddenOK (k : Fin 3) (pre L : Log) (root : Digest) (u : Assignment keys)
     (b : Block) (P : E2[X]) :=
@@ -286,7 +276,6 @@ end Packed674.Machine
 end ScopePackedPaidTask
 
 section ScopePackedBEEPGridStart
-
 
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.CompactB
@@ -353,10 +342,6 @@ end Packed674.BEEP.Grid
 end ScopePackedBEEPGridStart
 
 section ScopePackedHiddenLayer
-
-
-
-
 
 namespace Packed674.Machine.Packet
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.Balanced
@@ -430,8 +415,6 @@ end ScopePackedHiddenLayer
 
 section ScopePackedPaidOutput
 
-
-
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
 open BEEP Machine.Future Adaptive.DensePruning LeanVM.Parameters Recovery Layer Polynomial Finset
@@ -447,7 +430,6 @@ open Lvm6.CombinedCert Cascade Lvm6.Subfield32.Fast
 namespace Packet
 variable {L : Log} {a : Packet} {π : Proof} {u : Assignment keys}
     {vk c : Digest} {extra : Extras}
-
 
 attribute [local irreducible] Early.event Early.result BEEP.select groupSeg laterMix firstMix
 
@@ -472,23 +454,6 @@ theorem Paid.scheduled (h : Paid a L π vk c u extra) (e : Roots a L)
     have post : route.mix 1 = laterMix u 0 1 firstWeightAt := rfl
     exact h.valid.middle_assigned route i post (h.points 0) e.middle rfl
 
-def Roots.witness (e : Roots a L) (u : Assignment keys) : Wit :=
-  NodeB.witOfB (hdrView P17B (hdrBytesB a.front))
-    (stackOf (stackPacked ((e.inputs u).message 0 a.exec.first.block)))
-
-theorem Paid.output (h : Paid a L (Chain.sparseRestore π) vk c u extra) (wire : SparseInput π) (e : Roots a L)
-    (bd : Openings e extra) (vis : Visible e u) (dom : InDomFinal c π L) :
-    decodeWit (semXIR (extractorInput c π L).toArray packedProgram
-      (initStFinal (extractorInput c π L))).o.toList = some (e.witness u) := by
-  have sched : ∀ r : Reader c π L, r.cutoff = L.length-1 →
-      ∃ d j₀ j₁ j₂, Scheduled a r d j₀ j₁ j₂ ∧ d.message 0 a.exec.first.block =
-        (e.inputs u).message 0 a.exec.first.block :=
-    fun r _ => ⟨_,_,_,_,h.scheduled e bd vis r,rfl⟩
-  have result := Cascade.output_witness (c := c) (a := a) (π := π) (L := L) h.valid wire dom.1 dom.2.1 dom.2.2 _ sched
-  unfold packedProgram Roots.witness
-  unfold crTape at result
-  exact result
-
 end Packet
 end
 end Packed674.Machine
@@ -496,8 +461,6 @@ end Packed674.Machine
 end ScopePackedPaidOutput
 
 section ScopePackedPaidStack
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
@@ -514,7 +477,6 @@ open Lvm6.CombinedCert Cascade
 namespace Packet
 variable {L : Log} {a : Packet} {π : Proof} {u : Assignment keys}
     {vk c : Digest} {extra : Extras}
-
 
 variable {k : Fin 3} {v : Wire.State} {b : Block} {W : Weight} {P : E2[X]} {req : Request}
 
@@ -545,7 +507,6 @@ end Packed674.Machine
 end ScopePackedPaidStack
 
 section ScopePackedBEEPGridFinish
-
 
 namespace Packed674.BEEP.Grid
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.CompactB
@@ -601,7 +562,6 @@ end ScopePackedBEEPGridFinish
 
 section ScopePackedHiddenVisible
 
-
 namespace Packed674.Machine.Packet
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.Balanced
 open Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
@@ -642,22 +602,12 @@ theorem visible_count (e : Roots a L) (h : a.Valid L π) (guard : highGuard π =
   exact three_failures _ _ _ _ _ (last_hidden_count e h guard)
     (middle_hidden_count e h guard) (first_hidden_count e h guard) (fun _ x y z => ⟨x,y,z⟩)
 
-theorem visible_average (e : Roots a L) (h : a.Valid L π) (guard : highGuard π = true) :
-    (∑ u : Assignment keys, if Visible e (Table.complete L u) then (0 : ℝ≥0) else 1) /
-      Fintype.card (Assignment keys) ≤ 3 / 2^528 := by
-  have hp : (0 : ℝ≥0) < Fintype.card (Assignment keys) := by exact_mod_cast Fintype.card_pos
-  simp only [← ite_not (Visible e _) (1 : ℝ≥0) 0]
-  rw [← sum_filter,sum_const,nsmul_eq_mul,mul_one,div_le_div_iff₀ hp (by positivity)]
-  exact_mod_cast visible_count e h guard
-
 end
 end Packed674.Machine.Packet
 
 end ScopePackedHiddenVisible
 
 section ScopePackedBEEPGridGood
-
-
 
 namespace Packed674.Machine.Packet
 open RecursionFast Lvm Lvm.FS Lvm.T Lvm.Replay LeanVM.Parameters Lvm6 Lvm6.Balanced Lvm6.CompactB
@@ -701,8 +651,6 @@ end ScopePackedBEEPGridGood
 
 section ScopePackedHiddenPlans
 
-
-
 namespace Packed674.Machine.Packet
 open RecursionFast Lvm Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.Balanced
 open Adaptive.DensePruning Finset PackedTable Table
@@ -738,9 +686,6 @@ end Packed674.Machine.Packet
 end ScopePackedHiddenPlans
 
 section ScopePackedJointExtractPlan
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm.X Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary
@@ -809,9 +754,6 @@ end Packed674.Machine
 end ScopePackedJointExtractPlan
 
 section ScopePackedJointChargeLaw
-
-
-
 
 namespace Packed674.Machine
 open RecursionFast Lvm.FS Lvm.Bip Lvm6 Lvm6.UnifiedPot Lvm6.Inner4Ary.Whir4Ext
@@ -928,37 +870,7 @@ end Packed674.Machine
 
 end ScopePackedJointChargeLaw
 
-section ScopePackedJointExtractCore
-
-
-
-namespace Packed674.Machine
-open RecursionFast Lvm Lvm.FS Lvm.Bip Lvm.T Lvm.X Lvm6 Lvm6.X Lvm6.CompactB Lvm6.Balanced
-open Lvm6.V Lvm6.Subfield32.Fast Lvm6.Subfield32.Snd LeanVM.Parameters
-open PackedTable Table
-open scoped NNReal Classical
-noncomputable section
-set_option autoImplicit false
-set_option maxHeartbeats 650000
-set_option maxRecDepth 9000
-attribute [local irreducible] keys Table.complete coordinates policies packedPolicies packedProgram
-
-def Eligibility (vk : Digest) (extra : Chain.Extras) : Prop :=
-  ∀ {L : Log} {π : Proof} {c : Digest} {a : Packet} {u : Assignment keys},
-    Packet.Paid a L π vk c u extra → ∀ e : Packet.Roots a L, Packet.Openings e extra →
-    Packed674.Unified.Terminal.Grid.Compact.good Packed674.Compact.columns Packed674.Unified.Terminal.liveLay (hdrView P17B (hdrBytesB a.front))
-      (Packed674.Machine.Sparse.logical (stackOf (stackPacked ((e.inputs u).message 0 a.exec.first.block))))
-
-end
-end Packed674.Machine
-
-end ScopePackedJointExtractCore
-
 section ScopePackedOpenTree
-
-
-
-
 
 namespace Packed674.Binding
 open RecursionFast Lvm Lvm.FS Lvm.Bip Multiproof.TruncatedMerkle Machine Machine.Chain BEEP Layer Finset
@@ -970,7 +882,6 @@ set_option maxRecDepth 7000
 variable {L pre tail t : Log} {q : ByteArray} {a root : Digest} {k : Fin 3} {i : Nat}
     {req : Request} {v : Proof} {initial : Digest × Array Packed674.Sample} {c w : Wire.Cursor}
     {j : Fin L.length}
-
 
 def extra : Extras := fun k pre _ => exceptions (tree k) pre
 

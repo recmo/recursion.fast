@@ -7,7 +7,6 @@ section ScopeLvmQBuildLemmas
 -- New for lvm (WP-11b-QL): the specifications of `LvmQBuild`'s primitives (no earlier formalisation
 -- has WP-10's LoopIR; the `g`-power address lemma follows leanVM's exponent addressing, WP-0 flag 2).
 
-
 -- (GOLF2: 16 declarations that `certified` does not use moved verbatim to `LvmQTypedHarZOff`, outside its import closure.)
 
 /-!
@@ -80,16 +79,6 @@ theorem lin_spec {τ : Ty} {k k' : FK} {a b : Cell} (h : SegsHold c M p (lin τ 
         FE.ofK k * M.arg (rowInst p ⟨.lin k k', τ, [a.addr, b.addr]⟩) 1 + FE.ofK k' :=
     segsHold_row.mp h
   rw [rowInst_res, rowInst_arg, rowInst_arg] at h1
-  exact h1
-
-theorem loadE_spec {a₀ a₁ a₂ : Cell} (h : SegsHold c M p (loadE a₀ a₁ a₂ p).2) :
-    (loadE a₀ a₁ a₂ p).1.val M = a₀.val M + FE.y * a₁.val M + FE.y * FE.y * a₂.val M := by
-  have h1 : M.res (rowInst p ⟨.loadE, .E, [a₀.addr, a₁.addr, a₂.addr]⟩) =
-      M.arg (rowInst p ⟨.loadE, .E, [a₀.addr, a₁.addr, a₂.addr]⟩) 0 +
-        FE.y * M.arg (rowInst p ⟨.loadE, .E, [a₀.addr, a₁.addr, a₂.addr]⟩) 1 +
-      FE.y * FE.y * M.arg (rowInst p ⟨.loadE, .E, [a₀.addr, a₁.addr, a₂.addr]⟩) 2 :=
-    segsHold_row.mp h
-  rw [rowInst_res, rowInst_arg, rowInst_arg, rowInst_arg] at h1
   exact h1
 
 theorem assert0_spec {a g : Cell} (h : SegsAssert M p (assert0 a g p).2) :
@@ -291,131 +280,14 @@ theorem dot_scaled : ∀ (dims : List Nat) (w : Nat) (j : List Nat),
     simp only [scaledStrides, dot, flat, dot_scaled ds]
     rw [Nat.mul_add, Nat.mul_assoc]
 
-theorem Opd.val_abs (M : Mem) (o : LoopOut) (jf : Nat) (a : Addr) :
-    (Opd.abs a).val M o jf = M.rd a.ty (a.at (unflat o.dims jf)) := rfl
-
-theorem LoopOut.cell_val (M : Mem) (o : LoopOut) (t jf : Nat) :
-    (o.cell t jf).val M = M.rd (o.tpl.getD t default).ty
-      (o.p.at (o.tpl.getD t default).ty + lrank (o.tpl.getD t default).ty o.tpl t +
-        ltw (o.tpl.getD t default).ty o.tpl * jf) := rfl
-
 theorem Opd.val_cur (M : Mem) (o : LoopOut) {jf : Nat} (hjf : jf < 2 ^ o.dims.sum) (t : Nat) :
     (Opd.cur t).val M o jf = (o.cell t jf).val M := by
   simp only [Opd.val, Opd.resolve, curAddr, Addr.at, dot_scaled, flat_unflat_of_lt _ hjf,
     LoopOut.cell, Cell.val]
 
-theorem Opd.val_prev (M : Mem) (o : LoopOut) {jf : Nat} (hjf : jf < 2 ^ o.dims.sum) (t : Nat) :
-    (Opd.prev t).val M o jf = M.rd (o.tpl.getD t default).ty
-      (o.p.at (o.tpl.getD t default).ty + lrank (o.tpl.getD t default).ty o.tpl t -
-        ltw (o.tpl.getD t default).ty o.tpl + ltw (o.tpl.getD t default).ty o.tpl * jf) := by
-  simp only [Opd.val, Opd.resolve, curAddr, Addr.at, dot_scaled, flat_unflat_of_lt _ hjf]
-
-/-- `prev` at iteration `jf + 1` is the row's result at `jf` (when the loop's pointer is past one
-iteration's cells, as after a prologue). -/
-theorem Opd.val_prev_succ (M : Mem) (o : LoopOut) {jf : Nat} (hjf : jf + 1 < 2 ^ o.dims.sum) (t : Nat)
-    (hp : ltw (o.tpl.getD t default).ty o.tpl ≤ o.p.at (o.tpl.getD t default).ty) :
-    (Opd.prev t).val M o (jf + 1) = (o.cell t jf).val M := by
-  rw [Opd.val_prev M o hjf, LoopOut.cell_val]
-  congr 1
-  rw [Nat.mul_succ]
-  (clear * - hp; omega)
-
-/-! ### The prologue -/
-
-theorem prologueRow_w (init : Nat → Cell) (t : Nat) (r : LRow) (τ : Ty) :
-    segsW τ (prologueRow init t r) = r.w τ := by
-  rcases r with ⟨op, ty, args⟩
-  cases op <;> simp [prologueRow, segsW_eq_sum, Seg.w, LRow.w, Row.w, Row.writes]
-
-theorem prologueSegs_w (init : Nat → Cell) (τ : Ty) : ∀ (t : Nat) (tpl : List LRow),
-    segsW τ (prologueSegs init t tpl) = ltw τ tpl
-  | _, [] => rfl
-  | t, r :: rs => by
-    simp only [prologueSegs, segsW_append, prologueSegs_w init τ (t + 1) rs, ltw, List.map_cons,
-      List.sum_cons, prologueRow_w]
-
-/-- The prologue's copies: writing row `t`'s cell of iteration `−1` holds `init t`. -/
-theorem prologueSegs_spec {c : Ctx} {M : Mem} (init : Nat → Cell) : ∀ (p : Ptr) (t₀ : Nat)
-    (tpl : List LRow), SegsHold c M p (prologueSegs init t₀ tpl) →
-    ∀ t < tpl.length, (tpl.getD t default).op ≠ .assert0 →
-      M.rd (tpl.getD t default).ty (p.at (tpl.getD t default).ty + lrank (tpl.getD t default).ty tpl t) =
-        (init (t₀ + t)).val M
-  | _, _, [], _, t, ht, _ => absurd ht (by simp)
-  | p, t₀, r :: rs, h, t, ht, hop => by
-    simp only [prologueSegs] at h
-    rw [segsHold_append] at h
-    rcases t with _ | t
-    · simp only [List.getD_cons_zero, lrank, List.take_zero, List.map_nil, List.sum_nil,
-        Nat.add_zero] at hop ⊢
-      rcases r with ⟨op, ty, args⟩
-      have h1 : SegsHold c M p [.row ⟨.lin 0 0, ty, [(init t₀).addr, (init t₀).addr]⟩] := by
-        cases op <;> first | exact absurd rfl hop | exact h.1
-      have h2 := lin_spec (c := c) (M := M) (p := p) (τ := ty) (k := 0) (k' := 0)
-        (a := init t₀) (b := init t₀) h1
-      simp only [lin, rowRes, Cell.val, ofK_zero, zero_mul, add_zero] at h2
-      exact h2
-    · have ih := prologueSegs_spec init _ (t₀ + 1) rs h.2 t (by simpa using ht) (by simpa using hop)
-      simp only [List.getD_cons_succ] at ih ⊢
-      rw [show t₀ + (t + 1) = t₀ + 1 + t by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega), ← ih]
-      congr 1
-      simp only [Ptr.adv, lrank, List.take_succ_cons, List.map_cons, List.sum_cons, prologueRow_w]
-      generalize (rs.getD t default).ty = τ
-      cases τ <;> simp only [Ptr.at] <;> (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)
-
-theorem loopP_apply (dims : List Nat) (tpl : List LRow) (init : Nat → Cell) (p : Ptr) :
-    loopP dims tpl init p =
-      (⟨p.adv (prologueSegs init 0 tpl), dims, tpl⟩,
-        prologueSegs init 0 tpl ++ [.blk (mkLoop (p.adv (prologueSegs init 0 tpl)) dims tpl)]) := rfl
-
-/-- The loop of `loopP` starts one iteration's cells after the prologue's start. -/
-theorem loopP_ptr (dims : List Nat) (tpl : List LRow) (init : Nat → Cell) (p : Ptr) (τ : Ty) :
-    (loopP dims tpl init p).1.p.at τ = p.at τ + ltw τ tpl := by
-  rw [loopP_apply]; cases τ <;> simp [Ptr.at, Ptr.adv, prologueSegs_w]
-
-/-- **`loopP`'s rows hold** at every iteration (its loop is `(loopP …).1`). -/
-theorem loopP_rel {c : Ctx} {M : Mem} {dims : List Nat} {tpl : List LRow} {init : Nat → Cell}
-    {p : Ptr} (h : SegsHold c M p (loopP dims tpl init p).2) {jf t : Nat} (hjf : jf < 2 ^ dims.sum)
-    (ht : t < tpl.length) : LRel c M (loopP dims tpl init p).1 jf t := by
-  rw [loopP_apply, segsHold_append] at h
-  have := loop_rel (c := c) (M := M) (dims := dims) (tpl := tpl) (p := p.adv (prologueSegs init 0 tpl))
-    (by simpa [loop_apply] using h.2) hjf ht
-  simpa [loop_apply, loopP_apply] using this
-
-/-- **`prev` at iteration `0` reads the prologue**: `init t`. -/
-theorem loopP_prev_zero {c : Ctx} {M : Mem} {dims : List Nat} {tpl : List LRow}
-    {init : Nat → Cell} {p : Ptr} (h : SegsHold c M p (loopP dims tpl init p).2) {t : Nat}
-    (ht : t < tpl.length) (hop : (tpl.getD t default).op ≠ .assert0) :
-    (Opd.prev t).val M (loopP dims tpl init p).1 0 = (init t).val M := by
-  rw [loopP_apply, segsHold_append] at h
-  have hs := prologueSegs_spec init p 0 tpl h.1 t ht hop
-  rw [Nat.zero_add] at hs
-  rw [Opd.val_prev M _ (Nat.two_pow_pos _), ← hs]
-  have hp := loopP_ptr dims tpl init p (tpl.getD t default).ty
-  simp only [loopP_apply] at hp ⊢
-  rw [hp]
-  congr 1
-  (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - p tpl t; omega))
-
-/-- `prev` at iteration `jf + 1` of `loopP` is the row's result at `jf`. -/
-theorem loopP_prev_succ (M : Mem) (dims : List Nat) (tpl : List LRow) (init : Nat → Cell) (p : Ptr)
-    {jf : Nat} (hjf : jf + 1 < 2 ^ dims.sum) (t : Nat) :
-    (Opd.prev t).val M (loopP dims tpl init p).1 (jf + 1) = ((loopP dims tpl init p).1.cell t jf).val M :=
-  Opd.val_prev_succ M _ hjf t (by rw [loopP_ptr]; exact Nat.le_add_left _ _)
-
 /-! ## Addresses from bits -/
 
-/-- A Boolean `K` cell. -/
-def IsBit (M : Mem) (β : Cell) : Prop := β.ty = .K ∧ (M.k β.n = 0 ∨ M.k β.n = 1)
-
 theorem gpow_add (a b : Nat) : gpow (a + b) = gpow a * gpow b := pow_add FK.x a b
-
-/-- `(1 + β(G + 1))·A = G^β·A` for a bit `β` (characteristic 2). -/
-theorem bit_select (A G b : FK) (hb : b = 0 ∨ b = 1) :
-    b * (A + G * A + 0) + A = A * (if b = 1 then G else 1) := by
-  rcases hb with rfl | rfl
-  · simp [show (0 : FK) ≠ 1 from by decide]
-  · simp only [one_mul, add_zero, ite_true]
-    rw [add_comm A, add_assoc, FK.add_self, add_zero, mul_comm]
 
 end Lvm.Loop.Build
 
@@ -426,8 +298,6 @@ section ScopeLvm6LayOkF
 -- block (G0: 8,524 aux blocks × 9,669 chunks, 1.1 s); the twin groups the chunks by block in one pass (a hash map)
 -- and reads each block's group. `okBF_eq : okBF = okB`; the guard (`staticOk6`) calls the twin. No statement
 -- changes.
-
-
 
 /-!
 # `Lay.okBF`: `Lay.okB` with the chunks grouped once
@@ -523,7 +393,6 @@ section ScopeLvm6KSParams
 -- each lane one `KS` region mapped onto an aligned window of the stack — with their `Ok` interface, the deployed
 -- word map they define, and the region targets claim 49 uses.
 
-
 /-!
 # `KS` alias parameters
 
@@ -580,34 +449,6 @@ def tgt (r l : ℕ) : ℕ := f.tb + l * f.ts + r
 /-- The stack word of cell `n` (row `(n − c0)/w`, lane `(n − c0) mod w`). -/
 def tgtOf (n : ℕ) : ℕ := f.tgt ((n - f.c0) / f.w) ((n - f.c0) % f.w)
 
-/-- **A family's interface**: lanes, rows within a lane, aligned lane targets. -/
-structure Ok : Prop where
-  w_pos : 0 < f.w
-  rows_le : f.rows ≤ 2 ^ f.cap
-  aligned : ∀ l < f.w, (f.tb + l * f.ts) % 2 ^ f.cap = 0
-
-instance : Decidable f.Ok :=
-  decidable_of_iff (0 < f.w ∧ f.rows ≤ 2 ^ f.cap ∧ ∀ l < f.w, (f.tb + l * f.ts) % 2 ^ f.cap = 0)
-    ⟨fun ⟨a, b, c⟩ ↦ ⟨a, b, c⟩, fun ⟨a, b, c⟩ ↦ ⟨a, b, c⟩⟩
-
-/-- Cell `c0 + w·r + l` of the window is lane `l`, row `r`. -/
-theorem tgtOf_cell (h : f.Ok) {r l : ℕ} (hl : l < f.w) : f.tgtOf (f.c0 + f.w * r + l) = f.tgt r l := by
-  have hw := h.w_pos
-  unfold tgtOf
-  rw [show f.c0 + f.w * r + l - f.c0 = l + f.w * r by omega, Nat.add_mul_div_left _ _ hw,
-    Nat.add_mul_mod_self_left, Nat.div_eq_of_lt hl, Nat.mod_eq_of_lt hl, Nat.zero_add]
-
-/-- A row `r < rows` lies in the window. -/
-theorem holds_cell (h : f.Ok) {r l : ℕ} (hr : r < f.rows) (hl : l < f.w) : f.holds (f.c0 + f.w * r + l) = true := by
-  have h1 : r < 2 ^ f.cap := lt_of_lt_of_le hr h.rows_le
-  have h2 : f.w * r + l < f.w * 2 ^ f.cap := by
-    calc f.w * r + l < f.w * r + f.w := by omega
-      _ = f.w * (r + 1) := by ring
-      _ ≤ f.w * 2 ^ f.cap := Nat.mul_le_mul_left _ h1
-  unfold holds cellHi
-  exact decide_eq_true ⟨Nat.le_add_right _ _ |>.trans (Nat.le_add_right _ _), by
-    rw [Nat.add_assoc]; exact Nat.add_lt_add_left h2 _⟩
-
 end KSFam
 
 /-- **The `KS` alias parameters**: the families. -/
@@ -620,46 +461,11 @@ namespace KSParams
 
 variable (P : KSParams)
 
-/-- **The parameters' interface**: every family is `Ok`, the families' cell windows are disjoint. -/
-structure Ok : Prop where
-  fams : ∀ f ∈ P.fams, f.Ok
-  disjoint : P.fams.Pairwise fun f g ↦ f.cellHi ≤ g.c0 ∨ g.cellHi ≤ f.c0
-
-instance : Decidable P.Ok :=
-  decidable_of_iff ((∀ f ∈ P.fams, f.Ok) ∧ P.fams.Pairwise fun f g ↦ f.cellHi ≤ g.c0 ∨ g.cellHi ≤ f.c0)
-    ⟨fun ⟨a, b⟩ ↦ ⟨a, b⟩, fun ⟨a, b⟩ ↦ ⟨a, b⟩⟩
-
 /-- **An input cell's stack word** (the first family holding it). -/
 def cellTgt (n : ℕ) : ℕ :=
   match P.fams.find? (·.holds n) with
   | some f => f.tgtOf n
   | none => 0
-
-/-- The `specOf` entries of the families: `(first cell, end, lanes)`. -/
-def regs : List (ℕ × ℕ × ℕ) := P.fams.map fun f ↦ (f.c0, f.cellHi, f.w)
-
-/-- With disjoint windows, cell `n` of family `f`'s window has `f`'s stack word. -/
-theorem cellTgt_of_mem (h : P.Ok) {f : KSFam} (hf : f ∈ P.fams) {n : ℕ} (hn : f.holds n = true) :
-    P.cellTgt n = f.tgtOf n := by
-  unfold cellTgt
-  have hd := h.disjoint
-  generalize P.fams = fs at hf hd
-  induction fs with
-  | nil => simp at hf
-  | cons g gs ih =>
-    rw [List.find?_cons]
-    by_cases hg : g.holds n = true
-    · rw [hg]
-      rcases List.mem_cons.mp hf with rfl | hmem
-      · rfl
-      · have := List.rel_of_pairwise_cons hd hmem
-        simp only [KSFam.holds, decide_eq_true_eq] at hg hn
-        omega
-    · rw [Bool.not_eq_true] at hg
-      rw [hg]
-      rcases List.mem_cons.mp hf with rfl | hmem
-      · rw [hn] at hg; exact absurd hg (by decide)
-      · exact ih hmem (List.Pairwise.of_cons hd)
 
 end KSParams
 
@@ -710,14 +516,6 @@ def mdFam : KSFam := ⟨C.md, C.yLanes, 0, 1, T.yBase + T.rowMd, T.yLane⟩
 /-- **The parameters of `T` on the cells `C`.** -/
 def params : KSParams := ⟨[T.xFam C, T.yFam C, T.ylFam C, T.mdFam C]⟩
 
-theorem xFam_tgt (r l : ℕ) : (T.xFam C).tgt r l = T.xBase + l * T.xLane + r := rfl
-theorem yFam_tgt (r l : ℕ) : (T.yFam C).tgt r l = T.yBase + l * T.yLane + (T.rowY + r) := by
-  simp only [yFam, KSFam.tgt]; omega
-theorem ylFam_tgt (r l : ℕ) : (T.ylFam C).tgt r l = T.yBase + l * T.yLane + (T.rowYl + r) := by
-  simp only [ylFam, KSFam.tgt]; omega
-theorem mdFam_tgt (l : ℕ) : (T.mdFam C).tgt 0 l = T.yBase + l * T.yLane + T.rowMd := by
-  simp only [mdFam, KSFam.tgt]; omega
-
 end KSTgt
 
 /-! ## The deployed word map -/
@@ -748,8 +546,6 @@ end Lvm6.KSP
 end ScopeLvm6KSParams
 
 section ScopeLvmQSig
-
-
 
 -- ===== merged from `LvmQSigLoop` (GOLF module merge: `LvmQSigLoop.lean` is now a stub importing `LvmQSig`) =====
 section
@@ -794,9 +590,6 @@ def OpdK (o : LoopOut) (x : Opd) : Prop := (x.resolve o.p o.dims o.tpl).ty = .K
 theorem opd_val_K {M : Mem} {o : LoopOut} {jf : Nat} {x : Opd} (h : OpdK o x) :
     x.val M o jf = FE.ofK (ov M o jf x) := by
   unfold Opd.val ov; rw [h]; rfl
-
-theorem ov_abs (M : Mem) (o : LoopOut) (jf n : Nat) (s : List Nat) :
-    ov M o jf (.abs ⟨.K, n, s⟩) = M.k (n + dot s (unflat o.dims jf)) := rfl
 
 theorem ov_oA (M : Mem) (o : LoopOut) (jf n : Nat) : ov M o jf (oA n) = M.k n := by
   simp [ov, Opd.resolve, Addr.at, dot]
@@ -982,10 +775,6 @@ def pathTpl (I : SigIn) : List LRow :=
   (List.range 4).map (fun l => mr (oS (I.bi + 1) 1) (.cur l) (oS (I.yc + l) 4)) ++
   (List.range 4).map (fun l => mr (oS (I.bi + 1) 1) (.cur l) (oS (I.sg + 533 + l) 4))
 
-/-- `σ_leaf'` lanes `[off, off + 2^d)`: `e = b'·σ_leaf + σ_leaf'`, gated `e = 0`. -/
-def slTpl (I : SigIn) (off : Nat) : List LRow :=
-  [mr (oA I.hd) (oS (I.sl + off) 1) (oS (I.hd + 18 + off) 1), ar (.cur 0) (oA I.flag)]
-
 /-- Constant lanes `6 … 15` (or from `a`) and the final pad lane `0x80 ‖ …` at byte 135. -/
 def zeroLanes (Zn n : Nat) : List LRow := (List.range n).map fun _ => lr 0 0 (oA Zn) (oA Zn)
 
@@ -1111,15 +900,6 @@ def gCheck (I : SigIn) (Z O : Cell) : BM (LoopOut × List LoopOut × Cell) := do
   assertEq (p0.cell 0 0) cq (kc I.flag)
   pure (cs, [p6, p5, p4, p3, p2, p1, p0], cq)
 
-/-- `σ_leaf' = b'·σ_leaf`, gated (597 lanes). -/
-def gSl (I : SigIn) : BM Unit := do
-  let _ ← loop [9] (slTpl I 0)
-  let _ ← loop [6] (slTpl I 512)
-  let _ ← loop [4] (slTpl I 576)
-  let _ ← loop [2] (slTpl I 592)
-  let _ ← loop [0] (slTpl I 596)
-  pure ()
-
 /-- **The message lanes are the `KS` inputs** (A19): `x[x0 + j] = xs[j]`, gated, for `j < 7633`
 (`7633 = 4096 + 2048 + 1024 + 256 + 128 + 64 + 16 + 1`). -/
 def gXeq (I : SigIn) (x0 : Nat) : BM Unit := do
@@ -1172,21 +952,6 @@ structure SigOut where
 /-- The cell of `T[0]` (the last doubling level). -/
 def Tbase (pre : Cell × Cell × List LoopOut) : Nat := (pre.2.2.getD 6 ⟨⟨0, 0⟩, [], []⟩).p.k
 
-/-- **`Q_sig`.** -/
-def qsig (I : SigIn) : BM SigOut := do
-  let pre ← gPre I
-  let cm ← loop [7] (chainM I pre.1.n pre.2.1.n)
-  let cc ← forN 5 fun u => loop [] (chainC I pre.1.n pre.2.1.n u)
-  let ck ← gCheck I pre.1 pre.2.1
-  let pa ← loop [4] (pathTpl I)
-  header I pre.1 pre.2.1
-  assert0 (kc (I.bi + 17)) (kc I.flag)
-  gSl I
-  let px ← getPtr
-  let msg ← gMsg I pre.1.n (Tbase pre)
-  gXeq I px.k
-  pure ⟨pre, cm, cc, ck, pa, msg, px.k⟩
-
 end Lvm.QSig
 
 end ScopeLvmQSig
@@ -1197,7 +962,6 @@ section ScopeLvm6GspRows
 -- deployed program's 282,742 template rows, where one pass that matches the row costs about 20 ms. `okB` takes
 -- `tw .K`, `tw .E` and `nCon` of every block; `auxOk` recomputes `2^l` per operand; `cstOk` the constant regions'
 -- lengths per alias target. The twins here count by matching, in one accumulated pass. No statement changes.
-
 
 /-!
 # Row counts in one pass, and `okBH` (`Lay.okB`)
@@ -1281,23 +1045,6 @@ def cntF (B : Block) : ℕ × ℕ × ℕ := cntGo B.tpl 0 0 0
 
 theorem cntF_eq (B : Block) : cntF B = (B.tw .K, B.tw .E, nCon B) := by
   rw [cntF, cntGo_eq, ← twF, ← twF, ← nConF, twF_eq, twF_eq, nConF_eq]
-
-/-- The cells the blocks write, accumulated. -/
-def startGo (τ : Ty) : List Block → ℕ → ℕ
-  | [], a => a
-  | B :: Bs, a => startGo τ Bs (a + twF τ B * B.size)
-
-theorem startGo_eq (τ : Ty) :
-    ∀ (Bs : List Block) (a : ℕ), startGo τ Bs a = a + (Bs.map fun B ↦ B.tw τ * B.size).sum
-  | [], a => by simp [startGo]
-  | B :: Bs, a => by
-    rw [startGo, startGo_eq τ Bs, twF_eq, List.map_cons, List.sum_cons, Nat.add_assoc]
-
-/-- **`Program.cells` in one pass.** -/
-def cellsF (Q : Program) (τ : Ty) : ℕ := startGo τ Q.blocks (Q.nIn τ)
-
-theorem cellsF_eq (Q : Program) (τ : Ty) : cellsF Q τ = Q.cells τ := by
-  rw [cellsF, startGo_eq, Program.cells, Program.start, List.take_length]
 
 /-! ## `okB` -/
 

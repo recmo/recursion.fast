@@ -5,8 +5,6 @@ section BroadLvmXChainL
 -- adapted from rf-k/submissions/flock-recursive/lean/FRXChainFlock.lean@kk/base (the instance of the
 -- chain scan for FR's schedule) and FRXSeed (the seed block): lvm's targets, table and seed block.
 
-
-
 -- (GOLF2: 18 declarations that `certified` does not use moved verbatim to `LvmMPXReadOff`, outside its import closure.)
 
 -- ===== merged from `LvmXChain` (GOLF module merge: `LvmXChain.lean` is now a stub importing `LvmXChainL`) =====
@@ -633,7 +631,6 @@ theorem qryIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {j h o : ℕ} {b : Bo
   rw [hw2, hex, hmt2, heo2, h12, eq_bW, bW_and, add_one_toWord]
   exact ⟨rfl, rfl⟩
 
-
 /-! ## An answer word -/
 
 /-- The branch-free selection of `setSPs`. -/
@@ -822,7 +819,6 @@ theorem st4IR_sem (I : Array Word) (s : St) (hM : Inv s.M) {b : ℕ} (hA : rd s.
     (rw [show rS0 + (i - b) = rS1 by simp only [rS0, rS1]; omega]) |
     (rw [show i - b = 0 by omega]; rfl)
 
-
 /-! ## The record -/
 
 theorem mulW_toWord (a b : ℕ) : XOp.mul.eval (toWord a) (toWord b) = toWord (a * b) := by
@@ -939,7 +935,6 @@ theorem nextIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {p : ℕ} (hp : p + 
   · rw [f4 x (by simp only [regs] at hx; simp only [rTh]; (clear * - hx; omega)), hh3 x hx]
   · rw [f4 i x4, hr3 i hi a k x1 x2 x3]
 
-
 theorem recPs_frame (M : Mem) (i : ℕ) (b : i ≠ rKd) (c : i ≠ rAd4) :
     rd (runPrims recPs M) i = rd M i := by
   apply rd_runPrims_of_not_writes
@@ -1052,7 +1047,6 @@ theorem recIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {p : ℕ} (hp : p + 1
   · rw [n3, hT 1 (by norm_num)]
   · rw [n5 x hx, h3 x hx]
   · rw [n6 i hi c a k x1 x2 x3 x4, r3 i hi c a k]
-
 
 /-! ## After answer word 3 -/
 
@@ -1378,7 +1372,6 @@ theorem word_qry {I : Array Word} {T : ℕ → Digest → ByteArray} {N : ℕ} {
   · rw [hl _ (.inr (.inr (.inr (.inr rfl)))), hQ]
   · rw [i2 _ (by decide), k1]
 
-
 /-- The path to an answer word: past the length test and the phase test, then `ansPs`. -/
 theorem word_ans_path {I : Array Word} {T : ℕ → Digest → ByteArray} {N : ℕ} {M₀ : Mem} {x : SS}
     {s : St} (h : Stat I T N M₀ x s) {pos qw m : ℕ} (hW : rd s.M rWp = toWord pos)
@@ -1490,7 +1483,6 @@ theorem word_ans {I : Array Word} {T : ℕ → Digest → ByteArray} {N : ℕ} {
   · exact keep _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
   · rw [i2 _ (by simp only [rS0, rWp]; (clear * - hi; omega)), g1 _ (by simp only [rS0, rEo]; (clear * - hi; omega)), hS3 i hi]
-
 
 /-- `eo := 0` then the next word. -/
 theorem word_tail (I : Array Word) (s : St) (hM : Inv s.M) {pos : ℕ} (hW : rd s.M rWp = toWord pos) :
@@ -1630,7 +1622,6 @@ theorem word_last {I : Array Word} {T : ℕ → Digest → ByteArray} {N : ℕ} 
     · rw [t3 y (by simp only [rWp, regs] at hy ⊢; (clear * - hy; omega)) (by simp only [rEo, regs] at hy ⊢; (clear * - hy; omega)),
         hh₁ y hy]
 
-
 /-! ## One entry -/
 
 theorem iterL_add (f : St → St) (c : ℕ) : ∀ (a b : ℕ) (s : St),
@@ -1725,7 +1716,6 @@ theorem qry_loop {I : Array Word} {T : ℕ → Digest → ByteArray} {N : ℕ} {
       · rintro ⟨hA, hall⟩
         exact ⟨⟨hA, fun j' h => hall j' (by (clear * - j' j pos qw k h; omega))⟩, hall j (by (clear * - j pos qw k; omega))⟩
 
-
 theorem ceil8_toWord {a : ℕ} (h : a < 2 ^ 64) : ceil8 (toWord a) = toWord ((a + 7) / 8) := by
   apply BitVec.eq_of_toNat_eq
   rw [toNat_ceil8 h, toNat_toWord (by (clear * - a h; omega))]
@@ -1819,7 +1809,6 @@ theorem entry_sem {I : Array Word} {T : ℕ → Digest → ByteArray} {N : ℕ} 
   · rw [rd_decS (by decide), w6, show pos + 1 + qw + 1 + 1 + 1 + 1 = pos + (1 + qw + 1 + 1 + 1 + 1) by
       (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)]
   · rw [rd_decS (by decide), e6]
-
 
 /-! ## The log -/
 
@@ -2143,7 +2132,6 @@ def SeedOK (sd : XIR) (I : Array Word) (Q : ByteArray) : Prop :=
     rd (semXIR I sd s).M rCn5 = rd s.M rCn5 ∧
     (∀ y, regs ≤ y → (y < hB ∨ hB + 16 ≤ y) → rd (semXIR I sd s).M y = rd s.M y)
 
-
 theorem startPs_vals (pL : ℕ) (M : Mem) (hs : regs ≤ M.size) :
     rd (runPrims (startPs pL) M) rWp = toWord (pL + 1) ∧ rd (runPrims (startPs pL) M) rEo = 0 ∧
     rd (runPrims (startPs pL) M) rPi = toWord 0 ∧ rd (runPrims (startPs pL) M) rTl = toWord 7 ∧
@@ -2359,17 +2347,8 @@ namespace Lvm.X
 
 open RecursionFast Lvm
 
-/-- The chain's message of position `p ≥ 1` (irreducible: only its checked facts are used). -/
-@[irreducible] def msgL (p : ℕ) : ℕ × ℕ := (fsMsgs pX).getD (p - 1) (0, 0)
-
 /-- The all-zero digest (the scan's dummy start). -/
 def zeroDL : Digest := Vector.replicate 32 0
-
-/-- Every chain message is lane-aligned, inside π, and its query within `queryCap`. -/
-def msgOkL (m : ℕ × ℕ) : Bool :=
-  m.1 % 8 == 0 && m.2 % 8 == 0 && m.1 + m.2 ≤ piSize pX && 32 + m.2 ≤ queryCap
-
-theorem nChain_eq : nChain pX = 1247 := layout_P20.2.1
 
 theorem digestBytes_size (d : Digest) : (digestBytes d).size = 32 := by
   simp [digestBytes, ByteArray.size]
@@ -2396,22 +2375,11 @@ theorem packBytes_take8X (l : List UInt8) {n j : ℕ} (hj : j < n) :
   · rw [if_pos (by (clear * - j n l hj h; omega)), if_pos h, Nat.min_eq_left (by (clear * - hj; omega))]
   · rw [if_neg (by (clear * - h; omega)), if_neg h]
 
-theorem piSize_eq : piSize pX = 332336 := layout_all_P20.2.2.2.1
-
 theorem extract_size (π : Proof) {o len : ℕ} (h : o + len ≤ π.size) :
     (π.extract o (o + len)).size = len := by
   rw [ByteArray.size_extract]; (clear * - o len π h; omega)
 
 /-! ## The table -/
-
-/-- One table entry: `tl`, the tape word of the message, two unused words (`q₀`: `tl = 7`). -/
-def tabEntL (p : ℕ) : List Word :=
-  if p = 0 then [toWord 7, 0, 0, 0] else [toWord (32 + (msgL p).2), toWord (5 + (msgL p).1 / 8), 0, 0]
-
-/-- **The table**: entries `0 … nChain`. -/
-def chTabL : List Word := (List.range (nChain pX + 1)).flatMap tabEntL
-
-theorem tabEntL_length (p : ℕ) : (tabEntL p).length = 4 := by unfold tabEntL; split <;> rfl
 
 theorem getD_flatMap4 (f : ℕ → List Word) (hf : ∀ p, (f p).length = 4) :
     ∀ (n p k : ℕ), p < n → k < 4 → ((List.range n).flatMap f).getD (4 * p + k) 0 = (f p).getD k 0
@@ -2424,15 +2392,6 @@ theorem getD_flatMap4 (f : ℕ → List Word) (hf : ∀ p, (f p).length = 4) :
     rcases Nat.lt_succ_iff_lt_or_eq.mp hp with h | rfl
     · rw [List.getD_append _ _ _ _ (by (clear * - hk hl h; omega)), getD_flatMap4 f hf n p k h hk]
     · rw [List.getD_append_right _ _ _ _ (by (clear * - hk hl; omega)), hl, Nat.add_sub_cancel_left]
-
-theorem chTabL_length : chTabL.length = 4 * (nChain pX + 1) := by
-  -- generic in the entry count: at `nChain pX` the proof's casts made the kernel evaluate it (1 s)
-  have h : ∀ n : ℕ, ((List.range n).flatMap tabEntL).length = 4 * n := fun n => by
-    rw [List.length_flatMap]
-    simp only [tabEntL_length, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
-    ring
-  rw [chTabL]
-  exact h _
 
 /-- Packed words of a 32-byte prefix and the rest. -/
 theorem packBytes_appendK (a b : List UInt8) {k : ℕ} (ha : a.length = 8 * k) (j : ℕ) :
@@ -2451,70 +2410,6 @@ theorem extract_words (π : Proof) {a n : ℕ} (h : 8 * a + 8 * n ≤ π.size) {
   rw [ByteArray.data_extract, Array.toList_extract, List.extract_eq_take_drop,
     show 8 * a + 8 * n - 8 * a = 8 * n by (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | (clear * - a n; omega)), packBytes_take8X _ hj, packBytes_drop8X]
 
-/-! ## The seed block: `H[0] := q₀`'s word -/
-
-/-- `q₀`'s packed word. -/
-def q0W : Word := toWord (ofLE q0Bytes)
-
-/-- **The seed block.** -/
-def sdL : XIR := .seq (.blk [.const rAd4 (toWord hB), .const rKd q0W]) (.store rAd4 rKd)
-
-theorem q0W_eq : (packBytes q0Query.data.toList).getD 0 0 = q0W := by decide
-
-theorem wf_sdL : WF sdL := by
-  refine ⟨fun p hp => ?_, show rAd4 ≠ cTmp by decide⟩
-  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
-  rcases hp with rfl | rfl <;> simp only [Prim.dst, rAd4, rKd] <;> (clear * -; omega)
-
-theorem nw_sdL (r : ℕ) (h1 : r ≠ rAd4) (h2 : r ≠ rKd) (h3 : r ≠ cTmp) : ¬ Writes sdL r := by
-  rintro (⟨p, hp, he⟩ | he)
-  · simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
-    rcases hp with rfl | rfl
-    · exact h1 he.symm
-    · exact h2 he.symm
-  · exact h3 he
-
-theorem seedOK_sdL (I : Array Word) : SeedOK sdL I q0Query := by
-  refine ⟨wf_sdL, nw_sdL _ (by decide) (by decide) (by decide), fun s hM hsz => ?_⟩
-  rw [show sdL = .seq (.blk [.const rAd4 (toWord hB), .const rKd q0W]) (.store rAd4 rKd) from rfl,
-    semXIR_seq]
-  have hs := hM.1
-  simp only [regs] at hs
-  have hM1 : Inv (semXIR I (.blk [.const rAd4 (toWord hB), .const rKd q0W]) s).M :=
-    inv_sem I wf_sdL.1 hM
-  have a1 : rd (semXIR I (.blk [.const rAd4 (toWord hB), .const rKd q0W]) s).M rAd4 = toWord hB := by
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    rw [rd_set_ne (by decide), rd_set_self (by simp only [size_set, rAd4]; (clear * - hs; omega))]
-  have k1 : rd (semXIR I (.blk [.const rAd4 (toWord hB), .const rKd q0W]) s).M rKd = q0W := by
-    simp only [semXIR, runPrims, List.foldl, Prim.run]
-    rw [rd_set_self (by simp only [size_set, rKd]; (clear * - hs; omega))]
-  have f1 : ∀ i, i ≠ rAd4 → i ≠ rKd →
-      rd (semXIR I (.blk [.const rAd4 (toWord hB), .const rKd q0W]) s).M i = rd s.M i :=
-    fun i h1 h2 => rd_runPrims_of_not_writes (by
-      simp only [List.mem_cons, List.mem_nil_iff, or_false]
-      rintro q (rfl | rfl)
-      · exact Ne.symm h1
-      · exact Ne.symm h2) _
-  have z1 := size_sem I (.blk [.const rAd4 (toWord hB), .const rKd q0W]) s
-  generalize semXIR I (.blk [.const rAd4 (toWord hB), .const rKd q0W]) s = s1 at hM1 a1 k1 f1 z1
-  have hB' : hB < s1.M.size := by rw [z1]; simp only [hB_eq, chEnd] at hsz ⊢; (clear * - hsz z1; omega)
-  have st : ∀ i, i ≠ cTmp → rd (storeM s1.M rAd4 rKd) i = if i = hB then rd s1.M rKd else rd s1.M i :=
-    fun i hi => rd_storeM hM1 a1 (by simp only [hB_eq, regs]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)) (by simp only [hB_eq]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega))
-      hB' (by decide) (by decide) hi
-  have e8 : semXIR I (.store rAd4 rKd) s1 = ⟨storeM s1.M rAd4 rKd, s1.o⟩ := rfl
-  rw [e8]
-  refine ⟨?_, ?_, fun y hy hy' => ?_⟩
-  · rw [st _ (by simp only [hB_eq, cTmp]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)), if_pos rfl, k1, q0W_eq]
-  · rw [st _ (by decide), if_neg (by simp only [hB_eq, rCn5]; (clear * -; first | decide | (simp only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]; done) | ring1 | omega)), f1 _ (by decide) (by decide)]
-  · simp only [regs] at hy
-    rw [st _ (by simp only [cTmp]; (clear * - hy; omega)), if_neg (by (clear * - hy'; omega)),
-      f1 _ (by simp only [rAd4]; (clear * - hy; omega)) (by simp only [rKd]; (clear * - hy; omega))]
-
-/-! ## The specification -/
-
-/-- **The chain program** of lvm's extractor. -/
-def chainL : XIR := chainIR (posL (piSize pX)) (nChain pX) chTabL sdL
-
 end Lvm.X
 end BroadLvmXChainL
 
@@ -2522,7 +2417,6 @@ section BroadLvmMPXLayout
 -- New for lvm2 roll 11 (M′, R11-X, part 2(b)): the extractor's static layout of `C_main`'s WHIR opening at `S2GM`
 -- (R11-E's schedule: one commitment, no `openRec`), read off `V_S`'s schedule as `LvmXLayout` does for `C_rec`
 -- (`nPre`, `alphaPos`, `alpha1Pos`, `capRec1Off`, `f2Off`, `nChain`, adapted to `C_main`'s three levels).
-
 
 -- (GOLF2: 1 declarations that `certified` does not use moved verbatim to `LvmMPXReadOff`, outside its import closure.)
 
@@ -2546,109 +2440,6 @@ residual (`2^9` scalars) and the tail. Chain position `k ≥ 1` absorbs `fsMsgs`
 namespace Lvm.X
 
 open RecursionFast Lvm
-
-/-- The FS queries before `openMain` (phases `commit … ksLink`). -/
-def nPreM (p : Params) : ℕ := (fsPre p (((phases p).take 7).flatMap (·.2)) headerBytes headerBytes).length
-
-/-- `C_main`'s level `i`. -/
-def mainL (p : Params) (i : ℕ) : Level := p.level ⟨.main, i⟩
-
-/-- The FS queries of a non-final level: the fold samples, the OOD point, the proof of work, the positions, `λ`. -/
-def lvlFsM (p : Params) (i : ℕ) : ℕ :=
-  (mainL p i).fold + (if p.mainOod then (mainL p i).kappa else 0) + gQs p + (mainL p i).nPosQ + 1
-
-/-- **The chain position of level `i`'s fold challenge `α_{i,j}`** (`i < 3`). -/
-def foldPosM (p : Params) (i j : ℕ) : ℕ :=
-  nPreM p + 3 + (if i = 0 then 0 else if i = 1 then lvlFsM p 0 else lvlFsM p 0 + lvlFsM p 1) + j
-
-/-- The chain position of fold challenge `k < 14` (`6 + 4 + 4`, `mainDataM`'s order). -/
-def foldPosK (p : Params) (k : ℕ) : ℕ :=
-  if k < 6 then foldPosM p 0 k else if k < 10 then foldPosM p 1 (k - 6) else foldPosM p 2 (k - 10)
-
-/-- **The chain's targets** `0 … nChainM p − 1`: through the last fold challenge of level 2. -/
-def nChainM (p : Params) : ℕ := foldPosM p 2 ((mainL p 2).fold - 1) + 1
-
-/-- **The π offset of level `i`'s cap**: level 0's right after the header; level `i + 1`'s after level `i`'s last
-fold round's 2 scalars. -/
-def capOffM (p : Params) : ℕ → ℕ
-  | 0 => headerBytes
-  | 1 => ((fsMsgs p).getD (foldPosM p 0 ((mainL p 0).fold - 1)) (0, 0)).1 + 2 * eBytes
-  | _ => ((fsMsgs p).getD (foldPosM p 1 ((mainL p 1).fold - 1)) (0, 0)).1 + 2 * eBytes
-
-/-- **The π offset of the residual** (`2^9` `E` scalars, after level 2's last fold round's 2 scalars). -/
-def resOffM (p : Params) : ℕ := ((fsMsgs p).getD (nChainM p - 1) (0, 0)).1 + 2 * eBytes
-
-/-- The tree levels between level `i`'s cap and its leaves (level 0: `2^19` positions, levels 1, 2: `2^16`, `2^13`). -/
-def readDepthM (p : Params) (i : ℕ) : ℕ := (mainL p i).kappa + (if i = 0 then 2 else if i = 1 then 3 else 4) -
-  (mainL p i).cap
-
-/-- `getD` past a prefix (proof help for `layoutM_P20`). -/
-private theorem getD_drop_le {α : Type} (l : List α) (n i : ℕ) (d : α) (h : n ≤ i) :
-    l.getD i d = (l.drop n).getD (i - n) d := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_drop, Nat.add_sub_cancel' h]
-
-/-- **The layout at `P20`** (`S2GM`). -/
-theorem layoutM_P20 :
-    nPreM pX = 1241 ∧ foldPosM pX 0 0 = 1244 ∧ foldPosM pX 1 0 = 1285 ∧ foldPosM pX 2 0 = 1315 ∧
-    nChainM pX = 1319 ∧ capOffM pX 0 = 5984 ∧ capOffM pX 1 = 141856 ∧ capOffM pX 2 = 230008 ∧
-    resOffM pX = 286184 ∧ (fsMsgs pX).length = 1338 ∧
-    (mainL pX 0).cap = 8 ∧ (mainL pX 1).cap = 7 ∧ (mainL pX 2).cap = 7 ∧
-    readDepthM pX 0 = 11 ∧ readDepthM pX 1 = 9 ∧ readDepthM pX 2 = 6 ∧
-    (mainL pX 0).fold = 6 ∧ (mainL pX 1).fold = 4 ∧ (mainL pX 2).fold = 4 ∧ (mainL pX 0).row = 376 ∧
-    (mainL pX 1).row = 384 ∧ (mainL pX 2).row = 384 ∧ pX.mainFinalLog = 9 ∧
-    -- each fold challenge absorbs the previous round's 2 scalars
-    (∀ k < 14, ((fsMsgs pX).getD (foldPosK pX k - 1) (0, 0)).2 = 2 * eBytes) ∧
-    -- the next caps and the residual follow 2 scalars
-    ((fsMsgs pX).getD (foldPosM pX 0 5) (0, 0)).2 = 2 * eBytes + nodeBytes * 2 ^ 7 ∧
-    ((fsMsgs pX).getD (foldPosM pX 1 3) (0, 0)).2 = 2 * eBytes + nodeBytes * 2 ^ 7 ∧
-    ((fsMsgs pX).getD (nChainM pX - 1) (0, 0)).2 = 2 * eBytes + eBytes * 2 ^ 9 ∧
-    -- every chain message is lane-aligned, inside π, within `queryCap`
-    ((fsMsgs pX).take (nChainM pX - 1)).all msgOkL = true := by
-  -- the late messages from one walk of the list (`drop 1243`), not one walk per index (GOLF-DEC2)
-  have h : nPreM pX = 1241 ∧ foldPosM pX 0 0 = 1244 ∧ foldPosM pX 1 0 = 1285 ∧ foldPosM pX 2 0 = 1315 ∧
-      nChainM pX = 1319 ∧ capOffM pX 0 = 5984 ∧ capOffM pX 1 = 141856 ∧ capOffM pX 2 = 230008 ∧
-      resOffM pX = 286184 ∧ (fsMsgs pX).length = 1338 ∧
-      (mainL pX 0).cap = 8 ∧ (mainL pX 1).cap = 7 ∧ (mainL pX 2).cap = 7 ∧
-      readDepthM pX 0 = 11 ∧ readDepthM pX 1 = 9 ∧ readDepthM pX 2 = 6 ∧
-      (mainL pX 0).fold = 6 ∧ (mainL pX 1).fold = 4 ∧ (mainL pX 2).fold = 4 ∧ (mainL pX 0).row = 376 ∧
-      (mainL pX 1).row = 384 ∧ (mainL pX 2).row = 384 ∧ pX.mainFinalLog = 9 ∧
-      (∀ k < 14, 1243 ≤ foldPosK pX k - 1 ∧
-        (((fsMsgs pX).drop 1243).getD (foldPosK pX k - 1 - 1243) (0, 0)).2 = 2 * eBytes) ∧
-      (1243 ≤ foldPosM pX 0 5 ∧ (((fsMsgs pX).drop 1243).getD (foldPosM pX 0 5 - 1243) (0, 0)).2 =
-        2 * eBytes + nodeBytes * 2 ^ 7) ∧
-      (1243 ≤ foldPosM pX 1 3 ∧ (((fsMsgs pX).drop 1243).getD (foldPosM pX 1 3 - 1243) (0, 0)).2 =
-        2 * eBytes + nodeBytes * 2 ^ 7) ∧
-      (1243 ≤ nChainM pX - 1 ∧ (((fsMsgs pX).drop 1243).getD (nChainM pX - 1 - 1243) (0, 0)).2 =
-        2 * eBytes + eBytes * 2 ^ 9) ∧
-      ((fsMsgs pX).take (nChainM pX - 1)).all msgOkL = true := by
-    decide +kernel
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22,
-    h23, hk, ⟨a1, b1⟩, ⟨a2, b2⟩, ⟨a3, b3⟩, hok⟩ := h
-  refine ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20, h21, h22,
-    h23, fun k hk' => ?_, by rw [getD_drop_le _ _ _ _ a1]; exact b1, by rw [getD_drop_le _ _ _ _ a2]; exact b2,
-    by rw [getD_drop_le _ _ _ _ a3]; exact b3, hok⟩
-  obtain ⟨a, b⟩ := hk k hk'
-  rw [getD_drop_le _ _ _ _ a]; exact b
-
-theorem nChainM_eq : nChainM pX = 1319 := layoutM_P20.2.2.2.2.1
-
-/-! ## The chain table (`chTabL` through `C_main`'s folds) -/
-
-/-- **The chain table** for `C_main`'s chain: entries `0 … nChainM`. -/
-def chTabM : List Word := (List.range (nChainM pX + 1)).flatMap tabEntL
-
-theorem chTabM_length : chTabM.length = 4 * (nChainM pX + 1) := by
-  have h : ∀ n : ℕ, ((List.range n).flatMap tabEntL).length = 4 * n := fun n => by
-    rw [List.length_flatMap]
-    simp only [tabEntL_length, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
-    ring
-  rw [chTabM]
-  exact h _
-
-theorem chTabM_len : chTabM.length = 5280 := by rw [chTabM_length, nChainM_eq]
-
-/-- **The chain scan through `C_main`'s fold challenges.** -/
-def chainLM : XIR := chainIR (posL (piSize pX)) (nChainM pX) chTabM sdL
 
 end Lvm.X
 end BroadLvmMPXLayout

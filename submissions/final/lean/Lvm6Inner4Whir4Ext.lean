@@ -47,16 +47,6 @@ theorem ε4_coe : (ε4_nn : ℝ≥0∞) = ε4 := by
 
 theorem ε4_lt_one : ε4 < 1 := profile4_120.εIB_lt_one_of_ledger profile4_120_ledger_ok
 
-theorem ε4_nn_lt_one : ε4_nn < 1 := by
-  unfold ε4_nn epsIBNum4_120
-  rw [← NNReal.coe_lt_coe]; push_cast; norm_num
-
-theorem ε4_le_120 : ε4_nn ≤ ((epsIBNum4_120 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
-  unfold ε4_nn; gcongr; exact_mod_cast Nat.le_succ _
-
-theorem ε4_le_96 : ε4_nn ≤ ((epsIBNum4_96 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 139 := by
-  unfold ε4_nn; gcongr; exact_mod_cast (by decide : epsIBNum4_120 ≤ epsIBNum4_96 + 1)
-
 theorem εS_le_ε4 : Lvm.ASM.εS ≤ ε4 := by
   unfold Lvm.ASM.εS ε4 LogCapProfile.εIB_enn profile4_120 epsIBNum4_120
   have h1 : (25 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 133 = (25 * 64 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 139 := by
@@ -1562,8 +1552,6 @@ noncomputable def ringSpec4U (laneFn : List K → ℕ → E2) (gBatch : ℕ) (hg
     (readScalarInvSpec Inv hInv_read he4).bind' fun _ =>
       (Spec.ofNoMove (T := 0) hnm.noMove he1 hesc).mono (fun _ h => h) (fun _ _ h => h) le_rfl (by simp) le_rfl
 
-/-! ## 4. The 3 Concrete Inner4 Phases (`tree4Leaf`, `sponge4Pure`, `typed4Pure`) & `specInner4` -/
-
 /-! ### 4a. `tree4Leaf` (`b = 0` `Leaf4` tree phase) -/
 
 /-- The 12 21-variable column claims emitted by `Leaf4`'s tree phase (exact match to `ccGoLeaf4`). -/
@@ -2535,9 +2523,6 @@ private theorem tiLeaf4At_ok (copy : ℕ) {lyL : Lvm.Typed.Lay} (hSL : StaticOkL
     (tiLeaf4At copy lyL).Ok :=
   ⟨hSL.lay, by rw [Lvm6.Ty.src?_eq]; exact (Lvm6.Ty.src?_eq (tiLeaf4Of lyL) _).symm.trans hSL.one⟩
 
-private theorem errG_gT_44_le_ε4 : errG Lvm6.Ty.gT phiVarsBoth ≤ ε4 :=
-  Lvm6.Inner4Ary.Ty2.errG_gT_44_le_εS.trans εS_le_ε4
-
 private theorem ty2Claims4At_of_holds {lyL lyP : Lvm.Typed.Lay}
     (hSL : StaticOkLeaf4At lyL) (hSP : StaticOkPure4At lyL lyP)
     (isB2 : Bool) (x : Hdr4) (out : Ty2Out)
@@ -2794,17 +2779,6 @@ private theorem IsNG.toNoGrind {α : Type} {p : VerifierProgram α} (h : IsNG p)
   | query _ ih => exact ih
   | bind _ _ ihp ihf => exact Lvm6.Whir.noGrind_bind ihp ihf
 
-private theorem isNG_of_noGrind {α : Type} : ∀ {p : VerifierProgram α}, p.NoGrind → IsNG p
-  | .ret a, _ => .ret a
-  | .fail, _ => .fail
-  | .read _, h => .read fun x => isNG_of_noGrind (h x)
-  | .sample _, h => .sample fun c => isNG_of_noGrind (h c)
-  | .grind _ _, h => False.elim h
-  | .commit _ _ _, h => .commit (isNG_of_noGrind h)
-  | .query _ _ _, h => .query fun r => isNG_of_noGrind (h r)
-
-private theorem isNG_pure {α : Type} (a : α) : IsNG (pure a : VerifierProgram α) := .ret a
-
 private theorem isNG_require (P : Prop) [Decidable P] : IsNG (VerifierProgram.require P) := by
   unfold VerifierProgram.require; split; exact .ret (); exact .fail
 
@@ -3017,44 +2991,6 @@ theorem progInner4_noGrind (b : ℕ) (x : Hdr4) : (progInner4 inner4Phases b x).
 theorem progInner4_grindBits (b : ℕ) (x : Hdr4) {h : List Ev}
     (hr : (progInner4 inner4Phases b x).Reachable h) : grindBits h = 0 :=
   Lvm6.Whir.reach_noGrind_zero (progInner4_noGrind b x) [] h (VerifierProgram.reach_nil_iff.2 hr)
-
-/-- Any `NoGrind` program trivially preserves a history-append-closed invariant `Inv` with `V = 0`. -/
-private noncomputable def trivSpec4 {α : Type} {p : VerifierProgram α} (hng : p.NoGrind)
-    (Inv : List Ev → Prop) (hApp : ∀ h l, Inv h → Inv (h ++ l)) :
-    Spec p Inv (fun _ h => Inv h) ε4 0 0 where
-  D h₀ l := Inv (h₀ ++ l)
-  V h₀ l := by classical exact if Inv (h₀ ++ l) then 0 else 1
-  le_one h₀ l := by classical split_ifs <;> simp
-  start_D _ hp := by simpa using hp
-  start_V h₀ hp := by classical simp [hp]
-  read _ _ _ hD := by rw [← List.append_assoc]; exact hApp _ _ hD
-  grind _ ha _ := absurd (Lvm6.Whir.noGrind_after hng ha) id
-  commit _ _ _ _ hD := by rw [← List.append_assoc]; exact hApp _ _ hD
-  sample {h₀ l _} _ _ := by
-    classical
-    split_ifs with hI
-    · have h0 : ∀ c : E, (if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1) = 0 := fun c =>
-        if_pos (by rw [← List.append_assoc]; exact hApp _ _ hI)
-      have hsum : (∑ c : E, if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1) = 0 :=
-        Finset.sum_eq_zero fun c _ => h0 c
-      rw [hsum, mul_zero]
-    · have hle : ∑ c : E, (if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1) ≤ Fintype.card E := by
-        calc ∑ c : E, (if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1)
-            ≤ ∑ _c : E, (1 : ℝ≥0∞) := Finset.sum_le_sum fun _ _ => by split_ifs <;> simp
-          _ = Fintype.card E := by simp
-      calc (Fintype.card E : ℝ≥0∞)⁻¹ * ∑ c : E, (if Inv (h₀ ++ (l ++ [Ev.sample c])) then (0 : ℝ≥0∞) else 1)
-          ≤ (Fintype.card E : ℝ≥0∞)⁻¹ * Fintype.card E := mul_le_mul_of_nonneg_left hle zero_le
-        _ = 1 := by rw [LeanVM.Protocol.card_E, ENNReal.inv_mul_cancel (by positivity) (by finiteness)]
-  query {h₀ l _ _ _ _} _ _ _ := by
-    classical
-    by_cases hI : Inv (h₀ ++ l)
-    · rw [ite_eq_left hI, ite_eq_left (by rw [← List.append_assoc]; exact hApp _ _ hI)]
-    · rw [ite_eq_right hI]; split_ifs <;> simp
-  moveEnd _ _ _ hnD := by classical simp [hnD]
-  retEnd _ _ hnD := by classical simp [hnD]
-  retDoom _ _ hD := by classical simp [hD]
-  post _ _ hD := hD
-  bound _ _ _ hD := by classical simp [hD]
 
 /-- Classical case split on a precondition predicate `P` inside `Spec`. -/
 private noncomputable def specCase4 {α : Type} {p : VerifierProgram α}
@@ -3486,19 +3422,6 @@ def rdWidths4Item : Item4 → List ℕ
 def rdWidths4 (b : ℕ) : List ℕ :=
   (if b = 0 then schedLeaf4_t8 else schedPure4_t7).flatMap rdWidths4Item
 
-theorem rdWidths4Item_pos (it : Item4) : ∀ w ∈ rdWidths4Item it, 0 < w := by
-  cases it <;> simp [rdWidths4Item]
-
-theorem rdWidths4_pos (b n : ℕ) : 0 < (rdWidths4 b).getD n 16 := by
-  rw [List.getD_eq_getElem?_getD]
-  cases h : (rdWidths4 b)[n]? with
-  | none => decide
-  | some w =>
-    have hmem : w ∈ rdWidths4 b := List.mem_of_getElem? h
-    simp only [rdWidths4, List.mem_flatMap] at hmem
-    obtain ⟨it, _, hw⟩ := hmem
-    exact rdWidths4Item_pos it w hw
-
 /-- Number of `.read` events in a verifier history `h`. -/
 def nReads4 : List Ev → ℕ
   | [] => 0
@@ -3591,38 +3514,60 @@ theorem opens4_escR (D : List Ev → Prop) {p₁ p₂ : VerifierProgram Bool} {h
       rw [h1]
       simp [escR, hans]
 
-theorem opens4_nReads {p₁ p₂ : VerifierProgram Bool} {h₁ h₂ : List Ev}
-    (ho : Opens4 (p₁, h₁) (p₂, h₂)) : nReads4 h₂ = nReads4 h₁ := by
-  generalize hx : (p₁, h₁) = x at ho
-  generalize hy : (p₂, h₂) = y at ho
-  induction ho generalizing p₁ h₁ p₂ h₂ with
-  | refl => cases hx; cases hy; rfl
-  | tail _ hst ih =>
-    rename_i mid _
-    rcases mid with ⟨pm, hm⟩
-    have h1 := ih hx rfl
-    cases hy
-    cases hst
-    simp [nReads4_append, nReads4, h1]
+/-- The inner and terminal transcripts differ in the seed, program and read schedule.
+    Both use the same event transitions and four-chunk commitment absorption. -/
+structure TranscriptFormat where
+  Header : Type
+  program : ℕ → Header → VerifierProgram Bool
+  postcondition : ℕ → Header → List Ev → Prop
+  spec : StaticOkLeaf4 → StaticOkPure4 → ∀ b x,
+    Spec (program b x) (fun h => h = []) (fun ok h => ok = true → postcondition b x h) ε4 0 0
+  noGrind : ∀ b x {h}, (program b x).Reachable h → grindBits h = 0
+  valid : ByteArray → ℕ → Header → Prop
+  tag : UInt8
+  seedTag : ∀ {hdr b x}, valid hdr b x → hdr.data.getD 7 0 = tag
+  schedule : ℕ → List Item4
+  seedEven : ∀ {hdr b x}, valid hdr b x → hdr.size % 2 = 0
+  unique : ∀ {hdr b x b' x'}, valid hdr b x → valid hdr b' x' → b = b' ∧ x = x'
 
-/-- Deterministic sequence of `.read` steps consuming all bytes of `msg` using widths `rdWidths4 b`. -/
-inductive Reads4 (b : ℕ) : VerifierProgram Bool → List Ev → Bytes → VerifierProgram Bool → List Ev → Prop where
-  | nil {p : VerifierProgram Bool} {h : List Ev} : Reads4 b p h [] p h
+namespace TranscriptFormat
+
+def widths (fmt : TranscriptFormat) (b : ℕ) := (fmt.schedule b).flatMap rdWidths4Item
+
+theorem width_ok (fmt : TranscriptFormat) (b k : ℕ) :
+    0 < (fmt.widths b).getD k 16 ∧ (fmt.widths b).getD k 16 % 2 = 0 := by
+  rw [List.getD_eq_getElem?_getD]
+  cases h : (fmt.widths b)[k]? with
+  | none => decide
+  | some w =>
+    have hw : w ∈ (fmt.schedule b).flatMap rdWidths4Item := List.mem_of_getElem? h
+    obtain ⟨it, _, ht⟩ := List.mem_flatMap.mp hw
+    have : w = 8 ∨ w = 16 := by cases it <;> simp [rdWidths4Item] at ht <;> aesop
+    rcases this with rfl | rfl <;> decide
+
+end TranscriptFormat
+
+namespace Transcript
+variable {fmt : TranscriptFormat}
+
+/-- Deterministic sequence of `.read` steps consuming all bytes of `msg` using widths `fmt.widths b`. -/
+inductive Reads4 (fmt : TranscriptFormat) (b : ℕ) : VerifierProgram Bool → List Ev → Bytes → VerifierProgram Bool → List Ev → Prop where
+  | nil {p : VerifierProgram Bool} {h : List Ev} : Reads4 fmt b p h [] p h
   | step {k : E → VerifierProgram Bool} {h : List Ev} {msg : Bytes} {p' : VerifierProgram Bool} {h' : List Ev} :
-      (rdWidths4 b).getD (nReads4 h) 16 ≤ msg.length →
-      Reads4 b (k (eOfBytes (msg.take ((rdWidths4 b).getD (nReads4 h) 16))))
-        (h ++ [Ev.read (eOfBytes (msg.take ((rdWidths4 b).getD (nReads4 h) 16)))])
-        (msg.drop ((rdWidths4 b).getD (nReads4 h) 16)) p' h' →
-      Reads4 b (.read k) h msg p' h'
+      (fmt.widths b).getD (nReads4 h) 16 ≤ msg.length →
+      Reads4 fmt b (k (eOfBytes (msg.take ((fmt.widths b).getD (nReads4 h) 16))))
+        (h ++ [Ev.read (eOfBytes (msg.take ((fmt.widths b).getD (nReads4 h) 16)))])
+        (msg.drop ((fmt.widths b).getD (nReads4 h) 16)) p' h' →
+      Reads4 fmt b (.read k) h msg p' h'
 
 private theorem reads4_nil_inv {b : ℕ} {p p' : VerifierProgram Bool} {h h' : List Ev}
-    (hr : Reads4 b p h [] p' h') : p' = p ∧ h' = h := by
+    (hr : Reads4 fmt b p h [] p' h') : p' = p ∧ h' = h := by
   cases hr with
   | nil => exact ⟨rfl, rfl⟩
-  | step hle _ => have hpos := rdWidths4_pos b (nReads4 h); simp only [List.length_nil] at hle; omega
+  | step hle _ => have hpos := (fmt.width_ok b (nReads4 h)).1; exact (Nat.not_le_of_lt hpos hle).elim
 
 private theorem reads4_not_commit {b ht wd : ℕ} {k : VerifierProgram Bool} {h h' : List Ev} {msg : Bytes}
-    {ks : E → VerifierProgram Bool} (hr : Reads4 b (.commit ht wd k) h msg (.sample ks) h') : False := by
+    {ks : E → VerifierProgram Bool} (hr : Reads4 fmt b (.commit ht wd k) h msg (.sample ks) h') : False := by
   generalize hp : VerifierProgram.commit ht wd k = p at hr
   generalize hq : VerifierProgram.sample ks = q at hr
   cases hr with
@@ -3631,30 +3576,30 @@ private theorem reads4_not_commit {b ht wd : ℕ} {k : VerifierProgram Bool} {h 
 
 theorem reads4_det {b : ℕ} {p : VerifierProgram Bool} {h : List Ev} {msg : Bytes}
     {p₁ p₂ : VerifierProgram Bool} {h₁ h₂ : List Ev}
-    (r1 : Reads4 b p h msg p₁ h₁) (r2 : Reads4 b p h msg p₂ h₂) : p₁ = p₂ ∧ h₁ = h₂ := by
+    (r1 : Reads4 fmt b p h msg p₁ h₁) (r2 : Reads4 fmt b p h msg p₂ h₂) : p₁ = p₂ ∧ h₁ = h₂ := by
   induction r1 with
   | nil => exact (reads4_nil_inv r2).imp Eq.symm Eq.symm
   | @step k h0 msg0 p' h' hle _ ih =>
-    have hpos := rdWidths4_pos b (nReads4 h0)
+    have hpos := (fmt.width_ok b (nReads4 h0)).1
     cases r2 with
     | nil => simp only [List.length_nil] at hle; omega
     | step _ r2' => exact ih r2'
 
 theorem reads4_inv {b : ℕ} {P : VerifierProgram Bool} {p p' : VerifierProgram Bool} {h h' : List Ev} {msg : Bytes}
-    (hinv : P.Reachable h ∧ P.after h = some p) (hr : Reads4 b p h msg p' h') :
+    (hinv : P.Reachable h ∧ P.after h = some p) (hr : Reads4 fmt b p h msg p' h') :
     (P.Reachable h' ∧ P.after h' = some p') ∧ (msg ≠ [] → Boundary h' ∧ ∃ k, p = .read k) := by
   induction hr with
   | nil => exact ⟨hinv, fun hne => absurd rfl hne⟩
   | @step k h0 msg0 p1 h1 hle hr' ih =>
-    have ha' := Lvm.FS.Scheme.after_snoc hinv.2 (Ev.read (eOfBytes (msg0.take ((rdWidths4 b).getD (nReads4 h0) 16))))
+    have ha' := Lvm.FS.Scheme.after_snoc hinv.2 (Ev.read (eOfBytes (msg0.take ((fmt.widths b).getD (nReads4 h0) 16))))
     simp only [VerifierProgram.after] at ha'
-    have hinv' : P.Reachable (h0 ++ [Ev.read (eOfBytes (msg0.take ((rdWidths4 b).getD (nReads4 h0) 16)))]) ∧
-        P.after (h0 ++ [Ev.read (eOfBytes (msg0.take ((rdWidths4 b).getD (nReads4 h0) 16)))]) =
-          some (k (eOfBytes (msg0.take ((rdWidths4 b).getD (nReads4 h0) 16)))) :=
+    have hinv' : P.Reachable (h0 ++ [Ev.read (eOfBytes (msg0.take ((fmt.widths b).getD (nReads4 h0) 16)))]) ∧
+        P.after (h0 ++ [Ev.read (eOfBytes (msg0.take ((fmt.widths b).getD (nReads4 h0) 16)))]) =
+          some (k (eOfBytes (msg0.take ((fmt.widths b).getD (nReads4 h0) 16)))) :=
       ⟨VerifierProgram.Reachable.read _ hinv.1 hinv.2, ha'⟩
     obtain ⟨hinv1, hbd1⟩ := ih hinv'
     refine ⟨hinv1, fun _ => ⟨?_, ⟨k, rfl⟩⟩⟩
-    by_cases hd : msg0.drop ((rdWidths4 b).getD (nReads4 h0) 16) = []
+    by_cases hd : msg0.drop ((fmt.widths b).getD (nReads4 h0) 16) = []
     · rw [hd] at hr'
       obtain ⟨_, rfl⟩ := reads4_nil_inv hr'
       exact Lvm.FS.Scheme.boundary_snoc_read _ _
@@ -3663,75 +3608,68 @@ theorem reads4_inv {b : ℕ} {P : VerifierProgram Bool} {p p' : VerifierProgram 
 theorem reads4_preserves_D {b : ℕ} {P : VerifierProgram Bool} {Post : Bool → List Ev → Prop}
     {εmax L T : ℝ≥0∞} (S : Spec P (fun h => h = []) Post εmax L T)
     {p p' : VerifierProgram Bool} {h h' : List Ev} {msg : Bytes}
-    (hinv : P.Reachable h ∧ P.after h = some p) (hr : Reads4 b p h msg p' h') (hD : S.D [] h) :
+    (hinv : P.Reachable h ∧ P.after h = some p) (hr : Reads4 fmt b p h msg p' h') (hD : S.D [] h) :
     S.D [] h' := by
   induction hr with
   | nil => exact hD
   | @step k h0 msg0 p1 h1 _ _ ih =>
-    have hD1 := S.read (eOfBytes (msg0.take ((rdWidths4 b).getD (nReads4 h0) 16)))
+    have hD1 := S.read (eOfBytes (msg0.take ((fmt.widths b).getD (nReads4 h0) 16)))
       (VerifierProgram.reach_nil_iff.2 hinv.1) hinv.2 hD
-    have ha' := Lvm.FS.Scheme.after_snoc hinv.2 (Ev.read (eOfBytes (msg0.take ((rdWidths4 b).getD (nReads4 h0) 16))))
+    have ha' := Lvm.FS.Scheme.after_snoc hinv.2 (Ev.read (eOfBytes (msg0.take ((fmt.widths b).getD (nReads4 h0) 16))))
     simp only [VerifierProgram.after] at ha'
     exact ih ⟨VerifierProgram.Reachable.read _ hinv.1 hinv.2, ha'⟩ hD1
 
 /-- Nodes in the 4-ary `lv = 6` FS transcript forest: either an active program state `.prog`
 or an in-progress 4-chunk cap absorption `.cap` (`c ∈ {1, 2, 3}`). -/
-inductive NI4 where
-  | prog (b : ℕ) (x : Hdr4) (s : PS4)
-  | cap (b : ℕ) (x : Hdr4) (h₀ : List Ev) (ht wd : ℕ) (k : VerifierProgram Bool) (c : ℕ) (accBytes : ByteArray)
+inductive NI4 (fmt : TranscriptFormat) where
+  | prog (b : ℕ) (x : fmt.Header) (s : PS4)
+  | cap (b : ℕ) (x : fmt.Header) (h₀ : List Ev) (ht wd : ℕ) (k : VerifierProgram Bool) (c : ℕ) (accBytes : ByteArray)
 
-/-- Well-formed seed header extracted from a seed query suffix `hdr` (`magic[7] = 0x02`, strictly disjoint from `0x03` Step-16!). -/
-def ValidSeedHdr4 (hdr : ByteArray) (b : ℕ) (x : Hdr4) : Prop :=
-  hdr.data.getD 7 0 = 0x02 ∧
-  ((Lvm.u64At hdr 8 = 0 ∧ hdr.size = hdrLen4 43 ∧ b = 0 ∧ x = hdrView4 43 (Lvm.Replay.bl hdr)) ∨
-   ((Lvm.u64At hdr 8 = 1 ∨ Lvm.u64At hdr 8 = 2) ∧ hdr.size = hdrLen4 44 ∧
-     b = Lvm.u64At hdr 8 ∧ x = hdrView4 44 (Lvm.Replay.bl hdr)))
-
-/-- **4-ary `lv = 6` FS transcript forest predicate (`IsNode4 L j I`)**:
-assigns a unique deterministic node `I : NI4` to log entry `j` under `¬ FullBad4 L`! -/
-inductive IsNode4 (L : Log) : ℕ → NI4 → Prop where
-  | seed {j i0 : ℕ} {a₀ st₀ : Digest} {hdr : ByteArray} {b : ℕ} {x : Hdr4} :
+/-- **4-ary `lv = 6` FS transcript forest predicate (`IsNode4 fmt L j I`)**:
+assigns a unique deterministic node `I : NI4 fmt` to log entry `j` under `¬ FullBad4 L`! -/
+inductive IsNode4 (fmt : TranscriptFormat) (L : Log) : ℕ → NI4 fmt → Prop where
+  | seed {j i0 : ℕ} {a₀ st₀ : Digest} {hdr : ByteArray} {b : ℕ} {x : fmt.Header} :
       i0 < j →
       L[i0]? = some (⟨q0Inner4.toArray⟩, a₀) →
       L[j]? = some (Lvm.digestBytes a₀ ++ hdr, st₀) →
       (Lvm.digestBytes a₀ ++ hdr).size ≤ queryCap →
-      ValidSeedHdr4 hdr b x →
-      IsNode4 L j (.prog b x ⟨progInner4 inner4Phases b x, [], []⟩)
-  | capStart {i j : ℕ} {b : ℕ} {x : Hdr4} {s₀ : PS4} {h₀ : List Ev} {ht wd : ℕ} {k : VerifierProgram Bool}
+      fmt.valid hdr b x →
+      IsNode4 fmt L j (.prog b x ⟨fmt.program b x, [], []⟩)
+  | capStart {i j : ℕ} {b : ℕ} {x : fmt.Header} {s₀ : PS4} {h₀ : List Ev} {ht wd : ℕ} {k : VerifierProgram Bool}
       {qi chunk : ByteArray} {ai a : Digest} :
-      IsNode4 L i (.prog b x s₀) → i < j →
+      IsNode4 fmt L i (.prog b x s₀) → i < j →
       L[i]? = some (qi, ai) →
       L[j]? = some (Lvm.digestBytes ai ++ chunk, a) →
       chunk.size = 32 * capChunkRoots4 →
       OpensTo4 s₀ h₀ (.commit ht wd k) →
-      IsNode4 L j (.cap b x h₀ ht wd k 1 chunk)
-  | capStep {i j : ℕ} {b : ℕ} {x : Hdr4} {h₀ : List Ev} {ht wd : ℕ} {k : VerifierProgram Bool}
+      IsNode4 fmt L j (.cap b x h₀ ht wd k 1 chunk)
+  | capStep {i j : ℕ} {b : ℕ} {x : fmt.Header} {h₀ : List Ev} {ht wd : ℕ} {k : VerifierProgram Bool}
       {c : ℕ} {accBytes qi chunk : ByteArray} {ai a : Digest} :
-      IsNode4 L i (.cap b x h₀ ht wd k c accBytes) → i < j → c < 3 →
+      IsNode4 fmt L i (.cap b x h₀ ht wd k c accBytes) → i < j → c < 3 →
       L[i]? = some (qi, ai) →
       L[j]? = some (Lvm.digestBytes ai ++ chunk, a) →
       chunk.size = 32 * capChunkRoots4 →
-      IsNode4 L j (.cap b x h₀ ht wd k (c + 1) (accBytes ++ chunk))
-  | capFin {i j : ℕ} {b : ℕ} {x : Hdr4} {h₀ : List Ev} {ht wd : ℕ} {k : VerifierProgram Bool}
+      IsNode4 fmt L j (.cap b x h₀ ht wd k (c + 1) (accBytes ++ chunk))
+  | capFin {i j : ℕ} {b : ℕ} {x : fmt.Header} {h₀ : List Ev} {ht wd : ℕ} {k : VerifierProgram Bool}
       {accBytes qi chunk : ByteArray} {ai a : Digest} :
-      IsNode4 L i (.cap b x h₀ ht wd k 3 accBytes) → i < j →
+      IsNode4 fmt L i (.cap b x h₀ ht wd k 3 accBytes) → i < j →
       L[i]? = some (qi, ai) →
       L[j]? = some (Lvm.digestBytes ai ++ chunk, a) →
       chunk.size = 32 * capChunkRoots4 →
-      IsNode4 L j (.prog b x ⟨k,
+      IsNode4 fmt L j (.prog b x ⟨k,
         h₀ ++ [Ev.commit ht wd (word4Of (L.take j) (accBytes ++ chunk) ht (8 * wd))],
         h₀ ++ [Ev.commit ht wd (word4Of (L.take j) (accBytes ++ chunk) ht (8 * wd))]⟩)
-  | child {i j : ℕ} {b : ℕ} {x : Hdr4} {s₀ : PS4} {h₀ h₁ : List Ev} {p₀ : VerifierProgram Bool}
+  | child {i j : ℕ} {b : ℕ} {x : fmt.Header} {s₀ : PS4} {h₀ h₁ : List Ev} {p₀ : VerifierProgram Bool}
       {k : E → VerifierProgram Bool} {qi msg : ByteArray} {ai a : Digest} :
-      IsNode4 L i (.prog b x s₀) → i < j →
+      IsNode4 fmt L i (.prog b x s₀) → i < j →
       L[i]? = some (qi, ai) →
       L[j]? = some (Lvm.digestBytes ai ++ msg, a) →
       (Lvm.digestBytes ai ++ msg).size ≤ queryCap →
       OpensTo4 s₀ h₀ p₀ →
-      Reads4 b p₀ h₀ (Lvm.Replay.bl msg) (.sample k) h₁ →
-      IsNode4 L j (.prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], if msg.size = 0 then s₀.hb else h₁⟩)
+      Reads4 fmt b p₀ h₀ (Lvm.Replay.bl msg) (.sample k) h₁ →
+      IsNode4 fmt L j (.prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], if msg.size = 0 then s₀.hb else h₁⟩)
 
-private theorem digestBytes_append_inj {d₁ d₂ : Digest} {m₁ m₂ : ByteArray}
+theorem digestBytes_append_inj {d₁ d₂ : Digest} {m₁ m₂ : ByteArray}
     (h : Lvm.digestBytes d₁ ++ m₁ = Lvm.digestBytes d₂ ++ m₂) : d₁ = d₂ ∧ m₁ = m₂ := by
   have hdata := congrArg ByteArray.data h
   simp only [ByteArray.data_append] at hdata
@@ -3761,7 +3699,7 @@ private theorem digestBytes_append_inj {d₁ d₂ : Digest} {m₁ m₂ : ByteArr
     simpa [Array.getElem?_eq_getElem hk1, Array.getElem?_eq_getElem hk2] using hget
   exact ⟨rfl, ByteArray.ext hm⟩
 
-theorem isNode4_query_ge32 {L : Log} {j : ℕ} {I : NI4} (h : IsNode4 L j I) :
+theorem isNode4_query_ge32 {L : Log} {j : ℕ} {I : NI4 fmt} (h : IsNode4 fmt L j I) :
     ∃ q a, L[j]? = some (q, a) ∧ 32 ≤ q.size := by
   have hsz32 : ∀ d : Digest, (Lvm.digestBytes d).size = 32 := fun d => d.size_toArray
   cases h with
@@ -3770,47 +3708,25 @@ theorem isNode4_query_ge32 {L : Log} {j : ℕ} {I : NI4} (h : IsNode4 L j I) :
     rw [ByteArray.size_append, hsz32]
     omega
 
-private theorem rdWidths4_even (b k : ℕ) : (rdWidths4 b).getD k 16 % 2 = 0 := by
-  have hItem : ∀ it : Item4, ∀ w ∈ rdWidths4Item it, w % 2 = 0 := fun it w hw => by
-    cases it <;> simp [rdWidths4Item] at hw
-    · exact hw.2 ▸ rfl
-    · exact hw.2 ▸ rfl
-    · exact hw ▸ rfl
-    · exact hw ▸ rfl
-  have hAll : ∀ l : List Item4, ∀ w ∈ l.flatMap rdWidths4Item, w % 2 = 0 := fun l w hw => by
-    obtain ⟨it, _, hw'⟩ := List.mem_flatMap.mp hw
-    exact hItem it w hw'
-  unfold rdWidths4
-  split_ifs with h0
-  · cases hget : (schedLeaf4_t8.flatMap rdWidths4Item)[k]? with
-    | none => simp [List.getD_eq_getElem?_getD, hget]
-    | some w =>
-      simp only [List.getD_eq_getElem?_getD, hget, Option.getD_some]
-      exact hAll schedLeaf4_t8 w (List.mem_of_getElem? hget)
-  · cases hget : (schedPure4_t7.flatMap rdWidths4Item)[k]? with
-    | none => simp [List.getD_eq_getElem?_getD, hget]
-    | some w =>
-      simp only [List.getD_eq_getElem?_getD, hget, Option.getD_some]
-      exact hAll schedPure4_t7 w (List.mem_of_getElem? hget)
-
 private theorem reads4_length_even {b : ℕ} {p p' : VerifierProgram Bool} {h h' : List Ev} {bs : Bytes}
-    (hr : Reads4 b p h bs p' h') : bs.length % 2 = 0 := by
+    (hr : Reads4 fmt b p h bs p' h') : bs.length % 2 = 0 := by
   induction hr with
   | nil => rfl
   | @step p0 h0 bs0 p1 h1 hle _ ih =>
-    have hw := rdWidths4_even b (nReads4 h0)
+    have hw := (fmt.width_ok b (nReads4 h0)).2
     rw [List.length_drop] at ih
     omega
 
-/-- Every `IsNode4` query has even byte length (`≥ 32`), hence is strictly disjoint from all odd-length MCHG Merkle queries (`qTag = 1`)! -/
-theorem isNode4_query_even {L : Log} {j : ℕ} {I : NI4} (h : IsNode4 L j I) :
+/-- Every `IsNode4 fmt` query has even byte length (`≥ 32`), hence is strictly disjoint from all odd-length MCHG Merkle queries (`qTag = 1`)! -/
+theorem isNode4_query_even {L : Log} {j : ℕ} {I : NI4 fmt} (h : IsNode4 fmt L j I) :
     ∃ q a, L[j]? = some (q, a) ∧ 32 ≤ q.size ∧ q.size % 2 = 0 := by
   have hsz32 : ∀ d : Digest, (Lvm.digestBytes d).size = 32 := fun d => d.size_toArray
   cases h with
   | seed _ _ hj _ hv =>
     refine ⟨_, _, hj, by rw [ByteArray.size_append, hsz32]; omega, ?_⟩
     rw [ByteArray.size_append, hsz32]
-    rcases hv.2 with ⟨_, hs, _, _⟩ | ⟨_, hs, _, _⟩ <;> rw [hs] <;> decide
+    have := fmt.seedEven hv
+    omega
   | capStart _ _ _ hj hch _ | capStep _ _ _ _ hj hch | capFin _ _ _ hj hch =>
     refine ⟨_, _, hj, by rw [ByteArray.size_append, hsz32]; omega, ?_⟩
     rw [ByteArray.size_append, hsz32, hch]; decide
@@ -3838,21 +3754,15 @@ private theorem getElem?_eq_of_snd_eq {L : Log} (hb : ¬ FullBad4 L) {i₁ i₂ 
   rw [h1] at h2
   exact ⟨rfl, congrArg Prod.fst h2⟩
 
-private theorem isNode4_cap_c_pos {L : Log} {j b ht wd c : ℕ} {x : Hdr4} {h₀ : List Ev} {k : VerifierProgram Bool}
-    {accBytes : ByteArray} (h : IsNode4 L j (.cap b x h₀ ht wd k c accBytes)) : 1 ≤ c ∧ c ≤ 3 := by
-  cases h with
-  | capStart => exact ⟨le_rfl, by decide⟩
-  | capStep _ _ hc _ _ _ => omega
-
 /-- **Uniqueness of nodes in the 4-ary FS forest** under `¬ FullBad4 L`! -/
-theorem isNode4_unique {L : Log} (hb : ¬ FullBad4 L) : ∀ {j : ℕ} {I₁ I₂ : NI4},
-    IsNode4 L j I₁ → IsNode4 L j I₂ → I₁ = I₂ := by
+theorem isNode4_unique {L : Log} (hb : ¬ FullBad4 L) : ∀ {j : ℕ} {I₁ I₂ : NI4 fmt},
+    IsNode4 fmt L j I₁ → IsNode4 fmt L j I₂ → I₁ = I₂ := by
   intro j
   induction j using Nat.strong_induction_on with
   | ind j ih =>
     intro I₁ I₂ h1 h2
-    have hnotSeed : ∀ {i i0 : ℕ} {I : NI4} {q₀ : ByteArray} {a₀ : Digest},
-        IsNode4 L i I → L[i]? = some (q₀, a₀) → L[i0]? = some (⟨q0Inner4.toArray⟩, a₀) → False := by
+    have hnotSeed : ∀ {i i0 : ℕ} {I : NI4 fmt} {q₀ : ByteArray} {a₀ : Digest},
+        IsNode4 fmt L i I → L[i]? = some (q₀, a₀) → L[i0]? = some (⟨q0Inner4.toArray⟩, a₀) → False := by
       intro i i0 I q₀ a₀ hI hi hi0
       obtain ⟨_, hqEq⟩ := getElem?_eq_of_snd_eq hb hi hi0
       obtain ⟨q', a', hq', hge⟩ := isNode4_query_ge32 hI
@@ -3868,12 +3778,8 @@ theorem isNode4_unique {L : Log} (hb : ¬ FullBad4 L) : ∀ {j : ℕ} {I₁ I₂
         obtain ⟨hqa, _⟩ := Prod.mk.inj hj2
         obtain ⟨_, hhdr⟩ := digestBytes_append_inj hqa
         subst hhdr
-        rcases hv1.2 with ⟨h0, _, rfl, rfl⟩ | ⟨h12, _, rfl, rfl⟩ <;>
-        rcases hv2.2 with ⟨h0', _, rfl, rfl⟩ | ⟨h12', _, rfl, rfl⟩
-        · rfl
-        · omega
-        · omega
-        · rfl
+        obtain ⟨rfl, rfl⟩ := fmt.unique hv1 hv2
+        rfl
       | capStart hI2 _ hi2 hj2 _ _ | capStep hI2 _ _ hi2 hj2 _ | capFin hI2 _ hi2 hj2 _ | child hI2 _ hi2 hj2 _ _ _ =>
         rw [hj1, Option.some.injEq] at hj2
         obtain ⟨haEq, _⟩ := digestBytes_append_inj (Prod.mk.inj hj2).1
@@ -4000,9 +3906,9 @@ theorem isNode4_unique {L : Log} (hb : ¬ FullBad4 L) : ∀ {j : ℕ} {I₁ I₂
         obtain ⟨hkp, rfl⟩ := reads4_det hr1 hr2
         cases hkp; rfl
 
-/-- Appending entries to `L` preserves `IsNode4` on every existing index `j < L.length`! -/
-theorem isNode4_append {L L₂ : Log} {j : ℕ} (hj : j < L.length) (I : NI4) :
-    IsNode4 (L ++ L₂) j I ↔ IsNode4 L j I := by
+/-- Appending entries to `L` preserves `IsNode4 fmt` on every existing index `j < L.length`! -/
+theorem isNode4_append {L L₂ : Log} {j : ℕ} (hj : j < L.length) (I : NI4 fmt) :
+    IsNode4 fmt (L ++ L₂) j I ↔ IsNode4 fmt L j I := by
   constructor
   · intro h
     induction h with
@@ -4051,11 +3957,11 @@ theorem isNode4_append {L L₂ : Log} {j : ℕ} (hj : j < L.length) (I : NI4) :
         (by rw [List.getElem?_append_left hj]; exact hgj) hsz ho hr
 
 /-- Every `.prog` node is reachable, and every `.cap` node's underlying `.commit` history is reachable! -/
-theorem isNode4_inv {L : Log} {j : ℕ} {I : NI4} (h : IsNode4 L j I) :
+theorem isNode4_inv {L : Log} {j : ℕ} {I : NI4 fmt} (h : IsNode4 fmt L j I) :
     match I with
-    | .prog b x s => (progInner4 inner4Phases b x).Reachable s.h ∧ (progInner4 inner4Phases b x).after s.h = some s.p
-    | .cap b x h₀ ht wd k _ _ => (progInner4 inner4Phases b x).Reachable h₀ ∧
-        (progInner4 inner4Phases b x).after h₀ = some (.commit ht wd k) := by
+    | .prog b x s => (fmt.program b x).Reachable s.h ∧ (fmt.program b x).after s.h = some s.p
+    | .cap b x h₀ ht wd k _ _ => (fmt.program b x).Reachable h₀ ∧
+        (fmt.program b x).after h₀ = some (.commit ht wd k) := by
   induction h with
   | seed => exact ⟨VerifierProgram.Reachable.nil, Lvm.FS.Scheme.after_nil _⟩
   | capStart _ _ _ _ _ ho ih => exact opens4_inv ih ho.1
@@ -4076,8 +3982,8 @@ theorem isNode4_inv {L : Log} {j : ℕ} {I : NI4} (h : IsNode4 L j I) :
 
 /-- Every `.cap` node's accumulated `512 * c` bytes have all `16 * c` cap roots tracked in `InWins4` of
 earlier log queries at indices `≤ j`! -/
-theorem isNode4_cap_inWins4 {L : Log} {j b ht wd c : ℕ} {x : Hdr4} {h₀ : List Ev} {k : VerifierProgram Bool}
-    {accBytes : ByteArray} (h : IsNode4 L j (.cap b x h₀ ht wd k c accBytes)) :
+theorem isNode4_cap_inWins4 {L : Log} {j b ht wd c : ℕ} {x : fmt.Header} {h₀ : List Ev} {k : VerifierProgram Bool}
+    {accBytes : ByteArray} (h : IsNode4 fmt L j (.cap b x h₀ ht wd k c accBytes)) :
     accBytes.size = 512 * c ∧
     ∀ m < 16 * c, ∃ i ≤ j, ∃ _ : i < L.length, InWins4 (win accBytes (32 * m)) L[i].1 := by
   generalize hI : NI4.cap b x h₀ ht wd k c accBytes = I at h
@@ -4148,133 +4054,167 @@ theorem isNode4_cap_inWins4 {L : Log} {j b ht wd c : ℕ} {x : Hdr4} {h₀ : Lis
           List.drop_of_length_le (by rw [bl_len, hdb]; omega), List.nil_append,
           bl_len, hdb, show 32 * (m - 16 * c' + 1) - 32 = 32 * (m - 16 * c') by omega]
 
+end Transcript
+
+/-- Well-formed seed header extracted from a seed query suffix `hdr` (`magic[7] = 0x02`, strictly disjoint from `0x03` Step-16!). -/
+def ValidSeedHdr4 (hdr : ByteArray) (b : ℕ) (x : Hdr4) : Prop :=
+  hdr.data.getD 7 0 = 0x02 ∧
+  ((Lvm.u64At hdr 8 = 0 ∧ hdr.size = hdrLen4 43 ∧ b = 0 ∧ x = hdrView4 43 (Lvm.Replay.bl hdr)) ∨
+   ((Lvm.u64At hdr 8 = 1 ∨ Lvm.u64At hdr 8 = 2) ∧ hdr.size = hdrLen4 44 ∧
+     b = Lvm.u64At hdr 8 ∧ x = hdrView4 44 (Lvm.Replay.bl hdr)))
+
+noncomputable abbrev innerFormat : TranscriptFormat where
+  Header := Hdr4
+  program := progInner4 inner4Phases
+  postcondition := fun b x h => ExtInner4 b x h ∧ RGInner4 b h
+  spec := specInner4
+  noGrind := progInner4_grindBits
+  valid := ValidSeedHdr4
+  tag := 2
+  seedTag := fun h => h.1
+  schedule := fun b => if b = 0 then schedLeaf4_t8 else schedPure4_t7
+  seedEven := by
+    intro hdr b x h
+    rcases h.2 with ⟨_, hs, _, _⟩ | ⟨_, hs, _, _⟩ <;> rw [hs] <;> decide
+  unique := by
+    intro hdr b x b' x' h h'
+    rcases h.2 with ⟨h0, _, rfl, rfl⟩ | ⟨h12, _, rfl, rfl⟩ <;>
+      rcases h'.2 with ⟨h0', _, rfl, rfl⟩ | ⟨h12', _, rfl, rfl⟩ <;>
+      first | exact ⟨rfl, rfl⟩ | omega
+
+abbrev NI4 := Transcript.NI4 innerFormat
+abbrev IsNode4 := Transcript.IsNode4 innerFormat
+
+export Transcript (isNode4_query_ge32 isNode4_query_even)
+
 /-! ### 5b. Interactive Potential `μI_inner4` & Martingale Step Law (`ε4_nn = 1895 * 2^-139`) -/
 
-section Potential4
+namespace Transcript
+variable (fmt : TranscriptFormat)
 
 variable (hSL : StaticOkLeaf4) (hSP : StaticOkPure4)
 
-/-- Active invariant `D` of `specInner4 hSL hSP b x` from the empty history. -/
-def D4 (b : ℕ) (x : Hdr4) : List Ev → Prop :=
-  (specInner4 hSL hSP b x).D []
+/-- Active invariant `D` of `fmt.spec hSL hSP b x` from the empty history. -/
+def D4 (b : ℕ) (x : fmt.Header) : List Ev → Prop :=
+  (fmt.spec hSL hSP b x).D []
 
 open Classical in
-/-- Group charge of a node `I : NI4`: `0` on `.cap`, `[D4 hb] * escR D4 h p` on `.prog`. -/
-noncomputable def gterm4 : NI4 → ℝ≥0
+/-- Group charge of a node `I : NI4 fmt`: `0` on `.cap`, `[D4 hb] * escR D4 h p` on `.prog`. -/
+noncomputable def gterm4 : NI4 fmt → ℝ≥0
   | .cap .. => 0
-  | .prog b x s => if D4 hSL hSP b x s.hb then escR (D4 hSL hSP b x) s.h s.p else 0
+  | .prog b x s => if D4 fmt hSL hSP b x s.hb then escR (D4 fmt hSL hSP b x) s.h s.p else 0
 
 /-- A `.prog` node continues its open group iff `OpensTo4` reaches `.sample k`. -/
-def Cont4 : NI4 → Prop
+def Cont4 : NI4 fmt → Prop
   | .cap .. => False
   | .prog _ _ s => ∃ h₀ k, OpensTo4 s h₀ (.sample k)
 
 open Classical in
 /-- Frontier contribution of node `j` with state `I`: `0` once its empty-message continuation is asked. -/
-noncomputable def contrib4 (L : Log) (j : ℕ) (I : NI4) : ℝ≥0 :=
-  if Cont4 I ∧ ∃ e, L[j]? = some e ∧ Lvm.digestBytes e.2 ∈ L.map Prod.fst then 0 else gterm4 hSL hSP I
+noncomputable def contrib4 (L : Log) (j : ℕ) (I : NI4 fmt) : ℝ≥0 :=
+  if Cont4 fmt I ∧ ∃ e, L[j]? = some e ∧ Lvm.digestBytes e.2 ∈ L.map Prod.fst then 0 else gterm4 fmt hSL hSP I
 
 open Classical in
 /-- Charge of log entry `j`: its node's frontier contribution, or `0` if not a node. -/
 noncomputable def term4 (L : Log) (j : ℕ) : ℝ≥0 :=
-  if h : ∃ I, IsNode4 L j I then contrib4 hSL hSP L j h.choose else 0
+  if h : ∃ I, IsNode4 fmt L j I then contrib4 fmt hSL hSP L j h.choose else 0
 
 /-- Sum of frontier charges across the entire log `L`. -/
 noncomputable def sumT4 (L : Log) : ℝ≥0 :=
-  ∑ j ∈ Finset.range L.length, term4 hSL hSP L j
+  ∑ j ∈ Finset.range L.length, term4 fmt hSL hSP L j
 
-theorem contrib4_le_gterm4 (L : Log) (j : ℕ) (I : NI4) :
-    contrib4 hSL hSP L j I ≤ gterm4 hSL hSP I := by
+theorem contrib4_le_gterm4 (L : Log) (j : ℕ) (I : NI4 fmt) :
+    contrib4 fmt hSL hSP L j I ≤ gterm4 fmt hSL hSP I := by
   unfold contrib4; split_ifs <;> simp
 
-theorem term4_of_node {L : Log} {j : ℕ} {I : NI4} (hb : ¬ FullBad4 L) (h : IsNode4 L j I) :
-    term4 hSL hSP L j = contrib4 hSL hSP L j I := by
+theorem term4_of_node {L : Log} {j : ℕ} {I : NI4 fmt} (hb : ¬ FullBad4 L) (h : IsNode4 fmt L j I) :
+    term4 fmt hSL hSP L j = contrib4 fmt hSL hSP L j I := by
   unfold term4
   rw [dite_eq_left ⟨I, h⟩, isNode4_unique hb (Exists.choose_spec ⟨I, h⟩) h]
 
-theorem term4_of_not_node {L : Log} {j : ℕ} (h : ¬ ∃ I, IsNode4 L j I) :
-    term4 hSL hSP L j = 0 := by
+theorem term4_of_not_node {L : Log} {j : ℕ} (h : ¬ ∃ I, IsNode4 fmt L j I) :
+    term4 fmt hSL hSP L j = 0 := by
   unfold term4; rw [dite_eq_right h]
 
 open Classical in
 /-- Charge given up by old entry `j` when fresh query `q` is its empty-message continuation. -/
 noncomputable def tdrop4 (L : Log) (q : ByteArray) (j : ℕ) : ℝ≥0 :=
-  if ∃ I, IsNode4 L j I ∧ Cont4 I ∧ ∃ e, L[j]? = some e ∧ Lvm.digestBytes e.2 = q then term4 hSL hSP L j else 0
+  if ∃ I, IsNode4 fmt L j I ∧ Cont4 fmt I ∧ ∃ e, L[j]? = some e ∧ Lvm.digestBytes e.2 = q then term4 fmt hSL hSP L j else 0
 
-theorem tdrop4_le (L : Log) (q : ByteArray) (j : ℕ) : tdrop4 hSL hSP L q j ≤ term4 hSL hSP L j := by
+theorem tdrop4_le (L : Log) (q : ByteArray) (j : ℕ) : tdrop4 fmt hSL hSP L q j ≤ term4 fmt hSL hSP L j := by
   unfold tdrop4; split_ifs <;> simp
 
 theorem term4_old {L : Log} {q : ByteArray} {a : Digest}
     (hb : ¬ FullBad4 (L ++ [(q, a)])) (hq : q ∉ L.map Prod.fst) {j : ℕ} (hj : j < L.length) :
-    term4 hSL hSP (L ++ [(q, a)]) j + tdrop4 hSL hSP L q j = term4 hSL hSP L j := by
+    term4 fmt hSL hSP (L ++ [(q, a)]) j + tdrop4 fmt hSL hSP L q j = term4 fmt hSL hSP L j := by
   classical
   have hbL := not_fullBad4_of_append hb
-  by_cases hn : ∃ I, IsNode4 L j I
+  by_cases hn : ∃ I, IsNode4 fmt L j I
   · obtain ⟨I, hI⟩ := hn
     have hI' := (isNode4_append (L₂ := [(q, a)]) hj I).mpr hI
     obtain ⟨e, he⟩ : ∃ e, L[j]? = some e := ⟨L[j], List.getElem?_eq_getElem hj⟩
     have hget : (L ++ [(q, a)])[j]? = some e := by rw [List.getElem?_append_left hj]; exact he
     have hmem : Lvm.digestBytes e.2 ∈ (L ++ [(q, a)]).map Prod.fst ↔
         Lvm.digestBytes e.2 ∈ L.map Prod.fst ∨ Lvm.digestBytes e.2 = q := by simp
-    rw [term4_of_node hSL hSP hb hI', term4_of_node hSL hSP hbL hI]
+    rw [term4_of_node fmt hSL hSP hb hI', term4_of_node fmt hSL hSP hbL hI]
     unfold tdrop4 contrib4
     simp only [hget, he, Option.some.injEq, exists_eq_left', hmem]
-    by_cases hc : Cont4 I
+    by_cases hc : Cont4 fmt I
     · by_cases heq : Lvm.digestBytes e.2 = q
       · have hnm : Lvm.digestBytes e.2 ∉ L.map Prod.fst := heq ▸ hq
-        have hex : ∃ I', IsNode4 L j I' ∧ Cont4 I' ∧ Lvm.digestBytes e.2 = q := ⟨I, hI, hc, heq⟩
-        rw [ite_eq_left hex, term4_of_node hSL hSP hbL hI]
+        have hex : ∃ I', IsNode4 fmt L j I' ∧ Cont4 fmt I' ∧ Lvm.digestBytes e.2 = q := ⟨I, hI, hc, heq⟩
+        rw [ite_eq_left hex, term4_of_node fmt hSL hSP hbL hI]
         unfold contrib4
         simp only [he, Option.some.injEq, exists_eq_left']
         simp [hc, heq, hnm]
-      · have hex : ¬ ∃ I', IsNode4 L j I' ∧ Cont4 I' ∧ Lvm.digestBytes e.2 = q := fun ⟨_, _, _, h⟩ => heq h
+      · have hex : ¬ ∃ I', IsNode4 fmt L j I' ∧ Cont4 fmt I' ∧ Lvm.digestBytes e.2 = q := fun ⟨_, _, _, h⟩ => heq h
         rw [ite_eq_right hex]
         simp [hc, heq]
-    · have hex : ¬ ∃ I', IsNode4 L j I' ∧ Cont4 I' ∧ Lvm.digestBytes e.2 = q := by
+    · have hex : ¬ ∃ I', IsNode4 fmt L j I' ∧ Cont4 fmt I' ∧ Lvm.digestBytes e.2 = q := by
         rintro ⟨I', hI'', hc', -⟩
         rw [isNode4_unique hbL hI'' hI] at hc'
         exact hc hc'
       rw [ite_eq_right hex]
       simp [hc]
-  · have hn' : ¬ ∃ I, IsNode4 (L ++ [(q, a)]) j I := fun ⟨I, hI⟩ => hn ⟨I, (isNode4_append hj I).mp hI⟩
-    rw [term4_of_not_node hSL hSP hn', term4_of_not_node hSL hSP hn]
+  · have hn' : ¬ ∃ I, IsNode4 fmt (L ++ [(q, a)]) j I := fun ⟨I, hI⟩ => hn ⟨I, (isNode4_append hj I).mp hI⟩
+    rw [term4_of_not_node fmt hSL hSP hn', term4_of_not_node fmt hSL hSP hn]
     unfold tdrop4
     rw [ite_eq_right (fun ⟨I, hI, _⟩ => hn ⟨I, hI⟩)]
     simp
 
 theorem sumT4_good {L : Log} {q : ByteArray} {a : Digest}
     (hb : ¬ FullBad4 (L ++ [(q, a)])) (hq : q ∉ L.map Prod.fst) :
-    sumT4 hSL hSP (L ++ [(q, a)]) + ∑ j ∈ Finset.range L.length, tdrop4 hSL hSP L q j =
-      sumT4 hSL hSP L + term4 hSL hSP (L ++ [(q, a)]) L.length := by
+    sumT4 fmt hSL hSP (L ++ [(q, a)]) + ∑ j ∈ Finset.range L.length, tdrop4 fmt hSL hSP L q j =
+      sumT4 fmt hSL hSP L + term4 fmt hSL hSP (L ++ [(q, a)]) L.length := by
   unfold sumT4
   rw [List.length_append, List.length_singleton, Finset.sum_range_succ, add_right_comm, ← Finset.sum_add_distrib]
   congr 1
-  exact Finset.sum_congr rfl fun j hj => term4_old hSL hSP hb hq (Finset.mem_range.mp hj)
+  exact Finset.sum_congr rfl fun j hj => term4_old fmt hSL hSP hb hq (Finset.mem_range.mp hj)
 
 open Classical in
-private theorem inv_group_le_ε4 {b : ℕ} {x : Hdr4} {hb : List Ev} {pb : VerifierProgram Bool}
-    (hr : (progInner4 inner4Phases b x).Reachable hb) (hbd : Boundary hb)
-    (ha : (progInner4 inner4Phases b x).after hb = some pb) :
-    (if D4 hSL hSP b x hb then escR (D4 hSL hSP b x) hb pb else 0) ≤ ε4_nn := by
+private theorem inv_group_le_ε4 {b : ℕ} {x : fmt.Header} {hb : List Ev} {pb : VerifierProgram Bool}
+    (hr : (fmt.program b x).Reachable hb) (hbd : Boundary hb)
+    (ha : (fmt.program b x).after hb = some pb) :
+    (if D4 fmt hSL hSP b x hb then escR (D4 fmt hSL hSP b x) hb pb else 0) ≤ ε4_nn := by
   split_ifs with hD
-  · have h1 := (specInner4 hSL hSP b x).inv_group zero_le (fun _ hr' => progInner4_grindBits b x hr') hr hbd ha hD
+  · have h1 := (fmt.spec hSL hSP b x).inv_group zero_le (fun _ hr' => fmt.noGrind b x hr') hr hbd ha hD
     rw [← Lvm.FS.coe_escR] at h1
     exact ENNReal.coe_le_coe.mp (h1.trans_eq ε4_coe.symm)
   · exact zero_le
 
 open Classical in
-private theorem sum_child4 (b : ℕ) (x : Hdr4) (k : E → VerifierProgram Bool) (h₁ hb : List Ev) :
-    ∑ a : Digest, gterm4 hSL hSP (.prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], hb⟩) =
-      2 ^ 256 * (if D4 hSL hSP b x hb then escR (D4 hSL hSP b x) h₁ (.sample k) else 0) := by
+private theorem sum_child4 (b : ℕ) (x : fmt.Header) (k : E → VerifierProgram Bool) (h₁ hb : List Ev) :
+    ∑ a : Digest, gterm4 fmt hSL hSP (.prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], hb⟩) =
+      2 ^ 256 * (if D4 fmt hSL hSP b x hb then escR (D4 fmt hSL hSP b x) h₁ (.sample k) else 0) := by
   classical
-  set F : E → ℝ≥0 := fun c => if D4 hSL hSP b x hb then escR (D4 hSL hSP b x) (h₁ ++ [Ev.sample c]) (k c) else 0
-  have h1 : ∑ a : Digest, gterm4 hSL hSP (.prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], hb⟩) =
+  set F : E → ℝ≥0 := fun c => if D4 fmt hSL hSP b x hb then escR (D4 fmt hSL hSP b x) (h₁ ++ [Ev.sample c]) (k c) else 0
+  have h1 : ∑ a : Digest, gterm4 fmt hSL hSP (.prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], hb⟩) =
       ∑ a : Digest, F (chalOf a) := Finset.sum_congr rfl fun _ _ => rfl
   rw [h1, Lvm.FS.chalOf_sum F, Lvm.FS.escR_sample, Lvm.FS.Scheme.card_E_nnreal]
   have h256 : (2 : ℝ≥0) ^ 256 = 2 ^ 64 * 2 ^ 192 := by norm_num
   have hinv : (2 : ℝ≥0) ^ 192 * ((2 : ℝ≥0) ^ 192)⁻¹ = 1 := mul_inv_cancel₀ (by positivity)
   rw [h256]
-  by_cases hD : D4 hSL hSP b x hb
+  by_cases hD : D4 fmt hSL hSP b x hb
   · simp only [F, hD, ↓reduceIte, mul_assoc]
     rw [← mul_assoc ((2 : ℝ≥0) ^ 192), hinv, one_mul]
   · simp [F, hD]
@@ -4282,41 +4222,41 @@ private theorem sum_child4 (b : ℕ) (x : Hdr4) (k : E → VerifierProgram Bool)
 open Classical in
 /-- **Per-query expected drift of `sumT4` on collision-free logs**: `≤ (sumT4 L + ε4_nn) * 2^256`! -/
 theorem sumT4_step (L : Log) (q : ByteArray) (hbL : ¬ FullBad4 L) (hq : q ∉ L.map Prod.fst) :
-    ∑ a : Digest, (if FullBad4 (L ++ [(q, a)]) then 0 else sumT4 hSL hSP (L ++ [(q, a)])) ≤
-      (sumT4 hSL hSP L + ε4_nn) * 2 ^ 256 := by
+    ∑ a : Digest, (if FullBad4 (L ++ [(q, a)]) then 0 else sumT4 fmt hSL hSP (L ++ [(q, a)])) ≤
+      (sumT4 fmt hSL hSP L + ε4_nn) * 2 ^ 256 := by
   classical
-  set D := ∑ j ∈ Finset.range L.length, tdrop4 hSL hSP L q j
-  have hD : D ≤ sumT4 hSL hSP L := Finset.sum_le_sum fun j _ => tdrop4_le hSL hSP L q j
-  set X := sumT4 hSL hSP L - D
-  have hXD : X + D = sumT4 hSL hSP L := tsub_add_cancel_of_le hD
+  set D := ∑ j ∈ Finset.range L.length, tdrop4 fmt hSL hSP L q j
+  have hD : D ≤ sumT4 fmt hSL hSP L := Finset.sum_le_sum fun j _ => tdrop4_le fmt hSL hSP L q j
+  set X := sumT4 fmt hSL hSP L - D
+  have hXD : X + D = sumT4 fmt hSL hSP L := tsub_add_cancel_of_le hD
   have hgood : ∀ a, ¬ FullBad4 (L ++ [(q, a)]) →
-      sumT4 hSL hSP (L ++ [(q, a)]) = X + term4 hSL hSP (L ++ [(q, a)]) L.length := by
+      sumT4 fmt hSL hSP (L ++ [(q, a)]) = X + term4 fmt hSL hSP (L ++ [(q, a)]) L.length := by
     intro a ha
-    have h1 := sumT4_good hSL hSP ha hq
+    have h1 := sumT4_good fmt hSL hSP ha hq
     rw [← hXD, add_right_comm] at h1
     exact add_right_cancel h1
   suffices hsuff : ∀ newF : Digest → ℝ≥0,
-      (∀ a, ¬ FullBad4 (L ++ [(q, a)]) → term4 hSL hSP (L ++ [(q, a)]) L.length ≤ newF a) →
+      (∀ a, ¬ FullBad4 (L ++ [(q, a)]) → term4 fmt hSL hSP (L ++ [(q, a)]) L.length ≤ newF a) →
       ∑ a : Digest, newF a ≤ 2 ^ 256 * (D + ε4_nn) →
-      ∑ a : Digest, (if FullBad4 (L ++ [(q, a)]) then 0 else sumT4 hSL hSP (L ++ [(q, a)])) ≤
-        (sumT4 hSL hSP L + ε4_nn) * 2 ^ 256 by
-    have hnewCase : ∀ a, ¬ FullBad4 (L ++ [(q, a)]) → ∀ I, IsNode4 (L ++ [(q, a)]) L.length I →
+      ∑ a : Digest, (if FullBad4 (L ++ [(q, a)]) then 0 else sumT4 fmt hSL hSP (L ++ [(q, a)])) ≤
+        (sumT4 fmt hSL hSP L + ε4_nn) * 2 ^ 256 by
+    have hnewCase : ∀ a, ¬ FullBad4 (L ++ [(q, a)]) → ∀ I, IsNode4 fmt (L ++ [(q, a)]) L.length I →
         (∃ i0 < L.length, ∃ a₀ hdr b x, L[i0]? = some (⟨q0Inner4.toArray⟩, a₀) ∧
-          q = Lvm.digestBytes a₀ ++ hdr ∧ q.size ≤ queryCap ∧ ValidSeedHdr4 hdr b x ∧
-          I = .prog b x ⟨progInner4 inner4Phases b x, [], []⟩) ∨
-        (∃ i < L.length, ∃ b x s₀ h₀ ht wd k qi ai chunk, IsNode4 L i (.prog b x s₀) ∧
+          q = Lvm.digestBytes a₀ ++ hdr ∧ q.size ≤ queryCap ∧ fmt.valid hdr b x ∧
+          I = .prog b x ⟨fmt.program b x, [], []⟩) ∨
+        (∃ i < L.length, ∃ b x s₀ h₀ ht wd k qi ai chunk, IsNode4 fmt L i (.prog b x s₀) ∧
           L[i]? = some (qi, ai) ∧ q = Lvm.digestBytes ai ++ chunk ∧ chunk.size = 32 * capChunkRoots4 ∧
           OpensTo4 s₀ h₀ (.commit ht wd k) ∧ I = .cap b x h₀ ht wd k 1 chunk) ∨
-        (∃ i < L.length, ∃ b x h₀ ht wd k c acc qi ai chunk, IsNode4 L i (.cap b x h₀ ht wd k c acc) ∧
+        (∃ i < L.length, ∃ b x h₀ ht wd k c acc qi ai chunk, IsNode4 fmt L i (.cap b x h₀ ht wd k c acc) ∧
           c < 3 ∧ L[i]? = some (qi, ai) ∧ q = Lvm.digestBytes ai ++ chunk ∧ chunk.size = 32 * capChunkRoots4 ∧
           I = .cap b x h₀ ht wd k (c + 1) (acc ++ chunk)) ∨
-        (∃ i < L.length, ∃ b x h₀ ht wd k acc qi ai chunk, IsNode4 L i (.cap b x h₀ ht wd k 3 acc) ∧
+        (∃ i < L.length, ∃ b x h₀ ht wd k acc qi ai chunk, IsNode4 fmt L i (.cap b x h₀ ht wd k 3 acc) ∧
           L[i]? = some (qi, ai) ∧ q = Lvm.digestBytes ai ++ chunk ∧ chunk.size = 32 * capChunkRoots4 ∧
           I = .prog b x ⟨k, h₀ ++ [Ev.commit ht wd (word4Of L (acc ++ chunk) ht (8 * wd))],
                             h₀ ++ [Ev.commit ht wd (word4Of L (acc ++ chunk) ht (8 * wd))]⟩) ∨
-        (∃ i < L.length, ∃ b x s₀ h₀ h₁ p₀ k qi msg ai, IsNode4 L i (.prog b x s₀) ∧
+        (∃ i < L.length, ∃ b x s₀ h₀ h₁ p₀ k qi msg ai, IsNode4 fmt L i (.prog b x s₀) ∧
           L[i]? = some (qi, ai) ∧ q = Lvm.digestBytes ai ++ msg ∧ q.size ≤ queryCap ∧
-          OpensTo4 s₀ h₀ p₀ ∧ Reads4 b p₀ h₀ (Lvm.Replay.bl msg) (.sample k) h₁ ∧
+          OpensTo4 s₀ h₀ p₀ ∧ Reads4 fmt b p₀ h₀ (Lvm.Replay.bl msg) (.sample k) h₁ ∧
           I = .prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], if msg.size = 0 then s₀.hb else h₁⟩) := by
       intro a ha I hN
       cases hN with
@@ -4357,52 +4297,52 @@ theorem sumT4_step (L : Log) (q : ByteArray) (hbL : ¬ FullBad4 L) (hq : q ∉ L
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨_, hij, _, _, _, _, _, _, _, _, _, _, (isNode4_append hij _).mp hI,
           hi, hq_eq, hq_eq.symm ▸ hsz, ho, hr, rfl⟩)))
     by_cases hseed : ∃ i0 < L.length, ∃ a₀ hdr b x, L[i0]? = some (⟨q0Inner4.toArray⟩, a₀) ∧
-        q = Lvm.digestBytes a₀ ++ hdr ∧ q.size ≤ queryCap ∧ ValidSeedHdr4 hdr b x
+        q = Lvm.digestBytes a₀ ++ hdr ∧ q.size ≤ queryCap ∧ fmt.valid hdr b x
     · obtain ⟨i0, hi0, a₀, hdr, b, x, hq0, hqEq, hqSz, hv⟩ := hseed
-      refine hsuff (fun _ => gterm4 hSL hSP (.prog b x ⟨progInner4 inner4Phases b x, [], []⟩)) (fun a ha => ?_) ?_
-      · have hN : IsNode4 (L ++ [(q, a)]) L.length (.prog b x ⟨progInner4 inner4Phases b x, [], []⟩) :=
-          IsNode4.seed hi0 (by rw [List.getElem?_append_left hi0]; exact hq0)
+      refine hsuff (fun _ => gterm4 fmt hSL hSP (.prog b x ⟨fmt.program b x, [], []⟩)) (fun a ha => ?_) ?_
+      · have hN : IsNode4 fmt (L ++ [(q, a)]) L.length (.prog b x ⟨fmt.program b x, [], []⟩) :=
+          Transcript.IsNode4.seed hi0 (by rw [List.getElem?_append_left hi0]; exact hq0)
             (by rw [List.getElem?_append_right le_rfl, Nat.sub_self, hqEq]; rfl) (hqEq ▸ hqSz) hv
-        rw [term4_of_node hSL hSP ha hN]
-        exact contrib4_le_gterm4 hSL hSP _ _ _
+        rw [term4_of_node fmt hSL hSP ha hN]
+        exact contrib4_le_gterm4 fmt hSL hSP _ _ _
       · rw [Finset.sum_const, Finset.card_univ, fintype_card_digest, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
         refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-        exact (inv_group_le_ε4 hSL hSP VerifierProgram.Reachable.nil trivial (Lvm.FS.Scheme.after_nil _)).trans le_add_self
-    · by_cases hcap0 : ∃ i < L.length, ∃ b x s₀ h₀ ht wd k qi ai chunk, IsNode4 L i (.prog b x s₀) ∧
+        exact (inv_group_le_ε4 fmt hSL hSP VerifierProgram.Reachable.nil trivial (Lvm.FS.Scheme.after_nil _)).trans le_add_self
+    · by_cases hcap0 : ∃ i < L.length, ∃ b x s₀ h₀ ht wd k qi ai chunk, IsNode4 fmt L i (.prog b x s₀) ∧
           L[i]? = some (qi, ai) ∧ q = Lvm.digestBytes ai ++ chunk ∧ chunk.size = 32 * capChunkRoots4 ∧
           OpensTo4 s₀ h₀ (.commit ht wd k)
       · obtain ⟨i, hij, b, x, s₀, h₀, ht, wd, k, qi, ai, chunk, hI, hi, hqEq, hch, ho⟩ := hcap0
         refine hsuff (fun _ => 0) (fun a ha => ?_) (by simp)
-        have hN : IsNode4 (L ++ [(q, a)]) L.length (.cap b x h₀ ht wd k 1 chunk) :=
-          IsNode4.capStart ((isNode4_append (L₂ := [(q, a)]) hij _).mpr hI) hij
+        have hN : IsNode4 fmt (L ++ [(q, a)]) L.length (.cap b x h₀ ht wd k 1 chunk) :=
+          Transcript.IsNode4.capStart ((isNode4_append (L₂ := [(q, a)]) hij _).mpr hI) hij
             (by rw [List.getElem?_append_left hij]; exact hi)
             (by rw [List.getElem?_append_right le_rfl, Nat.sub_self, hqEq]; rfl) hch ho
-        rw [term4_of_node hSL hSP ha hN]
-        exact (contrib4_le_gterm4 hSL hSP _ _ _).trans le_rfl
-      · by_cases hcapS : ∃ i < L.length, ∃ b x h₀ ht wd k c acc qi ai chunk, IsNode4 L i (.cap b x h₀ ht wd k c acc) ∧
+        rw [term4_of_node fmt hSL hSP ha hN]
+        exact (contrib4_le_gterm4 fmt hSL hSP _ _ _).trans le_rfl
+      · by_cases hcapS : ∃ i < L.length, ∃ b x h₀ ht wd k c acc qi ai chunk, IsNode4 fmt L i (.cap b x h₀ ht wd k c acc) ∧
             c < 3 ∧ L[i]? = some (qi, ai) ∧ q = Lvm.digestBytes ai ++ chunk ∧ chunk.size = 32 * capChunkRoots4
         · obtain ⟨i, hij, b, x, h₀, ht, wd, k, c, acc, qi, ai, chunk, hI, hc, hi, hqEq, hch⟩ := hcapS
           refine hsuff (fun _ => 0) (fun a ha => ?_) (by simp)
-          have hN : IsNode4 (L ++ [(q, a)]) L.length (.cap b x h₀ ht wd k (c + 1) (acc ++ chunk)) :=
-            IsNode4.capStep ((isNode4_append (L₂ := [(q, a)]) hij _).mpr hI) hij hc
+          have hN : IsNode4 fmt (L ++ [(q, a)]) L.length (.cap b x h₀ ht wd k (c + 1) (acc ++ chunk)) :=
+            Transcript.IsNode4.capStep ((isNode4_append (L₂ := [(q, a)]) hij _).mpr hI) hij hc
               (by rw [List.getElem?_append_left hij]; exact hi)
               (by rw [List.getElem?_append_right le_rfl, Nat.sub_self, hqEq]; rfl) hch
-          rw [term4_of_node hSL hSP ha hN]
-          exact (contrib4_le_gterm4 hSL hSP _ _ _).trans le_rfl
-        · by_cases hcapF : ∃ i < L.length, ∃ b x h₀ ht wd k acc qi ai chunk, IsNode4 L i (.cap b x h₀ ht wd k 3 acc) ∧
+          rw [term4_of_node fmt hSL hSP ha hN]
+          exact (contrib4_le_gterm4 fmt hSL hSP _ _ _).trans le_rfl
+        · by_cases hcapF : ∃ i < L.length, ∃ b x h₀ ht wd k acc qi ai chunk, IsNode4 fmt L i (.cap b x h₀ ht wd k 3 acc) ∧
               L[i]? = some (qi, ai) ∧ q = Lvm.digestBytes ai ++ chunk ∧ chunk.size = 32 * capChunkRoots4
           · obtain ⟨i, hij, b, x, h₀, ht, wd, k, acc, qi, ai, chunk, hI, hi, hqEq, hch⟩ := hcapF
             set w := word4Of L (acc ++ chunk) ht (8 * wd)
             set sNew : PS4 := ⟨k, h₀ ++ [Ev.commit ht wd w], h₀ ++ [Ev.commit ht wd w]⟩
-            refine hsuff (fun _ => gterm4 hSL hSP (.prog b x sNew)) (fun a ha => ?_) ?_
+            refine hsuff (fun _ => gterm4 fmt hSL hSP (.prog b x sNew)) (fun a ha => ?_) ?_
             · have htk : (L ++ [(q, a)]).take L.length = L := List.take_left
-              have hN : IsNode4 (L ++ [(q, a)]) L.length (.prog b x sNew) := by
-                have h0 := IsNode4.capFin ((isNode4_append (L₂ := [(q, a)]) hij _).mpr hI) hij
+              have hN : IsNode4 fmt (L ++ [(q, a)]) L.length (.prog b x sNew) := by
+                have h0 := Transcript.IsNode4.capFin ((isNode4_append (L₂ := [(q, a)]) hij _).mpr hI) hij
                   (by rw [List.getElem?_append_left hij]; exact hi)
                   (by rw [List.getElem?_append_right le_rfl, Nat.sub_self, hqEq]; rfl) hch
                 rwa [htk] at h0
-              rw [term4_of_node hSL hSP ha hN]
-              exact contrib4_le_gterm4 hSL hSP _ _ _
+              rw [term4_of_node fmt hSL hSP ha hN]
+              exact contrib4_le_gterm4 fmt hSL hSP _ _ _
             · rw [Finset.sum_const, Finset.card_univ, fintype_card_digest, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
               refine mul_le_mul_of_nonneg_left ?_ (by positivity)
               have hinvCap := isNode4_inv hI
@@ -4411,23 +4351,23 @@ theorem sumT4_step (L : Log) (q : ByteArray) (hbL : ¬ FullBad4 L) (hq : q ∉ L
                 rwa [Nat.mul_div_cancel_left wd (by decide)] at h
               have ha' := Lvm.FS.Scheme.after_snoc hinvCap.2 (Ev.commit ht wd w)
               simp only [VerifierProgram.after] at ha'
-              exact (inv_group_le_ε4 hSL hSP (VerifierProgram.Reachable.commit _ hinvCap.1 hinvCap.2 hws)
+              exact (inv_group_le_ε4 fmt hSL hSP (VerifierProgram.Reachable.commit _ hinvCap.1 hinvCap.2 hws)
                 (Lvm.FS.Scheme.boundary_snoc_commit _ _ _ _) ha').trans le_add_self
-          · by_cases hchild : ∃ i < L.length, ∃ b x s₀ h₀ h₁ p₀ k qi msg ai, IsNode4 L i (.prog b x s₀) ∧
+          · by_cases hchild : ∃ i < L.length, ∃ b x s₀ h₀ h₁ p₀ k qi msg ai, IsNode4 fmt L i (.prog b x s₀) ∧
                 L[i]? = some (qi, ai) ∧ q = Lvm.digestBytes ai ++ msg ∧ q.size ≤ queryCap ∧
-                OpensTo4 s₀ h₀ p₀ ∧ Reads4 b p₀ h₀ (Lvm.Replay.bl msg) (.sample k) h₁
+                OpensTo4 s₀ h₀ p₀ ∧ Reads4 fmt b p₀ h₀ (Lvm.Replay.bl msg) (.sample k) h₁
             · obtain ⟨i, hij, b, x, s₀, h₀, h₁, p₀, k, qi, msg, ai, hI, hi, hqEq, hqSz, ho, hr⟩ := hchild
               set hb' := if msg.size = 0 then s₀.hb else h₁
-              refine hsuff (fun a => gterm4 hSL hSP (.prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], hb'⟩))
+              refine hsuff (fun a => gterm4 fmt hSL hSP (.prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], hb'⟩))
                 (fun a ha => ?_) ?_
-              · have hN : IsNode4 (L ++ [(q, a)]) L.length
+              · have hN : IsNode4 fmt (L ++ [(q, a)]) L.length
                     (.prog b x ⟨k (chalOf a), h₁ ++ [Ev.sample (chalOf a)], hb'⟩) :=
-                  IsNode4.child ((isNode4_append (L₂ := [(q, a)]) hij _).mpr hI) hij
+                  Transcript.IsNode4.child ((isNode4_append (L₂ := [(q, a)]) hij _).mpr hI) hij
                     (by rw [List.getElem?_append_left hij]; exact hi)
                     (by rw [List.getElem?_append_right le_rfl, Nat.sub_self, hqEq]; rfl) (hqEq ▸ hqSz) ho hr
-                rw [term4_of_node hSL hSP ha hN]
-                exact contrib4_le_gterm4 hSL hSP _ _ _
-              · rw [sum_child4]
+                rw [term4_of_node fmt hSL hSP ha hN]
+                exact contrib4_le_gterm4 fmt hSL hSP _ _ _
+              · erw [sum_child4]
                 refine mul_le_mul_of_nonneg_left ?_ (by positivity)
                 by_cases hmsg : msg.size = 0
                 · have hbl0 : Lvm.Replay.bl msg = [] := by
@@ -4446,33 +4386,33 @@ theorem sumT4_step (L : Log) (q : ByteArray) (hbL : ¬ FullBad4 L) (hq : q ∉ L
                         apply ByteArray.ext; apply Array.ext (by simp [hmsg])
                         intro t ht; omega
                       rw [hm0]; exact ByteArray.append_empty.symm
-                    have hcont : Cont4 (.prog b x s₀) := ⟨h₀, k, ho⟩
-                    have hdrop_i : tdrop4 hSL hSP L q i = gterm4 hSL hSP (.prog b x s₀) := by
+                    have hcont : Cont4 fmt (.prog b x s₀) := ⟨h₀, k, ho⟩
+                    have hdrop_i : tdrop4 fmt hSL hSP L q i = gterm4 fmt hSL hSP (.prog b x s₀) := by
                       unfold tdrop4
-                      rw [ite_eq_left ⟨.prog b x s₀, hI, hcont, (qi, ai), hi, hqD⟩, term4_of_node hSL hSP hbL hI]
+                      rw [ite_eq_left ⟨.prog b x s₀, hI, hcont, (qi, ai), hi, hqD⟩, term4_of_node fmt hSL hSP hbL hI]
                       unfold contrib4
-                      have hnm : ¬ (Cont4 (.prog b x s₀) ∧ ∃ e, L[i]? = some e ∧ Lvm.digestBytes e.2 ∈ L.map Prod.fst) := by
+                      have hnm : ¬ (Cont4 fmt (.prog b x s₀) ∧ ∃ e, L[i]? = some e ∧ Lvm.digestBytes e.2 ∈ L.map Prod.fst) := by
                         rintro ⟨_, e, he, hmem⟩
                         rw [hi, Option.some.injEq] at he; subst he; rw [hqD] at hmem; exact hq hmem
                       rw [ite_eq_right hnm]
-                    have hleD : gterm4 hSL hSP (.prog b x s₀) ≤ D := by
+                    have hleD : gterm4 fmt hSL hSP (.prog b x s₀) ≤ D := by
                       rw [← hdrop_i]
                       exact Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_range.mpr hij)
-                    have hescEq : (if D4 hSL hSP b x hb' then escR (D4 hSL hSP b x) h₀ (.sample k) else 0) =
-                        gterm4 hSL hSP (.prog b x s₀) := by
-                      simp only [hb', hmsg, ↓reduceIte, gterm4, opens4_escR (D4 hSL hSP b x) ho.1]
+                    have hescEq : (if D4 fmt hSL hSP b x hb' then escR (D4 fmt hSL hSP b x) h₀ (.sample k) else 0) =
+                        gterm4 fmt hSL hSP (.prog b x s₀) := by
+                      simp only [hb', hmsg, ↓reduceIte, gterm4, opens4_escR (D4 fmt hSL hSP b x) ho.1]
                     rw [hescEq]
                     exact hleD.trans le_self_add
-                  | step hle _ => have := rdWidths4_pos b (nReads4 h₀); simp only [List.length_nil] at hle; omega
+                  | step hle _ => have := (fmt.width_ok b (nReads4 h₀)).1; exact (Nat.not_le_of_lt this hle).elim
                 · have hblNe : Lvm.Replay.bl msg ≠ [] := by
                     intro h0; have := bl_len msg; rw [h0] at this; simp at this; omega
                   have hinv0 := opens4_inv (isNode4_inv hI) ho.1
                   obtain ⟨hinv1, hbd1⟩ := reads4_inv hinv0 hr
                   have hhbEq : hb' = h₁ := ite_eq_right hmsg
                   rw [hhbEq]
-                  exact (inv_group_le_ε4 hSL hSP hinv1.1 (hbd1 hblNe).1 hinv1.2).trans le_add_self
+                  exact (inv_group_le_ε4 fmt hSL hSP hinv1.1 (hbd1 hblNe).1 hinv1.2).trans le_add_self
             · refine hsuff (fun _ => 0) (fun a ha => ?_) (by simp)
-              rw [term4_of_not_node hSL hSP]
+              rw [term4_of_not_node fmt hSL hSP]
               rintro ⟨I, hN⟩
               rcases hnewCase a ha I hN with
                 ⟨i0, hi0, a₀, hdr, b, x, hq0, hqEq, hqSz, hv, -⟩ |
@@ -4486,7 +4426,7 @@ theorem sumT4_step (L : Log) (q : ByteArray) (hbL : ¬ FullBad4 L) (hq : q ∉ L
               · exact hcapF ⟨i, hij, b, x, h₀, ht, wd, k, acc, qi, ai, chunk, hI, hi, hqEq, hch⟩
               · exact hchild ⟨i, hij, b, x, s₀, h₀, h₁, p₀, k, qi, msg, ai, hI, hi, hqEq, hqSz, ho, hr⟩
   intro newF hle hsum
-  calc ∑ a : Digest, (if FullBad4 (L ++ [(q, a)]) then 0 else sumT4 hSL hSP (L ++ [(q, a)]))
+  calc ∑ a : Digest, (if FullBad4 (L ++ [(q, a)]) then 0 else sumT4 fmt hSL hSP (L ++ [(q, a)]))
       ≤ ∑ a : Digest, (X + newF a) := Finset.sum_le_sum fun a _ => by
           split_ifs with hba
           · exact zero_le
@@ -4496,48 +4436,48 @@ theorem sumT4_step (L : Log) (q : ByteArray) (hbL : ¬ FullBad4 L) (hq : q ∉ L
             nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
     _ ≤ 2 ^ 256 * X + 2 ^ 256 * (D + ε4_nn) := add_le_add le_rfl hsum
     _ = (X + D + ε4_nn) * 2 ^ 256 := by ring
-    _ = (sumT4 hSL hSP L + ε4_nn) * 2 ^ 256 := by rw [hXD]
+    _ = (sumT4 fmt hSL hSP L + ε4_nn) * 2 ^ 256 := by rw [hXD]
 
 /-- **Key extraction invariant on sub-1 logs**: if `¬ FullBad4 L` and `sumT4 L < 1`, then EVERY
 `.prog` node `I` in the 4-ary FS forest has `D4 b x s.hb` TRUE, and every `.cap` node has `D4 b x h₀` TRUE! -/
-theorem isNode4_D_of_lt_one {L : Log} (hb : ¬ FullBad4 L) (hμ : sumT4 hSL hSP L < 1) :
-    ∀ {j : ℕ} {I : NI4}, IsNode4 L j I →
+theorem isNode4_D_of_lt_one {L : Log} (hb : ¬ FullBad4 L) (hμ : sumT4 fmt hSL hSP L < 1) :
+    ∀ {j : ℕ} {I : NI4 fmt}, IsNode4 fmt L j I →
       match I with
-      | .prog b x s => D4 hSL hSP b x s.hb
-      | .cap b x h₀ _ _ _ _ _ => D4 hSL hSP b x h₀ := by
+      | .prog b x s => D4 fmt hSL hSP b x s.hb
+      | .cap b x h₀ _ _ _ _ _ => D4 fmt hSL hSP b x h₀ := by
   intro j
   induction j using Nat.strong_induction_on with
   | ind j ih =>
     intro I hN
-    have hterm_lt : ∀ i < L.length, term4 hSL hSP L i < 1 := fun i hi =>
-      lt_of_le_of_lt (Finset.single_le_sum (f := term4 hSL hSP L) (fun _ _ => zero_le) (Finset.mem_range.mpr hi)) hμ
-    have hlt_len : ∀ {k : ℕ} {I' : NI4}, IsNode4 L k I' → k < L.length := fun {k _} hI' => by
+    have hterm_lt : ∀ i < L.length, term4 fmt hSL hSP L i < 1 := fun i hi =>
+      lt_of_le_of_lt (Finset.single_le_sum (f := term4 fmt hSL hSP L) (fun _ _ => zero_le) (Finset.mem_range.mpr hi)) hμ
+    have hlt_len : ∀ {k : ℕ} {I' : NI4 fmt}, IsNode4 fmt L k I' → k < L.length := fun {k _} hI' => by
       obtain ⟨_, _, hk, _⟩ := isNode4_query_ge32 hI'
       cases lt_or_ge k L.length with | inl h => exact h | inr h => simp [List.getElem?_eq_none h] at hk
     cases hN with
-    | seed => exact (specInner4 hSL hSP _ _).start_D [] rfl
+    | seed => exact (fmt.spec hSL hSP _ _).start_D [] rfl
     | @capStart i' _ b' x' s0' h0' ht' wd' k' _ _ _ _ hI hij _ _ _ ho =>
-      have hDb : D4 hSL hSP b' x' s0'.hb := ih i' hij hI
-      have hnc : ¬ Cont4 (.prog b' x' s0') := by
+      have hDb : D4 fmt hSL hSP b' x' s0'.hb := ih i' hij hI
+      have hnc : ¬ Cont4 fmt (.prog b' x' s0') := by
         rintro ⟨_, _, ho'⟩; obtain ⟨_, hp⟩ := opensTo4_det ho ho'; cases hp
-      have hti : term4 hSL hSP L i' = escR (D4 hSL hSP b' x') h0' (.commit ht' wd' k') := by
-        rw [term4_of_node hSL hSP hb hI]
+      have hti : term4 fmt hSL hSP L i' = escR (D4 fmt hSL hSP b' x') h0' (.commit ht' wd' k') := by
+        rw [term4_of_node fmt hSL hSP hb hI]
         unfold contrib4; rw [ite_eq_right (fun h => hnc h.1)]
-        simp [gterm4, hDb, opens4_escR (D4 hSL hSP b' x') ho.1]
+        simp [gterm4, hDb, opens4_escR (D4 fmt hSL hSP b' x') ho.1]
       have hlt := hterm_lt i' (hlt_len hI)
       rw [hti] at hlt
       by_contra hnD
       simp [escR, hnD] at hlt
     | capStep hI hij _ _ _ _ => exact ih _ hij hI
     | @capFin i' _ b' x' h0' ht' wd' k' acc' _ ch' _ _ hI hij _ _ _ =>
-      have hD0 : D4 hSL hSP b' x' h0' := ih i' hij hI
+      have hD0 : D4 fmt hSL hSP b' x' h0' := ih i' hij hI
       have hinv := isNode4_inv hI
       have hws : WellShaped wd' (word4Of (L.take j) (acc' ++ ch') ht' (8 * wd')) := by
         have h := wellShaped_word4Of (L.take j) (acc' ++ ch') ht' (8 * wd')
         rwa [Nat.mul_div_cancel_left wd' (by decide)] at h
-      exact (specInner4 hSL hSP b' x').commit (h₀ := []) _ (VerifierProgram.reach_nil_iff.2 hinv.1) hinv.2 hws hD0
+      exact (fmt.spec hSL hSP b' x').commit (h₀ := []) _ (VerifierProgram.reach_nil_iff.2 hinv.1) hinv.2 hws hD0
     | @child i' _ b' x' s0' h0' h1' p0' k' _ msg' _ _ hI hij _ _ _ ho hr =>
-      have hDb : D4 hSL hSP b' x' s0'.hb := ih i' hij hI
+      have hDb : D4 fmt hSL hSP b' x' s0'.hb := ih i' hij hI
       by_cases hmsg : msg'.size = 0
       · simp [hmsg, hDb]
       · simp only [hmsg, ↓reduceIte]
@@ -4546,92 +4486,117 @@ theorem isNode4_D_of_lt_one {L : Log} (hb : ¬ FullBad4 L) (hμ : sumT4 hSL hSP 
         have hinv0 := opens4_inv (isNode4_inv hI) ho.1
         obtain ⟨_, hread⟩ := reads4_inv hinv0 hr
         obtain ⟨kr, rfl⟩ := (hread hblNe).2
-        have hnc : ¬ Cont4 (.prog b' x' s0') := by
+        have hnc : ¬ Cont4 fmt (.prog b' x' s0') := by
           rintro ⟨_, _, ho'⟩; obtain ⟨_, hp⟩ := opensTo4_det ho ho'; cases hp
-        have hti : term4 hSL hSP L i' = escR (D4 hSL hSP b' x') h0' (.read kr) := by
-          rw [term4_of_node hSL hSP hb hI]
+        have hti : term4 fmt hSL hSP L i' = escR (D4 fmt hSL hSP b' x') h0' (.read kr) := by
+          rw [term4_of_node fmt hSL hSP hb hI]
           unfold contrib4; rw [ite_eq_right (fun h => hnc h.1)]
-          simp [gterm4, hDb, opens4_escR (D4 hSL hSP b' x') ho.1]
+          simp [gterm4, hDb, opens4_escR (D4 fmt hSL hSP b' x') ho.1]
         have hlt := hterm_lt i' (hlt_len hI)
         rw [hti] at hlt
-        have hD0 : D4 hSL hSP b' x' h0' := by
+        have hD0 : D4 fmt hSL hSP b' x' h0' := by
           by_contra hnD; simp [escR, hnD] at hlt
-        exact reads4_preserves_D (specInner4 hSL hSP b' x') hinv0 hr hD0
+        exact reads4_preserves_D (fmt.spec hSL hSP b' x') hinv0 hr hD0
 
-/-- If a `.prog` node `j` on a sub-1 collision-free log reaches `.ret true` via `OpensTo4`,
-then BOTH **`ExtInner4 b x h`** AND **`RGInner4 b h`** hold! -/
-theorem extInner4Rich_of_node_ret {L : Log} (hb : ¬ FullBad4 L) (hμ : sumT4 hSL hSP L < 1)
-    {j b : ℕ} {x : Hdr4} {s : PS4} {h : List Ev}
-    (hN : IsNode4 L j (.prog b x s)) (ho : OpensTo4 s h (.ret true)) :
-    ExtInner4 b x h ∧ RGInner4 b h := by
-  have hDb : D4 hSL hSP b x s.hb := isNode4_D_of_lt_one hSL hSP hb hμ hN
-  have hnc : ¬ Cont4 (.prog b x s) := by
+/-- A successful return below unit potential satisfies the format's postcondition. -/
+theorem of_return {L : Log} (hb : ¬ FullBad4 L) (hμ : sumT4 fmt hSL hSP L < 1)
+    {j b : ℕ} {x : fmt.Header} {s : PS4} {h : List Ev}
+    (hN : IsNode4 fmt L j (.prog b x s)) (ho : OpensTo4 s h (.ret true)) :
+    fmt.postcondition b x h := by
+  have hDb : D4 fmt hSL hSP b x s.hb := isNode4_D_of_lt_one fmt hSL hSP hb hμ hN
+  have hnc : ¬ Cont4 fmt (.prog b x s) := by
     rintro ⟨_, _, ho'⟩; obtain ⟨_, hp⟩ := opensTo4_det ho ho'; cases hp
   obtain ⟨_, _, hj, _⟩ := isNode4_query_ge32 hN
   have hjlt : j < L.length := by
     cases lt_or_ge j L.length with | inl h => exact h | inr h => simp [List.getElem?_eq_none h] at hj
-  have hti : term4 hSL hSP L j = escR (D4 hSL hSP b x) h (.ret true) := by
-    rw [term4_of_node hSL hSP hb hN]
+  have hti : term4 fmt hSL hSP L j = escR (D4 fmt hSL hSP b x) h (.ret true) := by
+    rw [term4_of_node fmt hSL hSP hb hN]
     unfold contrib4; rw [ite_eq_right (fun h => hnc h.1)]
-    simp [gterm4, hDb, opens4_escR (D4 hSL hSP b x) ho.1]
-  have hlt : term4 hSL hSP L j < 1 :=
-    lt_of_le_of_lt (Finset.single_le_sum (f := term4 hSL hSP L) (fun _ _ => zero_le) (Finset.mem_range.mpr hjlt)) hμ
+    simp [gterm4, hDb, opens4_escR (D4 fmt hSL hSP b x) ho.1]
+  have hlt : term4 fmt hSL hSP L j < 1 :=
+    lt_of_le_of_lt (Finset.single_le_sum (f := term4 fmt hSL hSP L) (fun _ _ => zero_le) (Finset.mem_range.mpr hjlt)) hμ
   rw [hti] at hlt
-  have hD : D4 hSL hSP b x h := by by_contra hnD; simp [escR, hnD] at hlt
+  have hD : D4 fmt hSL hSP b x h := by by_contra hnD; simp [escR, hnD] at hlt
   have hinv := opens4_inv (isNode4_inv hN) ho.1
-  exact (specInner4 hSL hSP b x).post (h₀ := []) (VerifierProgram.reach_nil_iff.2 hinv.1) hinv.2 hD rfl
-
-/-- If a `.prog` node `j` on a sub-1 collision-free log reaches `.ret true` via `OpensTo4`,
-then **`ExtInner4 b x h`** holds! -/
-theorem extInner4_of_node_ret {L : Log} (hb : ¬ FullBad4 L) (hμ : sumT4 hSL hSP L < 1)
-    {j b : ℕ} {x : Hdr4} {s : PS4} {h : List Ev}
-    (hN : IsNode4 L j (.prog b x s)) (ho : OpensTo4 s h (.ret true)) :
-    ExtInner4 b x h :=
-  (extInner4Rich_of_node_ret hSL hSP hb hμ hN ho).1
-
-end Potential4
+  exact (fmt.spec hSL hSP b x).post (h₀ := []) (VerifierProgram.reach_nil_iff.2 hinv.1) hinv.2 hD rfl
 
 open Classical in
-/-- **Concrete 4-ary `lv = 6` interactive potential `μI_inner4 : Log → ℝ≥0`**
+/-- **Concrete 4-ary `lv = 6` interactive potential `potential : Log → ℝ≥0`**
 (drift `ε4_nn = 1895 * 2^-139`, simultaneously valid for `logCap = 2^96` and `logCap = 2^120`!). -/
-noncomputable def μI_inner4 (L : Log) : ℝ≥0 :=
+noncomputable def potential (L : Log) : ℝ≥0 :=
   if FullBad4 L then 0
-  else if h : StaticOkLeaf4 ∧ StaticOkPure4 then sumT4 h.1 h.2 L else 0
+  else if h : StaticOkLeaf4 ∧ StaticOkPure4 then sumT4 fmt h.1 h.2 L else 0
 
-theorem μI_inner4_empty : μI_inner4 [] = 0 := by
-  unfold μI_inner4
+theorem potential_empty : potential fmt [] = 0 := by
+  unfold potential
   split_ifs <;> simp [sumT4]
 
-theorem μI_inner4_step (L : Log) (q : ByteArray) (_hl : L.length < logCap) (hb : ¬ FullBad4 L)
-    (_hμ : μI_inner4 L < 1) (hq : q ∉ L.map Prod.fst) :
-    ∑ a : Digest, μI_inner4 (L ++ [(q, a)]) ≤ (μI_inner4 L + ε4_nn) * 2 ^ 256 := by
+theorem potential_step (L : Log) (q : ByteArray) (_hl : L.length < logCap) (hb : ¬ FullBad4 L)
+    (_hμ : potential fmt L < 1) (hq : q ∉ L.map Prod.fst) :
+    ∑ a : Digest, potential fmt (L ++ [(q, a)]) ≤ (potential fmt L + ε4_nn) * 2 ^ 256 := by
   classical
-  unfold μI_inner4
+  unfold potential
   rw [ite_eq_right hb]
   by_cases hS : StaticOkLeaf4 ∧ StaticOkPure4
-  · rw [dif_pos hS]
+  · rw [dite_eq_left hS]
     have hEq : ∀ a : Digest,
         (if FullBad4 (L ++ [(q, a)]) then (0 : ℝ≥0)
-         else if h : StaticOkLeaf4 ∧ StaticOkPure4 then sumT4 h.1 h.2 (L ++ [(q, a)]) else 0) =
-        (if FullBad4 (L ++ [(q, a)]) then 0 else sumT4 hS.1 hS.2 (L ++ [(q, a)])) := fun a => by
+         else if h : StaticOkLeaf4 ∧ StaticOkPure4 then sumT4 fmt h.1 h.2 (L ++ [(q, a)]) else 0) =
+        (if FullBad4 (L ++ [(q, a)]) then 0 else sumT4 fmt hS.1 hS.2 (L ++ [(q, a)])) := fun a => by
       split_ifs <;> simp [hS]
     simp_rw [hEq]
-    exact sumT4_step hS.1 hS.2 L q hb hq
-  · rw [dif_neg hS]
+    exact sumT4_step fmt hS.1 hS.2 L q hb hq
+  · rw [dite_eq_right hS]
     have h0 : ∀ a : Digest,
         (if FullBad4 (L ++ [(q, a)]) then (0 : ℝ≥0)
-         else if h : StaticOkLeaf4 ∧ StaticOkPure4 then sumT4 h.1 h.2 (L ++ [(q, a)]) else 0) = 0 := fun a => by
+         else if h : StaticOkLeaf4 ∧ StaticOkPure4 then sumT4 fmt h.1 h.2 (L ++ [(q, a)]) else 0) = 0 := fun a => by
       split_ifs <;> simp [hS]
     simp_rw [h0]
     simp
+
+end Transcript
+
+noncomputable abbrev μI_inner4 := Transcript.potential innerFormat
+
+theorem μI_inner4_empty : μI_inner4 [] = 0 := Transcript.potential_empty innerFormat
+
+theorem μI_inner4_step (L : Log) (q : ByteArray) (hl : L.length < logCap) (hb : ¬ FullBad4 L)
+    (small : μI_inner4 L < 1) (hq : q ∉ L.map Prod.fst) :
+    ∑ a : Digest, μI_inner4 (L ++ [(q, a)]) ≤ (μI_inner4 L + ε4_nn) * 2 ^ 256 :=
+  Transcript.potential_step innerFormat L q hl hb small hq
 
 /-! ### 5c. `walk4` Simulation into `IsNode4` (`μI_inner4_final`) -/
 
 open Lvm6.V (Val replay replayP tt keepPs addPs)
 
-private theorem digestBytes_size (d : Digest) : (Lvm.digestBytes d).size = 32 := d.size_toArray
+/-- Elementwise correspondence between a `VerifierProgram` event `Ev` and a `walk4` accumulator entry `NV4`. -/
+def EvMatchesNV4 (π : ByteArray) : Ev → NV4 → Prop
+  | .read e, .rd o w => e = eOfBytes (((Lvm.Replay.bl π).drop o).take w)
+  | .sample c, .draw a => c = Lvm.FS.chalOf a
+  | .commit ht wd _, .cap4 _ _ ht' lb => ht = ht' ∧ wd = lb / 8
+  | .query rows, .rows4 _ _ lb os =>
+      rows = os.map fun o => padRowOf kOfBytes (lb / 8) (lb / 8) (((Lvm.Replay.bl π).drop o).take lb)
+  | _, _ => False
 
-private theorem win_digestBytes_append (d : Digest) (rest : ByteArray) :
+/-- Verifies that every `.cap4`, every `.open4`, and the end of a schedule occur with `ns.buf = empty`. -/
+def openBufAlignedAux4 : List Item4 → Bool → Bool
+  | [], b => b
+  | .E _ :: r, _ | .K _ :: r, _ => openBufAlignedAux4 r false
+  | .D 0 :: r, b => openBufAlignedAux4 r b
+  | .D (_ + 1) :: r, _ => openBufAlignedAux4 r true
+  | .cap4 _ :: r, b => b && openBufAlignedAux4 r true
+  | .open4 _ :: r, b => b && openBufAlignedAux4 r true
+  | .G _ :: r, _ | .B :: r, _ | .pos _ _ :: r, _ => openBufAlignedAux4 r true
+
+private theorem openBufAligned_leaf4 : openBufAlignedAux4 schedLeaf4_t8 true = true := by decide +kernel
+private theorem openBufAligned_pure4 : openBufAlignedAux4 schedPure4_t7 true = true := by decide +kernel
+
+namespace Transcript
+variable {fmt : TranscriptFormat}
+
+theorem digestBytes_size (d : Digest) : (Lvm.digestBytes d).size = 32 := d.size_toArray
+
+theorem win_digestBytes_append (d : Digest) (rest : ByteArray) :
     win (Lvm.digestBytes d ++ rest) 0 = d := by
   have hqb : ∀ b : ByteArray, Lvm.FS.qb b = Lvm.Replay.bl b := fun _ => rfl
   unfold win; simp only [hqb, Lvm.Replay.bl_append, List.drop_zero]
@@ -4641,12 +4606,12 @@ private theorem win_digestBytes_append (d : Digest) (rest : ByteArray) :
     List.getElem?_append_left (by omega : t < (Lvm.Replay.bl (Lvm.digestBytes d)).length)]
   simp [Lvm.Replay.bl, Lvm.digestBytes, Vector.getElem?_eq_getElem ht]
 
-private theorem find_index_of_find?_some {α : Type} {l : List α} {p : α → Bool} {e : α}
+theorem find_index_of_find?_some {α : Type} {l : List α} {p : α → Bool} {e : α}
     (h : l.find? p = some e) : ∃ i < l.length, l[i]? = some e ∧ p e = true := by
   obtain ⟨i, hi, hei⟩ := List.getElem_of_mem (List.mem_of_find?_eq_some h)
   exact ⟨i, hi, by rw [List.getElem?_eq_getElem hi, hei], List.find?_some h⟩
 
-private theorem idx_lt_of_inWins4 {L : Log} (hb : ¬ FullBad4 L) {i j : ℕ} {qi qj : ByteArray} {ai aj : Digest}
+theorem idx_lt_of_inWins4 {L : Log} (hb : ¬ FullBad4 L) {i j : ℕ} {qi qj : ByteArray} {ai aj : Digest}
     (hi : L[i]? = some (qi, ai)) (hj : L[j]? = some (qj, aj)) (hin : InWins4 ai qj) : i < j := by
   have hilt : i < L.length := by cases lt_or_ge i L.length with | inl h => exact h | inr h => simp [List.getElem?_eq_none h] at hi
   have hjlt : j < L.length := by cases lt_or_ge j L.length with | inl h => exact h | inr h => simp [List.getElem?_eq_none h] at hj
@@ -4659,21 +4624,21 @@ private theorem idx_lt_of_inWins4 {L : Log} (hb : ¬ FullBad4 L) {i j : ℕ} {qi
 private theorem reads4_of_list {b : ℕ} : ∀ (rds : List (ℕ × Bytes)) (p : VerifierProgram Bool) (h : List Ev)
     (tr : List Val),
     (∀ pr ∈ rds, pr.2.length = pr.1) →
-    (∀ k < rds.length, (rdWidths4 b).getD (nReads4 h + k) 16 = (rds.map Prod.fst).getD k 0) →
+    (∀ k < rds.length, (fmt.widths b).getD (nReads4 h + k) 16 = (rds.map Prod.fst).getD k 0) →
     replayP p (rds.map (fun pr => Val.e (eOfBytes pr.2)) ++ tr) = some (true, []) →
-    ∃ p' h', Reads4 b p h (rds.flatMap Prod.snd) p' h' ∧
+    ∃ p' h', Reads4 fmt b p h (rds.flatMap Prod.snd) p' h' ∧
       h' = h ++ rds.map (fun pr => Ev.read (eOfBytes pr.2)) ∧
       replayP p' tr = some (true, [])
   | [], p, h, tr, _, _, hrep => ⟨p, h, Reads4.nil, by simp, hrep⟩
   | (w, bs) :: rest, p, h, tr, hlen, hwd, hrep => by
     have hbs : bs.length = w := hlen (w, bs) List.mem_cons_self
-    have hw0 : (rdWidths4 b).getD (nReads4 h) 16 = w := by
+    have hw0 : (fmt.widths b).getD (nReads4 h) 16 = w := by
       have := hwd 0 (by simp); simpa using this
     cases p with
     | read k =>
       simp only [List.map_cons, List.cons_append, Lvm6.V.replayP] at hrep
       have hwd' : ∀ j < rest.length,
-          (rdWidths4 b).getD (nReads4 (h ++ [Ev.read (eOfBytes bs)]) + j) 16 = (rest.map Prod.fst).getD j 0 := by
+          (fmt.widths b).getD (nReads4 (h ++ [Ev.read (eOfBytes bs)]) + j) 16 = (rest.map Prod.fst).getD j 0 := by
         intro j hj
         have h1 := hwd (j + 1) (by simp; omega)
         rw [nReads4_append, show nReads4 [Ev.read (eOfBytes bs)] = 1 from rfl,
@@ -4682,11 +4647,11 @@ private theorem reads4_of_list {b : ℕ} : ∀ (rds : List (ℕ × Bytes)) (p : 
       obtain ⟨p', h', hr', hh', hrep'⟩ := reads4_of_list rest (k (eOfBytes bs)) (h ++ [Ev.read (eOfBytes bs)]) tr
         (fun pr hp => hlen pr (List.mem_cons_of_mem _ hp)) hwd' hrep
       refine ⟨p', h', ?_, by simpa [List.append_assoc] using hh', hrep'⟩
-      have htake : (bs ++ rest.flatMap Prod.snd).take ((rdWidths4 b).getD (nReads4 h) 16) = bs := by
+      have htake : (bs ++ rest.flatMap Prod.snd).take ((fmt.widths b).getD (nReads4 h) 16) = bs := by
         rw [hw0, List.take_left' hbs]
-      have hdrop : (bs ++ rest.flatMap Prod.snd).drop ((rdWidths4 b).getD (nReads4 h) 16) = rest.flatMap Prod.snd := by
+      have hdrop : (bs ++ rest.flatMap Prod.snd).drop ((fmt.widths b).getD (nReads4 h) 16) = rest.flatMap Prod.snd := by
         rw [hw0, List.drop_left' hbs]
-      have hle : (rdWidths4 b).getD (nReads4 h) 16 ≤ (bs ++ rest.flatMap Prod.snd).length := by
+      have hle : (fmt.widths b).getD (nReads4 h) 16 ≤ (bs ++ rest.flatMap Prod.snd).length := by
         rw [hw0, List.length_append, hbs]; omega
       exact Reads4.step hle (by simp only [List.flatMap_cons]; rwa [htake, hdrop])
     | ret _ | fail | sample _ | grind _ _ | commit _ _ _ | query _ _ _ =>
@@ -4725,15 +4690,6 @@ private theorem win_extract_2048 (π : ByteArray) (co idx : ℕ) (hco : co + 204
   rw [h4]
   symm; exact getElem!_pos π.data (co + 32 * idx + k) h2
 
-/-- Elementwise correspondence between a `VerifierProgram` event `Ev` and a `walk4` accumulator entry `NV4`. -/
-def EvMatchesNV4 (π : ByteArray) : Ev → NV4 → Prop
-  | .read e, .rd o w => e = eOfBytes (((Lvm.Replay.bl π).drop o).take w)
-  | .sample c, .draw a => c = Lvm.FS.chalOf a
-  | .commit ht wd _, .cap4 _ _ ht' lb => ht = ht' ∧ wd = lb / 8
-  | .query rows, .rows4 _ _ lb os =>
-      rows = os.map fun o => padRowOf kOfBytes (lb / 8) (lb / 8) (((Lvm.Replay.bl π).drop o).take lb)
-  | _, _ => False
-
 private theorem forall₂_snoc4 {α β : Type} {R : α → β → Prop} {l₁ : List α} {l₂ : List β} {a : α} {b : β}
     (h : List.Forall₂ R l₁ l₂) (hab : R a b) : List.Forall₂ R (l₁ ++ [a]) (l₂ ++ [b]) := by
   induction h with
@@ -4742,7 +4698,7 @@ private theorem forall₂_snoc4 {α β : Type} {R : α → β → Prop} {l₁ : 
 
 -- Helper: simulate one `rdStep4`, `drawStep4`, `absorbCapChunks4`, `openN4W`, `stepItem4`, `walk4`!
 -- To keep proofs modular and fast-elaborating, we pass `remWidths` explicitly instead of `remSched`!
-private structure WalkSim4WData (L : Log) (π : ByteArray) (b : ℕ) (x : Hdr4) (ns : NS4)
+structure WalkSim4WData (fmt : TranscriptFormat) (L : Log) (π : ByteArray) (b : ℕ) (x : fmt.Header) (ns : NS4)
     (remW : List ℕ) (trRem : List Val) : Type where
   j        : ℕ
   s        : PS4
@@ -4750,12 +4706,12 @@ private structure WalkSim4WData (L : Log) (π : ByteArray) (b : ℕ) (x : Hdr4) 
   p_cur    : VerifierProgram Bool
   rds      : List (ℕ × Bytes)
   capBytes : List (ℕ × ByteArray)
-  hNode    : IsNode4 L j (.prog b x s)
+  hNode    : IsNode4 fmt L j (.prog b x s)
   hj       : ∃ q, L[j]? = some (q, ns.st)
   hOpens   : Opens4 (s.p, s.h) (p_cur, h_cur)
   hRds     : Lvm.Replay.bl ns.buf = rds.flatMap Prod.snd
   hRdsLen  : ∀ p ∈ rds, p.2.length = p.1
-  hWidths  : (rdWidths4 b).drop (nReads4 h_cur) = rds.map Prod.fst ++ remW
+  hWidths  : (fmt.widths b).drop (nReads4 h_cur) = rds.map Prod.fst ++ remW
   hCapsLen : ns.caps.length = capBytes.length
   hCommits : (commits h_cur).length = ns.caps.length
   hCapEq   : ∀ idx < ns.caps.length,
@@ -4770,16 +4726,16 @@ private structure WalkSim4WData (L : Log) (π : ByteArray) (b : ℕ) (x : Hdr4) 
   hEvAcc   : List.Forall₂ (EvMatchesNV4 π) (h_cur ++ rds.map (fun pr => Ev.read (eOfBytes pr.2))) ns.acc.reverse
   hReplay  : replayP p_cur (rds.map (fun pr => Val.e (eOfBytes pr.2)) ++ trRem) = some (true, [])
 
-private abbrev WalkSim4W (L : Log) (π : ByteArray) (b : ℕ) (x : Hdr4) (ns : NS4)
+abbrev WalkSim4W (fmt : TranscriptFormat) (L : Log) (π : ByteArray) (b : ℕ) (x : fmt.Header) (ns : NS4)
     (remW : List ℕ) (trRem : List Val) : Prop :=
-  Nonempty (WalkSim4WData L π b x ns remW trRem)
+  Nonempty (WalkSim4WData fmt L π b x ns remW trRem)
 
-private theorem rdStep4_walkSim {L : Log} {π : ByteArray} {b : ℕ} {x : Hdr4} {w : ℕ} (hw : 0 < w)
+private theorem rdStep4_walkSim {L : Log} {π : ByteArray} {b : ℕ} {x : fmt.Header} {w : ℕ} (hw : 0 < w)
     {ns : NS4} {remW : List ℕ} {trRem : List Val} {k : NS4 → OProg Bool}
-    (hsim : WalkSim4W L π b x ns (w :: remW) (Val.e (eOfBytes (((Lvm.Replay.bl π).drop ns.off).take w)) :: trRem))
+    (hsim : WalkSim4W fmt L π b x ns (w :: remW) (Val.e (eOfBytes (((Lvm.Replay.bl π).drop ns.off).take w)) :: trRem))
     (hrun : (rdStep4 π w ns k).runLog L = some true) :
     let ns' := { ns with off := ns.off + w, buf := ns.buf ++ π.extract ns.off (ns.off + w), acc := .rd ns.off w :: ns.acc }
-    WalkSim4W L π b x ns' remW trRem ∧ (k ns').runLog L = some true := by
+    WalkSim4W fmt L π b x ns' remW trRem ∧ (k ns').runLog L = some true := by
   obtain ⟨hsim⟩ := hsim
   unfold rdStep4 at hrun
   split at hrun
@@ -4807,7 +4763,7 @@ private theorem rdStep4_walkSim {L : Log} {π : ByteArray} {b : ℕ} {x : Hdr4} 
         rw [List.map_append, List.append_assoc]
         simpa using hsim.hReplay }⟩, hrun⟩
 
-private theorem drawStep4_walkSim {L : Log} (hb : ¬ FullBad4 L) {π : ByteArray} {b : ℕ} {x : Hdr4}
+private theorem drawStep4_walkSim {L : Log} (hb : ¬ FullBad4 L) {π : ByteArray} {b : ℕ} {x : fmt.Header}
     {chk : ℕ → Bool} {upd : List ℕ → ℕ → List ℕ}
     {ns : NS4} {remW : List ℕ} {trRem : List Val} {k : NS4 → OProg Bool}
     (hrun : (drawStep4 chk upd ns k).runLog L = some true) :
@@ -4816,7 +4772,7 @@ private theorem drawStep4_walkSim {L : Log} (hb : ¬ FullBad4 L) {π : ByteArray
       chk (Lvm.answerBits a) = true ∧
       let ns' := { ns with st := a, buf := ByteArray.empty, ps := upd ns.ps (Lvm.answerBits a), acc := .draw a :: ns.acc }
       (k ns').runLog L = some true ∧
-      (WalkSim4W L π b x ns remW (Val.c (chalOf a) :: trRem) → WalkSim4W L π b x ns' remW trRem) := by
+      (WalkSim4W fmt L π b x ns remW (Val.c (chalOf a) :: trRem) → WalkSim4W fmt L π b x ns' remW trRem) := by
   unfold drawStep4 at hrun
   split at hrun
   · rename_i hcap
@@ -4842,11 +4798,11 @@ private theorem drawStep4_walkSim {L : Log} (hb : ¬ FullBad4 L) {π : ByteArray
           rwa [win_digestBytes_append] at h0
         have hij : hsim.j < j' := idx_lt_of_inWins4 hb hi hj'get hin
         have hwdMatch : ∀ idx < hsim.rds.length,
-            (rdWidths4 b).getD (nReads4 hsim.h_cur + idx) 16 = (hsim.rds.map Prod.fst).getD idx 0 := by
+            (fmt.widths b).getD (nReads4 hsim.h_cur + idx) 16 = (hsim.rds.map Prod.fst).getD idx 0 := by
           intro idx hidx
           have hdrop := hsim.hWidths
-          have h1 : (rdWidths4 b).getD (nReads4 hsim.h_cur + idx) 16 =
-              ((rdWidths4 b).drop (nReads4 hsim.h_cur)).getD idx 16 := by
+          have h1 : (fmt.widths b).getD (nReads4 hsim.h_cur + idx) 16 =
+              ((fmt.widths b).drop (nReads4 hsim.h_cur)).getD idx 16 := by
             simp [List.getD_eq_getElem?_getD, List.getElem?_drop]
           rw [h1, hdrop, List.getD_eq_getElem?_getD, List.getElem?_append_left (by simp [hidx])]
           simp [List.getD_eq_getElem?_getD, hidx]
@@ -4854,7 +4810,7 @@ private theorem drawStep4_walkSim {L : Log} (hb : ¬ FullBad4 L) {π : ByteArray
           (Val.c (chalOf a) :: trRem) hsim.hRdsLen hwdMatch hsim.hReplay
         have hcm1 : commits h1 = commits hsim.h_cur := by
           have hgen : ∀ {p0 p' : VerifierProgram Bool} {h0 h' : List Ev} {bs : Bytes},
-              Reads4 b p0 h0 bs p' h' → commits h' = commits h0 := by
+              Reads4 fmt b p0 h0 bs p' h' → commits h' = commits h0 := by
             intro p0 p' h0 h' bs hr0
             induction hr0 with
             | nil => rfl
@@ -4863,32 +4819,32 @@ private theorem drawStep4_walkSim {L : Log} (hb : ¬ FullBad4 L) {π : ByteArray
         have hnr1 : nReads4 h1 = nReads4 hsim.h_cur + hsim.rds.length := by
           have hgen : ∀ (rds : List (ℕ × Bytes)) (p p' : VerifierProgram Bool) (h h' : List Ev),
               (∀ pr ∈ rds, pr.2.length = pr.1) →
-              (∀ idx < rds.length, (rdWidths4 b).getD (nReads4 h + idx) 16 = (rds.map Prod.fst).getD idx 0) →
-              Reads4 b p h (rds.flatMap Prod.snd) p' h' → nReads4 h' = nReads4 h + rds.length := by
+              (∀ idx < rds.length, (fmt.widths b).getD (nReads4 h + idx) 16 = (rds.map Prod.fst).getD idx 0) →
+              Reads4 fmt b p h (rds.flatMap Prod.snd) p' h' → nReads4 h' = nReads4 h + rds.length := by
             intro rds
             induction rds with
             | nil =>
               intro p p' h h' _ _ hr0
               cases hr0 with
               | nil => simp
-              | step hle _ => have := rdWidths4_pos b (nReads4 h); simp only [List.flatMap_nil, List.length_nil] at hle; omega
+              | step hle _ => have := (fmt.width_ok b (nReads4 h)).1; simp only [List.flatMap_nil, List.length_nil] at hle; omega
             | cons pr rest ih =>
               intro p p' h h' hl hw hr0
               rcases pr with ⟨w, bs⟩
               have hbs := hl (w, bs) List.mem_cons_self
-              have hw0 : (rdWidths4 b).getD (nReads4 h) 16 = w := by simpa using hw 0 (by simp)
+              have hw0 : (fmt.widths b).getD (nReads4 h) 16 = w := by simpa using hw 0 (by simp)
               simp only [List.flatMap_cons] at hr0
               generalize hbyt : bs ++ rest.flatMap Prod.snd = byt at hr0
               cases hr0 with
               | nil =>
-                have := rdWidths4_pos b (nReads4 h)
+                have := (fmt.width_ok b (nReads4 h)).1
                 have hlen0 : (bs ++ rest.flatMap Prod.snd).length = 0 := by rw [hbyt]; rfl
                 rw [List.length_append, hbs] at hlen0; omega
               | step hle hrTail =>
                 subst hbyt
-                have htake : (bs ++ rest.flatMap Prod.snd).take ((rdWidths4 b).getD (nReads4 h) 16) = bs := by
+                have htake : (bs ++ rest.flatMap Prod.snd).take ((fmt.widths b).getD (nReads4 h) 16) = bs := by
                   rw [hw0, List.take_left' hbs]
-                have hdrop : (bs ++ rest.flatMap Prod.snd).drop ((rdWidths4 b).getD (nReads4 h) 16) = rest.flatMap Prod.snd := by
+                have hdrop : (bs ++ rest.flatMap Prod.snd).drop ((fmt.widths b).getD (nReads4 h) 16) = rest.flatMap Prod.snd := by
                   rw [hw0, List.drop_left' hbs]
                 rw [htake, hdrop] at hrTail
                 have ih' := ih _ p' _ h' (fun q hq => hl q (List.mem_cons_of_mem _ hq)) (fun idx hidx => by
@@ -4909,7 +4865,7 @@ private theorem drawStep4_walkSim {L : Log} (hb : ¬ FullBad4 L) {π : ByteArray
             | cons pr _ =>
               have hrep0 := hsim.hReplay; rw [hre] at hrep0
               exact replayP_no_query_of_non_rows hrep0 (fun _ _ _ h => by cases h)
-          have hN' : IsNode4 L j' (.prog b x ⟨k' (chalOf a), h1 ++ [Ev.sample (chalOf a)],
+          have hN' : IsNode4 fmt L j' (.prog b x ⟨k' (chalOf a), h1 ++ [Ev.sample (chalOf a)],
               if ns.buf.size = 0 then hsim.s.hb else h1⟩) :=
             IsNode4.child hsim.hNode hij hi hj'get hqsz ⟨hsim.hOpens, hnoQ⟩ (by rwa [hsim.hRds])
           exact ⟨{
@@ -4936,17 +4892,17 @@ private theorem drawStep4_walkSim {L : Log} (hb : ¬ FullBad4 L) {π : ByteArray
 
 -- Clean direct 4-chunk cap unroll (`capStart` -> `capStep 2` -> `capStep 3` -> `capFin`):
 private theorem absorbCap4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray)
-    {b : ℕ} {x : Hdr4} {s₀ : PS4} {h₀ : List Ev} {ht wd : ℕ} {kProg : VerifierProgram Bool}
+    {b : ℕ} {x : fmt.Header} {s₀ : PS4} {h₀ : List Ev} {ht wd : ℕ} {kProg : VerifierProgram Bool}
     (hht : ht = 22 ∨ ht = 20)
     {j₀ : ℕ} {st₀ : Digest} {co : ℕ} {k : Digest → ℕ → OProg Bool}
     (hj₀ : ∃ q, L[j₀]? = some (q, st₀))
-    (hN₀ : IsNode4 L j₀ (.prog b x s₀))
+    (hN₀ : IsNode4 fmt L j₀ (.prog b x s₀))
     (ho : OpensTo4 s₀ h₀ (.commit ht wd kProg))
     (hrun : (absorbCapChunks4 π 4 st₀ co k).runLog L = some true) :
     ∃ st' jFin, co + 2048 ≤ π.size ∧ (∃ q, L[jFin]? = some (q, st')) ∧
       (k st' (co + 2048)).runLog L = some true ∧
       let w := word4Of L (π.extract co (co + 2048)) ht (8 * wd)
-      IsNode4 L jFin (.prog b x ⟨kProg, h₀ ++ [Ev.commit ht wd w], h₀ ++ [Ev.commit ht wd w]⟩) := by
+      IsNode4 fmt L jFin (.prog b x ⟨kProg, h₀ ++ [Ev.commit ht wd w], h₀ ++ [Ev.commit ht wd w]⟩) := by
   have hstep : ∀ {st : Digest} {off : ℕ} {r : ℕ} {k1 : Digest → ℕ → OProg Bool},
       (absorbCapChunks4 π (r + 1) st off k1).runLog L = some true →
       off + 512 ≤ π.size ∧ ∃ a j', j' < L.length ∧
@@ -5172,21 +5128,8 @@ private theorem openN4W_det {L : Log} (π : ByteArray) (co ht lv lb : ℕ) :
           exact hall2 (fun o os => k' o (off :: os))
         · simp [OProg.runLog] at hk1
 
-/-- Verifies that every `.cap4`, every `.open4`, and the end of a schedule occur with `ns.buf = empty`. -/
-def openBufAlignedAux4 : List Item4 → Bool → Bool
-  | [], b => b
-  | .E _ :: r, _ | .K _ :: r, _ => openBufAlignedAux4 r false
-  | .D 0 :: r, b => openBufAlignedAux4 r b
-  | .D (_ + 1) :: r, _ => openBufAlignedAux4 r true
-  | .cap4 _ :: r, b => b && openBufAlignedAux4 r true
-  | .open4 _ :: r, b => b && openBufAlignedAux4 r true
-  | .G _ :: r, _ | .B :: r, _ | .pos _ _ :: r, _ => openBufAlignedAux4 r true
-
-private theorem openBufAligned_leaf4 : openBufAlignedAux4 schedLeaf4_t8 true = true := by decide +kernel
-private theorem openBufAligned_pure4 : openBufAlignedAux4 schedPure4_t7 true = true := by decide +kernel
-
-private theorem rds_nil_of_buf_zero {L : Log} {π : ByteArray} {b : ℕ} {x : Hdr4} {ns : NS4}
-    {remW : List ℕ} {trRem : List Val} (hs : WalkSim4WData L π b x ns remW trRem) (hbuf0 : ns.buf.size = 0) :
+theorem rds_nil_of_buf_zero {L : Log} {π : ByteArray} {b : ℕ} {x : fmt.Header} {ns : NS4}
+    {remW : List ℕ} {trRem : List Val} (hs : WalkSim4WData fmt L π b x ns remW trRem) (hbuf0 : ns.buf.size = 0) :
     hs.rds = [] := by
   have hbl0 : Lvm.Replay.bl ns.buf = [] := by
     cases hbl : Lvm.Replay.bl ns.buf with
@@ -5202,30 +5145,30 @@ private theorem rds_nil_of_buf_zero {L : Log} {π : ByteArray} {b : ℕ} {x : Hd
     have h1 := hs.hRdsLen pr (by rw [hr]; exact List.mem_cons_self ..)
     rw [hrds.1] at h1
     simp only [List.length_nil] at h1
-    have hw0 : (rdWidths4 b).getD (nReads4 hs.h_cur) 16 = pr.1 := by
+    have hw0 : (fmt.widths b).getD (nReads4 hs.h_cur) 16 = pr.1 := by
       have hdrop := hs.hWidths; rw [hr] at hdrop
       have h2 := congrArg (fun ll => ll.getD 0 16) hdrop
       simpa [List.getD_eq_getElem?_getD, List.getElem?_drop] using h2
-    have hpos := rdWidths4_pos b (nReads4 hs.h_cur)
+    have hpos := (fmt.width_ok b (nReads4 hs.h_cur)).1
     omega
 
 private theorem stepItem4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray) (levs : List Lev4)
     (hlevs : ∀ l ∈ levs, l.lv = capLog4 ∧ (l.ht = 22 ∨ l.ht = 20) ∧ 0 < l.leafB ∧ 8 * (l.leafB / 8) = l.leafB)
-    {b : ℕ} {x : Hdr4} (it : Item4) (ns : NS4) (remW : List ℕ) (k : NS4 → OProg Bool)
+    {b : ℕ} {x : fmt.Header} (it : Item4) (ns : NS4) (remW : List ℕ) (k : NS4 → OProg Bool)
     (hopenBuf : ∀ i, it = .open4 i → ns.buf.size = 0)
     (hrun : (stepItem4 π levs it ns k).runLog L = some true) :
     ∃ ns' trMid, (k ns').runLog L = some true ∧
       valsOfNV4 π ns'.acc = valsOfNV4 π ns.acc ++ trMid ∧
       ((match it with | .E _ | .K _ | .D 0 => False | _ => True) → ns'.buf.size = 0) ∧
       (it = .D 0 → ns'.buf = ns.buf) ∧
-      ∀ trRest, WalkSim4W L π b x ns (rdWidths4Item it ++ remW) (trMid ++ trRest) →
-        WalkSim4W L π b x ns' remW trRest := by
+      ∀ trRest, WalkSim4W fmt L π b x ns (rdWidths4Item it ++ remW) (trMid ++ trRest) →
+        WalkSim4W fmt L π b x ns' remW trRest := by
   have hrepRd : ∀ (w : ℕ), 0 < w → ∀ (m : ℕ) (ns0 : NS4) (k0 : NS4 → OProg Bool),
       (repStep4 (rdStep4 π w) m ns0 k0).runLog L = some true →
       ∃ ns' trM, (k0 ns').runLog L = some true ∧
         valsOfNV4 π ns'.acc = valsOfNV4 π ns0.acc ++ trM ∧
-        ∀ rw trR, WalkSim4W L π b x ns0 (List.replicate m w ++ rw) (trM ++ trR) →
-          WalkSim4W L π b x ns' rw trR := by
+        ∀ rw trR, WalkSim4W fmt L π b x ns0 (List.replicate m w ++ rw) (trM ++ trR) →
+          WalkSim4W fmt L π b x ns' rw trR := by
     intro w hw m
     induction m with
     | zero => intro ns0 k0 hr; exact ⟨ns0, [], hr, by simp, fun _ _ hs => hs⟩
@@ -5248,8 +5191,8 @@ private theorem stepItem4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray
       ∃ ns' trM, (k0 ns').runLog L = some true ∧
         valsOfNV4 π ns'.acc = valsOfNV4 π ns0.acc ++ trM ∧
         ns'.buf.size = 0 ∧
-        ∀ rw trR, WalkSim4W L π b x ns0 rw (trM ++ trR) →
-          WalkSim4W L π b x ns' rw trR := by
+        ∀ rw trR, WalkSim4W fmt L π b x ns0 rw (trM ++ trR) →
+          WalkSim4W fmt L π b x ns' rw trR := by
     intro m
     induction m with
     | zero => intro ns0 k0 hb0 hr; exact ⟨ns0, [], hr, by simp, hb0 rfl, fun _ _ hs => hs⟩
@@ -5323,7 +5266,7 @@ private theorem stepItem4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray
           ∃ ns' trM, (k ns').runLog L = some true ∧
             valsOfNV4 π ns'.acc = valsOfNV4 π nsC.acc ++ trM ∧
             ns'.buf.size = 0 ∧
-            ∀ rw trR, WalkSim4W L π b x nsC rw (trM ++ trR) → WalkSim4W L π b x ns' rw trR := by
+            ∀ rw trR, WalkSim4W fmt L π b x nsC rw (trM ++ trR) → WalkSim4W fmt L π b x ns' rw trR := by
         intro cs'
         induction cs' with
         | nil => intro nsC hb0 hr; exact ⟨nsC, [], hr, by simp, hb0, fun _ _ hs => hs⟩
@@ -5354,7 +5297,7 @@ private theorem stepItem4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray
       refine ⟨ns', Val.e (eOfBytes (((Lvm.Replay.bl π).drop ns.off).take 8)) :: Val.c (chalOf a0) :: trM, hk',
         by rw [hvals', valsOfNV4_cons, valsOfNV4_cons]; simp only [List.append_assoc]; rfl, fun _ => hbf', fun h => (by cases h), fun trR hs => ?_⟩
       obtain ⟨hsd⟩ := hs
-      have hs0p : WalkSim4W L π b x ns0p (8 :: remW)
+      have hs0p : WalkSim4W fmt L π b x ns0p (8 :: remW)
           (Val.e (eOfBytes (((Lvm.Replay.bl π).drop ns.off).take 8)) :: Val.c (chalOf a0) :: (trM ++ trR)) := ⟨{ hsd with }⟩
       have hs1 := (rdStep4_walkSim (by decide) (k := fun _ => .ret true) hs0p (by unfold rdStep4; simp [hge, OProg.runLog])).1
       obtain ⟨a', hf', _, _, _, hstep⟩ := drawStep4_walkSim hb (chk := Lvm6.V.pw g) (upd := addPs l.ht (cs.headD 0)) (k := fun _ => .ret true)
@@ -5507,9 +5450,9 @@ private theorem stepItem4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray
           rw [hp] at hrep0; simp [Lvm6.V.replayP, NV4.val] at hrep0
       · simp [OProg.runLog] at hrun
 
-private theorem walk4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray) (levs : List Lev4)
+theorem walk4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray) (levs : List Lev4)
     (hlevs : ∀ l ∈ levs, l.lv = capLog4 ∧ (l.ht = 22 ∨ l.ht = 20) ∧ 0 < l.leafB ∧ 8 * (l.leafB / 8) = l.leafB)
-    {b : ℕ} {x : Hdr4} :
+    {b : ℕ} {x : fmt.Header} :
     ∀ (sched : List Item4) (bufEmpty : Bool) (ns : NS4) (k : NS4 → OProg Bool),
       openBufAlignedAux4 sched bufEmpty = true →
       (bufEmpty = true → ns.buf.size = 0) →
@@ -5517,7 +5460,7 @@ private theorem walk4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray) (l
       ∃ nsFin trMid, (k nsFin).runLog L = some true ∧
         valsOfNV4 π nsFin.acc = valsOfNV4 π ns.acc ++ trMid ∧
         nsFin.buf.size = 0 ∧
-        (WalkSim4W L π b x ns (sched.flatMap rdWidths4Item) trMid → WalkSim4W L π b x nsFin [] [])
+        (WalkSim4W fmt L π b x ns (sched.flatMap rdWidths4Item) trMid → WalkSim4W fmt L π b x nsFin [] [])
   | [], bufEmpty, ns, k, hal, hbuf, hrun => by
     simp only [openBufAlignedAux4] at hal
     exact ⟨ns, [], hrun, by simp, hbuf hal, fun hs => hs⟩
@@ -5543,6 +5486,11 @@ private theorem walk4_walkSim {L : Log} (hb : ¬ FullBad4 L) (π : ByteArray) (l
     refine ⟨nsFin, tr1 ++ tr2, hkFin, by rw [hv2, hv1, List.append_assoc], hbfFin, fun hs => ?_⟩
     simp only [List.flatMap_cons] at hs
     exact hsim2 (hsim1 tr2 hs)
+
+end Transcript
+
+open Transcript (absorbCapChunks4_det openN4W_det find_index_of_find?_some
+  digestBytes_size win_digestBytes_append idx_lt_of_inWins4)
 
 /-- Concrete proof/log trace correspondence between an accepted `walk4` run and its interactive history `h`. -/
 def WalkHist4 (L : Log) (π : Proof) (b : ℕ) (nsFin : NS4) (h : List Ev) : Prop :=
@@ -5700,8 +5648,8 @@ theorem μI_inner4_final_rich {fLeaf : Hdr4 → VF4 Bool} {fPure : Bool → Hdr4
   obtain ⟨h16, hsz, hhdr, hmode, hgd⟩ := VInner4Fast_guardGate_accept hacc
   obtain ⟨hSL, hSP, _, _⟩ := guardInner4All_ok hgd
   refine ⟨hSL, hSP, hhdr, hmode, ?_⟩
-  have hsumLt : sumT4 hSL hSP L < 1 := by
-    unfold μI_inner4 at hμ
+  have hsumLt : Transcript.sumT4 innerFormat hSL hSP L < 1 := by
+    unfold μI_inner4 Transcript.potential at hμ
     rw [ite_eq_right hb, dif_pos ⟨hSL, hSP⟩] at hμ
     exact hμ
   unfold VInner4Fast at hacc; dsimp only at hacc
@@ -5773,7 +5721,7 @@ theorem μI_inner4_final_rich {fLeaf : Hdr4 → VF4 Bool} {fPure : Bool → Hdr4
           · simp [hb2]
       have hN0 : IsNode4 L j0 (.prog (Lvm.u64At π 8) (hdr4OfProof π)
           ⟨progInner4 inner4Phases (Lvm.u64At π 8) (hdr4OfProof π), [], []⟩) :=
-        IsNode4.seed hi0j0 hi0get hj0get hq1sz hValidSeed
+        Transcript.IsNode4.seed hi0j0 hi0get hj0get hq1sz hValidSeed
       have hfinish : ∀ (levs : List Lev4) (sched : List Item4),
           levs = (if Lvm.u64At π 8 == 0 then PLeaf4_t8.levels else levsPure4_t7) →
           sched = (if Lvm.u64At π 8 == 0 then schedLeaf4_t8 else schedPure4_t7) →
@@ -5793,7 +5741,7 @@ theorem μI_inner4_final_rich {fLeaf : Hdr4 → VF4 Bool} {fPure : Bool → Hdr4
             (fun ns => .ret (decide (ns = nsDet)))).runLog L = some true := by
           rw [hdet]; simp [OProg.runLog]
         obtain ⟨nsFin, trMid, hkFinEq, hvFin, hbfFin, hsimFin⟩ :=
-          walk4_walkSim hb π levs hlevs sched true ⟨modeHdrLen4 π, ByteArray.empty, st0, [], [], []⟩ _ hal (fun _ => rfl) hwalkDet
+          Transcript.walk4_walkSim (fmt := innerFormat) hb π levs hlevs sched true ⟨modeHdrLen4 π, ByteArray.empty, st0, [], [], []⟩ _ hal (fun _ => rfl) hwalkDet
         simp only [OProg.runLog, Option.some.injEq, decide_eq_true_eq] at hkFinEq
         subst hkFinEq
         simp only [OProg.runLog, Option.some.injEq, Bool.and_eq_true, decide_eq_true_eq, guardGate4] at hkDet
@@ -5810,25 +5758,25 @@ theorem μI_inner4_final_rich {fLeaf : Hdr4 → VF4 Bool} {fPure : Bool → Hdr4
             cases rst with
             | cons _ _ => simp at hrep
             | nil => simp at hrep; subst hrep; rfl
-        have hsim0 : WalkSim4W L π (Lvm.u64At π 8) (hdr4OfProof π)
+        have hsim0 : Transcript.WalkSim4W innerFormat L π (Lvm.u64At π 8) (hdr4OfProof π)
             ⟨modeHdrLen4 π, ByteArray.empty, st0, [], [], []⟩ (sched.flatMap rdWidths4Item) trMid := ⟨{
           j := j0, s := ⟨progInner4 inner4Phases (Lvm.u64At π 8) (hdr4OfProof π), [], []⟩,
           h_cur := [], p_cur := progInner4 inner4Phases (Lvm.u64At π 8) (hdr4OfProof π),
           rds := [], capBytes := [], hNode := hN0, hj := ⟨_, hj0get⟩,
           hOpens := Relation.ReflTransGen.refl, hRds := rfl, hRdsLen := fun _ h => (by cases h),
-          hWidths := by simpa [nReads4] using hrd,
+          hWidths := by simpa [nReads4, TranscriptFormat.widths, innerFormat, rdWidths4] using hrd,
           hCapsLen := rfl, hCommits := rfl, hCapEq := fun _ h => by simp at h,
           hEvAcc := List.Forall₂.nil,
           hReplay := hrepP }⟩
         obtain ⟨hsF⟩ := hsimFin hsim0
-        have hrdsF : hsF.rds = [] := rds_nil_of_buf_zero hsF hbfFin
+        have hrdsF : hsF.rds = [] := Transcript.rds_nil_of_buf_zero hsF hbfFin
         have hrepF := hsF.hReplay
         rw [hrdsF] at hrepF; simp only [List.map_nil, List.nil_append] at hrepF
         cases hpF : hsF.p_cur with
         | ret ok =>
           rw [hpF] at hrepF; simp only [Lvm6.V.replayP, Option.some.injEq, Prod.mk.injEq] at hrepF
           obtain ⟨rfl, _⟩ := hrepF
-          obtain ⟨hExt, hRG⟩ := extInner4Rich_of_node_ret hSL hSP hb hsumLt hsF.hNode
+          obtain ⟨hExt, hRG⟩ := Transcript.of_return innerFormat hSL hSP hb hsumLt hsF.hNode
             ⟨hpF ▸ hsF.hOpens, fun _ _ _ h => by cases h⟩
           have hEvF : List.Forall₂ (EvMatchesNV4 π) hsF.h_cur nsFin.acc.reverse := by
             have h0 := hsF.hEvAcc; rw [hrdsF] at h0; simpa using h0
@@ -5876,8 +5824,6 @@ theorem μI_inner4_final {fLeaf : Hdr4 → VF4 Bool} {fPure : Bool → Hdr4 → 
     ∃ h : List Ev, ExtInner4 (Lvm.u64At π 8) (hdr4OfProof π) h := by
   obtain ⟨h1, h2, h3, h4, _, h, hExt, _, _⟩ := μI_inner4_final_rich hLeaf hStep2 hRec hb hμ hacc
   exact ⟨h1, h2, h3, h4, h, hExt⟩
-
-/-! ## 6. Concrete Fast Executable Verifier Twins (`fLeaf4Concrete`, `fPure4Concrete`) & `Twin4 Eq` -/
 
 open Lvm (FE2 FK)
 open Lvm6.V (VF TwinF TwinP Twin tw_pure tw_bind tw_bindR tw_bindG twP_bind twP_pure tw_guard tw_guardG

@@ -331,20 +331,6 @@ theorem multiaffine_eqPt22 (a : List E2) (ha : a.length = 22) (v : E2) :
   rw [h1 xa xp]
   exact Finset.sum_congr rfl fun b _ => (heq b).symm
 
-theorem multiaffine_sum22 {ι : Type} (s : Finset ι) (a : ι → E2) (p : ι → List E2)
-    (hp : ∀ i ∈ s, (p i).length = 22) (v : E2) :
-    StackClaim6.Multiaffine 22 (fun pt => ∑ i ∈ s, a i * eqPt (p i) pt, v) := by
-  intro pt hpt
-  have hterm : ∀ i ∈ s, a i * eqPt (p i) pt =
-      ∑ x : Fin (2 ^ 22), (a i * eqPt (p i) (boolPt 22 x)) * eqPt (boolPt 22 x) pt := fun i hi => by
-    have hm : eqPt (p i) pt = ∑ x : Fin (2 ^ 22), eqPt (p i) (boolPt 22 x) * eqPt (boolPt 22 x) pt :=
-      multiaffine_eqPt22 (p i) (hp i hi) 0 pt hpt
-    rw [hm, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun x _ => by ring
-  dsimp only
-  rw [Finset.sum_congr rfl hterm, Finset.sum_comm]
-  exact Finset.sum_congr rfl fun x _ => by rw [← Finset.sum_mul]
-
 /-- Helper: `e2Read` preserves any `Inv (commits h)` at `εmax = ε4`. -/
 noncomputable def e2ReadInvSpec (Inv : List (ℕ × ℕ × LeanVM.Protocol.Compile.Word) → Prop) :
     Spec e2Read (fun h => Inv (commits h)) (fun _ h => Inv (commits h)) ε4 0 0 :=

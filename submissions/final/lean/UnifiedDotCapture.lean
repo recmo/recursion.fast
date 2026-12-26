@@ -1,4 +1,5 @@
-import UnifiedLive
+import SparsePack021
+import UnifiedInstance
 
 namespace Packed674.Unified.Terminal
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Ring Lvm.Typed Lvm.Loop
@@ -67,42 +68,6 @@ end Matrix
 attribute [local irreducible] liveCache liveLay program liveOk
 
 namespace Grid
-
-def wireSingle : VF Wire.FastResult :=
-  VF.bind fZero fun z =>
-  VF.bind (fWireSumQ2BB z.2) fun w =>
-  VF.pure ⟨w.2.1.1, w.2.2, liveCache.onePass w.1 (z.1 ++ w.2.1.1), w.2.1.2⟩
-
-theorem wireSingle_eq (h : liveOk = true) : wireSingle = Wire.fast liveCache.eval := by
-  have hc := (live_sound h).2.2.2
-  simp only [wireSingle,Wire.fast,fWireSumQ2BB_eq,Matrix.Cache.onePass_eq liveCache hc]
-
-def capturePaired (x : Hdr) : VF Captured :=
-  VF.bind fSpongeBodyBB fun sp =>
-  VF.bind wireSingle fun o =>
-  VF.bind (fAccProgBothPair phiFastInner4Pair
-    (x.accIn.1.map FE2.ofE2, FE2.ofE2 x.accIn.2)) fun _ =>
-  VF.bind (fE2Sample 2) fun μ =>
-  VF.bind (fE2Reads 31) fun ts =>
-  VF.guard (decide (Params17BS.admitsT ((P17B.J₀ + 1) * P17B.L₀) Params17BS.batchT = true ∧
-      Params17BS.batchT ≤ 2 ^ 64)) <|
-  VF.bind (VF.bind fSample fun _ => VF.pure ()) fun _ =>
-  VF.bind fRead fun _ =>
-  VF.bind (fSamples 13) fun ds =>
-  VF.guard (powHeadT Params17BS.batchT ds) (VF.pure ⟨sp,o,μ,ts,ds⟩)
-
-theorem capturePaired_eq (x : Hdr) (h : liveOk = true) : capturePaired x = capture x := by
-  simp only [capturePaired,capture,fSpongeBodyBB_eq,wireSingle_eq h,
-    fAccProgBothPair_eq phiFastPure4 phiFastLeaf4 phiFastInner4Pair phiFastInner4Pair_eq]
-
-def observedPaired (x : Hdr) : VF (FE2 × Dot7) :=
-  VF.guard liveOk <| VF.bind (capturePaired x) fun a => VF.pure (a.outputs x)
-
-theorem observedPaired_eq (x : Hdr) : observedPaired x = observed x := by
-  by_cases h : liveOk = true
-  · rw [observedPaired,observed,capturePaired_eq x h]
-  · funext π tr
-    simp [observedPaired,observed,VF.guard,h]
 
 end Grid
 end Packed674.Unified.Terminal

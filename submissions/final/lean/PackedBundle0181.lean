@@ -1,96 +1,18 @@
+import LvmQAsmArith2Tab
+import PackedBundle0049
+import PackedBundle0154
 import PackedBundle0172Part2
-import PackedBundle0136
 import PackedBundle0135
-import PackedBundle0179
 import LvmE2VFastK
 import PackedBundle0178Part1
 import LvmKeccakCallerTape
 import LvmQKeccakConst
 import PackedBundle0138Part1
 
-section ScopeLvmQAsmProg
--- New for lvm (WP-16a): the node program `Q = Q_link ++ Q_sig ++ Q_arith` (BLUEPRINT A19) and its
--- lvm tables (WP-9's `lvmTabs`, INT-2's `lvmTabsC`) from a placement record.
-
-
-
-
-
-/-!
-# The node program
-
-* `qarith C`: Q_arith, the child's `decideF` (`Lvm.Har.phases47` then `Lvm.Har.qarithRest`, decideProg's order).
-* **`Q C = toProgram (nK C) 0 (qlink; qsig; qarith)`** (`LvmNodeSoundCirc.qprog`'s order).
-* Its tables, arrays and placement record: `LvmQAsmTabs`.
--/
-
-set_option autoImplicit false
-
-namespace Lvm.QAsm
-
-open Lvm Lvm.Replay Lvm.Loop Lvm.Loop.Build Lvm.QLink Lvm.QSig Lvm.Bits Lvm.BitsTab Lvm.M3 Lvm.SigBits
-
-/-! ## Q_arith (WP-16a: the phases wired so far, in `decideProg`'s order) -/
-
-/-- The byte offset of phase `ph`'s first trace entry (`phaseFirst`; `0` if the phase has none). -/
-def phaseByte (p : Params) (ph : Phase) : Nat :=
-  ((phaseFirst p).find? (·.1 == ph)).elim 0 (·.2.2)
-
-/-- The reader's positions (`ent + msg`, `decideProg`'s reading) at the steps the circuit wires:
-`CH`'s point (after the table phase's `tableEvals` pending scalars, lvm2 B1's typed schedule; the bus path's
-was A23's one zero scalar), its 25 lanes, its GKR, the `CH`
-link; the same for `KS` (no pending scalars), the `KS` link. A value at position `P` is at byte
-`P + 40` (`readE`, `answerAt`), lane `(P + 40)/8`. -/
-def arithPos (p : Params) : List Nat :=
-  let tp := phaseByte p .tape + 24 * p.tableEvals
-  let ks := phaseByte p .ks
-  [tp, tp + 72 * p.logN, tp + 72 * p.logN + 24 * lanes, phaseByte p .wire,
-   ks, ks + 72 * p.ksLog, ks + 72 * p.ksLog + 24 * lanes, phaseByte p .ksLink]
-
-/-- The lane of position `k` of `arithPos`. -/
-def aLane (p : Params) (k : Nat) : Nat := ((arithPos p).getD k 0 + 40) / 8
-
-/-- `2^D` `E` cells loaded from the stream lanes `a + st·i` (three lanes each, `feAt`). -/
-def loadEs (D a st : Nat) : BM LoopOut :=
-  loop [D] [⟨.loadE, .E, [.abs ⟨.K, a, [st]⟩, .abs ⟨.K, a + 1, [st]⟩, .abs ⟨.K, a + 2, [st]⟩]⟩]
-
-/-- **Q_arith** (WP-16a's phases 4–7, `Lvm.Har.phases47`; HAR's phases 2–3, rings, claims and
-openings, `Lvm.Har.qarithRest`). -/
-def qarith (C : QCfg) : BM Unit := Lvm.Har.phases47 C >>= Lvm.Har.qarithRest C
-
-/-- The node program's segments: Q_link, Q_sig, Q_arith. -/
-def qprogC (C : QCfg) : BM Unit := do
-  qlink C.p (lay C)
-  let _ ← qsig (sigIn C)
-  qarith C
-
-/-- **The node program.** -/
-def Q (C : QCfg) : Program := toProgram (nK C) 0 (qprogC C)
-
-/-- The node program's segments with Q_arith built from the record `D` (HAR; the assembler's
-fixed-point iteration). -/
-def qprogT (C : QCfg) (D : QData) : BM Unit := do
-  qlink C.p (lay C)
-  let _ ← qsig (sigIn C)
-  Lvm.Har.phases47 C >>= Lvm.Har.qarithT C D
-
-/-- **The node program on the record `D`**; `Q C = QT C (dataOf C)`. -/
-def QT (C : QCfg) (D : QData) : Program := toProgram (nK C) 0 (qprogT C D)
-
-theorem Q_eq_QT (C : QCfg) : Q C = QT C (Lvm.Har.dataOf C) := rfl
-
-end Lvm.QAsm
-
-end ScopeLvmQAsmProg
-
 section ScopeLvmE2VGkrBase
 -- New for lvm2 S1 (E2-F, E2F-V): the Keccak GKR's list algebra, linear transpose and RMFE embedding over a
 -- field `F` of characteristic two (`LvmKeccakMultilinear`'s `eqKernel`/`dot`, `LvmKeccakLinear`'s transpose,
 -- `LvmKeccakRmfe`'s `embP`/`projE`), generic in `F`, for `LvmE2VProg`'s `E2` layer.
-
-
-
-
 
 /-!
 # The GKR's base algebra over `F`
@@ -687,8 +609,6 @@ end ScopeLvmE2VGkrBase
 section ScopeLvmVFastQ
 -- New for lvm (V-PERF): the node program and Q_link's static table built in linear time.
 
-
-
 -- (GOLF2: 17 declarations that `certified` does not use moved verbatim to `LvmE2QNodeChkGOff`, outside its import closure.)
 
 /-!
@@ -712,105 +632,6 @@ set_option autoImplicit false
 namespace Lvm.VF
 
 open Lvm Lvm.Replay Lvm.Loop Lvm.Loop.Build Lvm.QLink Lvm.QAsm Lvm.M3 Lvm.Q1
-
-theorem toArray_getD {α : Type} (l : List α) (i : Nat) (d : α) : l.toArray.getD i d = l.getD i d := by
-  simp [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD]
-
-/-! ## `mkLoop` with prefix sums -/
-
-/-- A template's ranks (`psums` of the widths), widths and rows as arrays. -/
-structure TC where
-  /-- `lrank .K tpl t` for `t ≤ |tpl|`. -/
-  rK : Array Nat
-  /-- `lrank .E tpl t` for `t ≤ |tpl|`. -/
-  rE : Array Nat
-  /-- `ltw .K tpl`. -/
-  wK : Nat
-  /-- `ltw .E tpl`. -/
-  wE : Nat
-  /-- The rows. -/
-  rows : Array LRow
-
-/-- The arrays of a template. -/
-def tcOf (tpl : List LRow) : TC :=
-  ⟨(psums (tpl.map (LRow.w .K)) 0).toArray, (psums (tpl.map (LRow.w .E)) 0).toArray,
-    ltw .K tpl, ltw .E tpl, tpl.toArray⟩
-
-/-- `lrank τ tpl t` from prefix sums `R` (the scan past the end). -/
-def rankA (R : Array Nat) (τ : Ty) (tpl : List LRow) (t : Nat) : Nat :=
-  if t < R.size then R.getD t 0 else lrank τ tpl t
-
-theorem rankA_eq (τ : Ty) (tpl : List LRow) (t : Nat) :
-    rankA (psums (tpl.map (LRow.w τ)) 0).toArray τ tpl t = lrank τ tpl t := by
-  unfold rankA
-  by_cases h : t < (psums (tpl.map (LRow.w τ)) 0).toArray.size
-  · rw [if_pos h]
-    simp only [List.size_toArray, length_psums, List.length_map] at h
-    rw [toArray_getD, psums_getD _ _ _ (by simp only [List.length_map]; omega), lrank, List.map_take]
-    simp
-  · rw [if_neg h]
-
-/-- The rank of memory `τ`. -/
-def TC.rank (c : TC) (tpl : List LRow) : Ty → Nat → Nat
-  | .K, t => rankA c.rK .K tpl t
-  | .E, t => rankA c.rE .E tpl t
-
-/-- The width of memory `τ`. -/
-def TC.tw (c : TC) : Ty → Nat
-  | .K => c.wK
-  | .E => c.wE
-
-theorem tcOf_rank (tpl : List LRow) (τ : Ty) (t : Nat) : (tcOf tpl).rank tpl τ t = lrank τ tpl t := by
-  cases τ <;> exact rankA_eq _ _ _
-
-theorem tcOf_tw (tpl : List LRow) (τ : Ty) : (tcOf tpl).tw τ = ltw τ tpl := by
-  cases τ <;> rfl
-
-/-- `curAddr` on the arrays. -/
-def curAddrF (c : TC) (p : Ptr) (dims : List Nat) (tpl : List LRow) (t : Nat) : Addr :=
-  let τ := (c.rows.getD t default).ty
-  ⟨τ, p.at τ + c.rank tpl τ t, Build.scaledStrides dims (c.tw τ)⟩
-
-theorem curAddrF_eq (p : Ptr) (dims : List Nat) (tpl : List LRow) (t : Nat) :
-    curAddrF (tcOf tpl) p dims tpl t = curAddr p dims tpl t := by
-  unfold curAddrF curAddr
-  simp only [tcOf_rank, tcOf_tw]
-  rw [show (tcOf tpl).rows = tpl.toArray from rfl, toArray_getD]
-
-/-- `Opd.resolve` on the arrays. -/
-def resolveF (c : TC) (p : Ptr) (dims : List Nat) (tpl : List LRow) : Opd → Addr
-  | .abs a => a
-  | .cur t => curAddrF c p dims tpl t
-  | .prev t =>
-    let a := curAddrF c p dims tpl t
-    { a with base := a.base - c.tw a.ty }
-
-theorem resolveF_eq (p : Ptr) (dims : List Nat) (tpl : List LRow) :
-    resolveF (tcOf tpl) p dims tpl = Opd.resolve p dims tpl := by
-  funext o
-  cases o with
-  | abs a => rfl
-  | cur t => exact curAddrF_eq p dims tpl t
-  | prev t => simp only [resolveF, Opd.resolve, curAddrF_eq, tcOf_tw]
-
-/-- `mkLoop` with the template's arrays built once. -/
-def mkLoopF (p : Ptr) (dims : List Nat) (tpl : List LRow) : Block :=
-  let c := tcOf tpl
-  ⟨dims, tpl.map fun r => ⟨r.op, r.ty, r.args.map (resolveF c p dims tpl)⟩⟩
-
-theorem mkLoopF_eq (p : Ptr) (dims : List Nat) (tpl : List LRow) : mkLoopF p dims tpl = mkLoop p dims tpl := by
-  unfold mkLoopF mkLoop
-  dsimp only
-  rw [resolveF_eq]
-
-/-- `loop` with `mkLoopF`. -/
-def loopF (dims : List Nat) (tpl : List LRow) : BM LoopOut := fun p =>
-  (⟨p, dims, tpl⟩, [.blk (mkLoopF p dims tpl)])
-
-theorem loopF_eq : loopF = loop := by
-  funext dims tpl p
-  unfold loopF loop
-  rw [mkLoopF_eq]
 
 /-! ## `toProgram` with the glue run's length carried -/
 
@@ -871,156 +692,6 @@ theorem toProgramF_eq : @toProgramF = @toProgram := by
   unfold toProgramF toProgram
   rw [groupF_eq]
 
-/-! ## The node program -/
-
-/-- QA1's `gkrGadget` with `loopF` (its text otherwise). -/
-def gkrGadgetF (P qs : Nat) (inst out : Nat → Cell) (b : Cell) : BM GkrOut :=
-  getPtr >>= fun p =>
-  loopF [] (tplOf (cstIns (gkS b))) >>= fun _ =>
-  loopF [] (tplOf (preTB P qs (fun i => gkS (inst i)) (fun l => gkS (out l)) (gkS b) 0).2) >>= fun pre =>
-  let F := (preTB P qs (fun i => gkS (inst i)) (fun l => gkS (out l)) (gkS b) 0).1
-  loopF [] (tplOf (cpIns (F.carried.map (Src.gkOut pre)))) >>= fun _ =>
-  loopF [4] (layTpl P (qs + 57) p.k) >>= fun lay =>
-  let cb := cbOf P
-  let qO := gkrQO P qs
-  scGadget 3 2 qO .plain (F.com.gkCell pre) >>= fun sc1 =>
-  scGadget 2 2 (qO + 93) .plain (lay.cell cb 11) >>= fun sc2 =>
-  scGadget 3 2 (qO + 153) .plain (sc2.cell 5 3) >>= fun sc3 =>
-  let G := fin1TB qO (gkS b) ((List.range 6).map fun i => gkS (sc1.cell 2 i))
-    ((List.range 6).map fun i => gkS (sc3.cell 2 i)) ((List.range 6).map fun i => gkS (lay.cell (cb + 44 + P + i) 11))
-    (F.seg.gkOut pre) (gkS (sc1.cell 5 5)) (F.lanes.map (Src.gkOut pre))
-  loopF [] (tplOf (G 0).2) >>= fun f1 =>
-  loopF [6] (tplOf (rotIns ((G 0).1.ea.map (Src.gkOut f1)) f1.p.e ((G 0).1.z.gkOut f1))) >>= fun rot =>
-  loopF [] (tplOf (fin2TB (gkS b) ((G 0).1.z.gkOut f1)
-    ((List.range 25).map fun l => gkS (lay.cell (cb + 19 + P + l) 11))
-    (fun s => gkS (rot.cell 63 ((64 - s) % 64))) ((G 0).1.e3.map (Src.gkOut f1))
-    (gkS (lay.cell (cb + 18 + P) 11)) ((List.range 16).map fun i => gkS (lay.cell (cb + 1 + i) 11))
-    ((List.range 4).map fun i => gkS (sc2.cell 2 i)) (gkS (sc3.cell 5 5)) 0).2) >>= fun _ =>
-  pure ⟨(List.range (P + 4)).map inst ++ (List.range 6).map (fun i => sc1.cell 2 i),
-    (G 0).1.word.gkCell f1,
-    (List.range 4).map (fun i => sc2.cell 2 i) ++ (List.range P).map (fun i => lay.cell (cb + 18 + i) 11) ++
-      (List.range 6).map (fun i => sc3.cell 2 i),
-    (List.range 64).map fun k => ((G 0).1.sl.getD k default).gkCell f1⟩
-
-theorem gkrGadgetF_eq : gkrGadgetF = gkrGadget := by
-  funext P qs inst out b
-  unfold gkrGadgetF
-  rw [loopF_eq]
-  rfl
-
-/-- `tapeGadget` with `loopF` (the 24 layers' template: two `mkLoop`s over QA1's layer rows). -/
-def tapeGadgetF (P qs : Nat) (inst out : Nat → Cell) (b : Cell) : BM TapeOut :=
-  getPtr >>= fun p =>
-  loopF [] (tplOf (cstInsT (gkS b))) >>= fun _ =>
-  loopF [] (tplOf (preTBT P qs (fun i => gkS (inst i)) (fun l => gkS (out l)) (gkS b) 0).2) >>= fun pre =>
-  let F := (preTBT P qs (fun i => gkS (inst i)) (fun l => gkS (out l)) (gkS b) 0).1
-  loopF [] (tplOf (cpIns (F.carried.map (Src.gkOut pre)))) >>= fun _ =>
-  loopF [4] (layTpl P (tapeQ qs) p.k) >>= fun _ =>
-  loopF [3] (layTpl P (tapeQ qs + 16 * (lay0 P).str) (p.k + 16 * 16)) >>= fun lay =>
-  pure ⟨fun j => lay.cell (cbOf P + j) 7⟩
-
-theorem tapeGadgetF_eq : tapeGadgetF = tapeGadget := by
-  funext P qs inst out b
-  unfold tapeGadgetF
-  rw [loopF_eq]
-  rfl
-
-/-- `Lvm.Har.phases47` with `tapeGadgetF`, `gkrGadgetF`. -/
-def phases47F (C : QCfg) : BM Lvm.Har.P47Out := do
-  let g := kc (pbB C)
-  let p := C.p
-  let r ← Lvm.Har.loadEs (clog2 p.logN) (Lvm.Har.aLane p 0) 9
-  let v ← Lvm.Har.loadEs 5 (Lvm.Har.aLane p 1) 3
-  let tp ← tapeGadgetF (p.logN - 5) (Lvm.Har.aLane p 2) (fun i => r.cell 0 i) (fun l => v.cell 0 l) g
-  let z ← const .E 0 (kc 0)
-  let one ← const .E 1 (kc 0)
-  let mb ← Lvm.Har.borrow ((sigIn C).bn + 2) one.n p.logN
-  let wo ← Lvm.Q1.wireGadget (p.logN - 5) (Lvm.Har.aLane p 3) tp.cv mb (Lvm.Har.sbCells C) g z.n
-  let rk ← Lvm.Har.loadEs (clog2 p.ksLog) (Lvm.Har.aLane p 4) 9
-  let vk ← Lvm.Har.loadEs 5 (Lvm.Har.aLane p 5) 3
-  let kko ← gkrGadgetF (p.ksLog - 4) (Lvm.Har.aLane p 6) (fun i => rk.cell 0 i) (fun l => vk.cell 0 l) g
-  Lvm.Q1.ksLinkGadget p (clog2 p.ksLog) (Lvm.Har.aLane p 7) g
-  pure ⟨(List.range p.logN).map (r.cell 0), (List.range 25).map (v.cell 0), tp, mb, wo,
-    (List.range p.ksLog).map (rk.cell 0), (List.range 25).map (vk.cell 0), kko⟩
-
-/-- `QAsm.qarith` with `gkrGadgetF` (HAR mirrors every change of `qarith` here). -/
-def qarithF (C : QCfg) : BM Unit := phases47F C >>= Lvm.Har.qarithRest C
-
-/-- `QAsm.qprogC` with `qarithF`. -/
-def qprogF (C : QCfg) : BM Unit := do
-  qlink C.p (lay C)
-  let _ ← Lvm.QSig.qsig (sigIn C)
-  qarithF C
-
-/-- **The node program, built in linear time.** -/
-def QF (C : QCfg) : Program := toProgramF (nK C) 0 (qprogF C)
-
-/-- **It is the node program.** -/
-theorem QF_eq (C : QCfg) : QF C = QAsm.Q C := by
-  unfold QF QAsm.Q qprogF qprogC qarithF qarith phases47F Lvm.Har.phases47
-  rw [tapeGadgetF_eq, gkrGadgetF_eq, toProgramF_eq]
-
-/-! ## The pieces and the program cache in linear time -/
-
-/-! ## `qltData` with shared offsets -/
-
-/-- The plan's entry offsets `bOff p i` for `i ≤ |plan|`. -/
-def offs (p : Params) : Array Nat := (psums ((lens p).map (40 + ·)) 1).toArray
-
-/-- `eLane` from the offsets (the scan past the end). -/
-def eLaneF (O : Array Nat) (p : Params) (i : Nat) : Nat :=
-  if i < O.size then O.getD i 0 / 8 else eLane p i
-
-theorem eLaneF_eq (p : Params) : eLaneF (offs p) p = eLane p := by
-  funext i
-  unfold eLaneF offs
-  by_cases h : i < (psums ((lens p).map (40 + ·)) 1).toArray.size
-  · rw [if_pos h]
-    simp only [List.size_toArray, length_psums, List.length_map] at h
-    rw [toArray_getD, psums_getD _ _ _ (by simp only [List.length_map]; omega), eLane, bOff, slenS,
-      List.map_take]
-  · rw [if_neg h]
-
-theorem eLaneF_eq' (p : Params) (i : Nat) : eLaneF (offs p) p i = eLane p i := by rw [eLaneF_eq]
-
-/-- `ansLane` from the offsets and the plan as an array. -/
-def ansLaneF (O : Array Nat) (PA : Array Replay.PE) (p : Params) (i : Nat) : Nat :=
-  if i = 0 then 2 else eLaneF O p i + 1 + (PA.getD i default).len / 8
-
-theorem ansLaneF_eq (p : Params) : ansLaneF (offs p) (plan p).toArray p = ansLane p := by
-  funext i
-  unfold ansLaneF ansLane
-  rw [eLaneF_eq, toArray_getD]
-
-theorem ansLaneF_eq' (p : Params) (i : Nat) : ansLaneF (offs p) (plan p).toArray p i = ansLane p i := by
-  rw [ansLaneF_eq]
-
-/-- `qltEntries` on the shared offsets. -/
-def qltEntriesF (p : Params) (lay : Layout) : List (Nat × Nat × Nat) :=
-  let O := offs p
-  let PA := (plan p).toArray
-  [(lay.sb, lay.sb + 1, lane0C), (lay.sb + 1, lay.sb + 2, lane1C)] ++
-  ((plan p).zipIdx.filterMap fun x => match x.1.k with
-    | .fs st => some (lay.sb + eLaneF O p x.2, lay.sb + ansLaneF O PA p st, x.1.len)
-    | _ => none) ++
-  ((List.range (17 * nBlk (hashedLen p) - hashedLen p / 8)).map fun k =>
-    let q := hashedLen p / 8 + k
-    (lay.sb + q, lay.sb + q + 1, padLane (hashedLen p) q))
-
-theorem qltEntriesF_eq (p : Params) (lay : Layout) : qltEntriesF p lay = qltEntries p lay := by
-  unfold qltEntriesF qltEntries
-  simp only [ansLaneF_eq', eLaneF_eq']
-  rfl
-
-/-- **`qltData`, built once.** -/
-def qltDataF (p : Params) (lay : Layout) : List FK :=
-  let E := qltEntriesF p lay
-  tblOf (E ++ List.replicate (2 ^ lay.aQ - E.length) (lay.sb, lay.sb + 1, lane0C))
-
-theorem qltDataF_eq (p : Params) (lay : Layout) : qltDataF p lay = qltData p lay := by
-  unfold qltDataF qltData qltPadded
-  rw [qltEntriesF_eq]
-
 end Lvm.VF
 
 end ScopeLvmVFastQ
@@ -1029,7 +700,6 @@ section ScopeLvmE2VGkrLayer
 -- New for lvm2 S1 (E2-F, E2F-V): one Keccak GKR layer's algebra over a field `F` of characteristic two
 -- (`LvmKeccakLayerAlg`'s product polynomial and projection, `LvmKeccakLayerSum`'s round families and
 -- batched claim), generic in `F`, for `LvmE2VProg`'s `verifyKeccakLayerE2`.
-
 
 /-!
 # A layer over `F`
@@ -1537,8 +1207,6 @@ section ScopeLvm6BuildF
 -- New for lvm6 (WP ST-5, STARTUP): a fast builder monad and its one bridge to `BM`. Additive: no existing
 -- definition or statement changes.
 
-
-
 /-!
 # A fast builder (`Lvm6.BF`, WP ST-5)
 
@@ -1599,9 +1267,6 @@ structure St where
   | .row r => ⟨⟨s.p.k + x.w .K, s.p.e + x.w .E⟩, s.blks, r :: s.run⟩
   | .blk B => ⟨⟨s.p.k + x.w .K, s.p.e + x.w .E⟩, (s.blks ++ flush s.run).push B, []⟩
 
-/-- The blocks of a state (the run closed). -/
-def St.out (s : St) : List Block := s.blks.toList ++ flush s.run
-
 /-- Push the segments in order (tail-recursive). -/
 def pushAll : St → List Seg → St
   | s, [] => s
@@ -1624,19 +1289,6 @@ instance : Monad FM where
   let r := m s.p
   (r.1, pushAll s r.2)
 
-/-- The current pointer. -/
-@[inline] def getPtrF : FM Ptr := fun s => (s.p, s)
-
-/-- `mapB` as a loop: `f` on every element in order, the outputs collected (reversed, then reversed back). -/
-def mapBGo {α β : Type} (f : α → FM β) : List α → List β → St → List β × St
-  | [], acc, s => (acc.reverse, s)
-  | a :: as, acc, s =>
-    let r := f a s
-    mapBGo f as (r.1 :: acc) r.2
-
-/-- **`mapB` in `FM`.** -/
-@[inline] def mapBF {α β : Type} (f : α → FM β) (l : List α) : FM (List β) := mapBGo f l []
-
 /-! ## Representation -/
 
 /-- **`mF` represents `m`**: from every state, `m`'s output and the state with `m`'s segments pushed. -/
@@ -1657,185 +1309,16 @@ theorem pushAll_p : ∀ (s : St) (l : List Seg), (pushAll s l).p = s.p.adv l
 
 theorem bind_def {α β : Type} (m : FM α) (f : α → FM β) (s : St) : (m >>= f) s = f (m s).1 (m s).2 := rfl
 
-theorem pure_def {α : Type} (a : α) (s : St) : (pure a : FM α) s = (a, s) := rfl
-
 /-! ## The homomorphism (proved once) -/
 
 theorem rep_lift {α : Type} (m : BM α) : Rep (lift m) m := fun _ ↦ rfl
 
 theorem rep_pure {α : Type} (a : α) : Rep (pure a : FM α) (pure a : BM α) := fun _ ↦ rfl
 
-theorem rep_getPtr : Rep getPtrF getPtr := fun _ ↦ rfl
-
 theorem rep_bind {α β : Type} {mF : FM α} {m : BM α} {fF : α → FM β} {f : α → BM β} (hm : Rep mF m)
     (hf : ∀ a, Rep (fF a) (f a)) : Rep (mF >>= fF) (m >>= f) := by
   intro s
   rw [bind_def, hm s, hf _ _, bind_apply, pushAll_p, pushAll_append]
-
-theorem rep_mapBGo {α β : Type} {fF : α → FM β} {f : α → BM β} (hf : ∀ a, Rep (fF a) (f a)) :
-    ∀ (l : List α) (acc : List β) (s : St),
-      mapBGo fF l acc s = (acc.reverse ++ (mapB f l s.p).1, pushAll s (mapB f l s.p).2)
-  | [], acc, s => by simp [mapBGo, mapB, pure_apply, pushAll]
-  | a :: as, acc, s => by
-    have e1 : mapBGo fF (a :: as) acc s = mapBGo fF as ((fF a s).1 :: acc) (fF a s).2 := rfl
-    rw [e1, hf a s, rep_mapBGo hf as, pushAll_p]
-    simp only [mapB, bind_apply, pure_apply, List.append_nil, pushAll_append, List.reverse_cons,
-      List.append_assoc, List.singleton_append]
-
-theorem rep_mapB {α β : Type} {fF : α → FM β} {f : α → BM β} (hf : ∀ a, Rep (fF a) (f a)) (l : List α) :
-    Rep (mapBF fF l) (mapB f l) := by
-  intro s
-  rw [mapBF, rep_mapBGo hf]
-  simp
-
-/-- `Rep` is closed under equal gadgets (to move along a definition's equation). -/
-theorem Rep.of_eq {α : Type} {mF : FM α} {m m' : BM α} (h : Rep mF m) (e : m = m') : Rep mF m' := e ▸ h
-
-/-! ## `BM`'s monad laws (function equalities) -/
-
-theorem bm_bind_assoc {α β γ : Type} (m : BM α) (f : α → BM β) (g : β → BM γ) :
-    (m >>= f) >>= g = m >>= fun x ↦ f x >>= g := by
-  funext p
-  simp only [bind_apply, List.append_assoc, Ptr.adv_append]
-
-theorem bm_pure_bind {α β : Type} (a : α) (f : α → BM β) : ((pure a : BM α) >>= f) = f a := by
-  funext p
-  simp only [bind_apply, pure_apply, Ptr.adv_nil, List.nil_append]
-
-theorem bm_bind_pure {α : Type} (m : BM α) : (m >>= fun x ↦ (pure x : BM α)) = m := by
-  funext p
-  simp only [bind_apply, pure_apply, List.append_nil]
-
-theorem bm_bind_pure_unit (m : BM Unit) : (m >>= fun _ ↦ (pure () : BM Unit)) = m := by
-  funext p
-  simp only [bind_apply, pure_apply, List.append_nil]
-
-/-! ## Left-recursive loops (`L (n + 1) = L n >>= …`) as forward loops -/
-
-/-- `step i, …, step (i + k − 1)`, right-nested. -/
-def stepsR (step : ℕ → BM Unit) (i : ℕ) : ℕ → BM Unit
-  | 0 => pure ()
-  | k + 1 => step i >>= fun _ ↦ stepsR step (i + 1) k
-
-theorem stepsR_snoc (step : ℕ → BM Unit) : ∀ (k i : ℕ),
-    (stepsR step i k >>= fun _ ↦ step (i + k)) = stepsR step i (k + 1)
-  | 0, i => by simp only [stepsR, bm_pure_bind, Nat.add_zero, bm_bind_pure_unit]
-  | k + 1, i => by
-    rw [stepsR, bm_bind_assoc, show i + (k + 1) = i + 1 + k by omega]
-    simp only [stepsR_snoc step k (i + 1)]
-    rfl
-
-/-- **A left-recursive `Unit` loop is the forward sequence of its steps.** -/
-theorem leftU_eq {L : ℕ → BM Unit} {step : ℕ → BM Unit} (h0 : L 0 = pure ())
-    (hs : ∀ n, L (n + 1) = L n >>= fun _ ↦ step n) : ∀ n, L n = stepsR step 0 n
-  | 0 => h0
-  | n + 1 => by rw [hs, leftU_eq h0 hs n, ← stepsR_snoc step n 0, Nat.zero_add]
-
-/-- `k` steps from `i` as a loop. -/
-def forUGo (step : ℕ → FM Unit) : ℕ → ℕ → St → Unit × St
-  | 0, _, s => ((), s)
-  | k + 1, i, s => forUGo step k (i + 1) (step i s).2
-
-/-- **`step 0, …, step (n − 1)` in `FM`.** -/
-@[inline] def forUF (step : ℕ → FM Unit) (n : ℕ) : FM Unit := forUGo step n 0
-
-theorem rep_stepsR {step : ℕ → BM Unit} {stepF : ℕ → FM Unit} (hf : ∀ i, Rep (stepF i) (step i)) :
-    ∀ (k i : ℕ), Rep (forUGo stepF k i) (stepsR step i k)
-  | 0, _ => rep_pure ()
-  | k + 1, i => rep_bind (hf i) fun _ ↦ rep_stepsR hf k (i + 1)
-
-theorem rep_forU {L : ℕ → BM Unit} {step : ℕ → BM Unit} {stepF : ℕ → FM Unit} (h0 : L 0 = pure ())
-    (hs : ∀ n, L (n + 1) = L n >>= fun _ ↦ step n) (hf : ∀ i, Rep (stepF i) (step i)) (n : ℕ) :
-    Rep (forUF stepF n) (L n) := (rep_stepsR hf n 0).of_eq (leftU_eq h0 hs n).symm
-
-theorem mapB_append {α β : Type} (f : α → BM β) : ∀ (l₁ l₂ : List α),
-    mapB f (l₁ ++ l₂) = mapB f l₁ >>= fun a ↦ mapB f l₂ >>= fun b ↦ pure (a ++ b)
-  | [], l₂ => by simp only [List.nil_append, mapB, bm_pure_bind, bm_bind_pure]
-  | x :: xs, l₂ => by
-    simp only [List.cons_append, mapB, mapB_append f xs l₂, bm_bind_assoc, bm_pure_bind]
-
-/-- **A left-recursive accumulation (`ps ++ [p]`) is `mapB` over the range.** -/
-theorem leftAcc_eq {β : Type} {L : ℕ → BM (List β)} {step : ℕ → BM β} (h0 : L 0 = pure [])
-    (hs : ∀ n, L (n + 1) = L n >>= fun ps ↦ step n >>= fun p ↦ pure (ps ++ [p])) :
-    ∀ n, L n = mapB step (List.range n)
-  | 0 => h0
-  | n + 1 => by
-    rw [hs, leftAcc_eq h0 hs n, List.range_succ, mapB_append]
-    simp only [mapB, bm_bind_assoc, bm_pure_bind]
-
-theorem rep_leftAcc {β : Type} {L : ℕ → BM (List β)} {step : ℕ → BM β} {stepF : ℕ → FM β}
-    (h0 : L 0 = pure []) (hs : ∀ n, L (n + 1) = L n >>= fun ps ↦ step n >>= fun p ↦ pure (ps ++ [p]))
-    (hf : ∀ i, Rep (stepF i) (step i)) (n : ℕ) : Rep (mapBF stepF (List.range n)) (L n) :=
-  (rep_mapB hf _).of_eq (leftAcc_eq h0 hs n).symm
-
-/-! ## The program -/
-
-theorem groupAuxN_foldr : ∀ δ : List Seg, Lvm.VF.groupAuxN δ = δ.foldr gStep ([], 0, [])
-  | [] => rfl
-  | .row r :: δ => by rw [Lvm.VF.groupAuxN, List.foldr_cons, ← groupAuxN_foldr δ]; rfl
-  | .blk B :: δ => by rw [Lvm.VF.groupAuxN, List.foldr_cons, ← groupAuxN_foldr δ]; rfl
-
-theorem groupF_foldr (δ : List Seg) : Lvm.VF.groupF δ = close (δ.foldr gStep ([], 0, [])) := by
-  unfold Lvm.VF.groupF close
-  rw [List.foldr_toArray, ← Lvm.VF.groupAuxN_foldr, groupAuxN_foldr]
-
-theorem gStep_row_tail (r : Row) (g : List Row × Nat × List Block) (X : List Block) :
-    gStep (.row r) (g.1, g.2.1, g.2.2 ++ X) =
-      ((gStep (.row r) g).1, (gStep (.row r) g).2.1, (gStep (.row r) g).2.2 ++ X) := by
-  obtain ⟨a, n, b⟩ := g
-  simp only [gStep]
-  split_ifs <;> simp
-
-/-- Rows fold into the third component's front only: what lies behind it is carried. -/
-theorem rows_foldr_tail (X : List Block) : ∀ rows : List Row,
-    (rows.map Seg.row).foldr gStep ([], 0, X) =
-      (((rows.map Seg.row).foldr gStep ([], 0, [])).1, ((rows.map Seg.row).foldr gStep ([], 0, [])).2.1,
-        ((rows.map Seg.row).foldr gStep ([], 0, [])).2.2 ++ X)
-  | [] => rfl
-  | r :: rows => by
-    simp only [List.map_cons, List.foldr_cons]
-    rw [rows_foldr_tail X rows]
-    exact gStep_row_tail _ _ _
-
-theorem close_tail (g : List Row × Nat × List Block) (X : List Block) :
-    close (g.1, g.2.1, g.2.2 ++ X) = close g ++ X := by
-  unfold close
-  split_ifs <;> simp
-
-theorem flush_eq (run : List Row) : flush run = Lvm.VF.groupF (run.reverse.map Seg.row) := by
-  rw [groupF_foldr, flush, List.foldr_map, List.foldr_reverse]
-
-/-- **A block closes the run**: `groupF (rows ++ B :: δ) = groupF rows ++ B :: groupF δ`. -/
-theorem groupF_rows_blk (rows : List Row) (B : Block) (δ : List Seg) :
-    Lvm.VF.groupF (rows.map Seg.row ++ .blk B :: δ) =
-      Lvm.VF.groupF (rows.map Seg.row) ++ B :: Lvm.VF.groupF δ := by
-  rw [groupF_foldr, groupF_foldr, groupF_foldr, List.foldr_append, List.foldr_cons]
-  have e : gStep (.blk B) (δ.foldr gStep ([], 0, [])) = ([], 0, B :: close (δ.foldr gStep ([], 0, []))) := rfl
-  rw [e, rows_foldr_tail, close_tail]
-
-/-- **Grouping as you push**: the state's blocks after pushing `δ` are its blocks before with the run and
-`δ` grouped. -/
-theorem out_pushAll : ∀ (δ : List Seg) (s : St),
-    (pushAll s δ).out = s.blks.toList ++ Lvm.VF.groupF (s.run.reverse.map Seg.row ++ δ)
-  | [], s => by simp [pushAll, St.out, flush_eq]
-  | .row r :: δ, s => by
-    rw [pushAll, out_pushAll δ]
-    simp [St.push, List.reverse_cons, List.map_append, List.append_assoc]
-  | .blk B :: δ, s => by
-    rw [pushAll, out_pushAll δ, groupF_rows_blk]
-    simp [St.push, flush_eq, List.append_assoc]
-
-/-- **`toProgramF` on a fast gadget.** -/
-def toProgramB {α : Type} (nInK nInE : Nat) (m : FM α) : Program :=
-  let bs := (m ⟨⟨nInK, nInE⟩, #[], []⟩).2.out
-  ⟨nInK, nInE, bs, (List.range bs.length).filter fun b => (bs.getD b default).dims.isEmpty⟩
-
-/-- **The bridge**: a fast gadget representing `m` builds `m`'s program. -/
-theorem toProgramB_eq {α : Type} {mF : FM α} {m : BM α} (h : Rep mF m) (nInK nInE : Nat) :
-    toProgramB nInK nInE mF = Lvm.VF.toProgramF nInK nInE m := by
-  unfold toProgramB Lvm.VF.toProgramF
-  rw [h, out_pushAll]
-  simp
 
 end Lvm6.BF
 

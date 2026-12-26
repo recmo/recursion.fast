@@ -14,9 +14,6 @@ section ScopeLvm6XDescDec
 -- (`decD_of_rep`). The program `fin` (`finIR`): the 34 slot copies to the stack at `colB6`, with its semantics
 -- (`finIR_sem`, `finIR_heapHolds`) and budget (`finIR_part`). New.
 
-
-
-
 /-!
 # The level-0 map `fin`
 
@@ -115,93 +112,6 @@ theorem lowMsgF_sum_novelF {κ m : ℕ} (hκ : κ < 64) (hm : m ≤ 2 ^ κ) (c :
 
 end Msg
 
-/-- **W1's `decD` of a decoded level-0 tuple** reads its novel-basis coefficients. -/
-theorem decD_of_rep {Tc : CT E2 (0 + 5)} {U : Lvm6.Whir.Tup E2 (0 + 5)} (hR : RepT (2 ^ 17 - 1 + 5) Tc U)
-    (x : ℕ) : Lvm6.Whir.decD U x =
-      (Tc (fun i ↦ x.testBit (17 + i)) (bitsToNat fun i : Fin 17 ↦ x.testBit i)).re := by
-  have hR' : ∀ u, U u = ∑ j : Fin (2 ^ 17 - 1 + 5 + 1), C (Tc u j) * (novM ptK j : E2[X]) := hR
-  set u : Fin (0 + 5) → Bool := fun i ↦ x.testBit (17 + i)
-  have hs : ∑ j ∈ range (2 ^ 17 + 5), C (Tc u j) * (novM ptK j : E2[X]) =
-      ∑ j ∈ range (2 ^ 17 + 5), C (Tc u j) * Lvm6.Whir.novelF j :=
-    Finset.sum_congr rfl fun j hj ↦ by
-      rw [novM_eq_novelF (F := E2) (lt_of_lt_of_le (mem_range.1 hj) (by norm_num))]
-  simp only [Lvm6.Whir.decD]
-  rw [hR' u, Fin.sum_univ_eq_sum_range (fun j : ℕ ↦ C (Tc u j) * (novM ptK j : E2[X])) (2 ^ 17 - 1 + 5 + 1),
-    show 2 ^ 17 - 1 + 5 + 1 = 2 ^ 17 + 5 by norm_num, hs, lowMsgF_sum_novelF (by norm_num) (by norm_num)]
-
-/-! ## The program -/
-
-/-- **`fin`**: half-slots `0 … k − 1`, half-slot `m` (`2^17` words at `M = 22`) from `src m` to `colB6 + m·2^17`. -/
-def finIR (src : ℕ → ℕ) : ℕ → XIR
-  | 0 => .blk []
-  | k + 1 => .seq (finIR src k) (mcpIR stride6 (src k) 1 (colB6 + k * stride6))
-
-theorem finIR_part (src : ℕ → ℕ) : ∀ k, k ≤ 32 → PartOk (finIR src k) (k * (17 + 13 * stride6) + 1)
-  | 0, _ => ⟨by simp [finIR, WF], by simp [finIR, NoLoopT], fun _ ↦ by simp [finIR, outs],
-      fun _ ↦ by simp [finIR, cost, blkSteps]⟩
-  | k + 1, hk => by
-    have ih := finIR_part src k (by omega)
-    refine ⟨⟨ih.wf, wf_mcpIR ..⟩, ⟨ih.noLoopT, noLoopT_mcpIR ..⟩, fun t ↦ ?_, fun t ↦ ?_⟩
-    · simp only [finIR, outs, ih.outs, outs_mcpIR, Nat.add_zero]
-    · have h1 := ih.cost t
-      simp only [finIR, cost, cost_mcpIR _ _ _ _ t (show stride6 < 2 ^ 64 by simp only [stride6]; norm_num)]
-      nlinarith
-
-/-- **`fin` within `finCap`.** -/
-theorem finIR_part32 (src : ℕ → ℕ) : PartOk (finIR src 32) finCap := by
-  obtain ⟨a, b, c, d⟩ := finIR_part src 32 le_rfl
-  exact ⟨a, b, c, fun t ↦ (d t).trans (by simp only [stride6, finCap]; norm_num)⟩
-
-/-- **The half-slot copies on the machine**: the sources lie outside the stack and stay below `2^64`. -/
-theorem finIR_sem (I : Array Word) (src : ℕ → ℕ)
-    (hsrc : ∀ m < 32, regs ≤ src m ∧ src m + stride6 < 2 ^ 64 ∧
-      (src m + stride6 ≤ colB6 ∨ colB6 + 32 * stride6 ≤ src m)) :
-    ∀ k ≤ 32, ∀ s : St, Inv s.M → colB6 + 32 * stride6 ≤ s.M.size →
-      (∀ m < k, ∀ r < stride6, rd (semXIR I (finIR src k) s).M (colB6 + m * stride6 + r) = rd s.M (src m + r)) ∧
-      (∀ x, regs ≤ x → (x < colB6 ∨ colB6 + k * stride6 ≤ x) → rd (semXIR I (finIR src k) s).M x = rd s.M x) ∧
-      Inv (semXIR I (finIR src k) s).M ∧ (semXIR I (finIR src k) s).o = s.o
-  | 0, _, s, hM, _ => by
-    have e : semXIR I (finIR src 0) s = s := by simp [finIR, semXIR, runPrims]
-    rw [e]
-    exact ⟨fun _ h ↦ absurd h (Nat.not_lt_zero _), fun _ _ _ ↦ rfl, hM, rfl⟩
-  | k + 1, hk, s, hM, hsz => by
-    obtain ⟨a1, a2, a3, a4⟩ := finIR_sem I src hsrc k (by omega) s hM hsz
-    obtain ⟨r1, r2, r3⟩ := hsrc k (by omega)
-    have z1 := size_sem I (finIR src k) s
-    have eS : stride6 = 131072 := rfl
-    have eC : colB6 = 67108864 := rfl
-    have hk1 : k * stride6 + stride6 ≤ 32 * stride6 := by
-      have := Nat.mul_le_mul_right stride6 hk; rwa [Nat.add_mul, Nat.one_mul] at this
-    simp only [finIR, semXIR_seq]
-    generalize semXIR I (finIR src k) s = s1 at a1 a2 a3 a4 z1
-    obtain ⟨c1, c2, c3⟩ := mcpIR_sem I s1 a3 (n := stride6) (src := src k) (str := 1)
-      (dst := colB6 + k * stride6) (by rw [eS]; norm_num) (by omega) (by norm_num) (by simp only [regs]; omega)
-      (by omega) (by omega) (fun i hi ↦ by omega) (fun i _ ↦ by omega)
-    have c4 := sem_o I (mcpIR stride6 (src k) 1 (colB6 + k * stride6)) s1 (hasOut_mcpIR _ _ _ _)
-    refine ⟨fun m hm r hr ↦ ?_, fun x hx hx' ↦ ?_, c3, c4.trans a4⟩
-    · rcases Nat.lt_succ_iff_lt_or_eq.1 hm with hm | rfl
-      · have hmk : (m + 1) * stride6 ≤ k * stride6 := Nat.mul_le_mul_right _ hm
-        rw [Nat.add_mul, Nat.one_mul] at hmk
-        rw [c2 _ (by simp only [regs]; omega) (Or.inl (by omega)), a1 m hm r hr]
-      · rw [c1 r hr, Nat.one_mul, a2 _ (by omega) (by omega)]
-    · rw [c2 x hx (by rw [Nat.add_mul, Nat.one_mul] at hx'; omega),
-        a2 x hx (by rw [Nat.add_mul, Nat.one_mul] at hx'; omega)]
-
-/-- **`fin` puts the stack `q` at `colB6`** when half-slot `m`'s source holds `q`'s half-slot `m`. -/
-theorem finIR_heapHolds (I : Array Word) (src : ℕ → ℕ)
-    (hsrc : ∀ m < 32, regs ≤ src m ∧ src m + stride6 < 2 ^ 64 ∧
-      (src m + stride6 ≤ colB6 ∨ colB6 + 32 * stride6 ≤ src m))
-    (s : St) (hM : Inv s.M) (hsz : colB6 + 32 * stride6 ≤ s.M.size) (q : Stack)
-    (hq : ∀ m < 32, ∀ r < stride6, rd s.M (src m + r) = stW q (m * stride6 + r)) :
-    HeapHolds (semXIR I (finIR src 32) s).M q := by
-  obtain ⟨a1, -, -, -⟩ := finIR_sem I src hsrc 32 le_rfl s hM hsz
-  intro w hw
-  have hs : 0 < stride6 := by simp only [stride6]; norm_num
-  have hm : w / stride6 < 32 := (Nat.div_lt_iff_lt_mul hs).2 hw
-  have hw' : w = w / stride6 * stride6 + w % stride6 := by
-    rw [Nat.mul_comm]; exact (Nat.div_add_mod w stride6).symm
-  rw [hw', ← Nat.add_assoc, a1 _ hm _ (Nat.mod_lt _ hs), hq _ hm _ (Nat.mod_lt _ hs)]
-
 end Lvm6.X
 
 end ScopeLvm6XDescDec
@@ -211,8 +121,6 @@ section ScopeLvm6XDescFold
 -- operations, `K` products, heap loads, run on a functional register file); the `E2` fold of a position-major
 -- word (`foldIR`, one `loopK`, 7 `K` products a lane); the loader of a round's folded word (`ldF`, register-
 -- addressed through a table, X7a's interface) meeting `LoadOkB`. New.
-
-
 
 /-!
 # Fold loaders
@@ -576,12 +484,6 @@ theorem cost_foldIR (h m inB outB chA t : ℕ) (hK : 2 ^ (h + m) < 2 ^ 64) :
 theorem sizeIR_foldIR (h m inB outB chA : ℕ) : sizeIR (foldIR h m inB outB chA) = 196 := by
   simp only [foldIR, foldBody, sizeIR, sizeIR_sIR, foldPro, foldPre, foldPost, sSize]
 
-theorem allBelow_foldIR (h m inB outB chA : ℕ) : AllBelow 248 (foldIR h m inB outB chA) := by
-  refine ⟨allBelow_sIR (by norm_num) _ ?_, by decide, by decide, allBelow_sIR (by norm_num) _ ?_,
-    (by simp only [AllBelow]; decide), (by simp only [AllBelow]; decide), allBelow_sIR (by norm_num) _ ?_⟩ <;>
-  simp +decide [foldPro, foldPre, foldPost, SOp.dst, fP, fQ, fK, fM, fG, f4, f2, fNn, fT, fA0, fA1, fB0, fB1,
-    fa0, fa1, fb0, fb1, fX, fc0, fc1, ft0, ft1, ft2, ft3, ft4, fV, fW, fQ1]
-
 /-! ## The fold's semantics -/
 
 /-- **The fold's value at output lane `k`**: `in[2k+1] + (α + β·ptK (k >> m)) · in[2k]`. -/
@@ -901,7 +803,6 @@ theorem foldIR_sem (I : Array Word) (s : St) (hM : Inv s.M) {h m inB outB chA : 
     obtain ⟨f1, -, -, -, -, -, f7, f8⟩ := hfin
     exact ⟨f7, fun x hx hx' ↦ f8 x hx hx', f1⟩
 
-
 /-! ## The loader of a round's folded word (X7a's interface: round in register 248, lane in 249) -/
 
 /-- A loader register. -/ def lT : ℕ := 239
@@ -927,9 +828,6 @@ def tbOcc (M : Mem) (tb r : ℕ) : ℕ := (rd M (tb + 2 * r + 1)).toNat
 def ysF (M₀ : Mem) (tb r q p : ℕ) : BF64 := rdK M₀ (tbBase M₀ tb r + q + tbOcc M₀ tb r * p)
 
 theorem toWord_toNat (w : Word) : toWord w.toNat = w := BitVec.eq_of_toNat_eq (toNat_toWord w.isLt)
-
-/-- The registers the loader's prologue writes. -/
-def ldDst : List ℕ := [lT, lU, yStr, ySr, yDs]
 
 /-- **The loader's prologue, pure.** -/
 theorem ldPro_run (H f : ℕ → Word) {tb B ℓ r q : ℕ} (hR : f xR = toWord r) (hQ : f xQ = toWord q)
@@ -972,9 +870,6 @@ theorem noLoopT_ldF (tb B ℓ : ℕ) : NoLoopT (ldF tb B ℓ) :=
 theorem outs_ldF (tb B ℓ t : ℕ) : outs (ldF tb B ℓ) t = 0 := by
   simp [ldF, outs, outs_sIR, mcpLoop, mcpBody]
 
-theorem hasOut_ldF (tb B ℓ : ℕ) : hasOut (ldF tb B ℓ) = false := by
-  simp [ldF, hasOut, hasOut_sIR, mcpLoop, mcpBody]
-
 /-- **The loader's exact cost**: `28 + 13·2^ℓ`. -/
 theorem cost_ldF (tb B ℓ t : ℕ) (hℓ : 2 ^ ℓ < 2 ^ 64) : cost (ldF tb B ℓ) t = 28 + 13 * 2 ^ ℓ := by
   simp only [ldF, cost, cost_sIR, ldPro, sCost, mcpLoop, mcpBody, blkSteps, List.length_cons, List.length_nil,
@@ -990,16 +885,6 @@ theorem allBelow_ldF (tb B ℓ : ℕ) : AllBelow 248 (ldF tb B ℓ) := by
   refine ⟨allBelow_sIR (by norm_num) _ ?_, ?_⟩
   · simp +decide [ldPro, SOp.dst, lT, lU, yStr, ySr, yDs]
   · simp +decide [mcpLoop, mcpBody, AllBelow, Prim.dst, ySr, yDs, yV, yC, yN, cTmp]
-
-/-- **The loader is a part within `ldCap`** (`ℓ ≤ 21`). -/
-theorem ldF_part (tb B : ℕ) {ℓ : ℕ} (hℓ : ℓ ≤ 21) : PartOk (ldF tb B ℓ) ldCap where
-  wf := wf_ldF ..
-  noLoopT := noLoopT_ldF ..
-  outs t := outs_ldF _ _ _ t
-  cost t := by
-    have hp : 2 ^ ℓ ≤ 2 ^ 21 := Nat.pow_le_pow_right (by norm_num) hℓ
-    rw [cost_ldF _ _ _ t (lt_of_le_of_lt hp (by norm_num)), ldCap]
-    omega
 
 /-- **X7a's loader obligation**: with round `r` and lane `q` in registers 248, 249, `ldF` meets `LoadOkB` with
 the lane values `ysF M₀ tb r q`, when the table entry and the rows it names lie in the heap below `B`. -/
@@ -1055,7 +940,6 @@ theorem ldF_ok (I : Array Word) {tb B ℓ r q : ℕ} (M₀ : Mem) (htb : regs �
       (hsrc j hj)]
   · rw [sem_o I _ s1 (by simp [hasOut, mcpLoop, mcpBody]), a4, o0]
   · rw [c2 x (keepC_of_regs hx) hx', a2 x hx, k0 x hx]
-
 
 /-! ## The fold and the loader on position-major words -/
 
@@ -1122,10 +1006,6 @@ end ScopeLvm6XDescFold
 
 section ScopeSubfield32XDescDec
 
-
-
-
-
 set_option autoImplicit false
 set_option maxRecDepth 6000
 namespace Lvm6.Subfield32.X
@@ -1157,11 +1037,6 @@ theorem novelX_ptK {x : ℕ} (hx : x < 2 ^ 64) : novelX Lvm6.Subfield32.point x 
   · exact normW_ptK i
   · rfl
 
-/-- **X4's `novM Lvm6.Subfield32.point` is W1's `Lvm6.Subfield32.Deployed.novelF`.** -/
-theorem novM_eq_novelF {F : Type} [Field F] [Algebra K F] {x : ℕ} (hx : x < 2 ^ 64) :
-    (novM Lvm6.Subfield32.point x : F[X]) = Lvm6.Subfield32.Deployed.novelF x := by
-  rw [novM, novelX_ptK hx]
-
 theorem novel_two_pow_add {κ y : ℕ} (hκ : κ < 64) (hy : y < 2 ^ κ) :
     Lvm6.Subfield32.Whir.novel (2 ^ κ + y) = Lvm6.Subfield32.Whir.novel y * Lvm6.Subfield32.Whir.normVanishing κ := by
   have hyκ : y.testBit κ = false := Nat.testBit_lt_two_pow hy
@@ -1184,32 +1059,6 @@ section Msg
 
 variable {F : Type} [Field F] [Algebra K F]
 
-theorem novelF_two_pow_add {κ y : ℕ} (hκ : κ < 64) (hy : y < 2 ^ κ) :
-    (Lvm6.Subfield32.Deployed.novelF (2 ^ κ + y) : F[X]) =
-      Lvm6.Subfield32.Deployed.vanF κ * (C (algebraMap K F (Lvm6.Subfield32.Whir.vanishingAt κ (Lvm6.Subfield32.Whir.basisVec κ))⁻¹) * Lvm6.Subfield32.Deployed.novelF y) := by
-  simp only [Lvm6.Subfield32.Deployed.novelF, Lvm6.Subfield32.Deployed.vanF, novel_two_pow_add hκ hy, Lvm6.Subfield32.Whir.normVanishing, Polynomial.map_mul,
-    Polynomial.map_C]
-  ring
-
-/-- **The low message of a polynomial in the Lvm6.Subfield32.Whir.novel basis**: its coefficients below `2^κ`. -/
-theorem lowMsgF_sum_novelF {κ m : ℕ} (hκ : κ < 64) (hm : m ≤ 2 ^ κ) (c : ℕ → F) (u : Fin κ → Bool) :
-    Lvm6.Subfield32.Deployed.lowMsgF κ (∑ x ∈ range (2 ^ κ + m), C (c x) * Lvm6.Subfield32.Deployed.novelF x) u = c (bitsToNat u) := by
-  rw [Finset.sum_range_add]
-  have hlow : ∑ x ∈ range (2 ^ κ), C (c x) * (Lvm6.Subfield32.Deployed.novelF x : F[X]) =
-      Lvm6.Subfield32.Deployed.msgPolyF κ (fun v ↦ c (bitsToNat v)) := by
-    show _ = ∑ v, c (bitsToNat v) • Lvm6.Subfield32.Deployed.novelF (bitsToNat v)
-    rw [← Fin.sum_univ_eq_sum_range (fun x ↦ C (c x) * (Lvm6.Subfield32.Deployed.novelF x : F[X])),
-      ← (bitsEquiv κ).sum_comp]
-    exact Finset.sum_congr rfl fun v _ ↦ by rw [bitsEquiv_val, Polynomial.smul_eq_C_mul]
-  have hhigh : ∑ x ∈ range m, C (c (2 ^ κ + x)) * (Lvm6.Subfield32.Deployed.novelF (2 ^ κ + x) : F[X]) =
-      Lvm6.Subfield32.Deployed.vanF κ * ∑ x ∈ range m, C (c (2 ^ κ + x)) *
-        (C (algebraMap K F (Lvm6.Subfield32.Whir.vanishingAt κ (Lvm6.Subfield32.Whir.basisVec κ))⁻¹) * Lvm6.Subfield32.Deployed.novelF x) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x hx ↦ ?_
-    rw [novelF_two_pow_add hκ (lt_of_lt_of_le (mem_range.1 hx) hm)]
-    ring
-  rw [hlow, hhigh, Lvm6.Subfield32.Deployed.lowMsgF_msgPolyF_add hκ.le]
-
 end Msg
 end Lvm6.Subfield32.X
 
@@ -1223,7 +1072,6 @@ section ScopeLvm6XGlueRep
 -- coefficients are `U`'s lanes' low parts interleaved (coefficient `L + 2^ℓ'·y` is lane `L`'s coefficient `y`), then
 -- the high part `hi` (`candC`, `rep_cand`); the final level starts from `fpolyE κ ℓ s`, whose coefficients are `s`
 -- (`rep_fpoly`). New.
-
 
 /-!
 # The level glue's algebra
@@ -1388,7 +1236,6 @@ section ScopeLvm6XDescBuild
 -- forward NTT, compare with the folded word (a round table gives its base and row stride, as for the loaders),
 -- and list the first `d + 3` agreeing positions at `sA B`. New.
 
-
 /-!
 # The agreement-set builder
 
@@ -1422,39 +1269,6 @@ def SbOkW (I : Array Word) (sb : XIR) (B ℓ : ℕ) (S : List ℕ) (Pre : St →
     (∀ i < S.length, rd (semXIR I sb s).M (sA B + i) = toWord (S.getD i 0)) ∧
     Inv (semXIR I sb s).M ∧ (semXIR I sb s).o = s.o ∧
     ∀ x, regs ≤ x → (x < sA B ∨ fdEnd B ℓ ≤ x) → rd (semXIR I sb s).M x = rd s.M x
-
-theorem SbOk.sbOkW {I : Array Word} {sb : XIR} {B ℓ : ℕ} {S : List ℕ} {Pre : St → Prop}
-    (h : SbOk I sb B S Pre) (hS : S.length ≤ 2 ^ ℓ) : SbOkW I sb B ℓ S Pre := by
-  intro s hP hM _
-  obtain ⟨a1, a2, a3, a4⟩ := h s hP hM
-  have eS : sA B = B + 4096 := rfl
-  have eE : fdEnd B ℓ = B + 4096 + 11 * 2 ^ ℓ := rfl
-  exact ⟨a1, a2, a3, fun x hx hx' ↦ a4 x hx (by omega)⟩
-
-/-- **A round of `descX6` on the machine** with a builder that uses the FD1 workspace (`SbOkW`). -/
-theorem roundX_semW (I : Array Word) (s : St) (hM : Inv s.M) {N ℓ B colB str : ℕ} {r : RoundX} {S : List ℕ}
-    {Pre : St → Prop} (hP : Pre s) (hsb : SbOkW I r.sb B ℓ S Pre) (hmS : S.length = r.m) (M₀ : Mem)
-    (ys : ℕ → ℕ → BF64) (hN : ℓ + 1 ≤ N) (hN64 : N ≤ 64) (hB : regs ≤ B) (hm : S.length ≤ 2 ^ ℓ)
-    (hSn : ∀ j ∈ S, j < 2 ^ ℓ) (hcol : fdEnd B ℓ ≤ colB) (hstr : 2 ^ ℓ ≤ str) (h64 : colB + str * r.n < 2 ^ 64)
-    (hsz : colB + str * r.n ≤ s.M.size) (h0 : ∀ x, regs ≤ x → x < B → rd s.M x = rd M₀ x)
-    (hld : ∀ q < r.n, LoadOkB I (r.ld q) ℓ B M₀ (ys q)) :
-    (∀ q < r.n, ∀ x < 2 ^ ℓ, rdK (semXIR I (roundX N ℓ B colB str r) s).M (colB + str * q + x) =
-        fd1 N ℓ S (ys q) x) ∧
-      Inv (semXIR I (roundX N ℓ B colB str r) s).M ∧ (semXIR I (roundX N ℓ B colB str r) s).o = s.o ∧
-      ∀ x, regs ≤ x → (x < B ∨ (fdEnd B ℓ ≤ x ∧ x < colB) ∨ colB + str * r.n ≤ x) →
-        rd (semXIR I (roundX N ℓ B colB str r) s).M x = rd s.M x := by
-  have eS : sA B = B + 4096 := rfl
-  have eE : fdEnd B ℓ = B + 4096 + 11 * 2 ^ ℓ := rfl
-  obtain ⟨a1, a2, a3, a4⟩ := hsb s hP hM (by omega)
-  have z1 := size_sem I r.sb s
-  have h01 : ∀ x, regs ≤ x → x < B → rd (semXIR I r.sb s).M x = rd M₀ x := fun x hx hxB ↦ by
-    rw [a4 x hx (Or.inl (by omega)), h0 x hx hxB]
-  rw [roundX, semXIR_seq, ← hmS]
-  generalize semXIR I r.sb s = s1 at a1 a2 a3 a4 z1 h01
-  obtain ⟨b1, b2, b3, b4⟩ := roundIR_semB I s1 a2 r.ld M₀ ys hN hN64 hB hm hSn a1 hcol hstr h64
-    (by rw [z1]; exact hsz) h01 hld
-  refine ⟨b1, b2, b3.trans a3, fun x hx hx' ↦ ?_⟩
-  rw [b4 x hx (by omega), a4 x hx (by omega)]
 
 /-! ## The program -/
 
@@ -1644,7 +1458,6 @@ section ScopeLvm6XDescSbL
 -- lvm6 X8a (X7b §3 item 1): the agreement-set builder's lanes on the machine. A `loopK` whose count
 -- register holds `m ≤ K` runs `m` times (`loopK_runLe`); one lane `q` of `sbIR` ORs `word(q, j) ⊕ enc_q(j)` into
 -- flag `j` (`laneB_sem`), so after `q` lanes flag `j` is zero iff lanes `< q` agree at `j` (`FlagInv`). New.
-
 
 /-!
 # The builder's lanes
@@ -2137,7 +1950,6 @@ section ScopeLvm6XDescLoop
 -- `LoadOkB` per lane and `SbOk` per round, read at the lane and round registers. New. X8a: the builder obligation is
 -- X7b's `SbOkW` (the builder may use the FD1 workspace `[sA B + |S|, fdEnd B ℓ)` as scratch, F-X7b-1).
 
-
 /-!
 # The loops on the machine
 
@@ -2527,7 +2339,6 @@ section ScopeLvm6XDescSb
 -- listing loop writes the first `d + 3` zero flags (`scanIR_sem`), the lane loop runs `occ ≤ K` lanes
 -- (`loopK_runLe`, `laneB_sem`). New.
 
-
 /-!
 # The builder meets `SbOkW`
 
@@ -2851,17 +2662,6 @@ theorem sbSpec_eq (M₀ : Mem) (N ℓ colB str d tS r : ℕ) :
   unfold sbSpec
   exact congrArg (List.take (d + 3)) (List.filter_congr fun j _ ↦ decide_eq_decide.2 Iff.rfl)
 
-open Classical in
-/-- **The bridge to X6b's extractor**: `sbSpec` is `agreeS ℓ (d + 1) good` for any `good` that agrees with `GoodB`
-below `2^ℓ` (for the descent, `goodAt d Tc W` once the columns hold `Tc` and the table names `W`). -/
-theorem sbSpec_eq_agreeS (M : Mem) (N ℓ colB str d tS r : ℕ) {good : ℕ → Prop}
-    (hg : ∀ j < 2 ^ ℓ, GoodB M N ℓ colB str d tS r j ↔ good j) :
-    sbSpec M N ℓ colB str d tS r = agreeS ℓ (d + 1) good := by
-  classical
-  rw [sbSpec_eq, agreeS]
-  congr 1
-  exact List.filter_congr fun j hj ↦ decide_eq_decide.2 (hg j (List.mem_range.1 hj))
-
 end Lvm6.X
 
 end ScopeLvm6XDescSb
@@ -2870,7 +2670,6 @@ section ScopeLvm6XDescGroups
 -- lvm6 X8a (X7a's open item): a level's groups of rounds chained (`groupsX_sem`): group `k` starts at the level-wide
 -- round `r` = the earlier groups' round count, its invariant and obligations are the level's at `r + j`; and a
 -- level (`levelX_sem`): the transition, `rRd := 0`, the groups. New.
-
 
 /-!
 # A level's groups on the machine
@@ -2942,39 +2741,6 @@ theorem groupsX_sem (I : Array Word) {N ℓ B colB str : ℕ} (M₀ : Mem) (Ss :
       simp only [List.map_cons, List.sum_cons]; omega
     rw [e] at b1 b5
     exact ⟨b1, b2, b3.trans a3, b4.trans a4, b5, b6⟩
-
-/-- **A level on the machine**: the transition `L.tr`, then `rRd := 0`, then the groups; from a transition whose
-end state satisfies `Q 0` with the heap below `B` equal to `M₀`, the level ends in `Q (Σ nr)`. -/
-theorem levelX_sem (I : Array Word) (i : ℕ) (L : LevelX) (M₀ : Mem) (Ss : ℕ → List ℕ) (ys : ℕ → ℕ → ℕ → BF64)
-    (Q : ℕ → St → Prop) (hN64 : ht6 i + 1 ≤ 64) (hB : regs ≤ L.B) (hcol : fdEnd L.B (ht6 i) ≤ L.colB)
-    (hstr : 2 ^ ht6 i ≤ L.str) (hQ : ∀ j, HeapPred (Q j)) (s : St)
-    (htr : Inv (semXIR I L.tr s).M ∧ Q 0 (semXIR I L.tr s) ∧
-      (∀ x, regs ≤ x → x < L.B → rd (semXIR I L.tr s).M x = rd M₀ x))
-    (hgs : GroupsSem I (ht6 i + 1) (ht6 i) L.B L.colB L.str M₀ Ss ys Q (semXIR I L.tr s).M.size L.gs 0) :
-    Q (L.gs.map GroupX.nr).sum (semXIR I (levelX i L) s) ∧ Inv (semXIR I (levelX i L) s).M ∧
-      (semXIR I (levelX i L) s).o = (semXIR I L.tr s).o ∧
-      ∀ x, regs ≤ x → x < L.B → rd (semXIR I (levelX i L) s).M x = rd M₀ x := by
-  obtain ⟨t1, t2, t3⟩ := htr
-  rw [levelX, semXIR_seq, semXIR_seq]
-  generalize semXIR I L.tr s = s1 at t1 t2 t3 hgs
-  have hs := t1.1
-  simp only [regs] at hs
-  have w0 : WF (.blk [.const rRd 0]) := by simp +decide [WF, Prim.dst, rRd]
-  have hM0 := inv_sem I w0 t1
-  have z0 := size_sem I (.blk [.const rRd 0]) s1
-  have v0 : rd (semXIR I (.blk [.const rRd 0]) s1).M rRd = toWord 0 := by
-    rw [sem_blk']; simp only [runPrims, List.foldl, Prim.run]
-    rw [rd_set_self (by simp only [rRd]; omega)]; rfl
-  have k0 : ∀ x, regs ≤ x → rd (semXIR I (.blk [.const rRd 0]) s1).M x = rd s1.M x := fun x hx ↦
-    rd_blk_of_not_dst I _ s1 (by simp only [List.mem_singleton, forall_eq, Prim.dst]; exact
-      (ne_of_regs hx (by decide)).symm)
-  have q0 : Q 0 (semXIR I (.blk [.const rRd 0]) s1) := hQ 0 s1 _ z0 rfl k0 t2
-  have o0 : (semXIR I (.blk [.const rRd 0]) s1).o = s1.o := rfl
-  generalize semXIR I (.blk [.const rRd 0]) s1 = s2 at hM0 z0 v0 k0 q0 o0
-  obtain ⟨b1, b2, b3, -, -, b6⟩ := groupsX_sem I M₀ Ss ys Q (Nat.le_refl _) hN64 hB hcol hstr hQ L.gs 0 s2
-    (by rw [z0]; exact hgs) hM0 q0 v0 (fun x hx hxB ↦ by rw [k0 x hx, t3 x hx hxB])
-  rw [Nat.zero_add] at b1
-  exact ⟨b1, b2, b3.trans o0, b6⟩
 
 end Lvm6.X
 

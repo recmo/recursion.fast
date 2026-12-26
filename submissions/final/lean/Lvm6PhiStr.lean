@@ -56,10 +56,6 @@ def SRun.init (r : SRun) (fa fl fh : ℕ → FE2) : Array (ℕ × FE2) :=
 def SRun.valW (r : SRun) (fa fl fh fy : ℕ → FE2) (m b : List FE2) : FE2 :=
   (runAuto2 ⟨#[], m.toArray, b.toArray⟩ r.xs r.R (r.init fa fl fh)).foldl (fun s cv => s + cv.2 * fy cv.1) 0
 
-/-- **The run's value** at the point's parts (`eq` evaluated directly). -/
-def SRun.val (r : SRun) (fa : ℕ → FE2) (m b : List FE2) : FE2 :=
-  r.valW fa (eqAtF (m.take r.p)) (eqAtF (m.drop (r.p + r.n))) (eqAtF (b.drop r.n)) m b
-
 /-! ## Correctness -/
 
 theorem foldl_sumF {α : Type} (f : α → FE2) : ∀ (l : List α) (s : FE2),

@@ -1,8 +1,8 @@
+import PackedBundle0037
 -- New for lvm (WP-13a), after FR's `FRXOut` (`trSeg`, `pSeg` and `logWords_trSeg`, `proof_words`;
 -- rf-k/submissions/flock-recursive/lean@kk/base): lvm's trace and proof as output segments.
 import PackedBundle0043
 import LvmXOut
-import PackedBundle0063
 import LvmXLookup
 
 -- (GOLF2: 12 declarations that `certified` does not use moved verbatim to `LvmXOutSegOff`, outside its import closure.)
@@ -122,8 +122,6 @@ theorem flatMap_single {α β : Type} (l : List α) (f : α → β) : l.flatMap 
   | cons a l ih => simp [List.flatMap_cons, ih]
 
 attribute [local irreducible] entryK storeM runPrims
-
-/-! ## Registers -/
 
 /-- The source index. -/ def oU : ℕ := 200
 /-- The source base `R`. -/ def oR : ℕ := 201
@@ -1111,32 +1109,6 @@ theorem segIR_sem (I : Array Word) (ap : AP) {M₀ : Mem} {R : ℕ} {κ : Bool}
 
 /-! ## Cost, size and output bounds -/
 
-/-- **The step bound**: a compiled segment's `cost` is at most `segCost` (on every tape). -/
-theorem cost_segIR (ap : AP) : ∀ (seg : Seg) (d t : ℕ), cost (segIR ap d seg) t ≤ segCost seg
-  | .nil, _, _ => by simp [segIR, cost, segCost, blkSteps]
-  | .cat x y, d, t => by
-    have := cost_segIR ap x d t; have := cost_segIR ap y d t
-    simp only [segIR, cost, segCost]; omega
-  | .kite x y, d, t => by
-    have := cost_segIR ap x d t; have := cost_segIR ap y d t
-    simp only [segIR, cost, segCost]; omega
-  | .wd _, _, _ => by simp [segIR, cost, segCost, blkSteps]
-  | .cp _ n, _, _ => by
-    have := toNat_toWord_le n
-    simp [segIR, cpIR, ldw, ldPs, cost, segCost, blkSteps]; (clear * - n this; omega)
-  | .rep c _ x, d, t => by
-    have h1 := cost_segIR ap x (d + 1) t
-    have h2 := toNat_toWord_le c
-    have h3 := Nat.mul_le_mul h2 (Nat.add_le_add_right h1 7)
-    simp only [segIR, cost, segCost, blkSteps, List.length_cons, List.length_nil]
-    rw [show (if 0 + 1 + 1 = 0 then 1 else 2 * (0 + 1 + 1) - 1) = 3 from rfl,
-      show cost (segIR ap (d + 1) x) t + 3 + 1 + 3 = cost (segIR ap (d + 1) x) t + 7 by (clear * - ap d x t c; omega)]
-    (clear * - c ap d x t h3; omega)
-  | .shw _, _, _ => by simp [segIR, ldw, ldPs, cost, segCost, blkSteps]
-  | .sh8 _, _, _ => by simp [segIR, ldw, ldPs, cost, segCost, blkSteps]
-  | .sibc _, _, _ => by
-    simp [segIR, sibcIR, cmpW, cmpMask, cpIR, ldw, ldPs, cost, segCost, blkSteps, toNat_toWord]
-
 /-- **The compiled size** of a segment is `segSize`. -/
 theorem sizeIR_segIR (ap : AP) : ∀ (seg : Seg) (d : ℕ), sizeIR (segIR ap d seg) = segSize seg
   | .nil, _ => by simp [segIR, sizeIR, segSize, blkSteps]
@@ -1174,8 +1146,6 @@ theorem outs_segIR (ap : AP) : ∀ (seg : Seg) (d t : ℕ), outs (segIR ap d seg
   | .sh8 _, _, _ => by simp [segIR, ldw, outs, segOuts]
   | .sibc _, _, _ => by simp [segIR, sibcIR, cmpW, cmpMask, cpIR, ldw, outs, segOuts, toNat_toWord]
 
-/-! ## Non-vacuity of `sibc` -/
-
 end Lvm.X
 end
 -- ===== end of `LvmXSeg` =====
@@ -1197,185 +1167,11 @@ open RecursionFast Lvm
 
 /-! ## Walks -/
 
-/-- A block's query lengths. -/
-def lensB (b : Blk) : List ℕ := b.queries.map Prod.snd
-
 /-- The lanes of a run of entries. -/
 def lanesOf (l : List ℕ) : ℕ := (l.map fun len => 5 + len / 8).sum
 
-/-- One opened position's lanes: the leaf entry and `path` node entries. -/
-def opS (row path : ℕ) : ℕ := 5 + row / 8 + 13 * path
-
-theorem walk_append : ∀ (u : ℕ) (l₁ l₂ : List ℕ),
-    walk u (l₁ ++ l₂) = walk u l₁ ++ walk (u + lanesOf l₁) l₂
-  | _, [], _ => by simp [lanesOf, walk]
-  | u, len :: r, l₂ => by
-    simp only [List.cons_append, walk, walk_append _ r l₂, lanesOf, List.map_cons, List.sum_cons]
-    congr 3; (clear * - u len r; omega)
-
-theorem walk_rep64 : ∀ (w path : ℕ),
-    walk w (List.replicate path 64) = (List.range path).map fun h => (w + 13 * h, 64)
-  | _, 0 => rfl
-  | w, path + 1 => by
-    rw [List.replicate_succ, walk, walk_rep64 _ path, List.range_succ_eq_map]
-    simp only [List.map_cons, List.map_map, Function.comp_def, Nat.mul_zero, Nat.add_zero]
-    congr 1
-    exact List.map_congr_left fun h _ => by simp only [Prod.mk.injEq, and_true]; (clear * - w h; omega)
-
-theorem lanesOf_pos (row path : ℕ) : lanesOf (row :: List.replicate path 64) = opS row path := by
-  simp [lanesOf, opS, List.map_replicate, List.sum_replicate]; ring
-
-theorem walk_reps (row path : ℕ) : ∀ (u t : ℕ),
-    walk u (List.replicate t (row :: List.replicate path 64)).flatten =
-      (List.range t).flatMap fun j => walk (u + opS row path * j) (row :: List.replicate path 64)
-  | _, 0 => rfl
-  | u, t + 1 => by
-    rw [List.replicate_succ, List.flatten_cons, walk_append, lanesOf_pos, walk_reps row path _ t,
-      List.range_succ_eq_map, List.flatMap_cons, List.flatMap_map]
-    simp only [Nat.mul_zero, Nat.add_zero]
-    congr 1
-    exact List.flatMap_congr fun j _ => by congr 1; rw [Nat.succ_eq_add_one]; ring
-
-theorem lensB_opn (t row path : ℕ) :
-    lensB (.opn t row path) = (List.replicate t (row :: List.replicate path 64)).flatten := by
-  simp [lensB, Blk.queries, List.map_flatten, List.map_replicate]
-
-theorem lanes_eq (b : Blk) : b.lanes = lanesOf (lensB b) := by
-  cases b with
-  | one c len => simp [Blk.lanes, lensB, Blk.queries, lanesOf] <;> omega
-  | opn t row path =>
-    rw [lensB_opn, Blk.lanes]
-    induction t with
-    | zero => simp [lanesOf]
-    | succ t ih =>
-      rw [List.replicate_succ, List.flatten_cons]
-      simp only [lanesOf, List.map_append, List.sum_append] at ih ⊢
-      rw [← ih]
-      have := lanesOf_pos row path
-      simp only [lanesOf] at this
-      rw [this, opS]; ring
-
-/-! ## The trace's segment -/
-
-/-- A block's trace segment at lane `u`. -/
-def blkTSeg (u : ℕ) : Blk → Seg
-  | .one _ len => .cat (.wd (toWord len)) (.cp (u + 1) (len / 8 + 4))
-  | .opn t row path => .rep t (opS row path)
-      (.cat (.cat (.wd (toWord row)) (.cp (u + 1) (row / 8 + 4)))
-        (.rep path 13 (.cat (.wd (toWord 64)) (.cp (u + 6 + row / 8) 12))))
-
-/-- The blocks' trace segments from lane `u`. -/
-def blkTSegs : ℕ → List Blk → Seg
-  | _, [] => .nil
-  | u, b :: bs => .cat (blkTSeg u b) (blkTSegs (u + b.lanes) bs)
-
-/-- **The trace's segment**: the count, `q₀`'s entry, the blocks from lane 6. -/
-def trSegL : Seg :=
-  .cat (.wd (toWord (qS pX))) (.cat (.wd (toWord 7)) (.cat (.sh8 1) (.cat (.cp 2 4)
-    (blkTSegs 6 (blocks pX)))))
-
-theorem segOut_blkTSeg (W : ℕ → Word) (κ : Bool) (b u : ℕ) (blk : Blk) :
-    segOut W κ b (blkTSeg u blk) = (walk (b + u) (lensB blk)).flatMap fun x => entW W x.1 x.2 := by
-  cases blk with
-  | one c len =>
-    simp only [blkTSeg, segOut, lensB, Blk.queries, List.map_cons, List.map_nil, walk,
-      List.flatMap_cons, List.flatMap_nil, List.append_nil, entW, wsAt, List.singleton_append,
-      List.cons.injEq, true_and]
-    all_goals exact List.map_congr_left fun j _ => by congr 1 <;> omega
-  | opn t row path =>
-    rw [lensB_opn, walk_reps, List.flatMap_assoc]
-    simp only [blkTSeg, segOut]
-    refine List.flatMap_congr fun j _ => ?_
-    rw [walk, walk_rep64, List.flatMap_cons, List.flatMap_map]
-    generalize opS row path * j = A
-    simp only [entW, wsAt, List.singleton_append, List.cons_append, List.nil_append, List.cons.injEq,
-      true_and, List.append_cancel_left_eq, show 64 / 8 + 4 = 12 from rfl]
-    refine congrArg₂ (· ++ ·) (List.map_congr_left fun k _ => by congr 1 <;> (clear * - b A u k; omega))
-      (List.flatMap_congr fun h _ => ?_)
-    simp only [List.cons.injEq, true_and]
-    exact List.map_congr_left fun k _ => by congr 1 <;> (clear * - b A h u row k; omega)
-
-theorem segOut_blkTSegs (W : ℕ → Word) (κ : Bool) (b : ℕ) : ∀ (u : ℕ) (bs : List Blk),
-    segOut W κ b (blkTSegs u bs) =
-      (walk (b + u) (bs.flatMap lensB)).flatMap fun x => entW W x.1 x.2
-  | _, [] => rfl
-  | u, blk :: bs => by
-    rw [blkTSegs, segOut, segOut_blkTSeg, segOut_blkTSegs W κ b _ bs, List.flatMap_cons,
-      walk_append, List.flatMap_append, lanes_eq, Nat.add_assoc]
-
-/-! ## The proof's segment -/
-
-/-- A block's proof segment at lane `u`. -/
-def blkPSeg (u : ℕ) : Blk → Seg
-  | .one .seed len => .cp (u + 5) ((len - 32) / 8)
-  | .one .fs len => .cp (u + 5) ((len - 32) / 8)
-  | .one _ _ => .nil
-  | .opn t row path => .rep t (opS row path)
-      (.cat (.cp (u + 1) (row / 8)) (.rep path 13 (.sibc (u + 5 + row / 8))))
-
-/-- The blocks' proof segments from lane `u`. -/
-def blkPSegs : ℕ → List Blk → Seg
-  | _, [] => .nil
-  | u, b :: bs => .cat (blkPSeg u b) (blkPSegs (u + b.lanes) bs)
-
-/-- **The proof's segment**: `'S' ‖ 0⁷`, then the blocks' contributions. -/
-def pSegL : Seg := .cat (.wd (toWord 0x53)) (blkPSegs 6 (blocks pX))
-
-/-- A block the extractor can reassemble: a seed or FS query (not a node's or a leaf's length), or
-an opening whose rows have a leaf length (`leafLens`). -/
-def blkOk : Blk → Bool
-  | .one .seed len | .one .fs len => len != 64 && !decide (len ∈ leafLens)
-  | .one _ _ => false
-  | .opn _ row _ => decide (row ∈ leafLens)
-
 /-! The static facts of the segments per block: the kernel checks `okSeg` block by block
 (`blocks_segs`) instead of evaluating the segments; the depths are bounded for every block list. -/
-
-private theorem okSeg_blkTSeg (u : ℕ) (b : Blk) : okSeg (blkTSeg u b) = okSeg (blkTSeg 0 b) := by
-  cases b <;> simp [blkTSeg, okSeg]
-
-private theorem okSeg_blkPSeg (u : ℕ) (b : Blk) : okSeg (blkPSeg u b) = okSeg (blkPSeg 0 b) := by
-  cases b with
-  | one c len => cases c <;> simp [blkPSeg, okSeg]
-  | opn t row path =>
-    simp only [blkPSeg, okSeg]
-    rw [decide_eq_true (by (clear * - u row; omega) : 4 ≤ u + 5 + row / 8), decide_eq_true (by (clear * - row; omega) : 4 ≤ 5 + row / 8)]
-
-private theorem okSeg_blkTSegs : ∀ (u : ℕ) (bs : List Blk),
-    okSeg (blkTSegs u bs) = bs.all fun b => okSeg (blkTSeg 0 b)
-  | _, [] => rfl
-  | u, b :: bs => by rw [blkTSegs, okSeg, okSeg_blkTSeg, okSeg_blkTSegs _ bs, List.all_cons]
-
-private theorem okSeg_blkPSegs : ∀ (u : ℕ) (bs : List Blk),
-    okSeg (blkPSegs u bs) = bs.all fun b => okSeg (blkPSeg 0 b)
-  | _, [] => rfl
-  | u, b :: bs => by rw [blkPSegs, okSeg, okSeg_blkPSeg, okSeg_blkPSegs _ bs, List.all_cons]
-
-private theorem depthSeg_blkTSegs : ∀ (u : ℕ) (bs : List Blk), depthSeg (blkTSegs u bs) ≤ 2
-  | _, [] => by simp [blkTSegs, depthSeg]
-  | u, b :: bs => by
-    rw [blkTSegs, depthSeg]
-    refine max_le ?_ (depthSeg_blkTSegs _ bs)
-    cases b <;> simp [blkTSeg, depthSeg]
-
-private theorem depthSeg_blkPSegs : ∀ (u : ℕ) (bs : List Blk), depthSeg (blkPSegs u bs) ≤ 2
-  | _, [] => by simp [blkPSegs, depthSeg]
-  | u, b :: bs => by
-    rw [blkPSegs, depthSeg]
-    refine max_le ?_ (depthSeg_blkPSegs _ bs)
-    cases b with
-    | one c len => cases c <;> simp [blkPSeg, depthSeg]
-    | opn t row path => simp [blkPSeg, depthSeg]
-
-private theorem blocks_segs : (blocks pX).all (fun b => blkOk b && okSeg (blkTSeg 0 b) &&
-    okSeg (blkPSeg 0 b)) = true := by
-  rw [blocks, schedule, phases_P20_lit]; decide +kernel
-
-theorem blocks_ok : (blocks pX).all blkOk = true :=
-  List.all_eq_true.mpr fun b hb => by
-    have := List.all_eq_true.mp blocks_segs b hb
-    simp only [Bool.and_eq_true] at this
-    exact this.1.1
 
 /-! ## The trace reads lanes below `T` only -/
 
@@ -1394,21 +1190,5 @@ theorem entAt_congr {W W' : ℕ → Word} {u len : ℕ} (h : ∀ v < u + 5 + len
   have e2 : wsAt W (u + 1 + len / 8) 4 = wsAt W' (u + 1 + len / 8) 4 :=
     List.map_congr_left fun j hj => h _ (by simp at hj; (clear * - hj; omega))
   simp only [entAt, e1, e2]
-
-/-! ## Static facts of the two segments -/
-
-theorem segs_ok : okSeg trSegL = true ∧ depthSeg trSegL ≤ 2 ∧ okSeg pSegL = true ∧
-    depthSeg pSegL ≤ 2 := by
-  have h := List.all_eq_true.mp blocks_segs
-  simp only [Bool.and_eq_true] at h
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · simp only [trSegL, okSeg, okSeg_blkTSegs, Bool.and_eq_true, List.all_eq_true]
-    exact ⟨trivial, trivial, trivial, by decide, fun b hb => (h b hb).1.2⟩
-  · simp only [trSegL, depthSeg]
-    simpa using depthSeg_blkTSegs 6 (blocks pX)
-  · simp only [pSegL, okSeg, okSeg_blkPSegs, Bool.and_eq_true, List.all_eq_true]
-    exact ⟨trivial, fun b hb => (h b hb).2⟩
-  · simp only [pSegL, depthSeg]
-    simpa using depthSeg_blkPSegs 6 (blocks pX)
 
 end Lvm.X

@@ -32,23 +32,20 @@ theorem certificate (terminal : XIR) (ok : TerminalOk terminal)
       (jointPotential Binding.extra (bindingCost Binding.retro)) vk) :
     CertificateR XB.declared6B (submission terminal) := by
   rw [submission_eq]
-  have hc := Machine.computes terminal ok (Machine.outside (legacy terminal))
-  have hsz := Machine.program_size terminal size
-  refine ⟨⟨fun vk => ?_, fun vk => ?_, hc, ?_⟩, ?_⟩
-  · have hεEq : (XB.submissionOfB dispatch (machineExtract terminal) (Machine.machine terminal)).ε =
-        (2 : ℝ≥0)⁻¹ ^ 128 :=
-      submissionOf_ε dispatch (machineExtract terminal) (Machine.machine terminal)
-    rw [hεEq]
-    exact sound (XB.submissionOfB dispatch (machineExtract terminal) (Machine.machine terminal)) rfl rfl
-      (load_budget Binding.small) terminal vk
-      (unifiedLaw Binding.extra Binding.retro_law) (finish vk)
-  · rw [show (XB.submissionOfB dispatch (machineExtract terminal) (Machine.machine terminal)).δ = 0 from submissionOf_δ dispatch (machineExtract terminal) (Machine.machine terminal)]
+  let E := machineExtract terminal
+  let ext := Machine.machine terminal
+  have hε : (XB.submissionOfB dispatch E ext).ε = (2 : ℝ≥0)⁻¹ ^ 128 :=
+    submissionOf_ε dispatch E ext
+  have hδ : (XB.submissionOfB dispatch E ext).δ = 0 := submissionOf_δ dispatch E ext
+  have computes := Machine.computes terminal ok (Machine.outside (legacy terminal))
+  refine ⟨⟨fun vk => ?_, fun vk => ?_, computes, ?_⟩, ?_⟩
+  · rw [hε]
+    exact sound (XB.submissionOfB dispatch E ext) rfl rfl (load_budget Binding.small)
+      terminal vk (unifiedLaw Binding.extra Binding.retro_law) (finish vk)
+  · rw [hδ]
     exact complete dispatch _ rfl rfl rfl vk
-  · refine ⟨by rw [show (XB.submissionOfB dispatch (machineExtract terminal) (Machine.machine terminal)).ε = (2 : ℝ≥0)⁻¹ ^ 128 from
-        submissionOf_ε dispatch (machineExtract terminal) (Machine.machine terminal)]; rfl,
-      by rw [show (XB.submissionOfB dispatch (machineExtract terminal) (Machine.machine terminal)).δ = 0 from
-        submissionOf_δ dispatch (machineExtract terminal) (Machine.machine terminal)]; exact zero_le,
-      show qVlvm ≤ 2 ^ 16 by decide, fun t => ?_, hsz⟩
+  · refine ⟨by rw [hε]; rfl, by rw [hδ]; exact zero_le, show qVlvm ≤ 2 ^ 16 by decide,
+      fun t => ?_, Machine.program_size terminal size⟩
     simp only [XB.submissionOfB, submissionOf, XB.fuel6B, extractorBudget]; omega
   · refine ⟨?_, by simp [XB.submissionOfB, submissionOf, XB.declared6B], le_rfl, fun t => ⟨le_of_eq ?_, ?_⟩⟩
     · simp only [XB.submissionOfB, submissionOf, XB.declared6B]; push_cast; norm_num
@@ -93,12 +90,9 @@ theorem finish_static (r : Sparse.Routing) (t : Nat) :
     unfold XB.halfStrideB
     exact (Nat.add_le_add (Nat.add_le_add bd (Nat.add_le_add (Nat.add_le_add e (le_refl _)) (le_refl _))) (le_refl _)).trans (by decide)
 
-def terminalWords : Nat := 456501
+def terminalWords : Nat := 456437
 
 theorem terminal_size : sizeIR terminal = terminalWords := by decide +kernel
-
-theorem total_size : (Machine.machine terminal).body.size = terminalWords + 560735 := by
-  rw [Machine.program_words,terminal_size]
 
 theorem resources : TerminalOk terminal ∧ sizeIR terminal ≤ 487841 :=
   ⟨(end_resources finishUnary (finish_static Sparse.routing)).1,by rw [terminal_size]; decide⟩
@@ -282,10 +276,7 @@ def Wiring (vk : Digest) (extra : Chain.Extras) : Prop :=
   ∀ {L : Log} {π : Proof} {c : Digest} {a : Packet} {u : Assignment keys},
     V.flagB = true → Packed674.Front.Accepted L vk c π →
     Packet.Paid a L π vk c u extra → ∀ e : Packet.Roots a L, Packet.Openings e extra →
-    ∃ hdr : Header, hdr.vk = vk ∧ c = nodeStmt hdr.A hdr.B ∧
-      parse (packet (data e u)).π = some hdr ∧
-      SigOk vk (traceDigest (packet (data e u)).tr) (packet (data e u)).σ = true ∧
-      (replay decision hdr).runSeq (packet (data e u)).tr = some true
+    ∃ hdr, Checked vk c (data e u) hdr
 
 attribute [local irreducible] keys Table.complete coordinates policies packedPolicies
 theorem terminal_finish (off : Log → Prop) (additional : Log → ℝ≥0)
@@ -295,8 +286,7 @@ theorem terminal_finish (off : Log → Prop) (additional : Log → ℝ≥0)
   have front := Packed674.Front.accepted verify
   obtain ⟨a,e,u,paid,paths,visible⟩ :=
     joint_choice opening cap good clean budget signed term flag guard front
-  obtain ⟨hdr,key,stmt,read,sig,run⟩ := wire flag front paid e paths
-  have ok := checked_of_replay key stmt read sig run
+  obtain ⟨hdr,ok⟩ := wire flag front paid e paths
   exact ⟨output (data e u) hdr,ok.rel,fun dom => recover paid input e paths visible dom ok⟩
 
 theorem certificate_of_wiring (wire : ∀ vk, Wiring vk Binding.extra) :

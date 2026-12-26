@@ -169,24 +169,6 @@ theorem map_horner5 {F F' : Type} [Field F] [Field F'] (φ : F →+* F') (beta :
     φ (horner5 beta t) = horner5 (φ beta) (t.map φ) := by
   simp only [horner5, map_add, map_mul, map_getD]
 
-/-- `C_pow⁻¹` in `FE2`. -/
-def cPowInvFE2 : FE2 := FE2.ofK cPowInvFK
-
-/-- `ρ` (length 6) in `FE2`. -/
-def rhoPowFE2 : List FE2 := rhoPowFK.map FE2.ofK
-
-theorem toE2_cPowInvFE2 : FE2.toE2 cPowInvFE2 = cPowInvF := by
-  show FE2.toE2 (FE2.ofK cPowInvFK) = kF (FK.toBF64 cPowInvFK)
-  rw [FE2.toE2_ofK]
-  rfl
-
-theorem map_rhoPowFE2 : rhoPowFE2.map FE2.toE2 = rhoPowF := by
-  simp only [rhoPowFE2, rhoPowF, List.map_map]
-  refine List.map_congr_left fun x _ => ?_
-  show FE2.toE2 (FE2.ofK x) = kF (FK.toBF64 x)
-  rw [FE2.toE2_ofK]
-  rfl
-
 /-- Generalized fast 5-column tail for arbitrary `Wf : ℕ → FE2`. -/
 def fLayerTailMultiW (Wf : ℕ → FE2) (point : List FE2) (lv : List FE2 × FE2) : VF LClaim :=
   VF.bind (fE2Reads 4) fun b4 =>
@@ -231,21 +213,6 @@ theorem tw_layerTailMultiW (Wf : ℕ → FE2) (WE : ℕ → E2) (hW : ∀ x < 5,
       rw [z6_eq (by omega), batchWF9_outer _ hl', ← coe_tE, map_laneWA9, map_eqKernelAF, map_eqKernelAF,
         List.map_take, List.map_drop]
     exact congrArg₂ (fun v wt => KClaim.mk v [] (point.map FE2.toE2) (linearTransposeF wt)) hv hwt
-
-theorem tw_packRoundsNL (g : ℕ) : ∀ (rs : List FE2) (value : FE2),
-    TwinP (fun r => r.2.length = rs.length) pkD
-      (Lvm6.KPack.packRoundsN g (rs.map FE2.toE2) (FE2.toE2 value)) (fPackRoundsN g rs value)
-  | [], _ => twP_pure rfl rfl
-  | r :: rs, value =>
-    tw_bindG (f := fun msg => e2Sample g >>= fun c => Lvm6.KPack.packRoundsN g (rs.map FE2.toE2)
-        (polyEvalF msg c) >>= fun res => pure (res.1, c :: res.2))
-      (tw_roundPoly 3 value (some r)) fun msg =>
-      tw_bindG (f := fun c => Lvm6.KPack.packRoundsN g (rs.map FE2.toE2) (polyEvalF (msg.map FE2.toE2) c) >>=
-          fun res => pure (res.1, c :: res.2))
-        (tw_e2Sample g) fun c => by
-        try dsimp only
-        rw [← toE2_polyEvalF]
-        exact twP_bind (tw_packRoundsNL g rs _) fun res hres => twP_pure rfl (by simp [hres])
 
 theorem map_chiInvCheck9 {F F' : Type} [Field F] [Field F'] (φ : F →+* F') (W : ℕ → F) (t : List F) :
     φ (chiInvCheck9 W t) = chiInvCheck9 (fun x => φ (W x)) (t.map φ) := by
@@ -681,37 +648,5 @@ def fLayersMitmMultiBF (h : ℕ) (rxm rzy rc : List FE2) : VF SpPairBF :=
 def fSpCaller6MultiBF (h : ℕ) : VF SpPairBF :=
   VF.bind (fGPoint gMitmStartB (h + 14)) fun r =>
   fLayersMitmMultiBF h (r.take (h + 3)) ((r.drop (h + 3)).take 9) (r.drop (h + 12))
-
-private theorem vf_bind_congr' {α β : Type} (m : VF α) {f g : α → VF β} (h : ∀ a, f a = g a) :
-    VF.bind m f = VF.bind m g := by
-  funext π tr; unfold VF.bind; cases m π tr with | none => rfl | some p => exact congrFun (congrFun (h p.1) π) p.2
-
-private theorem vf_bind_assoc' {α β γ : Type} (m : VF α) (f : α → VF β) (g : β → VF γ) :
-    VF.bind (VF.bind m f) g = VF.bind m (fun a => VF.bind (f a) g) := by
-  funext π tr; unfold VF.bind; cases m π tr <;> rfl
-
-private theorem vf_bind_guard' {α β : Type} (b : Bool) (m : VF α) (f : α → VF β) :
-    VF.bind (VF.guard b m) f = VF.guard b (VF.bind m f) := by
-  funext π tr; unfold VF.guard VF.bind; cases b <;> rfl
-
-private theorem vf_bind_pure' {α β : Type} (a : α) (f : α → VF β) :
-    VF.bind (VF.pure a) f = f a := rfl
-
-theorem fSpCaller6MultiBF_bind {α : Type} (h : ℕ) (f : KClaimF × KClaimF → VF α)
-    (g : SpPairBF → VF α) (hfg : ∀ p : SpPairBF, g p = f (p.sp1, p.sp2)) :
-    VF.bind (fSpCaller6MultiBF h) g = VF.bind (fSpCaller6MultiB h) f := by
-  unfold fSpCaller6MultiBF fSpCaller6MultiB fLayersMitmMultiBF fLayersMitmMultiB
-    fMitmTopLayerBF fMitmTopLayerB fMitmTailBBF fMitmTailBB mkMitmTopBF
-  simp only [vf_bind_assoc', vf_bind_guard', vf_bind_pure']
-  refine vf_bind_congr' _ fun r =>
-    vf_bind_congr' _ fun vp =>
-    vf_bind_congr' _ fun lv =>
-    vf_bind_congr' _ fun ab9 => ?_
-  unfold VF.guard
-  split
-  · refine vf_bind_congr' _ fun beta =>
-      vf_bind_congr' _ fun c3 =>
-      vf_bind_congr' _ fun spBot => hfg _
-  · rfl
 
 end Lvm6.VBMulti

@@ -155,7 +155,6 @@ theorem opening_segment {M : MidLvS E2 WtE (2 ^ 22) 8 (2 ^ 20) 5}
           List.getElem?_append_right (by omega), hl5, show 35 + k - 35 = k by omega,
           List.getElem?_append_left (by omega)]; exact b1, b2⟩
 
-
 /-- The correspondence the Fiat–Shamir reduction must supply for the
     very same final state returned by the log walk. -/
 def History (π : Proof) (L : Log) (ns : NS4) (h : List Ev) : Prop :=
@@ -310,7 +309,6 @@ private theorem groups1 {M₀ : Mem} (C₀ : ℕ → ℕ → BF64) {sz : ℕ} (h
     refine ⟨grpOK_of hT hbf (by decide) rfl rfl rfl (by decide) (by decide) (le_trans (by decide) hsz) (by decide)
       (fun j hj ↦ by simp only [lastGroup] at hj; interval_cases j <;> decide +kernel)
       (fun j hj ↦ hL' 0 j (by simp only [lastGroup] at hj ⊢; omega)), trivial⟩
-
 
 private theorem bitsToNat_whir_eq {κ : ℕ} (u : Fin κ → Bool) :
     Lvm6.Subfield32.Whir.bitsToNat u = bitsToNat u := rfl
@@ -619,7 +617,6 @@ theorem descent_sem {I : Array Word} {L : Log} {h : List Ev}
   have hbf : wK (rd (semXIR I (levelX4 22 (first)) sl1).M (columns + str4 0 * (2 * m) + r)) = (Tc0 u r).re := hc
   rw [← hbf, wK, BF64.toBitVec_ofBitVec]
 
-
 end Packed674.Unified.Machine
 end ScopeUnifiedLevels
 
@@ -770,7 +767,6 @@ private theorem pair_sem (I : Array Word) (m0 : ℕ) (hm0 : m0 + 1 < 128) (s : S
   · rw [d2 _ (by simp only [regs, tB6]; omega) (Or.inl (by simp only [stride4] at hr ⊢; omega)), c1 r hr, Nat.one_mul]
   · rw [d1 r hr, Nat.one_mul, c2 _ (by simp only [regs, columns]; omega) (Or.inr (by simp only [tB6, columns, stride4]; omega))]
   · rw [d2 x hx (by simp only [tB6, stride4] at hxo ⊢; omega), c2 x hx (by simp only [tB6, stride4] at hxo ⊢; omega)]
-
 
 theorem node_sem (I : Array Word) (c' h : Digest)
     (hCpTape : (List.range 4).map (fun j => I.getD (18 + j) 0) = packBytes c'.toList)

@@ -44,24 +44,5 @@ private theorem outside (z : Completion []) (s : ∀ l, Finset (Block l []))
   · exact hm.2.2
 
 attribute [local irreducible] three projected
-set_option linter.constructorNameAsVariable false in
-theorem good_completion {L : Log} (h : risk L < 1) :
-    ∃ z : Completion [], (∀ k, ¬ MarkedFamily (iid k (block k z)) ∧
-      ¬ Repeats 16 (iid k (block k z))) ∧
-      ∀ l : Layer, ∀ k : Fin 3, k.val = l.idx → ∀ i : Position k, ∀ v,
-        (l.point i.val).runLog L = some v → (iid k (block k z) i).toNat = v := by
-  refine Exists.elim (risk_good (L := L) h) ?_
-  intro u hu
-  let z := projected [] (Table.complete L u)
-  refine ⟨z,?_,fun l k hk i v => logged_coordinate l k hk L u i v⟩
-  intro k
-  constructor
-  · intro hm
-    exact outside z markedSet (fun e => hu (mem_union_left _ e)) k
-      (mem_filter.mpr ⟨mem_univ _,hm⟩)
-  · intro hr
-    exact outside z repeatedSet (fun e => hu (mem_union_right _ e)) k
-      (mem_filter.mpr ⟨mem_univ _,hr⟩)
-
 end
 end Lvm6.Balanced.PackedTable

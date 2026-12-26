@@ -6,7 +6,6 @@ section BroadPackedBundle0245
 section ScopeLvm6VPhiConsA
 -- Array accumulation used by the direct row check.
 
-
 set_option autoImplicit false
 
 namespace Lvm6.V
@@ -39,9 +38,6 @@ end ScopeLvm6VPhiConsA
 
 section ScopeLvm6VPhiChkQ
 -- New for lvm6 (ST-4, STARTUP2 route (b)): `rowsK`, `phiChk`, `phiChk_ok` — the class table checked against `Q`'s rows.
-
-
-
 
 /-!
 # `phiChk`: an untrusted class table checked against the rows
@@ -96,8 +92,6 @@ section ScopeLvm6VPhiRowsF
 -- New for lvm6 (ST-6, start-up speed): `rowsK`'s fast twin. The row instances over arrays (`rowIs` reads the blocks
 -- and the auxiliary blocks with `List.getD`, once per row source) and the entries by LAY4's bisections
 -- (`Lvm6FLB`: `rowEntsXB`, `auxEntsB`, equal to `FLF`'s searches when the chunk tables are sorted, checked once).
-
-
 
 /-!
 # `rowsK`, fast
@@ -186,7 +180,6 @@ section ScopeLvm6VPhiChkF
 -- New for lvm6 (ST-6, start-up speed): `phiChk`'s fast twin. `findK` builds the slot's candidate list per lookup
 -- and `zpass` folds over `List.range`; here both are loops over the index arrays. With `rowsKF` (`Lvm6VPhiRowsF`),
 -- `phiChkF` is `phiChk` (`phiChkF_eq`), so the guard calls `phiChkF` and its facts are `phiChk`'s.
-
 
 /-!
 # `phiChk`, fast
@@ -299,7 +292,6 @@ section ScopeLvm6VPhiRowsG
 -- New for lvm6 (PHF, start-up speed): `rowsK` without intermediate lists. `rowsKF` builds every row's entry list,
 -- splits it (`splitEnt`), filters `o < 4` and pushes the keys; the row instances come from a list too. Here the keys
 -- are pushed straight from the cells' (word, coefficient) pairs, in loops over the row instances.
-
 
 /-!
 # `rowsK`, fused
@@ -843,7 +835,6 @@ section BroadLvm6VPhiChkG
 -- the entry bounds are folded straight over the table's kinds (`PT.foldG`), the keys of `rowsKG` read from an array
 -- of keys alone.
 
-
 /-!
 # `phiChk`, fused
 
@@ -961,8 +952,6 @@ def CTpl.okBG (k : CTpl) : Bool :=
     k.t0.ents.all (fun e => decide (e.2.2.1 < pa) && decide (e.2.2.2 < pb)) &&
     k.t1.ents.all (fun e => decide (e.2.2.1 < pa) && decide (e.2.2.2 < pb)) &&
     k.t2.ents.all (fun e => decide (e.2.2.1 < pa)) && decide (1 ≤ k.bb)
-
-theorem CTpl.okBG_eq : CTpl.okBG = CTpl.okB := rfl
 
 /-- `PT.okB` on `CTpl.okBG`. -/
 def PT.okBG (P : PT) : Bool :=

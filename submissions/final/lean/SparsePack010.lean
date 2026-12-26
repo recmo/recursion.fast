@@ -278,7 +278,6 @@ open LeanVM.Protocol.EndToEnd.Front LeanVM.Protocol.Whir.Sound Lvm Lvm.E2V Finse
 open Lvm6.Ring Lvm6.Tower32
 open scoped ENNReal
 
-
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
 set_option maxRecDepth 10000
@@ -299,88 +298,6 @@ theorem weight_sum (top : Bool) (claim : KClaim E2) (hs : KBB.ClaimShapeB 12 cla
       (∑ i : Fin (2^21), physicalWeight top claim k (boolPt 21 i) * ofK2 (q i))) =
       actual top claim q :=
   eq_sub_iff_add_eq.mpr (physical_sum top claim hs q low)
-
-noncomputable def frobBundleOf (sp : KClaim E2 × KClaim E2) (o : Evaluation) (μ : E2) (ts : List E2) : FrobBundle32 :=
-  let tK : Fin 32 → E2 := fun k ↦
-    if k.1 = 0 then
-      target false sp.1 + μ * target true sp.2 + (μ * μ) * o.wEval + ∑ j : Fin 31, frobE2 (j.1 + 1) (ts.getD j.1 0)
-    else
-      ts.getD (k.1 - 1) 0
-  ⟨fun k ↦ (fun pt ↦
-    physicalWeight false sp.1 k pt + invFrobE2 k.1 μ * physicalWeight true sp.2 k pt +
-      invFrobE2 k.1 (μ * μ) * planeWeight (2^21) o.ry k pt, tK k)⟩
-
-/-- **Merged Direct-Frobenius end phase (`subTB.bus = [.G 2, .E 31]`)**:
-draws `μ` (`G(2)`), reads 31 conjugate evaluations `t_1..t_31` (`E(31)`), returns `frobBundleOf sp o μ ts`. -/
-noncomputable def frobEndB (sp : KClaim E2 × KClaim E2) (o : Evaluation) : VerifierProgram FrobBundle32 :=
-  e2Sample 2 >>= fun μ ↦
-  e2Reads 31 >>= fun ts ↦
-  pure (frobBundleOf sp o μ ts)
-theorem frobBundleOf_ma (sp : KClaim E2 × KClaim E2) (o : Evaluation) (μ : E2) (ts : List E2) :
-    (frobBundleOf sp o μ ts).Multiaffine 21 := by
-  intro k
-  refine (multiaffine_iff_mle 21 _).mp (IsMA.multiaffine ?_)
-  exact ((physical_ma false sp.1 k).add ((physical_ma true sp.2 k).smul _)).add
-    ((plane_ma (2^21) o.ry k).smul _)
-
-private theorem frobEndB_ma_n (sp : KClaim E2 × KClaim E2) (o : Evaluation) (n : ℕ) :
-    RetAll (fun fb : FrobBundle32 ↦ fb.Multiaffine 21)
-      (e2Sample 2 >>= fun μ ↦ e2Reads n >>= fun ts ↦ pure (frobBundleOf sp o μ ts)) :=
-  RetAll.bind (RetAll.of_forall (fun μ ↦
-    RetAll.bind (RetAll.of_forall (fun ts ↦ frobBundleOf_ma sp o μ ts) (e2Reads n))) (e2Sample 2))
-
-theorem frobEndB_ma (sp : KClaim E2 × KClaim E2) (o : Evaluation) :
-    RetAll (fun fb : FrobBundle32 ↦ fb.Multiaffine 21) (frobEndB sp o) :=
-  frobEndB_ma_n sp o 31
-
-private theorem e2_add_self (a : E2) : a + a = 0 := CharTwo.add_self_eq_zero a
-
-/-- Summing Frobenius conjugates of `frobBundleOf` recovers
-`spBotTrue + μ * spTopTrue + (μ * μ) * wTrue = target false sp.1 + μ * target true sp.2 + (μ * μ) * o.wEval`. -/
-theorem frobBundleOf_holds_imp (sp : KClaim E2 × KClaim E2) (hsp : KBB.SpongeShapeB 12 sp)
-    (o : Evaluation) (μ : E2) (ts : List E2)
-    (q32 : Stack) (hlow : ∀ idx < 2 ^ 21, q32 idx ∈ Lvm6.Subfield32.low)
-    (hfb : (frobBundleOf sp o μ ts).Holds 21 q32) :
-    actual false sp.1 q32 +
-      μ * actual true sp.2 q32 +
-      (μ * μ) * atPoint (2^21) o.ry (bits q32) =
-      target false sp.1 + μ * target true sp.2 + (μ * μ) * o.wEval := by
-  have hsumK : ∀ k : Fin 32,
-      frobE2 k.1 (∑ idx : Fin (2 ^ 21), physicalWeight false sp.1 k (boolPt 21 idx) * ofK2 (q32 idx)) +
-      μ * frobE2 k.1 (∑ idx : Fin (2 ^ 21), physicalWeight true sp.2 k (boolPt 21 idx) * ofK2 (q32 idx)) +
-      (μ * μ) * frobE2 k.1 (∑ idx : Fin (2 ^ 21), planeWeight (2^21) o.ry k (boolPt 21 idx) * ofK2 (q32 idx)) =
-      frobE2 k.1 ((frobBundleOf sp o μ ts).claims k).2 := by
-    intro k
-    have hk := hfb k
-    unfold StackClaim6.Holds frobBundleOf at hk
-    dsimp only at hk
-    have hsplit : ∑ idx : Fin (2 ^ 21),
-        (physicalWeight false sp.1 k (boolPt 21 idx) + invFrobE2 k.1 μ * physicalWeight true sp.2 k (boolPt 21 idx) +
-          invFrobE2 k.1 (μ * μ) * planeWeight (2^21) o.ry k (boolPt 21 idx)) *
-          algebraMap K E2 (q32 idx) =
-        (∑ idx : Fin (2 ^ 21), physicalWeight false sp.1 k (boolPt 21 idx) * ofK2 (q32 idx)) +
-        invFrobE2 k.1 μ * (∑ idx : Fin (2 ^ 21), physicalWeight true sp.2 k (boolPt 21 idx) * ofK2 (q32 idx)) +
-        invFrobE2 k.1 (μ * μ) * (∑ idx : Fin (2 ^ 21), planeWeight (2^21) o.ry k (boolPt 21 idx) * ofK2 (q32 idx)) := by
-      rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun idx _ ↦ by unfold ofK2; ring
-    rw [hsplit] at hk
-    have hfk := congrArg (frobE2 k.1) hk
-    rw [frobE2_add, frobE2_add, frobE2_mul, frobE2_mul, frobE2_invFrobE2, frobE2_invFrobE2] at hfk
-    exact hfk
-  have htot := Finset.sum_congr (s₁ := (univ : Finset (Fin 32))) rfl fun k _ ↦ hsumK k
-  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
-    weight_sum false sp.1 hsp.1 q32 hlow,
-    weight_sum true sp.2 hsp.2 q32 hlow,
-    plane_sum q32 hlow (2^21) o.ry] at htot
-  have hrhs : ∑ k : Fin 32, frobE2 k.1 ((frobBundleOf sp o μ ts).claims k).2 =
-      target false sp.1 + μ * target true sp.2 + (μ * μ) * o.wEval := by
-    rw [Fin.sum_univ_succ]
-    simp only [frobBundleOf, Fin.val_zero, ↓reduceIte, Fin.val_succ,
-      Nat.add_eq_zero_iff, one_ne_zero, and_false, Nat.add_sub_cancel]
-    have h0 : ∀ x : E2, frobE2 0 x = x := fun x ↦ by simp [frobE2]
-    rw [h0, add_assoc, e2_add_self, add_zero]
-  rw [hrhs] at htot
-  exact htot
 
 section FrobSpecB
 
@@ -444,49 +361,7 @@ private theorem frobMu_escape (sp : KClaim E2 × KClaim E2) (o : Evaluation) (st
       fun c ↦ by unfold indE; rw [ite_eq_right fun h ↦ absurd h.2.2 hR]
     simp only [hz, avgE, Finset.sum_const_zero, mul_zero, zero_le]
 
-open Classical in
-/-- **Direct-Frobenius end soundness on subsingleton candidates (`L₀ = 1`, `εS`)**:
-from doom of `spBotTrue = target false sp.1 ∧ spTopTrue = target true sp.2 ∧ wBitTrue = o.wEval ∧ R`
-to doom of `fb.Holds 21 q ∧ R` (`Subfield32.low`-valued candidates). -/
-noncomputable def frobEndSpecB (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1)
-    (sp : KClaim E2 × KClaim E2) (hsp : KBB.SpongeShapeB 12 sp)
-    (o : Evaluation)
-    (stk : β → Stack) (R : β → Prop)
-    (hlow : ∀ q, R q → ∀ idx < 2 ^ 21, stk q idx ∈ Lvm6.Subfield32.low) :
-    Spec (frobEndB sp o)
-      (Doomed C fun q ↦ (actual false sp.1 (stk q) = target false sp.1 ∧
-        actual true sp.2 (stk q) = target true sp.2 ∧
-        atPoint (2^21) o.ry (bits (stk q)) = o.wEval) ∧ R q)
-      (fun fb h ↦ Doomed C (fun q ↦ fb.Holds 21 (stk q) ∧ R q) h) Lvm.ASM.εS 0 0 :=
-  (doomE2SampleSpec (εmax := Lvm.ASM.εS) (T := 0) hst hcard (g := 2)
-    (fun q ↦ (actual false sp.1 (stk q) = target false sp.1 ∧
-      actual true sp.2 (stk q) = target true sp.2 ∧
-      atPoint (2^21) o.ry (bits (stk q)) = o.wEval) ∧ R q)
-    (fun μ q ↦ (actual false sp.1 (stk q) +
-      μ * actual true sp.2 (stk q) +
-      (μ * μ) * atPoint (2^21) o.ry (bits (stk q)) =
-      target false sp.1 + μ * target true sp.2 + (μ * μ) * o.wEval) ∧ R q)
-    (errG 2 2) (frobMu_escape sp o stk R)
-    (by simpa using errG_le_εS (c := 2) (g := 2) (by unfold grpEps epsS; norm_num))).bind' fun μ ↦
-  (e2ReadsSpec (εmax := Lvm.ASM.εS) (T := 0) hst _ zero_le 30).bind' fun ts ↦
-  (Spec.ret (Post := fun fb h ↦ Doomed C (fun q ↦ fb.Holds 21 (stk q) ∧ R q) h)
-    (frobBundleOf sp o μ ts)).mono
-    (fun _ hd ↦ Doomed.mono hd.2 fun q ⟨hfb, hR⟩ ↦
-      ⟨frobBundleOf_holds_imp sp hsp o μ ts (stk q) (hlow q hR) hfb, hR⟩)
-    (fun _ _ h ↦ h) le_rfl le_rfl le_rfl
-
 end FrobSpecB
-
-theorem frobEndB_follows (L : List V.Lev) (sp : KClaim E2 × KClaim E2) (o : Evaluation) :
-    Follows (frobEndB sp o) (opsOf L P17B.subT.bus) := by
-  rw [show P17B.subT.bus = [.G 2] ++ [.E 31] from rfl, opsOf_append]
-  exact QK.FollowsQ.follows (Q := fun _ ↦ True)
-    ((QK.fq_e2Sample L 2 2).bind fun _ _ ↦ (QK.fq_e2Reads L 31).bind_ret fun _ _ ↦ trivial)
-
-theorem frobEndB_noCommit (sp : KClaim E2 × KClaim E2) (o : Evaluation) :
-    Stmt.noCommit (frobEndB sp o) := fun _ _ hr ↦
-  VerifierProgram.NoCommit.reach_commits ((frobEndB_follows (levsB P17B) sp o).noCommit fun ht w hm ↦ by
-    rw [busOpsB] at hm; simp at hm) hr
 
 end Packed674.Unified.Terminal.Batch
 end ScopeUnifiedFrob
@@ -509,35 +384,6 @@ theorem scalar_ma (pub : Nat → K) (o : Evaluation) (v : E2) :
     (scalar pub o v).Multiaffine 21 := by
   unfold scalar
   exact typed_multiaffine o.ry _
-
-theorem recover (sp : KClaim E2 × KClaim E2) (o : Evaluation) (pub : Nat → K)
-    (v : E2) (q : Stack)
-    (bot : actual false sp.1 q = target false sp.1)
-    (top : actual true sp.2 q = target true sp.2)
-    (planes : atPoint (2^21) o.ry (Placement.bits q) = o.wEval)
-    (ty : (scalar pub o v).Holds 21 q) :
-    KBB.SpongeClaimsB 12 25 (Placement.column q) (Placement.output q) sp ∧ atPoint (2^21) o.ry (Placement.view q pub) = v := by
-  unfold actual target at bot top
-  refine ⟨⟨(sub_left_inj.mp bot).symm, (sub_left_inj.mp top).symm⟩, ?_⟩
-  apply (typed_iff q pub o.ry v).mp
-  rw [planes]
-  exact ty
-
-open Classical in
-def batchSpec {β : Type} [Finite β] {C : List Ev → Set β}
-    (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1)
-    (sp : KClaim E2 × KClaim E2) (hs : KBB.SpongeShapeB 12 sp) (o : Evaluation)
-    (pub : Nat → K) (v : E2) (stk : β → Stack) (R : β → Prop)
-    (low : ∀ q, R q → ∀ i < 2^21, stk q i ∈ Subfield32.low) :
-    Spec (frobEndB sp o)
-      (Doomed C fun q => (KBB.SpongeClaimsB 12 25 (Placement.column (stk q)) (Placement.output (stk q)) sp ∧
-        atPoint (2^21) o.ry (Placement.view (stk q) pub) = v) ∧ R q)
-      (fun fb h => Doomed C (fun q => fb.Holds 21 (stk q) ∧
-        (scalar pub o v).Holds 21 (stk q) ∧ R q) h) Lvm.ASM.εS 0 0 :=
-  (frobEndSpecB hst hcard sp hs o stk
-    (fun q => (scalar pub o v).Holds 21 (stk q) ∧ R q) (fun q h => low q h.2)).mono
-    (fun _ hd => Doomed.mono hd fun q ⟨⟨b,t,p⟩,ty,hr⟩ => ⟨recover sp o pub v (stk q) b t p ty,hr⟩)
-    (fun _ _ h => h) le_rfl le_rfl le_rfl
 
 end
 end Packed674.Unified.Terminal.Batch
@@ -633,16 +479,8 @@ def phaseOn (es : List EntT) : VerifierProgram Result :=
     wireSumQ2B z.2 >>= fun w =>
       pure ⟨⟨w.2.1.1, w.2.2⟩, PhB.wireMES es xVars w.1 z.1 w.2.1.1, w.2.1.2⟩
 
-def phase (ly : Lay) := phaseOn (entsE program ly)
-
 def Result.valid (res : Result) (pub : Nat → K) (q : Stack) :=
   res.value = res.coeff * Placement.atPoint (2^21) res.eval.ry (Placement.view q pub)
-
-theorem atPoint_eq (r : List E2) (hr : r.length = yVars) (q : Stack) (pub : Nat → K) :
-    mleYE r (zwE (words q pub)) = Placement.atPoint (2^21) r (Placement.view q pub) := by
-  unfold mleYE Placement.atPoint
-  rw [hr]
-  exact Finset.sum_congr rfl fun y _ => congrArg (eqAtF r y * ·) (kG_ofBF64 _)
 
 def phaseSpecOn (cols : Columns) (bound : ∀ i < 2^yVars, ∀ j ∈ cols i, j < 2^yVars)
     {β : Type} [Finite β] {C : List Ev → Set β}
@@ -670,26 +508,6 @@ def phaseSpecOn (cols : Columns) (bound : ∀ i < 2^yVars, ∀ j ∈ cols i, j <
   rw [hp.1]
   exact h.1
 
-def phaseSpec {β : Type} [Finite β] {C : List Ev → Set β}
-    (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (stk : β → Stack) (R : β → Prop)
-    (ly : Lay) (ok : ly.Ok program) (pub : Nat → K) :
-    Spec (phase ly)
-      (Doomed C fun q => WiringRelE program ly (words (stk q) pub) ∧ R q)
-      (fun res h => res.eval.ry.length = yVars ∧ Doomed C (fun q => res.valid pub (stk q) ∧ R q) h)
-      Lvm6.Ty.εI 0 0 := by
-  have spec := phaseSpecOn (fun i => [i]) (by simp) hst hcard stk R ly ok pub
-  have ident : ∀ es, substitute (fun i => [i]) es = es := by
-    intro es
-    induction es with
-    | nil => rfl
-    | cons e es ih => simp only [substitute,List.flatMap_cons,List.map_singleton,
-        List.singleton_append] at *; rw [ih]
-  have same (q : Stack) : restore (fun i => [i]) (Placement.view q pub) = words q pub := by
-    funext y
-    simp [restore,words]
-  simp only [ident,same] at spec
-  exact spec
-
 end
 end Packed674.Unified.Terminal.Wire
 end ScopeUnifiedTypedPhase
@@ -707,9 +525,6 @@ set_option maxRecDepth 10000
 
 def matrix (x : Hdr) := PhB.AccOkBoth (iBdep x).Ti0.Q (iBdep x).Ti0.lay
     (iBdep x).Ti1.Q (iBdep x).Ti1.lay x.accIn
-
-def good (ly : Lay) (x : Hdr) (s : Stack) :=
-  matrix x ∧ Placement.Sponge s ∧ Ty.WiringRelE program ly (words s (publicWords x))
 
 def scalar (x : Hdr) (o : Wire.Result) : StackClaim6 :=
   if o.coeff = 0 then (fun _ => 0, o.value)
@@ -737,40 +552,8 @@ theorem scalar_sound (x : Hdr) (o : Wire.Result) (s : Stack)
       (by rw [planes]; exact ok)
     rw [hv, mul_div_cancel₀ _ h]
 
-def front (ly : Lay) (x : Hdr) : VerifierProgram StackClaim6 :=
-  SPB.spongeBodyB >>= fun sp =>
-  Wire.phase ly >>= fun o =>
-  PhB.accProgBoth (iBdep x).Ti0.Q (iBdep x).Ti0.lay (iBdep x).Ti1.Q (iBdep x).Ti1.lay x.accIn >>= fun _ =>
-  Batch.frobEndB sp o.eval >>= fun fb =>
-  ProgB.ringPhaseB P17B fb [scalar x o]
-
 def claims (s : Stack) (sp : KClaim E2 × KClaim E2) :=
   KBB.SpongeClaimsB 12 25 (Placement.column s) (Placement.output s) sp
-
-def sponge (ly : Lay) (x : Hdr) (s : Stack) :
-    Spec SPB.spongeBodyB (fun _ => ¬ good ly x s)
-      (fun sp _ => KBB.SpongeShapeB 12 sp ∧ ¬ (claims s sp ∧
-        Ty.WiringRelE program ly (words s (publicWords x)) ∧ matrix x))
-      Params17BS.εIB_enn 0 0 :=
-  (KBB.spongeSpecMulti 12 25 (by decide) (by decide) (by decide)
-    (fun _ => (Set.univ : Set Unit)) (fun _ _ _ => rfl) (fun _ => by simp)
-    (fun _ => Placement.column s) (fun _ => Placement.output s)
-    (fun _ => Ty.WiringRelE program ly (words s (publicWords x)) ∧ matrix x)).some.mono
-    (fun _ hp _ _ ⟨mid,out,t,m⟩ => hp ⟨m,⟨mid,out⟩,t⟩)
-    (fun _ _ hp => ⟨hp.1, hp.2 () (Set.mem_univ _)⟩)
-    Params17BS.eps25_le_εIB le_rfl le_rfl
-
-def typed (ly : Lay) (ok : ly.Ok program) (x : Hdr) (s : Stack) (sp : KClaim E2 × KClaim E2) :
-    Spec (Wire.phase ly)
-      (fun _ => KBB.SpongeShapeB 12 sp ∧ ¬ (claims s sp ∧
-        Ty.WiringRelE program ly (words s (publicWords x)) ∧ matrix x))
-      (fun o _ => ¬ (o.valid (publicWords x) s ∧ claims s sp ∧ matrix x))
-      Params17BS.εIB_enn 0 0 :=
-  (Wire.phaseSpec (C := fun _ => (Set.univ : Set Unit)) (fun _ _ _ => rfl)
-    (fun _ => by simp) (fun _ => s) (fun _ => claims s sp ∧ matrix x) ly ok (publicWords x)).mono
-    (fun _ hp _ _ ⟨t,c,m⟩ => hp.2 ⟨c,t,m⟩)
-    (fun _ _ hp => hp.2 () (Set.mem_univ _))
-    Params17BS.eps25_le_εIB le_rfl le_rfl
 
 end
 end Packed674.Unified.Terminal.Grid

@@ -2584,48 +2584,11 @@ noncomputable def inner4B34Obligations (vk : Digest) :
     rw [hml, hb2] at hMw
     exact ⟨w, hE, hMw⟩
 
-/-- **Concrete, zero-hypothesis, zero-`sorry` `RecursionFast.KS (RecursionFast.Rel (VInner4Acc vk))`
-for ALL 3 modes of `VInner4` at `logCap ≤ 2^96` (`errorCap = 2^-128`, `qV = 1,440`)!** -/
-theorem VInner4_ks_rel_96 (vk : Digest) (hcap : logCap ≤ 2 ^ 96) :
-    KS (RecursionFast.Rel (VInner4Acc vk)) (VInner4Fast (guardGate4 FInner4Concrete) vk)
-      (extInner4Rel vk) errorCap 1440 :=
-  (inner4B34Obligations vk).toKS_96 hcap ε4_le_96
-
-/-- **Concrete, zero-hypothesis, zero-`sorry` `RecursionFast.KS (RecursionFast.Rel (VInner4Acc vk))`
-for ALL 3 modes of `VInner4` at `logCap ≤ 2^120` (`errorCap = 2^-128`, `qV = 1,440`)!** -/
-theorem VInner4_ks_rel_120 (vk : Digest) (hcap : logCap ≤ 2 ^ 120) :
-    KS (RecursionFast.Rel (VInner4Acc vk)) (VInner4Fast (guardGate4 FInner4Concrete) vk)
-      (extInner4Rel vk) errorCap 1440 :=
-  (inner4B34Obligations vk).toKS_120 hcap ε4_le_120
-
-/-- **Concrete, zero-hypothesis, zero-`sorry` `RecursionFast.KS (RecursionFast.Rel (VInner4Acc vk))`
-for ALL 3 modes of `VInner4` at active contract `logCap` (`2^96` or `2^120`, `qVlvm = 16,384`)!** -/
-theorem VInner4_ks_rel (vk : Digest) :
-    KS (RecursionFast.Rel (VInner4Acc vk)) (VInner4Fast (guardGate4 FInner4Concrete) vk)
-      (extInner4Rel vk) errorCap Lvm.T.qVlvm :=
-  (inner4B34Obligations vk).toKS ε4_le_120
-
 end Lvm6.Inner4Ary.Node
 
 namespace Lvm6.Inner4Ary
 
 open RecursionFast
 open Lvm6.Inner4Ary.Rel Lvm6.Inner4Ary.Phases Lvm6.Inner4Ary.Node
-
-/-- **Top-level Milestone B3-4b kernel-verified export (`b3_4b_vinner4_rel_verified`)**:
-bundles concrete, zero-hypothesis, zero-`sorry` `RecursionFast.KS (RecursionFast.Rel (VInner4Acc vk))`
-for ALL 3 modes of `VInner4` (`Leaf4` `b = 0` + Step-2 `Pure4` `b = 1` + Steps-3..15 `Pure4` `b = 2`)
-at BOTH `logCap ≤ 2^96` and `logCap ≤ 2^120` (`qV = 1,440`) as well as active contract `(logCap, qVlvm)`! -/
-theorem b3_4b_vinner4_rel_verified :
-    (∀ vk, logCap ≤ 2 ^ 96 →
-      KS (RecursionFast.Rel (VInner4Acc vk)) (VInner4Fast (guardGate4 FInner4Concrete) vk)
-        (extInner4Rel vk) errorCap 1440) ∧
-    (∀ vk, logCap ≤ 2 ^ 120 →
-      KS (RecursionFast.Rel (VInner4Acc vk)) (VInner4Fast (guardGate4 FInner4Concrete) vk)
-        (extInner4Rel vk) errorCap 1440) ∧
-    (∀ vk,
-      KS (RecursionFast.Rel (VInner4Acc vk)) (VInner4Fast (guardGate4 FInner4Concrete) vk)
-        (extInner4Rel vk) errorCap Lvm.T.qVlvm) :=
-  ⟨VInner4_ks_rel_96, VInner4_ks_rel_120, VInner4_ks_rel⟩
 
 end Lvm6.Inner4Ary
