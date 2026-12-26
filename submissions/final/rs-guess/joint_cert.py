@@ -55,7 +55,7 @@ def emit(data):
     sub=dict(zip(OLD[i],nums,strict=True))
     sub[OLD[i][0]-1]=k-1
     label=f'ShortLayer{i}'
-    print('import ColumnCharges\nimport ColumnSelection\nimport PackedBundle0320\n')
+    print('import ColumnBound\nimport ColumnCharges\nimport ColumnSelection\nimport PackedBundle0320\n')
     print(f'namespace {NS}.{label}')
     print(replace_numbers(template('RS130Width',i).split('variable {A')[0],sub))
     print('end')
@@ -99,6 +99,11 @@ def emit(data):
     src=src.replace('Columns14Bound',label+'Bound').replace('Columns14.',label+'.')
     src=src.replace('open DensePrefix.Columns14 in','open DensePrefix.'+label+' in')
     src=src.replace('list_bound_100068','list_bound').replace('CHARGES','\n'.join(charges))
+    # Keep the sample types syntactically identical in the three bounds.
+    # Comparing different enumerations by reduction can expand millions of sites.
+    src=src.replace(f'abbrev Site := Fin {n}',f'local notation "Site" => Fin {n}')
+    src=src.replace('local instance wordFintype : Fintype Word := Fintype.ofEquiv _ wordEquiv.symm',
+                    'attribute [local instance] Columns14Bound.wordFintype')
     print(src.rstrip())
 
 
