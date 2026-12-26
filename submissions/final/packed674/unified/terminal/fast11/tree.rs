@@ -2,9 +2,9 @@ include!("tree_shared.rs");
 // Keep the full row stride for the fold. Only the L0 query omits zero columns.
 pub(super) fn leaf_bytes(i: usize) -> usize {
     if i == 0 {
-        256 - placement::SUFFIX
+        ROW - SUFFIX
     } else {
-        256
+        ROW
     }
 }
 
@@ -13,10 +13,10 @@ pub fn build(o: &dyn Oracle, i: usize, f: &[E]) -> Tree {
 }
 
 fn build_width(o: &dyn Oracle, i: usize, f: &[E], bytes_per_leaf: usize) -> Tree {
-    assert!(bytes_per_leaf == 256 || (i == 0 && matches!(bytes_per_leaf, 176 | 192)));
+    assert!(bytes_per_leaf == ROW || (i == 0 && matches!(bytes_per_leaf, 176 | 192)));
     // CRT evaluation acts independently on each column. Check the coefficient
     // columns once, before producing any queries, instead of scanning 2 GiB.
-    if bytes_per_leaf < 256 {
+    if bytes_per_leaf < ROW {
         assert!(f.chunks_exact(16).all(|row|
             row[bytes_per_leaf / 16..].iter().all(|x| *x == E::ZERO)));
     }
@@ -68,7 +68,7 @@ fn build_width(o: &dyn Oracle, i: usize, f: &[E], bytes_per_leaf: usize) -> Tree
                     let bytes = row_data(&rows);
                     let count = rows.len() / 32;
                     oracle::batch(o, &mut target[first..first + count], &|j, buf| {
-                        buf.extend_from_slice(&bytes[256 * j..256 * j + bytes_per_leaf]);
+                        buf.extend_from_slice(&bytes[ROW * j..ROW * j + bytes_per_leaf]);
                         header(buf, i, first + j);
                     });
                     recycle.lock().unwrap().push(rows);
@@ -127,7 +127,7 @@ fn build_width(o: &dyn Oracle, i: usize, f: &[E], bytes_per_leaf: usize) -> Tree
                     o.position_rows(
                         &mut dst[b * k..(b + 1) * k],
                         row_data(block),
-                        256,
+                        ROW,
                         0,
                         bytes_per_leaf,
                         tag,
@@ -161,7 +161,7 @@ fn build_width(o: &dyn Oracle, i: usize, f: &[E], bytes_per_leaf: usize) -> Tree
 }
 pub fn choose(o: &dyn Oracle, i: usize, state: Digest) -> (u64, Vec<usize>, Digest) {
     let (nonce, h, asked) = fs6::transcript::least_nonce_t(o, &state, LEVELS[i].query_t);
-    assert!(nonce < 1u64 << compact_wire::NONCES[[7, 14, 20][i]].1);
+    assert!(nonce < 1u64 << QUERY_BITS[i]);
     let (pos, last) = positions(o, i, h);
     let size = path(i, &pos)
         .into_iter()

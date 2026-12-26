@@ -15,160 +15,45 @@
   [tree benchmarks](terminal/compact_l0/bench/), a [standalone proof experiment](terminal/compact_l0/experiment/)
   and [local AVX2 tools](terminal/compact_l0/local_avx2/). The release build uses none of these.
 
-The sections below record earlier layouts and runs alongside the
-[release staging instructions](#release-staging-and-badge-checks).
+## How the pieces fit together
 
-## Handoff
+Steps 1–14 build the recursive proof. Step 15 writes the signed checkpoint.
+Step 16 reads that checkpoint, proves the last leaf and produces the terminal
+proof. The harness builds [the checked-in assembly](../../prover/) and
+[the Lean modules](../../lean/). Rust changes take effect on the runner
+after [rebuilding the terminal](terminal/package.md). The Lean files under
+`packed674/` are development inputs and experiments.
 
-Steps 1–14 use the original recursive prover. Step 15 generates the ordinary
-signed leaf D, encodes the node witness for A = nodeStmt C D, and signs the
-empty verifier trace. In the 15-step local timed stream the accumulated
-child was 258,655 bytes and the leaf was 350,431 bytes. The step-15 proof
-was 609,160 bytes (76,145 words), or 613,952 bytes signed. The signed file
-had SHA-256 `e7c008733457d13bb480c76a1ea3dc367e69c28bd4072ccb38d58fb156f290a6`.
-The original certified badge accepted both children and the checkpoint.
-The extended Lean dispatch also accepted the signed checkpoint under its
-recorded key and rejected it against the step-14 statement.
-The badge rejected a wrong statement and a modified child. The embedded
-accumulated proof matched step 14 byte for byte. There were
-29 signatures and no refusals. The timed requests totaled 3,046.041 local
-seconds. All 15 secure requests matched the timed files byte for byte,
-taking 3,507.492 local seconds. The service replayed all 29 signatures
-with no mismatches or refusals. Step 15 took 171.044 seconds timed and
-199.412 seconds secure. This run ends at the checkpoint on a shared host.
+### Prover and wire format
 
-## Intermediate argument
+1. [The profile](terminal/fast11/profile.rs) sets domain sizes, query counts
+   and nonce bounds. [Domain sampling](terminal/fast11/domain.rs) gives the
+   prover and reader the same points in batches and individually.
+2. [The tree](terminal/fast11/tree.rs) hashes 176 bytes at L0. The fold uses
+   all 256 bytes. [Opening serialization](../tree_shared.rs) writes 256 bytes
+   at L0 and L1, then 240 at L2 where the reader recovers the last field.
+3. [The front](terminal/fast11/front.rs) packs the transcript prefix.
+   [Assembly](terminal/fast11/wire.rs) moves paths after the openings.
+   [Transport](terminal/fast11/compact_wire.rs) stores nonces and path bytes
+   in unused slots. [The reader](../opening.rs) determines the signed
+   opening queries by replaying the logical proof after the signed prefix.
 
-The version tag is `SUniWH02`. The first 952 bytes contain the tag,
-A, B, vk, C, D, the new data root, 45 extension field elements and the
-32-byte parameter identifier. The transcript absorbs this entire header.
-Only membership in the ordered pair depends on the requested statement.
+### Verifier and certificate
 
-The data tree and signed-child relation occupy opposite halves of a
-22-variable stack. Each initial row carries 96 tree words followed by
-98 node words. The first fold takes eight variables. Two ring-switch
-reductions feed one batch and one opening. The second level takes five
-variables. The query counts are 27 and 20.
+Start at [Solution](../../lean/Solution.lean) and follow `certificate_of_wiring`
+in [UnifiedCertificate](../../lean/UnifiedCertificate.lean).
+[TerminalWiring](../../lean/TerminalWiring.lean) supplies the final argument
+that the extracted packet satisfies the child checks.
 
-The checked schedule has 166,408 proof bytes and 1,585 queries. Trace
-encoding costs 278,999 bytes, or 2,052 padded Keccak blocks including the
-trace tag. The synthetic walk checks lengths and order with a constant oracle.
-It must fail the arithmetic decision. These numbers describe the intermediate
-format. No final BEEP proof size follows from them.
+| Change | Lean entry points |
+|---|---|
+| Front, row layout or transport | [SparseVerifier](../../lean/SparseVerifier.lean) restores and checks the logical proof. [CheckCompact](terminal/CheckCompact.lean) compares it with Rust fixtures. |
+| Proof tags | [UnifiedDispatch](../../lean/UnifiedDispatch.lean) handles byte 7 equal to 50. [JointDispatch](../../lean/JointDispatch.lean) handles 49, then falls back to the sparse verifier for 2 and 3. |
+| Recursive acceptance | `preserve_signed` in [JointDispatch](../../lean/JointDispatch.lean) lifts agreement on accepted traces through witness-encoded children. Each extension proves its own `dispatch_eq`. |
+| Log extraction and error bounds | [UnifiedSimulation](../../lean/UnifiedSimulation.lean) recovers the witness. [UnifiedSecurity](../../lean/UnifiedSecurity.lean) combines the cases and bounds the verifier queries. |
 
-## Terminal cost prototype
-
-`MeasureCircuit.lean` builds loop programs and counts expanded rows and
-written base-field cells. The unified opening uses the 98 node lanes and
-96 tree lanes, merges both folds with the eighth challenge, and evaluates
-the batched weights at the same point. The link table has 1,192 entries.
-Padding to 2,048 entries used 64,866 cells for links. Direct checks of
-the fixed length and four digest words use 27,818 cells including the
-Merkle links. `Packed674.Unified.directTable_spec` proves the entry property
-used by the existing link proof.
-
-| Component | Expanded rows | Written cells |
-| --- | ---: | ---: |
-| Tree, sponge and typed reductions | 135,049 | 134,831 |
-| Direct links | 35,793 | 27,818 |
-| Signature walk and precomputation | 27,511 | 19,906 |
-| Shared opening and batching | 112,111 | 110,769 |
-| Prototype total | 310,464 | 293,324 |
-| Earlier tree and node programs together | 427,372 | 397,441 |
-
-The baseline includes its header checks. The prototype still borrows
-public and accumulator cell addresses for counting. It omits final header
-wiring, statement checks, bit planes, matrix evaluation and page alignment.
-These counts cannot establish a full circuit saving or a verifier time.
-
-With 2,560 padded rows, 2,052 trace blocks and 597 signature words, dense
-storage takes 584,805 words at four states or 712,805 at six. Four states
-already exceed the 20-bit layout by 60,517 words. Three states leave only
-3,483 words before the omitted costs. Use the 21-bit layout for the first
-working proof. Revisit smaller stacks after measuring the complete layout.
-
-## Extraction
-
-`UnifiedCombined.lean` proves bounded execution on the contract domain for
-a terminal satisfying `TerminalOk`. The mathematical extractor on that
-domain is the denotation of the machine. The combined extractor
-in `UnifiedCertificate.lean` handles out-of-domain inputs by recovering
-the verification key from the proof header. `UnifiedFallback.lean` proves
-the remaining dispatch cases and uses the real-log recovery theorem for
-the unified argument. The private signed trace is used only for child
-acceptance.
-
-`UnifiedOuter.lean` instantiates the decoder and reduces the certificate
-to `Wiring`. [TerminalWiring.lean](TerminalWiring.lean) connects the
-single replay and signature check to the extracted child pair. The
-6,208-byte front shortens the terminal decoder by 116 statements compared
-with the 6,224-byte development layout. The kernel recomputes the count
-in each layout.
-
-| Machine component | Compiled statements |
-| --- | ---: |
-| Shared intermediate decoder including both projections | 125,742 |
-| All inner decoders and guards | 560,651 |
-| Common dispatch, initialization and witness-sending code | 84 |
-| Terminal decoder and duplicated output | 454,013 |
-| Complete extractor | 1,014,748 |
-| Unused program allowance | 33,828 |
-
-The standalone decoder has a proved affine upper bound of
-242,148,429,141,830 + 2,548 times the tape length, before the dispatch
-guard. The larger projection reserves 524,290 output words. The outer
-node needs 112,559 words for two copies of the signed argument and the
-node header at the checked lengths.
-
-## Targeted checks
-
-Run in the repository Nix shell. Set `run` to an existing certified joint
-run with its dependency tree, `stream` to the 15-step stream directory,
-and `oracle` to the built oracle executable. The native tests also require
-the staged packed sources described by the parent package.
-
-```bash
-u=submissions/final/packed674/unified
-python3 -B "$u/layout.py"
-python3 -B "$u/package.py" "$run" .lake/674work/unified/partial --partial
-bash "$u/test-checkpoint.sh" "$stream"
-bash "$u/check-lean.sh" "$run" .lake/674work/unified/clean "$stream"
-python3 -B "$u/checkpoint.py" "$run" "$oracle" "$stream" \
-    --loader "$(gcc -print-file-name=ld-linux-x86-64.so.2)"
-```
-
-The step-15 build stops at the handoff. The release build below continues
-through the combined prover and terminal circuit.
-
-## Local test of the signed intermediate argument
-
-In the repository development shell, set `PACKED674_STAGE` to the packed
-release build and `oracle` to the built rf-oracle executable. Choose a
-fresh output directory. The following test moves the checkpoint to step
-four to shorten iteration. The last request uses a separate development
-executable and outputs J. A final submission must instead return BEEP for F.
-
-```bash
-p=submissions/final/packed674
-u=$p/unified
-out=$PWD/.lake/674work/test-signed
-bash "$u/build.sh" "$out/checkpoint" 4
-bash "$u/build-driver.sh" "$out/driver"
-python3 -B "$p/integrated/replay.py" "$out/checkpoint/prover" "$oracle" \
-  "$out/stream" --steps 5 --seed unified5 --timeout 3600 \
-  --request-lock /tmp/rf674-native.lock \
-  --intermediate-driver "$out/driver/target/release/unified_service"
-```
-
-The timed test produced a 450,199-byte signed file with a 166,408-byte
-argument and 1,585 queries. The last request took 45.299 local seconds
-and used one signature, bringing the stream to eight signatures with zero
-refusals. Secure replay reproduced all five files and eight signatures,
-including the 61.628-second final intermediate request. Total request time
-was 753.177 seconds timed and 782.419 seconds secure. These figures
-exclude terminal compression. Run `CheckSigned.lean`
-with the stream directory as its argument and the same Lean search path as
-`check-lean.sh` to check both projections and rejection of F.
+[Earlier experiments](Development.md) cover the checkpoint, intermediate
+argument and historical timings.
 
 ## Release staging and badge checks
 

@@ -267,7 +267,7 @@ open Lvm6.Inner4Ary.Whir4Ext (fLeaf4Concrete fPure4Concrete μI_inner4 μI_inner
 open Lvm6.Inner4Ary.Node (FInner4Concrete VInner4Acc ksRegAffInner4B inner4B34Obligations)
 open Lvm6.Inner4Ary.XDesc (decInner4 decInner4_sem)
 open scoped NNReal ENNReal
-private theorem extract_getBang_lt {π : ByteArray} {n i : ℕ} (hi : i < n) (hn : n ≤ π.size) :
+theorem extract_getBang_lt {π : ByteArray} {n i : ℕ} (hi : i < n) (hn : n ≤ π.size) :
     (π.extract 0 n).get! i = π.data.getD i 0 := by
   have h1 : (π.extract 0 n).size = n := by simp [ByteArray.size_extract, hn]
   have h2 : i < (π.extract 0 n).data.size := by change i < (π.extract 0 n).size; omega
@@ -277,10 +277,10 @@ private theorem extract_getBang_lt {π : ByteArray} {n i : ℕ} (hi : i < n) (hn
     Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h3, Option.getD_some]
   simp
 
-private theorem isS_and_not_isB_of_hdrOkWith4 {vk c : Digest} {π : Proof}
+private theorem inner_header {vk c : Digest} {π : Proof}
     (hsz : modeHdrLen4 π ≤ π.size)
     (hhdr : hdrOkWith4 leafStmt nodeStmt (2 ^ 17) vk c (π.extract 0 (modeHdrLen4 π)) = true) :
-    isS π = true ∧ Lvm6.Cert.isB π = false := by
+    isS π = true ∧ π.data.getD 7 0 = 2 := by
   have h8 : 8 ≤ modeHdrLen4 π := by unfold modeHdrLen4 hdrLen4; split_ifs <;> decide
   unfold hdrOkWith4 at hhdr
   simp only [Bool.and_eq_true, List.all_eq_true, List.mem_range, beq_iff_eq] at hhdr
@@ -293,7 +293,7 @@ private theorem isS_and_not_isB_of_hdrOkWith4 {vk c : Digest} {π : Proof}
     rwa [extract_getBang_lt (by omega) hsz] at this
   constructor
   · simp [isS, h0, magicInner4, sByte]
-  · simp [Lvm6.Cert.isB, h7, magicInner4]
+  · simp [h7, magicInner4]
 
 private theorem vInner4_runSeq_accept_hdr {F : ByteArray → List NV4 → Bool} {vk c : Digest}
     {π : Proof} {tr : Trace} (h : (VInner4Fast F vk c π).runSeq tr = some true) :
@@ -314,6 +314,16 @@ private theorem vInner4_runSeq_accept_hdr {F : ByteArray → List NV4 → Bool} 
       · rw [hhdr] at h; simp only [Bool.not_false, ↓reduceIte] at h; exact absurd h hretF
       · exact ⟨Nat.le_of_not_lt hsz, rfl⟩
 
+/-- The sparse verifier accepts only the inner and packed wire formats. -/
+theorem sparse_tags {vk c : Digest} {π : Proof} {tr : Trace}
+    (ok : (sparseV vk c π).runSeq tr = some true) :
+    π.data.getD 7 0 = 2 ∨ π.data.getD 7 0 = 3 := by
+  cases hb : Lvm6.Cert.isB π
+  · rw [sparse_unchanged vk c π hb, VScFinal_notB vk c π hb] at ok
+    obtain ⟨sz, hdr⟩ := vInner4_runSeq_accept_hdr ok
+    exact .inl (inner_header sz hdr).2
+  · exact .inr (by simpa [Lvm6.Cert.isB] using hb)
+
 /-- Every child proof accepted by `VInner4Acc vk` has magic `'S'`/`0x02`, hence is accepted by `accV sparseV vk`! -/
 theorem accV_sparse_of_VInner4Acc (vk c : Digest) (p : Signed)
     (h : VInner4Acc vk c p = true) : accV sparseV vk c p = true := by
@@ -322,7 +332,8 @@ theorem accV_sparse_of_VInner4Acc (vk c : Digest) (p : Signed)
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
     exact h.2
   obtain ⟨hsz, hhdr⟩ := vInner4_runSeq_accept_hdr hseq
-  obtain ⟨hS, hNotB⟩ := isS_and_not_isB_of_hdrOkWith4 hsz hhdr
+  obtain ⟨hS, hTag⟩ := inner_header hsz hhdr
+  have hNotB : Lvm6.Cert.isB p.π = false := by simp [Lvm6.Cert.isB, hTag]
   unfold accV
   have hVeq : Vwith sparseV vk c p.π = VInner4Fast (guardGate4 FInner4Concrete) vk c p.π := by
     rw [V_S sparseV vk c p.π hS, sparse_unchanged vk c p.π hNotB, VScFinal_notB vk c p.π hNotB]

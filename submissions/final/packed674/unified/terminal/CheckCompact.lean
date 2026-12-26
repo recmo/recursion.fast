@@ -1,4 +1,4 @@
-import SparsePack024
+import SparseVerifier
 open Packed674.Machine Packed674.Machine.Chain Lvm6.CompactB
 open Packed674.Front
 
