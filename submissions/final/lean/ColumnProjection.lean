@@ -202,8 +202,8 @@ set_option maxHeartbeats 850000
 /-- Each logical tile consists of four pages. The low eight limb bits
 remain independent of the tile permutation. -/
 def routedPages (ws : List FE2) (poly : Array FE2) (k : Nat) : Array FE2 :=
-  let ls := cacheEq ((ws.take 4).map (twist k))
-  let top := cacheEq ((ws.drop 10).map (twist k))
+  let ls := (Packed674.Unified.Terminal.Grid.Tables.eqTable ((ws.take 4).map (twist k))).read
+  let top := (Packed674.Unified.Terminal.Grid.Tables.eqTable ((ws.drop 10).map (twist k))).read
   let vals := poly.map (twist k)
   Array.ofFn fun j : Fin 8192 =>
     match forward (j.val / 4) with
@@ -347,7 +347,7 @@ theorem page_at (ws : List FE2) (p : Array FE2) (k : Fin 4)
     have hl : SparsePages.rank (i/1024/8) < 169 := by rw [show i/1024/8=i/8192 by omega]; exact h
     simp only [ite_eq_left hl,Option.any_eq_true,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at v
     obtain ⟨t,ht,_,_⟩ := v
-    simp only [ht,cacheEq_eq,eqAtFB_eq,FE2.fe2_mul_eq,toE2_eqAtF,← kernel_eq,kernel_twist,
+    simp only [ht,Tables.eqTable_eq,cacheEq_eq,eqAtFB_eq,FE2.fe2_mul_eq,toE2_eqAtF,← kernel_eq,kernel_twist,
       tailWeight,target,Option.getD_some,show (i%1024+1024*t)/256%4=i/256%4 by omega,
       show (i%1024+1024*t)/1024=t by omega,map_mul]
     rw [Array.getD_eq_getD_getElem?,Array.getElem?_map,Array.getD_eq_getD_getElem?]
@@ -474,15 +474,30 @@ open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Tower32 Lvm6.Subfield32.Fast Fin
 open Packed674.Unified.Terminal Packed674.Unified.Terminal.Grid Tables Placement
 open private Packed674.Unified.Terminal.Grid.Tables.lanes_eq from SparsePack023
 set_option autoImplicit false
-set_option maxHeartbeats 160000
+set_option maxHeartbeats 600000
 set_option maxRecDepth 8192
+
+/-- The state gather uses the same twenty weights at all 150 offsets.
+Return a record so Lean constructs them once before entering the lane loop. -/
+def gather14 (r lo : List FE2) (ctx : DotContext) (rows : Array GatherFactor) :
+    Tables.Built Pages :=
+  let low := lowPair id 7 r lo
+  let tail := m2B (repeated r) (ctx.low 127)
+  let weights := prepareGather 20 (eqTable (r.drop 7)).read
+  ⟨fun l => if l < 150 then
+    m2B low (dotGFArr weights rows 0 (20*l) 20) + m2B tail (ctx.page (20*l+19))
+  else stateRuns r lo ctx l⟩
+
+theorem gather14_eq (r lo : List FE2) (ctx : DotContext) (rows : Array GatherFactor) :
+    (gather14 r lo ctx rows).read = stateGather r lo ctx rows := by
+  simp only [gather14,eqTable_eq,stateGather]
 
 /-- A shortened tile permutation need not have the 128-page periodicity of
 the original layout. Use the general state gather with the cached carry rows. -/
 def endpoint14 (col : LaneRow) (top : Bool) (r lo : List FE2) (ctx : DotContext)
     (rows : Array GatherFactor) (pads : Nat → Nat → FE2) (d : Carry.Shared) :=
   let g := Tables.compact ctx
-  let state := stateGather r lo.tail ctx rows
+  let state := (gather14 r lo.tail ctx rows).read
   Tables.lanes col lo state (if top then none else
     some ((Carry.build d r lo.tail ctx g.digits).get g pads))
 
@@ -491,7 +506,7 @@ theorem endpoint14_eq (col : LaneRow) (top : Bool) (c : KClaimF) (k : Fin 32)
     endpoint14 col top (coeffRow c k) lo ctx (prepPages ctx).rows
       (padRows ctx).read (Carry.shared ctx) = physicalPages col.read top c k (prepPages ctx) lo := by
   have he (r : List FE2) : inputPages r (Tables.compact ctx) = inputPages r (prepPages ctx) := rfl
-  cases top <;> simp only [endpoint14,Tables.input_eq _ _ _ hl,he,Packed674.Unified.Terminal.Grid.Tables.lanes_eq,physicalPages,scaleRuns] <;> rfl
+  cases top <;> simp only [endpoint14,gather14_eq,Tables.input_eq _ _ _ hl,he,Packed674.Unified.Terminal.Grid.Tables.lanes_eq,physicalPages,scaleRuns] <;> rfl
 
 def cachedPages (r : Packed674.Compact.Result) (cols : LaneColumns)
     (lo : List FE2) (p : Array FE2) : FE2 :=
@@ -522,16 +537,45 @@ theorem cachedPages_eq (r : Packed674.Compact.Result) (cols : LaneColumns)
   simp only [he]
   rfl
 
+open private Packed674.Unified.Terminal.Grid.Tables.Carry.planeDot_eq
+  Packed674.Unified.Terminal.Grid.Tables.orbitPair from SparsePack023
+
+/-- Cache the 32 conjugates once across all four tower components.
+Only the general page contraction depends on the shortened placement. -/
+def tablePages (r : Packed674.Compact.Result) (t : Tables.Ready)
+    (lo : List FE2) (p : Array FE2) : FE2 :=
+  let ctx : DotContext := ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩
+  let rows := prepareGather 3000 ctx.page
+  let pads := (padRows ctx).read
+  let d := Carry.shared ctx
+  (∑ k : Fin 32,
+    let term := t.rows[k.val]'(by rw [t.size]; exact k.isLt)
+    let x := term.2
+    let plane := m2B (m2B (digitPair 8 x.planePoint lo) x.fixed)
+      (dotGFArr x.weights d.plane 0 0 64)
+    term.1 * (endpoint14 x.cols.1 false x.bottom.point lo ctx rows pads d +
+      x.a * endpoint14 x.cols.2 true x.top.point lo ctx rows pads d + x.c * plane)) +
+    Tables.scalar r.wire ctx lo
+
+theorem tablePages_eq (r : Packed674.Compact.Result) (cols : LaneColumns)
+    (lo : List FE2) (p : Array FE2) :
+    tablePages r (Tables.cachedBuild r.sp r.wire r.μ r.state.weights cols) lo p =
+      cachedPages r cols lo p := by
+  simp only [tablePages,Tables.cachedBuild_eq,Tables.build,Array.getElem_ofFn,
+    Tables.makePart,Tables.endpoint,Packed674.Unified.Terminal.Grid.Tables.Carry.planeDot_eq,digitPair_eq,Packed674.Unified.Terminal.Grid.Tables.orbitPair,
+    cachedPages,planePages]
+
 def cachedProject (r : Packed674.Compact.Result) (eq : Equation) : FE2 :=
   let ws := eq.alphas.toList
   let cols := lookupBank (materializeBank r.sp)
+  let ready := Tables.cachedBuild r.sp r.wire r.μ r.state.weights cols
   BEEP.sumFour (fun k => twist ((4-k)%4)
-    (cachedPages r cols ((lowPoint ws).map (twist k)) (routedPages ws eq.poly k)))
+    (tablePages r ready ((lowPoint ws).map (twist k)) (routedPages ws eq.poly k)))
     eq.lambda dualCoordinates.2.2
 
 theorem cachedProject_eq (r : Packed674.Compact.Result) (eq : Equation) :
     cachedProject r eq = fastProject r eq := by
-  simp only [cachedProject,cachedPages_eq _ _ (lookupBank_eq r.sp),fastProject,lowPoint]
+  simp only [cachedProject,tablePages_eq,cachedPages_eq _ _ (lookupBank_eq r.sp),fastProject,lowPoint]
 
 end Packed674.Columns14
 
