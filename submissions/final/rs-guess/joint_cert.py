@@ -699,6 +699,85 @@ end Packed674.Columns14.Tagged
 '''
     (out/'JointPipeline.lean').write_text(src)
 
+    # Index, path, probe, and row decoder correctness for the trial heap.
+    src='''import JointPipeline
+import Batteries.Tactic.OpenPrivate
+open private Packed674.Layer.mchgHdr5Parts_toQ_append from PackedIndexKeys
+namespace Packed674.JointBinding
+open RecursionFast
+'''
+    src+=part(301,'theorem Linked.positive','end Packed674.Layer')
+    src+='''
+end Packed674.JointBinding
+namespace Packed674.Layer
+open RecursionFast Lvm.X Lvm.Bip Multiproof.TruncatedMerkle Lvm6.Params17BS
+open Lvm.FS (Bytes toQ)
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 15000
+variable {c : Digest} {π : Proof} {L : Log}
+'''
+    src+=part(301,'theorem merkleSize (l','def sortLeaf')
+    src+=part(301,'theorem leaf_range (l','def width (l')
+    src+=part(301,'theorem sibling_width','theorem Linked.positive')
+    src+=part(301,'def Opened (l','end Packed674.Layer')
+    src+=clip('PackedIndexKeys','theorem node_range','end Packed674.Layer')
+    for label in ['theorem tape_answer','theorem lookup_present','theorem key_match','def Competing','theorem address_sem','theorem seek_exact','theorem fetch_exact']:
+        src+=part(303,label,'end Packed674.Layer')
+    src+=part(318,'def Clear (l','theorem frozen_entry')
+    src+=part(318,'theorem inner_tag','theorem child_log')
+    src+=part(318,'theorem node_raw','end Packed674.Layer')
+    src+=part(318,'theorem walk_sem {c : Digest}','end Packed674.Layer')
+    src+=part(318,'theorem leaf_tag','variable {c : Digest}')
+    src+=part(318,'theorem path_sem (l : Layer)','end Packed674.Layer')
+    src+=part(320,'structure Reads (l : Layer)','theorem path_split')
+    src+=part(320,'theorem read_row_sem {c','end Packed674.Layer')
+    src+='''open Lvm6 Lvm6.Balanced
+open Lvm6.Balanced.Rows (cursor)
+'''
+    src+=part(331,'theorem prepare_sem (l : Layer)','end Packed674.Layer')
+    src+=part(331,'theorem prepared (l : Layer)','def routedRead')
+    src+=part(331,'theorem routed_sem (l : Layer)','theorem path_frame')
+    src+=part(331,'structure BatchInput','structure BatchState')
+    src+=part(331,'variable {l : Layer} {k : Fin 3} {r : Reader','-- Keep the separator')
+    src+=part(331,'theorem batch_decode','end Packed674.Layer')
+    src+=part(318,'def Missing (l : Layer)','theorem fetch_zero')
+    src+=part(320,'def Matches (l : Layer)','end Packed674.Layer')
+    src+=part(320,'def prefixWalk (l : Layer)','end Packed674.Layer')
+    src+=part(320,'theorem path_split (l : Layer)','attribute [local irreducible] path copyRow')
+    src+='''
+end Packed674.Layer
+namespace Packed674.Machine
+open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
+open Lvm6.Balanced RowFold Adaptive.DensePruning LeanVM.Parameters Polynomial Layer
+open Lvm6.Balanced.Rows (cursor)
+open scoped Classical
+set_option autoImplicit false
+set_option maxHeartbeats 1500000
+set_option maxRecDepth 15000
+variable {c : Digest} {π : Proof} {L : Log} {k : Fin 3} {r : Reader c π L} {root : Digest} {M N : Mem} {cs : Array (FE2 × FE2)} {P : E2[X]}
+'''
+    src+=part(333,'theorem locate_reads','theorem logical_sem')
+    src+=part(333,'theorem prefix_sem (k : Fin 3)','end Packed674.Machine')
+    src+=part(333,'noncomputable def accepts (visible','end Packed674.Machine')
+    src=src.replace('Position k','Columns14.JointDomain.Position k').replace('DomainLog.','JointScan.').replace('2^23','2^24')
+    for fn in ['coordinate','addresses','coord_sem','ProbeOk']:
+        src=src.replace('Rows.'+fn, 'TrialRows.'+fn)
+    src=src.replace('exact mchgHdr5Parts_toQ_append','exact Packed674.Layer.mchgHdr5Parts_toQ_append')
+    src=src.replace('8388608','16777216').replace('l.Linked','JointBinding.Linked l').replace('    Linked l root L (l.leaf','    JointBinding.Linked l root L (l.leaf')
+    for a,b in [('count','sites'),('height','depth'),('leaf','leaf'),('deep','deep'),('width','width'),('header','header'),('pair','pair')]:
+        src=src.replace('l.'+a+' ', '(Columns14.Trial.'+b+' l) ') if a in ('count','height','deep') else src
+        src=re.sub(r'\bl\.'+a+r'\b', '(Columns14.Trial.'+b+' l)',src)
+        src=re.sub(r'(?<![.\w])'+a+r'\b','Columns14.Trial.'+b,src)
+    src=src.replace('nodeTag','trialTag')
+    names='merkleSize leaf_range sibling_width Opened node_range index_parts index_keys leaf_depth tape_answer tape_keys lookup_present key_match Competing lookup_exact address_sem seek_exact fetch_exact Clear inner_tag node_raw node_step walk_sem leaf_tag path_sem path walk Reads reads_of_opened read_row_sem readRow walk_static path_static prepare_sem prepared routed_sem prepare prepare_static route_sem route routedRead BatchInput batch_step batch_sem batch_decode batch routed_static Missing fetch_missing Matches matching_size keyMatch firstKey matches_iff firstKey_hit firstKey_miss seek_match fetch_split prefixWalk prefixRow walk_split path_split locate_reads locate locate_static prefix_sem probePrefix prefix_static accepts Coverage scan_point probe_ok probe probe_static'.split()
+    src=re.sub(r'\b('+'|'.join(names)+r')\b',lambda m:'trial_'+m[0],src)
+    src+='''end Packed674.Machine
+#print axioms Packed674.Layer.trial_path_sem
+#print axioms Packed674.Layer.trial_batch_decode
+#print axioms Packed674.Machine.trial_probe_ok
+'''
+    (out/'JointPath.lean').write_text(src)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)

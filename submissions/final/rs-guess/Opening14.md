@@ -534,3 +534,7 @@ ragged trees. The checked terminal size is 471,234 statements, and
 program, 16,607 below the cap. `Tagged.trial_computes` proves execution
 within `XB.fuel6B`. The decoder's correctness on accepted logs remains
 a distinct obligation.
+
+Build `JointPath` after `JointPipeline`. It proves the path split for
+present and absent rows, probe correctness given coverage and tables,
+and batch decoding given selected rows with at most four mismatches.
