@@ -7,8 +7,8 @@ bridge in `PackedBundle0320` and the imports' coverage obligations in
 `PackedBands`. The draw threshold, opening allowance and native verifier
 parameters are separate schedule edits.
 
-The argument adapts the 132,000-agreement profile of the local
-`submissions/final/rs-guess` development. `RSGuess` reuses the rank
+This staging pass installs the 132,000-agreement profile.
+`RSGuess` reuses the rank
 process through `PackedMixture`. `RSOccupancy` bounds the expected
 score for guessing a pair of labels, including the penalty for exactly
 three matches. `RSDual` combines the pair score with the original star
@@ -55,9 +55,7 @@ This reduces the amount of arithmetic normalized in a single kernel call.
 
 The estimates below refer to the earlier grid. The [updated width proof](../rs130/README.md) supersedes this estimate and includes isolated replay measurements.
 
-The width-sensitive profile in the separate `rs-guess` development is an
-experimental alternative. The staging pass here still installs 132,000.
-The smaller agreement count keeps the same domain, degree and 65-bit
+The 130,000-agreement profile keeps the same domain, degree and 65-bit
 list bound. It changes how the marked-family proof obtains a witness.
 
 For layer 0, apply `width_witness_of_marks` directly to

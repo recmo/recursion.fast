@@ -7,8 +7,8 @@ modules. Use only one first-layer staging pass per tree. The independent
 The first-layer draw threshold, the opening allowance of 130,000 + 658
 + 20 and the corresponding native schedule are separate edits.
 
-The supporting modules adapt the exact-binomial version of the local
-`rs-guess` development to the submission's `PackedMixture` library.
+The supporting modules use the submission's `PackedMixture` library
+to prove the width-sensitive bound with exact binomial probabilities.
 `MarkedWidth.lean.inc` installs the bridge directly in the marked-family
 section of `PackedBundle0320`. It reuses `MarkedFamily.shared` and the
 actual embedding and word cardinality. The existing pruning argument

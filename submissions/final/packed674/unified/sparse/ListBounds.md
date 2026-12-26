@@ -1,6 +1,6 @@
 # Using the tighter L0 list bound
 
-The original three Lean bounds and the later width-sensitive bound from the master worktree's `submissions/final/rs-guess` apply to 8,388,608 random coordinates and degree at most 32,773. All four cover the required tuple widths on a common injective support. They change the agreement threshold or the list cap. The extra 658 positions come from the Merkle collision allowance and do not scale with the list cap. The other 20 positions also remain charged.
+The four L0 bounds compared below include the [132,000-agreement proof](rs/README.md) and the [width-sensitive 130,000-agreement proof](rs130/README.md). All four apply to 8,388,608 random coordinates and degree at most 32,773. They cover the required tuple widths on a common injective support. They change the agreement threshold or the list cap. The extra 658 positions come from the Merkle collision allowance and do not scale with the list cap. The other 20 positions also remain charged.
 
 ## First eligible and adaptive search
 

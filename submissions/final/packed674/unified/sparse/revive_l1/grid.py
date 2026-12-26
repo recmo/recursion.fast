@@ -1,8 +1,7 @@
 """Generate a Guess.Cover for one packed layer from its existing trial tuples.
 
-Adapted from the rs-guess fit, check and generate scripts. The LP is only a
-source of candidate weights. The exact cell inequalities and all raw trial
-certificates are checked by Lean.
+The linear program proposes candidate weights. Lean checks the exact cell
+inequalities and all raw trial certificates.
 """
 import argparse
 from fractions import Fraction as F
