@@ -778,6 +778,47 @@ variable {c : Digest} {π : Proof} {L : Log} {k : Fin 3} {r : Reader c π L} {ro
 '''
     (out/'JointPath.lean').write_text(src)
 
+    # Select distinct visible coordinates and decode each shortened layer.
+    src='''import JointPath
+import ColumnLayers
+namespace Lvm6.Balanced.TrialRows
+open RecursionFast Lvm Lvm.T Lvm.X Lvm6.CompactB Adaptive.DensePruning Finset Rows
+open LeanVM.Parameters LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir
+open scoped Classical
+noncomputable section
+'''
+    src+=part(331,'theorem selected {l : Fin 3}', 'end Lvm6.Balanced.Rows')
+    src+='''
+end
+end Lvm6.Balanced.TrialRows
+namespace Packed674.Machine
+open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
+open Lvm6.Balanced Layer Adaptive.DensePruning Finset Polynomial LeanVM.Parameters
+open LeanVM.Protocol.Whir.AffineCombiner Lvm6.Whir
+open scoped Classical
+noncomputable section
+set_option maxRecDepth 8000
+variable {c : Digest} {π : Proof} {L : Log} {k : Fin 3} {r : Reader c π L} {root : Digest}
+'''
+    src+=part(331,'theorem select_batch (k : Fin 3)','end Packed674.Machine')
+    src+=part(335,'def readable (k : Fin 3)','theorem raw_eq (s : St)')
+    src+=part(343,'def sites (k : Fin 3)','theorem sites_opened')
+    src+=part(353,'def Points (k : Fin 3)','structure Carry')
+    src+=part(354,'def decodeLayer (k : Fin 3)', '\n\n')
+    src+='''
+end
+end Packed674.Machine
+'''
+    src+=clip('ColumnLayers','/-! ## Decode','end Packed674.Columns14.Input')+'end Packed674.Columns14.Input\nend\n'
+    src=src.replace('Position l','Packed674.Columns14.JointDomain.Position l').replace('domainSize l','Packed674.Columns14.JointPrice.points l').replace('Position k','Packed674.Columns14.JointDomain.Position k').replace('DomainLog.','JointScan.').replace('(tree k).count','Columns14.Trial.sites (tree k)').replace('Matches','TrialMatches')
+    for a in ['selected','collect','ProbeOk','SafeProbe']:
+        src=src.replace('Rows.'+a,'TrialRows.'+a)
+    names='select_batch load probe Reads BatchInput batch readable rawRow raw_reads present coverage sites sites_hit sites_hidden Points decodeLayer locate_miss path_split prefixRow prepared route_sem prepare_static leaf_depth locate Coverage accepts probe_ok probe_static batch_decode'.split()
+    src=re.sub(r'\b('+'|'.join(names)+r')\b',lambda m:'trial_'+m[0],src)
+    src=src.replace('Trial.trial_sites','Trial.sites')
+    src+='#print axioms Packed674.Columns14.Input.TrialMatches.decode\n'
+    (out/'JointLayer.lean').write_text(src)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)

@@ -538,3 +538,7 @@ a distinct obligation.
 Build `JointPath` after `JointPipeline`. It proves the path split for
 present and absent rows, probe correctness given coverage and tables,
 and batch decoding given selected rows with at most four mismatches.
+
+`JointLayer` builds on `JointPath`. Its `TrialMatches.decode` proves
+selection of distinct visible coordinates and reconstruction on each
+shortened domain given the degree, visibility, repetition and error bounds.
