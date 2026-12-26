@@ -389,3 +389,10 @@ of fixed work and 24 ms per 2^20 trials, the projected mean paired product
 for 36 / 0 improves by just 0.06% over first eligible. This difference is
 small relative to local timing noise. Both timing inputs are configurable.
 These projections exclude service batching and do not establish replay time.
+
+The trial tape reads now use offsets 11680 and 11744 for the middle
+high block and last root. The final high block remains at 15784.
+`PolyLog.source_of_taggedQuery` derives the final polynomial source
+from a successful commitment query with the physical tag, tag bounds and
+distinct log answers. It composes with the checked scan and copy routine.
+The source and staging theorems use only the standard Lean axioms.

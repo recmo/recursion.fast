@@ -1,3 +1,4 @@
+import TrialReader
 import ColumnInputs
 import ColumnChain
 
@@ -5,6 +6,123 @@ import ColumnChain
 TagTransport proofs in Layr-Labs/recursion.fast a43c1c28. For 101 elements,
 the payload occupies 202 words. The four answer words start at offset 207,
 including a length word and the four-word chain digest. -/
+
+/- The 15/12/9 opening moves the middle high block and the final root
+back one row. Specialize the tape reads from ColumnInputs to this layout.
+The extra middle row restores the final polynomial to offset 15784. -/
+namespace Packed674.Columns14.JointInput
+open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
+open Lvm6.Balanced Layer Multiproof.TruncatedMerkle LeanVM.Parameters Lvm.Nb
+open Machine
+set_option autoImplicit false
+set_option maxRecDepth 7000
+set_option maxHeartbeats 550000
+
+/-- Offsets in the original serialized proof. The expanded transcript has
+a different front and is used only to replay Fiat–Shamir challenges. -/
+def rootOffset : Fin 3 → Nat | 0 => 5800 | 1 => 6872 | 2 => 11744
+def highOffset : Fin 3 → Nat | 0 => 6808 | 1 => 11680 | 2 => 15784
+def highCount (l : Fin 3) : Nat := if l = 2 then 101 else 4
+
+def readRoot (l : Fin 3) : XIR :=
+  cpsIR (tapeRange (rootOffset l/8) (headerAddr l+1) 4)
+
+theorem readRoot_static (l : Fin 3) (t : Nat) :
+    SafeStage (readRoot l) ∧ hasOut (readRoot l) = false ∧
+    sizeIR (readRoot l) ≤ 88 ∧ cost (readRoot l) t ≤ 88 := by
+  refine ⟨⟨wf_cpsIR _,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' (noLoopT_cpsIR _) s⟩,
+    hasOut_cpsIR _,(sizeIR_cpsIR _).trans ?_,(cost_cpsIR t _).trans ?_⟩ <;>
+    simp only [tapeRange,List.length_map,List.length_range] <;> decide
+
+theorem readRoot_sem (l : Fin 3) (c : Digest) (u : Packed674.Wire.Cursor) (L : Log)
+    (s : St) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
+    (len : u.k+32 ≤ u.pi.size) (off : u.k = rootOffset l) :
+    let t := semXIR (crTape c u.pi L) (readRoot l) s
+    X.Inv t.M ∧ storedRoot l t.M = Multiproof.TruncatedMerkle.lanes (Packed674.Wire.seedRoot u) ∧
+      ∀ z, regs ≤ z → (z ≤ headerAddr l ∨ headerAddr l+5 ≤ z) → rd t.M z = rd s.M z := by
+  obtain ⟨inv,out,frame⟩ := tapeRange_sem (crTape c u.pi L) s hs (rootOffset l/8) (headerAddr l+1)
+    4 (by fin_cases l <;> decide) (le_trans (by fin_cases l <;> decide) hz)
+    (by fin_cases l <;> decide) (by fin_cases l <;> decide)
+  refine ⟨inv,?_,fun z hz' h => frame z hz' (by omega)⟩
+  let t := semXIR (crTape c u.pi L) (readRoot l) s
+  have get (i : Nat) (hi : i < 4) : rd t.M (headerAddr l+1+i) =
+      (Multiproof.TruncatedMerkle.lanes (Packed674.Wire.seedRoot u)).getD i 0 := by
+    refine (out i hi).trans ?_
+    rw [seed_digest u len,← off]
+    exact tape_digest (by rw [off]; fin_cases l <;> decide) len le_rfl hi
+  have size : (Multiproof.TruncatedMerkle.lanes (Packed674.Wire.seedRoot u)).length = 4 := by
+    rw [Multiproof.TruncatedMerkle.lanes,packBytes_length,Vector.length_toList]
+  change storedRoot l t.M = _
+  rw [storedRoot,get 0 (by decide),get 1 (by decide),get 2 (by decide),get 3 (by decide)]
+  generalize Multiproof.TruncatedMerkle.lanes (Packed674.Wire.seedRoot u) = xs at *
+  match xs with
+  | [_,_,_,_] => rfl
+  | [] | [_] | [_,_] | [_,_,_] | _::_::_::_::_::_ => simp at size
+
+def readHigh (l : Fin 3) : XIR :=
+  cpsIR (tapeRange (highOffset l/8) (highBase l) (2*highCount l))
+
+theorem readHigh_static (l : Fin 3) (t : Nat) :
+    SafeStage (readHigh l) ∧ hasOut (readHigh l) = false ∧
+    sizeIR (readHigh l) ≤ 5548 ∧ cost (readHigh l) t ≤ 5548 := by
+  refine ⟨⟨wf_cpsIR _,fun _ _ _ s _ _ _ _ _ => boundsOk_of_noLoopT' (noLoopT_cpsIR _) s⟩,
+    hasOut_cpsIR _,(sizeIR_cpsIR _).trans ?_,(cost_cpsIR t _).trans ?_⟩ <;>
+    simp only [tapeRange,List.length_map,List.length_range] <;> fin_cases l <;> decide
+
+theorem readHigh_sem (l : Fin 3) (c : Digest) (pi : Proof) (L : Log)
+    (s : St) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
+    (len : highOffset l + 16 * highCount l ≤ pi.size) :
+    let t := semXIR (crTape c pi L) (readHigh l) s
+    X.Inv t.M ∧ (∀ i < highCount l, rdE2 t.M (highBase l+2*i) =
+      (readE pi (highOffset l+16*i)).toE2) ∧
+      ∀ z, regs ≤ z → (z < highBase l ∨ highBase l+2*highCount l ≤ z) → rd t.M z = rd s.M z := by
+  have room : highBase l + 2*highCount l ≤ XB.mem6B := by fin_cases l <;> decide
+  have align : highOffset l % 8 = 0 := by fin_cases l <;> decide
+  obtain ⟨inv,out,frame⟩ := tapeRange_sem (crTape c pi L) s hs (highOffset l/8) (highBase l)
+    (2*highCount l) (by fin_cases l <;> decide) (room.trans hz) (room.trans (by decide))
+    (by fin_cases l <;> decide)
+  refine ⟨inv,?_,frame⟩
+  intro i hi
+  unfold readHigh Lvm6.X.rdE2 rdK
+  rw [Nat.add_assoc (highBase l),out _ (by omega),out _ (by omega),
+    Nat.add_assoc 5,Nat.add_assoc 5,input_limb _ _ _ _ (by omega),input_limb _ _ _ _ (by omega),
+    show 8*(highOffset l/8+2*i) = highOffset l+16*i by omega,
+    show 8*(highOffset l/8+(2*i+1)) = highOffset l+16*i+8 by omega]
+  rfl
+
+structure HighBytes (l : Fin 3) (pi : Proof) (p : Array FE2) : Prop where
+  len : highOffset l + 16 * highCount l ≤ pi.size
+  data : ∀ i < highCount l, (readE pi (highOffset l + 16*i)).toE2 = highE p i
+
+theorem HighBytes.read {l : Fin 3} {pi : Proof} {p : Array FE2} (h : HighBytes l pi p)
+    (c : Digest) (L : Log) (s : St) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size) :
+    let t := semXIR (crTape c pi L) (readHigh l) s
+    X.Inv t.M ∧ (∀ i < highCount l, rdE2 t.M (highBase l+2*i) = highE p i) ∧
+      ∀ z, regs ≤ z → (z < highBase l ∨ highBase l+2*highCount l ≤ z) → rd t.M z = rd s.M z := by
+  obtain ⟨inv,out,frame⟩ := readHigh_sem l c pi L s hs hz h.len
+  exact ⟨inv,fun i hi => (out i hi).trans (h.data i hi),frame⟩
+
+open Packed674.Wire
+structure RootBytes (l : Fin 3) (pi : Proof) (root : Digest) : Prop where
+  bytes : ∃ u : Cursor, u.pi = pi ∧ u.k = rootOffset l ∧ u.k+32 ≤ u.pi.size ∧ seedRoot u = root
+variable {c : Digest} {pi : Proof} {L : Log} {root : Digest} {k : Fin 3} {r : Reader c pi L}
+
+theorem RootBytes.read (h : RootBytes k pi root) (s : St) (hs : X.Inv s.M)
+    (pre : BeforeRoot k r s.M) :
+    let t := semXIR (crTape c pi L) (readRoot k) s
+    X.Inv t.M ∧ Staged k r root t.M ∧
+      ∀ a, regs ≤ a → (a ≤ headerAddr k ∨ headerAddr k+5 ≤ a) → rd t.M a = rd s.M a := by
+  obtain ⟨u,rfl,off,len,rfl⟩ := h.bytes
+  obtain ⟨inv,out,frame⟩ := readRoot_sem k c u L s hs pre.mem len off
+  have far : headerAddr k+5 ≤ XB.mem6B := by fin_cases k <;> decide
+  refine ⟨inv,⟨by rw [size_sem]; exact pre.mem,pre.base,pre.slot,?_,?_,
+    (frame _ (header_bounds k).2.2.2 (.inl le_rfl)).trans pre.sep,out⟩,frame⟩
+  · exact (frame r.slot r.hs (by rw [pre.slot]; fin_cases k <;> decide)).trans pre.ptr
+  · intro a ha
+    exact (frame _ (r.hb.trans (Nat.le_add_right ..)) (.inr (by rw [pre.base]; omega))).trans
+      (pre.index a ha)
+
+end Packed674.Columns14.JointInput
 
 section
 /- Recover the tape address of the last polynomial. The token on the proof tape
@@ -15,7 +133,7 @@ set_option autoImplicit false
 set_option maxHeartbeats 450000
 set_option maxRecDepth 7000
 
-def ticketWord : Nat := (Packed674.Columns14.Input.highOffset 2 + 1024) / 8 + 5
+def ticketWord : Nat := (Packed674.Columns14.JointInput.highOffset 2 + 1024) / 8 + 5
 
 def checkLength : XIR :=
   .seq (.input 210 209) (.blk [.const 212 (toWord 1648), .op .xor 212 210 212])
@@ -403,7 +521,7 @@ set_option maxRecDepth 7000
 
 open Lvm.Bip LeanVM.Parameters
 
-def tokenAt := Packed674.Columns14.Input.highOffset 2 + 1024
+def tokenAt := Packed674.Columns14.JointInput.highOffset 2 + 1024
 
 theorem token_word (π : Proof) (c : Digest) (L : Log) (d : Digest)
     (ok : tokenAt + 32 ≤ π.size) (eq : π.extract tokenAt (tokenAt+32) = ⟨d.toArray⟩) :
@@ -435,10 +553,27 @@ def logged (π : Proof) (L : Log) (p : Array FE2) : Prop :=
     ∀ i < 101, (readE L[j.val].1 (32+16*i)).toE2 = highE p i
 
 def Source (k : Fin 3) (π : Proof) (L : Log) (p : Array FE2) : Prop :=
-  if k = 2 then logged π L p else Packed674.Columns14.Input.HighBytes k π p
+  if k = 2 then logged π L p else Packed674.Columns14.JointInput.HighBytes k π p
+
+/-- The actual verifier query supplies all 101 values to the machine.
+Answer uniqueness is the existing good-log condition. -/
+theorem source_of_taggedQuery {π q : Proof} {L : Log} {d : Digest}
+    (fits : tokenAt+32 ≤ π.size) (nd : (L.map Prod.snd).Nodup)
+    (h : (Columns14.Trial.taggedQuery q (π.extract tokenAt (tokenAt+32))).runLog L =
+      some (some d)) :
+    Source 2 π L (Array.ofFn fun i : Fin 101 => readE q (32+16*i.val)) := by
+  obtain ⟨mem,len,tag⟩ := Columns14.Trial.taggedQuery_log h
+  obtain ⟨j,hj,he⟩ := List.mem_iff_getElem.mp mem
+  rw [Source,ite_eq_left rfl]
+  refine ⟨fits,nd,⟨j,hj⟩,?_⟩
+  dsimp only
+  rw [he]
+  refine ⟨len,tag.symm,fun i hi => ?_⟩
+  unfold highE
+  rw [getElem!_pos _ i (by rw [Array.size_ofFn]; exact hi),Array.getElem_ofFn]
 
 def load (k : Fin 3) : XIR :=
-  if k = 2 then .seq scan (copy 202) else Packed674.Columns14.Input.readHigh k
+  if k = 2 then .seq scan (copy 202) else Packed674.Columns14.JointInput.readHigh k
 
 theorem load_static (k : Fin 3) (t : Nat) :
     SafeStage (load k) ∧ hasOut (load k) = false ∧
@@ -451,7 +586,7 @@ theorem load_static (k : Fin 3) (t : Nat) :
     refine ⟨safe.seq cp,by simp [hasOut,ho,o],?_,?_⟩
     · rw [sizeIR,z,hz];decide
     · rw [cost,c,hc];omega
-  · obtain ⟨a,b,x,y⟩ := Packed674.Columns14.Input.readHigh_static k t
+  · obtain ⟨a,b,x,y⟩ := Packed674.Columns14.JointInput.readHigh_static k t
     exact ⟨a,b,x,by omega⟩
 
 attribute [local irreducible] scan copy
@@ -459,8 +594,8 @@ attribute [local irreducible] scan copy
 theorem Source.read {k : Fin 3} {π : Proof} {L : Log} {p : Array FE2} (h : Source k π L p)
     {c : Digest} (r : Layer.Reader c π L) (s : St) (hs : Inv s.M) (hz : XB.mem6B ≤ s.M.size) :
     let t := semXIR (crTape c π L) (load k) s
-    Inv t.M ∧ (∀ i < Packed674.Columns14.Input.highCount k, rdE2 t.M (highBase k+2*i) = highE p i) ∧
-      ∀ z, regs ≤ z → (z < highBase k ∨ highBase k+2*Packed674.Columns14.Input.highCount k ≤ z) → rd t.M z = rd s.M z := by
+    Inv t.M ∧ (∀ i < Packed674.Columns14.JointInput.highCount k, rdE2 t.M (highBase k+2*i) = highE p i) ∧
+      ∀ z, regs ≤ z → (z < highBase k ∨ highBase k+2*Packed674.Columns14.JointInput.highCount k ≤ z) → rd t.M z = rd s.M z := by
   by_cases last : k = 2
   · subst k
     rw [Source,ite_eq_left rfl] at h
@@ -475,7 +610,7 @@ theorem Source.read {k : Fin 3} {π : Proof} {L : Log} {p : Array FE2} (h : Sour
       unfold u; rw [size_sem]; exact le_trans (by decide) hz
     obtain ⟨inv,out,rest⟩ := copy_sem I u hu _ ptr 202 top (by decide) (by omega)
     rw [load,ite_eq_left rfl,semXIR_seq]
-    have cnt : Packed674.Columns14.Input.highCount 2 = 101 := by decide
+    have cnt : Packed674.Columns14.JointInput.highCount 2 = 101 := by decide
     refine ⟨inv,?_,fun z low range => (rest z low (by omega)).trans (frame z low)⟩
     intro i hi
     unfold Lvm6.X.rdE2 rdK
@@ -504,27 +639,27 @@ structure PolyInput (π ρ : Proof) (L : Log) : Prop where
   fits : 19568 ≤ π.size
   front : Front.expand π = Front.expand ρ
   starts : Packed674.Columns14.Extractor.replayPrefix π = Packed674.Columns14.Extractor.replayPrefix ρ
-  roots : ∀ k : Fin 3, π.extract (Packed674.Columns14.Input.rootOffset k) (Packed674.Columns14.Input.rootOffset k+32) =
-    ρ.extract (Packed674.Columns14.Input.rootOffset k) (Packed674.Columns14.Input.rootOffset k+32)
-  tails : ∀ k : Fin 3, k ≠ 2 → π.extract (Packed674.Columns14.Input.highOffset k) (Packed674.Columns14.Input.highOffset k+16*Packed674.Columns14.Input.highCount k) =
-    ρ.extract (Packed674.Columns14.Input.highOffset k) (Packed674.Columns14.Input.highOffset k+16*Packed674.Columns14.Input.highCount k)
+  roots : ∀ k : Fin 3, π.extract (Packed674.Columns14.JointInput.rootOffset k) (Packed674.Columns14.JointInput.rootOffset k+32) =
+    ρ.extract (Packed674.Columns14.JointInput.rootOffset k) (Packed674.Columns14.JointInput.rootOffset k+32)
+  tails : ∀ k : Fin 3, k ≠ 2 → π.extract (Packed674.Columns14.JointInput.highOffset k) (Packed674.Columns14.JointInput.highOffset k+16*Packed674.Columns14.JointInput.highCount k) =
+    ρ.extract (Packed674.Columns14.JointInput.highOffset k) (Packed674.Columns14.JointInput.highOffset k+16*Packed674.Columns14.JointInput.highCount k)
   unique : (L.map Prod.snd).Nodup
   tag : ∃ q d, (q,d) ∈ L ∧ q.size = 1648 ∧
     π.extract PolyLog.tokenAt (PolyLog.tokenAt+32) = ⟨d.toArray⟩ ∧
-    q.extract 32 1648 = ρ.extract (Packed674.Columns14.Input.highOffset 2) (Packed674.Columns14.Input.highOffset 2 + 1616)
+    q.extract 32 1648 = ρ.extract (Packed674.Columns14.JointInput.highOffset 2) (Packed674.Columns14.JointInput.highOffset 2 + 1616)
 
 theorem PolyInput.root {π ρ : Proof} {L : Log} (s : PolyInput π ρ L) {k : Fin 3} {r : Digest}
-    (h : Packed674.Columns14.Input.RootBytes k ρ r) : Packed674.Columns14.Input.RootBytes k π r := by
+    (h : Packed674.Columns14.JointInput.RootBytes k ρ r) : Packed674.Columns14.JointInput.RootBytes k π r := by
   obtain ⟨u,ep,ek,_,er⟩ := h.bytes
   refine ⟨{u with pi := π},rfl,ek,?_,?_⟩
   · change u.k+32 ≤ π.size
     rw [ek]
-    exact (by fin_cases k <;> decide : Packed674.Columns14.Input.rootOffset k+32 ≤ 19568).trans s.fits
+    exact (by fin_cases k <;> decide : Packed674.Columns14.JointInput.rootOffset k+32 ≤ 19568).trans s.fits
   · rw [←er]
     simp only [Wire.seedRoot,ek,ep,s.roots]
 
 theorem PolyInput.high {π ρ : Proof} {L : Log} (s : PolyInput π ρ L) {k : Fin 3} {p : Array FE2}
-    (h : Packed674.Columns14.Input.HighBytes k ρ p) : PolyLog.Source k π L p := by
+    (h : Packed674.Columns14.JointInput.HighBytes k ρ p) : PolyLog.Source k π L p := by
   by_cases last : k = 2
   · subst k
     rw [PolyLog.Source,ite_eq_left rfl]
@@ -534,13 +669,13 @@ theorem PolyInput.high {π ρ : Proof} {L : Log} (s : PolyInput π ρ L) {k : Fi
     dsimp only
     rw [he]
     refine ⟨len,tag,fun i hi => ?_⟩
-    have fit : Packed674.Columns14.Input.highOffset 2 + 1616 ≤ ρ.size := h.len
+    have fit : Packed674.Columns14.JointInput.highOffset 2 + 1616 ≤ ρ.size := h.len
     rw [←readE_slice q 32 1648 (16*i) len.ge (by omega),slice,
       readE_slice _ _ _ (16*i) fit (by omega)]
     exact h.data i hi
   · rw [PolyLog.Source,ite_eq_right last]
-    have len : Packed674.Columns14.Input.highOffset k + 16 * Packed674.Columns14.Input.highCount k ≤ π.size :=
-      (by fin_cases k <;> decide : Packed674.Columns14.Input.highOffset k + 16 * Packed674.Columns14.Input.highCount k ≤ 19568).trans s.fits
+    have len : Packed674.Columns14.JointInput.highOffset k + 16 * Packed674.Columns14.JointInput.highCount k ≤ π.size :=
+      (by fin_cases k <;> decide : Packed674.Columns14.JointInput.highOffset k + 16 * Packed674.Columns14.JointInput.highCount k ≤ 19568).trans s.fits
     refine ⟨len,?_⟩
     intro i hi
     rw [←readE_slice π _ _ (16*i) len (by omega),s.tails k last,
@@ -553,7 +688,7 @@ end
 /- Tagged stage -/
 section
 namespace Packed674.Columns14.Tagged
-open Packed674.Columns14.Input
+open Packed674.Columns14.JointInput
 open RecursionFast Lvm Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.X Lvm6.CompactB Lvm6.CombinedCert
 open Lvm6.Balanced Layer Multiproof.TruncatedMerkle LeanVM.Parameters Lvm.Nb
 open Machine
@@ -562,12 +697,12 @@ set_option maxRecDepth 7000
 set_option maxHeartbeats 550000
 
 def stageInputs (k : Fin 3) : XIR :=
-  .seq (Input.readRoot k) (.seq (beginRoot k) (.seq (findCut k) (PolyLog.load k)))
+  .seq (JointInput.readRoot k) (.seq (beginRoot k) (.seq (findCut k) (PolyLog.load k)))
 
 theorem stageInputs_static (k : Fin 3) (t : Nat) :
     SafeStage (stageInputs k) ∧ hasOut (stageInputs k) = false ∧
     sizeIR (stageInputs k) ≤ 6400 ∧ cost (stageInputs k) t ≤ 13650 + 19*t := by
-  obtain ⟨a,b,c,d⟩ := Input.readRoot_static k t
+  obtain ⟨a,b,c,d⟩ := JointInput.readRoot_static k t
   obtain ⟨e,_,f,g,h,i⟩ := beginRoot_static k t
   obtain ⟨j,l,m,n⟩ := findCut_static k t
   obtain ⟨o,p,q,r⟩ := PolyLog.load_static k t
@@ -580,16 +715,16 @@ theorem stageInputs_static (k : Fin 3) (t : Nat) :
 
 variable {c : Digest} {pi : Proof} {L : Log} {root : Digest} {k : Fin 3} {r : Reader c pi L}
 
-theorem stageInputs_sem {j : Fin L.length} {p : Array FE2} (h : Input.RootBytes k pi root)
+theorem stageInputs_sem {j : Fin L.length} {p : Array FE2} (h : JointInput.RootBytes k pi root)
     (high : PolyLog.Source k pi L p) (e : RootEntry (tree k) L root j) (bound : j.val < r.cutoff)
     (s : St) (hs : X.Inv s.M) (pre : BeforeRoot k r s.M) :
     let t := semXIR (crTape c pi L) (stageInputs k) s
     X.Inv t.M ∧ Staged k {r with cutoff := j.val+1, hc := e.successor} root t.M ∧
-    (∀ i < Input.highCount k, rdE2 t.M (highBase k+2*i) = highE p i) ∧
+    (∀ i < JointInput.highCount k, rdE2 t.M (highBase k+2*i) = highE p i) ∧
     ∀ a, regs ≤ a → (a < headerAddr k ∨ headerAddr k+5 ≤ a) →
-      (a < highBase k ∨ highBase k+2*Input.highCount k ≤ a) → rd t.M a = rd s.M a := by
+      (a < highBase k ∨ highBase k+2*JointInput.highCount k ≤ a) → rd t.M a = rd s.M a := by
   let I := crTape c pi L
-  let u := semXIR I (Input.readRoot k) s
+  let u := semXIR I (JointInput.readRoot k) s
   let v := semXIR I (beginRoot k) u
   let w := semXIR I (findCut k) v
   obtain ⟨inv,st,f⟩ := h.read s hs pre
@@ -599,7 +734,7 @@ theorem stageInputs_sem {j : Fin L.length} {p : Array FE2} (h : Input.RootBytes 
   dsimp only [stageInputs,semXIR_seq]
   refine ⟨it,sw.keep (size_sem ..) ?_,hp,?_⟩
   · have low : RowFold.coeffBase ≤ highBase k := by fin_cases k <;> decide
-    have top : highBase k+2*Input.highCount k ≤ XB.mem6B := by fin_cases k <;> decide
+    have top : highBase k+2*JointInput.highCount k ≤ XB.mem6B := by fin_cases k <;> decide
     exact fun a ha h => fr a ha (by omega)
   · intro a ha hdr range
     exact (fr a ha range).trans ((g a ha (by omega)).trans
@@ -608,3 +743,5 @@ theorem stageInputs_sem {j : Fin L.length} {p : Array FE2} (h : Input.RootBytes 
 end Packed674.Columns14.Tagged
 end
 #print axioms Packed674.Columns14.Tagged.stageInputs_sem
+
+#print axioms Packed674.Machine.PolyLog.source_of_taggedQuery
