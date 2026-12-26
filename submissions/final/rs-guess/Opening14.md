@@ -206,3 +206,32 @@ The larger variant uses (15728640,115000,76) and (3145728,820,76)
 at the first and last layers. Both forecasts exclude optional sibling
 search and coefficient recovery. All candidate bounds and the combined
 probability accounting need Lean checks before deployment.
+
+## Bounded sibling search experiment
+
+Run `python3 -B stopping.py` in this directory with NumPy. This uses the
+15/12/9 candidate above, trains on 100,000 samples per tree, and evaluates
+two separate paired 50,000-stream holdouts. The continuation table uses
+16-byte bins for prefix and incumbent, a 48-window optional horizon, and
+1,048,576 nonces per window. It charges six bytes per window and rewards
+finishing below 38,500 bytes with a 400-byte bonus. Those are model
+weights, pending calibration against native execution. The mandatory
+search is always completed, so the horizon is not a bound on total work.
+Future mandatory costs are rounded down to complete windows in training.
+
+| Holdout seed | First bytes | Selected bytes | Selected mean trials | Selected p95 trials |
+| --- | ---: | ---: | ---: | ---: |
+| 769071 | 39028.41 | 38540.84 | 44.17 M | 55.69 M |
+| 2950122 | 39027.63 | 38538.25 | 44.08 M | 55.83 M |
+
+These simulations assume independent fresh tickets and include no
+coefficient savings. They do not measure service time. For a development
+build, pass `--stage /absolute/path/to/fresh/driver/src/terminal` to
+`stopping.py` after staging the 14-column Rust driver. This modifies the
+staged driver and its private fs6 transcript source. Use a second fresh
+copy with `--first` for the control. Rebuild each driver with matching CPU
+flags. The new profile needs its own reader and certificate before use.
+The selector consumes the selected nonce plus one for mandatory searches,
+independent of how many answers the local or service batch fetched.
+It reuses the service adapter and compares the exact serialized paths in
+nonce order, retaining the earlier ticket on ties.

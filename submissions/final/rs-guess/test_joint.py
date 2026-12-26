@@ -77,5 +77,46 @@ class ModelTests(unittest.TestCase):
                     self.assertGreater(j.reserve(k,l.bits,g,c[:i]+(a-1,)+c[i+1:]),1)
 
 
+class StoppingTests(unittest.TestCase):
+    def test_exact_costs(self):
+        import stopping as s
+        import numpy as np
+        rng = np.random.default_rng(128)
+        for i,l in enumerate(s.LAYERS):
+            h = (l.n-1).bit_length()
+            deep = 2*l.n-2**h
+            positions = rng.integers(l.n,size=(256,l.draws))
+            positions[:4] = np.array([0,deep-1,deep,l.n-1])[:,None]
+            positions[4:8,:4] = [deep,deep-1,0,0]
+            actual = s.costs(i,positions)
+            for x,row in zip(actual,positions):
+                live = {int(2**h+p if p<deep else l.n+p-deep) for p in row}
+                size = 0
+                while max(live)>1:
+                    node = max(live)
+                    live.remove(node)
+                    if node^1 in live:
+                        live.remove(node^1)
+                    else:
+                        size += j.width(i,h+1-node.bit_length())
+                    live.add(node//2)
+                self.assertEqual(x,size)
+
+    def test_stop(self):
+        import stopping as s
+        import numpy as np
+        for windows in (0,5):
+            policy = s.train(500,98,windows,3,38500,200)
+            a,b,c,d = s.evaluate(policy,1000,99)
+            self.assertTrue(np.all(a>=b))
+            self.assertTrue(np.all(d>=c))
+            self.assertTrue(np.all((d-c)%s.WINDOW==0))
+            self.assertTrue(np.all(d-c<=windows*s.WINDOW))
+            if not windows:
+                self.assertTrue(np.array_equal(a,b))
+            else:
+                self.assertTrue(np.any(a>b))
+
+
 if __name__=='__main__':
     unittest.main()
