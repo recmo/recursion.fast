@@ -165,3 +165,9 @@ HiddenGate follows TripleInstances. Its stage specification removes the
 gate contribution after five ordinary rounds, then the hidden contribution
 after three further rounds, before finishing the last Keccak round. The
 result carries the 23-coordinate partial evaluation into the wire stage.
+
+HiddenMatrix follows HiddenGate. The wire stage keeps the witness point,
+changes the matrix coordinates, checks the carry and removes both terms
+before the last three Keccak rounds. Its specification assumes bounded
+matrix rows and leaves the initial wire identity and final group binding
+for the surrounding proof.
