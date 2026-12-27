@@ -749,3 +749,43 @@ This is a witness experiment. The direct evaluator still reads the
 private words locally. A succinct verifier needs a proof of that check
 and a link to the committed cells before the field can be omitted from
 the transmitted header. No 720-byte saving is counted.
+
+### Comparing accumulator checks
+
+`python3 -B submissions/final/rs-guess/acc_cost.py STREAM/setup` read
+1,469,212 pure terms and 1,711,132 leaf terms in each of two cached
+setups. The following figures are design costs. None is a measured
+reduction in a certified proof.
+
+* **Direct terminal evaluation.** A literal circuit for
+  `Circuit::phi_q_legacy` multiplies one public coefficient and five
+  private table values per entry. Counting coefficient scaling as
+  linear leaves 12,721,376 variable field products before building
+  equality tables or combining the selector. A translation with one
+  constraint per product exceeds the entire 2²⁰-row gate domain.
+  Factoring or sharing subexpressions would change that count.
+* **Shared reduction.** The product of the multilinear equality
+  polynomial at the private point and the public matrix polynomial
+  is quadratic per variable. A separate 44-round check with two
+  transmitted field elements per round costs 1,408 bytes, 688 more
+  than the gross saving before endpoint checks. The current gate
+  and wire phases use 20 and 21 rounds. Even a schedule reusing
+  those 41 challenges needs three more rounds for this construction,
+  or 96 bytes if sent separately. That estimate assumes compatibility.
+  In particular the verifier must bind the hidden initial value and
+  the equality product at the final random point to the committed
+  limbs. Also the public matrix evaluation at the random endpoint
+  remains. No soundness charge or size credit is assigned to this design.
+* **Penultimate discharge.** The current intermediate prover already
+  evaluates both circuits in `witness::build` and asserts their
+  combination. In `typed::accumulate` the 45 line coefficients bind
+  the old value at zero and fold to a fresh point. They are internal
+  to the intermediate, so omitting those coefficients does not cut
+  720 bytes from the terminal file. A local assertion cannot establish
+  the new endpoint to the terminal verifier. A separate proof must
+  be verified there or the same evaluation obligation returns.
+
+Only the placement and direct local evaluation have passed the prototype
+checks. Of these options the shared reduction merits further study if a
+small committed endpoint check can be proved. The 16-byte reconstruction
+remains independent. The baseline continues to send the full claim.

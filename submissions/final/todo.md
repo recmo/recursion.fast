@@ -206,7 +206,7 @@ This is the maximum gross saving before any added proof costs.
 
 - [x] Move the accumulator into the private witness in a prototype. Bind it
       to the preceding recursive computation and prove `Φ_both(a) = y`.
-- [ ] Compare direct verification in the terminal circuit, sharing the
+- [x] Compare direct verification in the terminal circuit, sharing the
       existing sumchecks, and discharging the claim at the penultimate step.
 - [x] Evaluate reconstructing just the 16-byte claimed value from the public
       point as a smaller independent change.
