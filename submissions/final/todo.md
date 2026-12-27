@@ -204,7 +204,7 @@ Do not use portable implementations for performance comparisons.
 The 44 coordinates and claimed evaluation occupy 720 header bytes.
 This is the maximum gross saving before any added proof costs.
 
-- [ ] Move the accumulator into the private witness in a prototype. Bind it
+- [x] Move the accumulator into the private witness in a prototype. Bind it
       to the preceding recursive computation and prove `Φ_both(a) = y`.
 - [ ] Compare direct verification in the terminal circuit, sharing the
       existing sumchecks, and discharging the claim at the penultimate step.

@@ -710,3 +710,42 @@ sources and `Solution` imports the wire codec proof. The two 50,000-case
 simulations with fixed cost reduced by 1,344 bytes yield mean selected
 sizes of 36,543.37 and 36,543.14 bytes. The earlier unsigned bit fixture
 was 36,695 bytes. These projections do not establish a scored size.
+
+### Private accumulator witness prototype
+
+On the signed J fixture used for the shared comparison, the existing
+assignment reconstructs the claim from the preceding proof. The
+prototype redirects each of its 90 matrix references from the public
+input region to private words 245,799 through 245,888, removes the
+90 words from the public vector and clears the old cells. It checks
+that no matrix term previously addressed those private positions and
+that every physical destination is live under the shortened projection.
+There are 245,889 occupied words in this 249,856-word region, leaving
+3,967. No extra page or polynomial coefficient is needed for placement.
+
+The signed J signature, original assignment and all 1,988,475 terms of
+the reduced matrix passed. Each of 90 individual one-bit changes caused
+at least one row to fail. The private readback matched all 720 bytes of
+the original claim. Lean's `same_terms` proves preservation of row terms
+when the destination is fresh. `bound_claim` connects the private paired
+evaluation check to `phiBothE` at the original public point under the
+existing verifier guard. Both theorems use only the three standard
+axioms. `CheckPrivate.lean` evaluated the 44 coordinates read back from
+the witness and matched both limbs of the claim.
+
+To reproduce, use the existing shared fixture dependency cache and signed
+input, then check only the two new Lean modules against the shared cache.
+
+```sh
+bash "$r/private_acc.sh" "$fixture" "$signed_j" "$terminal" "$out" "$target"
+cp "$r"/{PrivateAccumulator,CheckPrivate}.lean "$out/"
+cd "$out"
+export LEAN_PATH="$PWD:$LEAN_PATH"
+lean -j1 -s131072 PrivateAccumulator.lean -o PrivateAccumulator.olean
+lean -j1 -s131072 --run CheckPrivate.lean acc.bin
+```
+
+This is a witness experiment. The direct evaluator still reads the
+private words locally. A succinct verifier needs a proof of that check
+and a link to the committed cells before the field can be omitted from
+the transmitted header. No 720-byte saving is counted.
