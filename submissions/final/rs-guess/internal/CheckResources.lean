@@ -36,6 +36,7 @@ import PrivateDefect
 import PrivateReads
 import ParentEvaluation
 import PrivateScale
+import PrivateEndpoint
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -148,3 +149,7 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.split_tail
 #print axioms Packed674.Shared.PrivateGrid.reduced_of_groups
 #print axioms Packed674.Shared.PrivateGrid.scale_seven
+#print axioms Packed674.Shared.PrivateGrid.paired_phi
+#print axioms Packed674.Shared.PrivateGrid.start_value
+#print axioms Packed674.Shared.PrivateGrid.reduced_of_equations
+#print axioms Packed674.Shared.PrivateGrid.opening_holds

@@ -118,6 +118,7 @@ ParentEvaluation
 PrivateLoops
 PrivateDigest
 PrivateScale
+PrivateEndpoint
 CheckResources
 ```
 
@@ -385,3 +386,10 @@ groups end at the seventh power of the batching challenge. PrivateDigest
 checks the four remaining powers against the supplied statement and
 the parent's four output words. With scale_seven, reduced_of_groups
 leaves the group and endpoint identity for coefficients 1 through 7.
+
+PrivateEndpoint uses the verifier's flagB guard to identify the paired
+matrix evaluation with the pure and leaf selector polynomial at the
+hidden endpoint. The starting target agrees with the product of the
+six group evaluations. The opening_holds theorem now requires the two
+GroupEquations for the executable group loop, covering the correction
+factor and the sum of the six weighted group differences.
