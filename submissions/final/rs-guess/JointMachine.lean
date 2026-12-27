@@ -411,9 +411,35 @@ namespace Packed674.Columns14.JointPrefix
 open RecursionFast Lvm Lvm.T Lvm6 Lvm6.CompactB Machine.Chain
 set_option autoImplicit false
 
+/-- Copy aligned words with the verified UInt64 reader. Keep the plan's
+original operation for the split nonce, constants and irregular slots. -/
+def appendSlot (pi : Proof) (acc : ByteArray) (s : Slot) : ByteArray :=
+  if s.2 = 64 ∧ s.1 % 64 = 0 then
+    pushU64LE acc (getLE64U64 pi (8 * (s.1 / 64)))
+  else if s.2 < 64 ∧ s ≠ (54,2) then
+    pushU64LE acc (extractBitsU64 pi s.1 s.2)
+  else acc ++ plan14.read pi s
+
+theorem appendSlot_eq (pi : Proof) :
+    appendSlot pi = fun acc s => acc ++ plan14.read pi s := by
+  funext acc s
+  unfold appendSlot
+  split
+  · rename_i h
+    have ne : s ≠ (54,2) := by rintro rfl; simp at h
+    rw [pushU64LE_eq, getLE64U64_toNat, Plan.read, ite_eq_right ne, inflateWord]
+    simp only [h.1, show (64:Nat) ≠ 65 by decide, ↓reduceIte, extractBitsNat,
+      h.2, Nat.pow_zero, Nat.div_one, Nat.sub_zero, Nat.add_mul_mod_self_left,
+      Nat.mod_eq_of_lt (getLE64Nat_lt _ _)]
+  · split
+    · rename_i h
+      rw [pushU64LE_eq, extractBitsU64_toNat _ _ _ h.1, Plan.read, ite_eq_right h.2,
+        inflateWord, ite_eq_right (by omega)]
+    · rfl
+
 /-- Build the same prefix as the extractor in one forward pass. -/
 def replayPrefix (pi : Proof) : ByteArray :=
-  fields.foldl (fun acc slot => acc ++ plan14.read pi slot) ByteArray.empty
+  fields.foldl (appendSlot pi) ByteArray.empty
 
 private theorem append_slots (pi : Proof) (xs : List Slot) (acc : ByteArray) :
     xs.foldl (fun a slot => a ++ plan14.read pi slot) acc =
@@ -425,7 +451,7 @@ private theorem append_slots (pi : Proof) (xs : List Slot) (acc : ByteArray) :
     rfl
 
 theorem prefix_eq (pi : Proof) : replayPrefix pi = tape pi := by
-  rw [replayPrefix,append_slots,ByteArray.empty_append,tape]
+  rw [replayPrefix,appendSlot_eq,append_slots,ByteArray.empty_append,tape]
 
 end Packed674.Columns14.JointPrefix
 
