@@ -32,6 +32,7 @@ import PrivateCapture
 import PrivateFlow
 import ExtraPages
 import ExtraCombined
+import PrivateDefect
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -124,3 +125,8 @@ open Packed674.Columns14
 #print axioms Packed674.Columns14.Internal.Extra.combined_projection
 #print axioms Packed674.Columns14.Internal.Extra.check
 #print axioms Packed674.Columns14.Internal.Extra.target_eq
+#print axioms Packed674.Shared.PrivateGrid.split_defect
+#print axioms Packed674.Shared.PrivateGrid.compact_defect
+#print axioms Packed674.Shared.PrivateGrid.combined_holds
+#print axioms Packed674.Shared.PrivateGrid.pack_dec
+#print axioms Packed674.Shared.PrivateGrid.captured_holds
