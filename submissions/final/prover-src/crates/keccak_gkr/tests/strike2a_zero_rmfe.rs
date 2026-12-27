@@ -611,3 +611,35 @@ fn strike2b_rmfe_tree_d24_s1_k16_batch4() {
 fn strike2b_rmfe_tree_deferred_d24_s1_k18() {
     verify_tape_rmfe_tree_at(17, !cfg!(feature = "every"), true);
 }
+
+#[test]
+fn tree_wait_matches_eager_trace() {
+    fs6::set_v6(true);
+    let oracle = Box::leak(Box::new(fs6::oracle::Local::keyed(&[0x61; 32])));
+    let mut rng = Rng::new(0x4156_5832);
+    let blocks = (0..4096).map(|_| std::array::from_fn(|_| rng.next_u64())).collect();
+    #[cfg(feature = "every")]
+    let tr = Tree::new_fast_outputs(blocks);
+    #[cfg(not(feature = "every"))]
+    let tr = Tree::new_digests_only(blocks);
+    let (witness, stack, fill) = tr.witness_deferred(16);
+    let hdr = [0x22; 824];
+    let mut deferred = ProverState::v6(fs6::Transcript::start(oracle, &hdr));
+    std::thread::scope(|scope| {
+        let worker = scope.spawn(|| fill.run_until_done());
+        let mut budget = 2usize;
+        fill.run_while(|| {
+            let idle = budget != 0;
+            budget = budget.saturating_sub(1);
+            idle
+        });
+        tree::prove_tree_wait(&mut deferred, &tr, || {
+            fill.claim_all();
+            worker.join().unwrap();
+            &witness
+        }, &stack, 32);
+    });
+    let mut eager = ProverState::v6(fs6::Transcript::start(oracle, &hdr));
+    tree::prove_tree_live(&mut eager, &tr, &witness, &stack, 32);
+    assert_eq!(deferred.into_v6(), eager.into_v6());
+}

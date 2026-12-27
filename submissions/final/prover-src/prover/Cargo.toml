@@ -38,6 +38,7 @@ every = ["p17", "fs6/every", "keccak_gkr/every", "r3core/every", "r3sponge/every
 dev-final = ["fs6/dev-final"]
 # Independent experiments for paired native comparisons.
 tree-steal = []
+tree-defer = []
 
 [lints.rust]
 unexpected_cfgs = { level = "warn" }

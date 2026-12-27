@@ -439,7 +439,7 @@ fn prove6_core(n: u64, xs: &[u8], vk: &Digest, child_in: ChildInput<'_, '_>, opt
                 hdr_tx.send(fs6::schedule::hdr_pub(&hdr)).expect("the witness thread waits for HDR");
                 drop(hdr_tx);
                 // SAFETY: `buf` stays pinned on the heap until `open6::open`; `fill_guard` joins `tree-fill` before
-                // `buf` or `witness` can drop or `prove_tree_live` runs; `stack_lo` (slots `0..33`) is disjoint from
+                // `buf` or `witness` can drop or the first layer reads witness data; `stack_lo` (slots `0..33`) is disjoint from
                 // `stack_hi` (slots `33..64`) and is not mutated again.
                 let (witness, tree_fill) = unsafe { tr.witness_deferred_into(tree_slice) };
                 let tree_fill = std::sync::Arc::new(tree_fill);
@@ -540,15 +540,21 @@ fn prove6_core(n: u64, xs: &[u8], vk: &Digest, child_in: ChildInput<'_, '_>, opt
 
     // §6.2.
     let t = Instant::now();
-    tree_fill.claim_all();
-    fill_guard.join();
-    fill_more.join();
+    let ready = || {
+        tree_fill.claim_all();
+        fill_guard.join();
+        fill_more.join();
+        &witness
+    };
     // P17 uses slots 0..43 (slots 43..64 are always zero); P18 uses slots 0..46.
     #[cfg(any(feature = "every", feature = "p17"))]
     let live_slots = layout::LANES;
     #[cfg(not(any(feature = "every", feature = "p17")))]
     let live_slots = if layout::ROW_LOG == 18 { 43 } else { layout::LANES };
-    let op = tree::prove_tree_live(&mut ps, &tr, &witness, &stack, live_slots);
+    #[cfg(feature = "tree-defer")]
+    let op = tree::prove_tree_wait(&mut ps, &tr, ready, &stack, live_slots);
+    #[cfg(not(feature = "tree-defer"))]
+    let op = tree::prove_tree_live(&mut ps, &tr, ready(), &stack, live_slots);
     drop(witness);
     // `early-release`: `Tree`'s 117 MiB buffers (`inputs`, `outputs`, `digests`, `blocks`) are dead from here on
     primitives::release::give(tr.inputs);

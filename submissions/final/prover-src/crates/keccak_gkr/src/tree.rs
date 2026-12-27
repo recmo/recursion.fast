@@ -842,7 +842,8 @@ impl Tree {
     /// On AVX-512 (`!derived`), the returned [`crate::witness::TreeFill`] retains a read-only raw pointer into
     /// `stack_lo`. The caller must keep `stack_lo`'s backing allocation pinned at the same address without
     /// mutating it, and complete `TreeFill::claim_all()` (joining any background thread running it) before
-    /// dropping the backing buffer or calling `prove_tree_live`.
+    /// dropping the backing buffer or reading any witness layer. With `prove_tree_wait`,
+    /// the callback must complete these joins before returning the witness.
     pub unsafe fn witness_deferred_into(&self, stack_lo: &mut [F64]) -> (Witness, crate::witness::TreeFill) {
         let shape = self.shape();
         let n = shape.n();
@@ -1101,24 +1102,36 @@ pub fn prove_tree_live(
     stack: &[F64],
     live_slots: usize,
 ) -> TreeOpenings {
-    prove_tree_with_live(ps, tree, witness, stack, Tamper::None, live_slots)
+    prove_tree_wait(ps, tree, || witness, stack, live_slots)
 }
 
 /// [`prove_tree`] with a [`Tamper`].
 pub fn prove_tree_with(ps: &mut ProverState, tree: &Tree, witness: &Witness, stack: &[F64], tamper: Tamper) -> TreeOpenings {
     let default_live = if cfg!(any(feature = "every", feature = "p17")) { 2 * SLOTS } else { SLOTS };
-    prove_tree_with_live(ps, tree, witness, stack, tamper, default_live)
+    prove_tree_with_live(ps, tree, || witness, stack, tamper, default_live)
 }
 
-fn prove_tree_with_live(
+/// The transcript head only needs the tree and stack. Obtain the completed
+/// witness after that work, immediately before the first layer reads it.
+pub fn prove_tree_wait<'a>(
     ps: &mut ProverState,
     tree: &Tree,
-    witness: &Witness,
+    ready: impl FnOnce() -> &'a Witness,
+    stack: &[F64],
+    live_slots: usize,
+) -> TreeOpenings {
+    prove_tree_with_live(ps, tree, ready, stack, Tamper::None, live_slots)
+}
+
+fn prove_tree_with_live<'a>(
+    ps: &mut ProverState,
+    tree: &Tree,
+    ready: impl FnOnce() -> &'a Witness,
     stack: &[F64],
     tamper: Tamper,
     live_slots: usize,
 ) -> TreeOpenings {
-    let shape = witness.shape;
+    let shape = tree.shape();
     let n = shape.n();
     let half = n / 2;
     assert_eq!((shape.depth(), n, stack.len()), (TREE_DEPTH, tree.rows(), SLOTS * n));
@@ -1187,6 +1200,8 @@ fn prove_tree_with_live(
     let mut output = tree.output_claim_with_low(instance.clone(), Some(low4));
     output.lanes[7] = flip(output.lanes[7], tamper == Tamper::O7);
     ps.add_scalars(&output.lanes[4..]);
+    let witness = ready();
+    assert_eq!((witness.shape.depth(), witness.shape.n()), (TREE_DEPTH, n));
     // 6–10. leanVM's reduction with the tree's ends.
     let (outputs, inputs, middle_lanes, input_lanes, shifted) = reduce(ps, witness, stack, &output, tamper, live_slots, tree.forged.is_empty());
     TreeOpenings { delta, rho, d, outputs, inputs, middle_lanes, input_lanes, shifted }

@@ -452,3 +452,20 @@ claim counter and fences once per participating worker. Both P17 stack
 allocation paths are covered. This is opt-in in the maintained source.
 The AVX2 backend completes the witness eagerly, so it cannot measure
 a work-stealing gain. The AVX-512 path has been compile checked only.
+
+The separate `tree-defer` feature moves the join from the start of the
+tree proof to immediately before the first reduction reads the witness.
+The transcript head takes its shape from the tree. The callback
+completes outstanding blocks and joins both background workers before
+returning the witness. The new comparison checks the full proof body
+and ordered query/answer trace against eager evaluation on identical
+blocks, header and key. All five tests passed in the AVX2 release
+build with VPCLMULQDQ. Both architectures passed release cargo checks
+for P17 with neither, either and both options. The prebuilt recursive
+assembly remains unchanged. No timing gain is claimed.
+
+The current stream already prepares a copy stack while signing and
+overlaps the leaf signature with setup. The extra Shape B stack and
+typed buffers prepared by #1180 would be consumed by `prove_b`.
+The unified compact terminal does not call that routine. Preparing
+those extra buffers there would allocate memory without a consumer.

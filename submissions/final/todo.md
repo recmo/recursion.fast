@@ -50,6 +50,7 @@ items refer to the specific result named on each line.
 - [x] Vectorize the checkpoint position kernel and benchmark it against the baseline (`08376b9`).
 - [x] Parallelize virtual Y, compare every lane at both layouts and measure 48 paired AVX2 kernel runs.
 - [x] Add opt-in cooperative tree filling for both P17 stack layouts and check AVX2 and AVX-512 builds.
+- [x] Defer the tree join behind a separate option and compare proof bytes and all oracle entries against the eager path.
 - [ ] Rebuild the recursive tiers and measure paired full-prover runs for each native optimization.
 - [ ] Complete the 16-step target-machine checks before replacing the baseline.
 
