@@ -1,0 +1,669 @@
+--- a/BipartiteMerkle.lean
++++ b/BipartiteMerkle.lean
+@@ -0,0 +1 @@
++-- Bit-width adaptation from GumbiiDigital, recursion.fast PR 1161, ac56026f (Apache-2.0).
+@@ -44 +45,28 @@
+-/-- Clear the `32 - bw` dropped bytes of a digest (`23 ≤ bw ≤ 32`). -/
++
++/-- Bit width (`225..247` for `bw < 23`, `8 * bw` for `23 ≤ bw ≤ 32`). -/
++def mchgBitWidth (bw : ℕ) : ℕ := if bw < 23 then 225 + bw else 8 * bw
++
++/-- Number of dropped low bits (`256 - mchgBitWidth bw`). -/
++def mchgDropBits (bw : ℕ) : ℕ := 256 - mchgBitWidth bw
++
++/-- Inverse of `mchgDropBits` on Step-16 1-bit drop counts `z ∈ {0, 8, 9..31}`. -/
++def mchgBwOfDrop (z : ℕ) : ℕ :=
++  if z = 0 then 32
++  else if z = 8 then 31
++  else if 9 ≤ z ∧ z ≤ 31 then 31 - z
++  else 32
++
++/-- Single-byte projection for `trimMchg bw`:
++    for `bw < 23` (`z = 31 - bw ∈ {9..31}` dropped low bits of word 3), preserves bytes `0..23`,
++    clears bytes `24 .. 24 + z/8 - 1`, clears low `z % 8` bits of byte `24 + z/8`, and preserves higher bytes;
++    for `23 ≤ bw`, identical to byte-aligned `keptMchg bw`. -/
++def trimMchgByte (bw : ℕ) (b : UInt8) (i : Fin 32) : UInt8 :=
++  if bw < 23 then
++    let z := 31 - bw
++    if i.val < 24 then b
++    else if i.val < 24 + z / 8 then 0
++    else if i.val = 24 + z / 8 then ((b.toNat / 2 ^ (z % 8)) * 2 ^ (z % 8)).toUInt8
++    else b
++  else if keptMchg bw i then b else 0
++
++/-- Clear the `mchgDropBits bw` dropped bits of a digest (`bw ≤ 32`). -/
+@@ -46 +74 @@
+-  Vector.ofFn fun i : Fin 32 => if keptMchg bw i then d[i] else 0
++  Vector.ofFn fun i : Fin 32 => trimMchgByte bw d[i] i
+@@ -52 +80,18 @@
+-theorem trimMchg_byte (bw : ℕ) (d : Digest) (i : Fin 32) :
++private theorem trimMchgByte_idem (bw : ℕ) (b : UInt8) (i : Fin 32) :
++    trimMchgByte bw (trimMchgByte bw b i) i = trimMchgByte bw b i := by
++  unfold trimMchgByte
++  by_cases hlt : bw < 23
++  · simp only [hlt, ↓reduceIte]
++    split_ifs with h1 h2 h3
++    · rfl
++    · rfl
++    · set r := (31 - bw) % 8
++      have hb : (b.toNat / 2 ^ r) * 2 ^ r < 256 :=
++        (Nat.div_mul_le_self _ _).trans_lt b.toNat_lt
++      simp only [Nat.toUInt8, UInt8.toNat_ofNat', Nat.mod_eq_of_lt hb,
++        Nat.mul_div_cancel _ (by positivity : 0 < 2 ^ r)]
++    · rfl
++  · simp only [hlt, ↓reduceIte]
++    by_cases hk : keptMchg bw i <;> simp [hk]
++
++theorem trimMchg_byte {bw : ℕ} (hbw : 23 ≤ bw) (d : Digest) (i : Fin 32) :
+@@ -54 +99,2 @@
+-  by_cases h : keptMchg bw i <;> simp [trimMchg, digestEquiv, h]
++  have hnot : ¬ bw < 23 := by omega
++  by_cases h : keptMchg bw i <;> simp [trimMchg, trimMchgByte, hnot, digestEquiv, h]
+@@ -57,2 +103,2 @@
+-  apply digestEquiv.injective; funext i
+-  by_cases h : keptMchg bw i <;> simp [trimMchg_byte, h]
++  ext i hi
++  simp [trimMchg, trimMchgByte_idem]
+@@ -63 +109 @@
+-  simp [trimMchg_byte, hk]
++  simp [trimMchg_byte (by decide : 23 ≤ 32), hk]
+@@ -71 +117 @@
+-    simpa only [trimMchg_byte, ite_eq_left low] using hfront
++    simpa only [trimMchg_byte hbw, ite_eq_left low] using hfront
+@@ -101,0 +148,75 @@
++/-- Trailing cleared bits for `bw < 23` (`q = (31 - bw)/8` full bytes + `r = (31 - bw)%8` low bits). -/
++def trailingBitsMchg (bw : ℕ) (hbw : bw < 23) (d : Digest) :
++    (Fin ((31 - bw) / 8) → Fin 256) × Fin (2 ^ ((31 - bw) % 8)) :=
++  (fun j => digestEquiv d ⟨24 + j.val, by have := j.isLt; omega⟩,
++   ⟨(digestEquiv d ⟨24 + (31 - bw) / 8, by omega⟩).val % 2 ^ ((31 - bw) % 8),
++    Nat.mod_lt _ (by positivity)⟩)
++
++private theorem restoreBitsMchg_injective {bw : ℕ} (hbw : bw < 23) {a b : Digest}
++    (front : trimMchg bw a = trimMchg bw b)
++    (back : trailingBitsMchg bw hbw a = trailingBitsMchg bw hbw b) : a = b := by
++  apply digestEquiv.injective; funext i
++  have hf := congrArg (fun d : Digest => d[i.val]'i.isLt) front
++  simp only [trimMchg, Vector.getElem_ofFn, trimMchgByte, hbw, ↓reduceIte] at hf
++  by_cases h24 : i.val < 24
++  · simp only [h24, ↓reduceIte] at hf
++    exact Fin.ext (congrArg UInt8.toNat hf)
++  · simp only [h24, ↓reduceIte] at hf
++    by_cases hq : i.val < 24 + (31 - bw) / 8
++    · let j : Fin ((31 - bw) / 8) := ⟨i.val - 24, by omega⟩
++      have hj := congrFun (congrArg Prod.fst back) j
++      have hidx : (⟨24 + j.val, by have := j.isLt; omega⟩ : Fin 32) = i := by
++        apply Fin.ext; dsimp [j]; omega
++      simpa only [trailingBitsMchg, hidx] using hj
++    · simp only [hq, ↓reduceIte] at hf
++      by_cases heq : i.val = 24 + (31 - bw) / 8
++      · rw [ite_eq_left heq, ite_eq_left heq] at hf
++        have hidx : (⟨24 + (31 - bw) / 8, by omega⟩ : Fin 32) = i := Fin.ext heq.symm
++        set m := 2 ^ ((31 - bw) % 8)
++        have hm : 0 < m := by positivity
++        have ha_lt : (a[i].toNat / m) * m < 2 ^ 8 :=
++          (Nat.div_mul_le_self _ _).trans_lt a[i].toNat_lt
++        have hb_lt : (b[i].toNat / m) * m < 2 ^ 8 :=
++          (Nat.div_mul_le_self _ _).trans_lt b[i].toNat_lt
++        have hmul : (a[i].toNat / m) * m = (b[i].toNat / m) * m := by
++          have h1 := congrArg UInt8.toNat hf
++          have hm_eq : 2 ^ ((31 - bw) % 8) = m := rfl
++          simpa only [Fin.eta, hm_eq, Nat.toUInt8, UInt8.toNat_ofNat', Nat.mod_eq_of_lt ha_lt, Nat.mod_eq_of_lt hb_lt] using h1
++        have hdiv : a[i].toNat / m = b[i].toNat / m :=
++          Nat.eq_of_mul_eq_mul_right hm hmul
++        have hmod : a[i].toNat % m = b[i].toNat % m := by
++          have hm0 : (digestEquiv a ⟨24 + (31 - bw) / 8, by omega⟩).val % m =
++              (digestEquiv b ⟨24 + (31 - bw) / 8, by omega⟩).val % m :=
++            congrArg Fin.val (congrArg Prod.snd back)
++          rw [hidx] at hm0
++          exact hm0
++        apply Fin.ext
++        change a[i].toNat = b[i].toNat
++        calc a[i].toNat
++            = m * (a[i].toNat / m) + a[i].toNat % m := (Nat.div_add_mod _ _).symm
++          _ = m * (b[i].toNat / m) + b[i].toNat % m := by rw [hdiv, hmod]
++          _ = b[i].toNat := Nat.div_add_mod _ _
++      · simp only [heq, ↓reduceIte] at hf
++        exact Fin.ext (congrArg UInt8.toNat hf)
++
++open Classical in
++theorem card_trimMchg_any_fiber {bw : ℕ} (hbw : bw ≤ 32) (target : Digest) :
++    (satisfying fun a : Digest => trimMchg bw a = target).card ≤ 2 ^ (mchgDropBits bw) := by
++  by_cases hlt : bw < 23
++  · have hcard : Fintype.card ((Fin ((31 - bw) / 8) → Fin 256) × Fin (2 ^ ((31 - bw) % 8))) =
++        2 ^ (mchgDropBits bw) := by
++      simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin]
++      rw [show (256 : ℕ) = 2 ^ 8 by decide, ← pow_mul, ← pow_add]
++      congr 1
++      unfold mchgDropBits mchgBitWidth
++      rw [ite_eq_left hlt]
++      have := Nat.div_add_mod (31 - bw) 8
++      omega
++    exact (card_fiber_le (trimMchg bw) (trailingBitsMchg bw hlt) target
++      (fun _ _ => restoreBitsMchg_injective hlt)).trans hcard.le
++  · have hge : 23 ≤ bw := by omega
++    have hdrop : mchgDropBits bw = 8 * (32 - bw) := by
++      unfold mchgDropBits mchgBitWidth; rw [ite_eq_right hlt]; omega
++    rw [hdrop]
++    exact card_trimMchg_fiber hge target
++
+@@ -110 +231,3 @@
+-  if bw ≤ 24 then 0 else (w >>> (8 * (32 - bw))) <<< (8 * (32 - bw))
++  if bw < 23 then (w >>> (31 - bw)) <<< (31 - bw)
++  else if bw ≤ 24 then 0
++  else (w >>> (8 * (32 - bw))) <<< (8 * (32 - bw))
+@@ -231,0 +355 @@
++    else if 0x80 ≤ tag.toNat ∧ tag.toNat < 0xC0 then mchgBwOfDrop (tag.toNat % 32)
+--- a/BipartiteIndex.lean
++++ b/BipartiteIndex.lean
+@@ -0,0 +1 @@
++-- Bit-width adaptation from GumbiiDigital, recursion.fast PR 1161, ac56026f (Apache-2.0).
+@@ -50 +51,8 @@
+-/-- Mask word 3 using the low nibble of `hdrW` (`hdrW = 0` leaves `a3` untouched). -/
++/-- 64-bit mask on word 3 signaled by low header byte `b = hdrW.toNat % 256`:
++    for Step-16 1-bit tags `0x80..0xBF` (`(b / 64) % 4 = 2`), clears low `b % 32` bits;
++    otherwise delegates to legacy `mchgMask64 (b % 16)`. -/
++def mchgMask64Byte (b : ℕ) : Word :=
++  if (b / 64) % 4 = 2 then (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF) <<< (b % 32)
++  else mchgMask64 (b % 16)
++
++/-- Mask word 3 using the low byte of `hdrW` (`hdrW = 0` leaves `a3` untouched). -/
+@@ -52 +60 @@
+-  a3 &&& mchgMask64 (hdrW.toNat % 16)
++  a3 &&& mchgMask64Byte (hdrW.toNat % 256)
+@@ -56,0 +65,9 @@
++
++theorem mchgMaskWord_zero (a3 : Word) : mchgMaskWord 0 a3 = a3 := by
++  change a3 &&& BitVec.allOnes 64 = a3
++  exact BitVec.and_allOnes
++
++theorem mchgMask2Word_zero (a2 : Word) : mchgMask2Word 0 a2 = a2 := by
++  unfold mchgMask2Word mchgMask2_64
++  change a2 &&& BitVec.allOnes 64 = a2
++  exact BitVec.and_allOnes
+@@ -67,0 +85,24 @@
++theorem wordLabelMchg_1bit_eq_mask {bw : ℕ} (h : bw < 23 ∨ bw = 31 ∨ bw = 32) (w : Word) :
++    wordLabelMchg bw w = w &&& ((BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF) <<< (mchgDropBits bw)) := by
++  have hcheck : (List.range 33).all (fun k =>
++      !(decide (k < 23 ∨ k = 31 ∨ k = 32)) ||
++        decide (∀ i : Fin 64,
++          ((BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF : Word) <<< (mchgDropBits k)).getLsbD i.val =
++            decide (mchgDropBits k ≤ i.val))) = true := by decide +kernel
++  have hle : bw < 33 := by omega
++  have hk := List.all_eq_true.mp hcheck bw (List.mem_range.mpr hle)
++  simp only [decide_eq_true h, Bool.not_true, Bool.false_or, decide_eq_true_eq] at hk
++  rcases h with hlt | rfl | rfl
++  · have hdrop : mchgDropBits bw = 31 - bw := by
++      unfold mchgDropBits mchgBitWidth; simp only [hlt, ↓reduceIte]; omega
++    rw [hdrop] at hk ⊢
++    unfold wordLabelMchg
++    simp only [hlt, ↓reduceIte]
++    exact and_mask64_eq_shr_shl (31 - bw) (by omega) w _ hk
++  · unfold wordLabelMchg mchgDropBits mchgBitWidth
++    simp only [show ¬ (31 < 23) by decide, show ¬ (31 ≤ 24) by decide, ↓reduceIte]
++    exact and_mask64_eq_shr_shl 8 (by decide) w _ hk
++  · unfold wordLabelMchg mchgDropBits mchgBitWidth
++    simp only [show ¬ (32 < 23) by decide, show ¬ (32 ≤ 24) by decide, ↓reduceIte]
++    exact and_mask64_eq_shr_shl 0 (by decide) w _ hk
++
+@@ -74 +115 @@
+-    · simp only [wordLabelMchg, show ¬ (32 ≤ 24) by decide, ↓reduceIte]
++    · simp only [wordLabelMchg, show ¬ (32 < 23) by decide, show ¬ (32 ≤ 24) by decide, ↓reduceIte]
+@@ -76 +117 @@
+-    · simp only [wordLabelMchg, show ¬ (28 ≤ 24) by decide, ↓reduceIte]
++    · simp only [wordLabelMchg, show ¬ (28 < 23) by decide, show ¬ (28 ≤ 24) by decide, ↓reduceIte]
+@@ -78 +119 @@
+-    · simp only [wordLabelMchg, show ¬ (26 ≤ 24) by decide, ↓reduceIte]
++    · simp only [wordLabelMchg, show ¬ (26 < 23) by decide, show ¬ (26 ≤ 24) by decide, ↓reduceIte]
+@@ -80 +121 @@
+-    · simp only [wordLabelMchg, show ¬ (25 ≤ 24) by decide, ↓reduceIte]
++    · simp only [wordLabelMchg, show ¬ (25 < 23) by decide, show ¬ (25 ≤ 24) by decide, ↓reduceIte]
+@@ -85 +126 @@
+-    · simp only [wordLabelMchg, show ¬ (32 ≤ 24) by decide, ↓reduceIte]
++    · simp only [wordLabelMchg, show ¬ (32 < 23) by decide, show ¬ (32 ≤ 24) by decide, ↓reduceIte]
+@@ -87 +128 @@
+-    · simp only [wordLabelMchg, show ¬ (31 ≤ 24) by decide, ↓reduceIte]
++    · simp only [wordLabelMchg, show ¬ (31 < 23) by decide, show ¬ (31 ≤ 24) by decide, ↓reduceIte]
+@@ -89 +130 @@
+-    · simp only [wordLabelMchg, show ¬ (30 ≤ 24) by decide, ↓reduceIte]
++    · simp only [wordLabelMchg, show ¬ (30 < 23) by decide, show ¬ (30 ≤ 24) by decide, ↓reduceIte]
+@@ -91 +132 @@
+-    · simp only [wordLabelMchg, show ¬ (29 ≤ 24) by decide, ↓reduceIte]
++    · simp only [wordLabelMchg, show ¬ (29 < 23) by decide, show ¬ (29 ≤ 24) by decide, ↓reduceIte]
+@@ -115 +156 @@
+-    (trimMchg bw d)[i] = if keptMchg bw i then d[i] else 0 := by
++    (trimMchg bw d)[i] = trimMchgByte bw d[i] i := by
+@@ -119 +160 @@
+-    (trimMchg bw d)[i] = if keptMchg bw ⟨i, hi⟩ then d[i] else 0 :=
++    (trimMchg bw d)[i] = trimMchgByte bw d[i] ⟨i, hi⟩ :=
+@@ -130,4 +171,5 @@
+-    rw [trimMchg_getElem, ite_eq_left]
+-    simp only [keptMchg]; split_ifs
+-    · omega
+-    · left; omega
++    rw [trimMchg_getElem]
++    unfold trimMchgByte keptMchg
++    by_cases hlt : bw < 23
++    · simp only [hlt, show 8 * j + k < 24 by omega, ↓reduceIte]
++    · simp only [hlt, ↓reduceIte]; split_ifs <;> first | rfl | omega
+@@ -146,0 +189,2 @@
++      unfold trimMchgByte
++      simp only [show ¬ (23 < 23) by decide, ↓reduceIte]
+@@ -162,2 +206,5 @@
+-      rw [trimMchg_getElem, ite_eq_left]
+-      simp only [keptMchg, h23, ↓reduceIte]; left; omega
++      rw [trimMchg_getElem]
++      unfold trimMchgByte
++      by_cases hlt : bw < 23
++      · simp only [hlt, show 16 + k < 24 by omega, ↓reduceIte]
++      · simp only [hlt, ↓reduceIte, keptMchg, h23]; rw [ite_eq_left (Or.inl (by omega))]
+@@ -168,0 +216 @@
++  have hnot23lt : ¬ bw < 23 := by omega
+@@ -177 +225,2 @@
+-      rw [trimMchg_getElem, ite_eq_right]
++      rw [trimMchg_getElem]; unfold trimMchgByte; simp only [hnot23lt, ↓reduceIte]
++      rw [ite_eq_right]
+@@ -185 +234 @@
+-      rw [trimMchg_getElem]
++      rw [trimMchg_getElem]; unfold trimMchgByte; simp only [hnot23lt, ↓reduceIte]
+@@ -251,0 +301 @@
++  have hnotlt : ¬ bw < 23 := by omega
+@@ -258 +308 @@
+-    simp only [↓reduceIte, ofLE_replicate_zero, wordLabelMchg, show (23 : ℕ) ≤ 24 by decide]; rfl
++    simp only [↓reduceIte, ofLE_replicate_zero, wordLabelMchg, show ¬ (23 < 23) by decide, show (23 : ℕ) ≤ 24 by decide]; rfl
+@@ -287 +337 @@
+-      simp only [wordLabelMchg, h24, ↓reduceIte, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight,
++      simp only [wordLabelMchg, hnotlt, h24, ↓reduceIte, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight,
+@@ -289,0 +340,85 @@
++
++theorem packed_trimMchg_1bit_last {bw : ℕ} (hbw : bw < 23) (d : Digest) :
++    (packBytes (trimMchg bw d).toList).getD 3 0 = wordLabelMchg bw ((packBytes d.toList).getD 3 0) := by
++  rw [cr_pk_getD', cr_pk_getD']
++  change toWord (ofLE (((trimMchg bw d).toList.drop 24).take 8)) =
++    wordLabelMchg bw (toWord (ofLE ((d.toList.drop 24).take 8)))
++  set z := 31 - bw
++  set q := z / 8
++  set r := z % 8
++  have hq_lt : q < 8 := by omega
++  have hr_lt : r < 8 := Nat.mod_lt _ (by decide)
++  set s := d.toList.drop 24
++  have hslen : s.length = 8 := by simp [s]
++  have hq_slen : q < s.length := by rw [hslen]; exact hq_lt
++  have hwhole : s.take 8 = s := List.take_of_length_le hslen.le
++  rw [hwhole]
++  have htslice : ((trimMchg bw d).toList.drop 24).take 8 =
++      List.replicate q (0 : UInt8) ++ (((s[q]'hq_slen).toNat / 2 ^ r * 2 ^ r).toUInt8 :: s.drop (q + 1)) := by
++    apply List.ext_getElem
++    · simp [hslen]; omega
++    · intro k hl _
++      have hk : k < 8 := by simpa using hl
++      simp only [List.getElem_take, List.getElem_drop, Vector.getElem_toList]
++      rw [trimMchg_getElem]
++      unfold trimMchgByte
++      simp only [hbw, ↓reduceIte, show ¬ (24 + k < 24) by omega]
++      by_cases hkq : k < q
++      · rw [ite_eq_left (by omega), List.getElem_append_left (by simp; omega), List.getElem_replicate]
++      · rw [ite_eq_right (by omega), List.getElem_append_right (by simp; omega)]
++        by_cases hkeq : k = q
++        · subst hkeq
++          rw [ite_eq_left rfl]
++          simp [s, List.length_replicate, List.getElem_drop]; rfl
++        · obtain ⟨m, rfl⟩ : ∃ m, k = q + (m + 1) := ⟨k - q - 1, by omega⟩
++          rw [ite_eq_right (by omega)]
++          simp only [List.length_replicate, Nat.add_sub_cancel_left, List.getElem_cons_succ, List.getElem_drop, s, Vector.getElem_toList]
++          congr 1; omega
++  have hssplit : s = s.take q ++ ((s[q]'hq_slen) :: s.drop (q + 1)) := by
++    rw [List.cons_getElem_drop_succ, List.take_append_drop]
++  have h256q : (256 : ℕ) ^ q = 2 ^ (8 * q) := by
++    rw [show (256 : ℕ) = 2 ^ 8 by rfl, ← Nat.pow_mul]
++  have h256r : (256 : ℕ) = 2 ^ r * 2 ^ (8 - r) := by
++    rw [← pow_add, show r + (8 - r) = 8 by omega]; rfl
++  have hzr : 2 ^ z = 2 ^ (8 * q) * 2 ^ r := by
++    rw [← pow_add]; exact congrArg (2 ^ ·) (by have := Nat.div_add_mod z 8; omega)
++  have hbq_lt : (s[q]'hq_slen).toNat / 2 ^ r * 2 ^ r < 256 :=
++    (Nat.div_mul_le_self _ _).trans_lt (UInt8.toNat_lt _)
++  have hbq_val : (((s[q]'hq_slen).toNat / 2 ^ r * 2 ^ r).toUInt8).toNat =
++      (s[q]'hq_slen).toNat / 2 ^ r * 2 ^ r := by
++    simp [Nat.toUInt8, UInt8.toNat_ofNat', Nat.mod_eq_of_lt hbq_lt]
++  have hof_t : ofLE (((trimMchg bw d).toList.drop 24).take 8) =
++      2 ^ z * ((s[q]'hq_slen).toNat / 2 ^ r + 2 ^ (8 - r) * ofLE (s.drop (q + 1))) := by
++    rw [htslice, ofLE_concat, ofLE_replicate_zero, Nat.zero_add, List.length_replicate,
++      ofLE_cons, hbq_val, h256q, hzr, h256r]
++    ring
++  have hof_s : ofLE s = ofLE (s.take q) + 2 ^ (8 * q) * ((s[q]'hq_slen).toNat % 2 ^ r) +
++      2 ^ z * ((s[q]'hq_slen).toNat / 2 ^ r + 2 ^ (8 - r) * ofLE (s.drop (q + 1))) := by
++    conv_lhs => rw [hssplit, ofLE_concat]
++    have hlq : (s.take q).length = q := by simp [hslen]; omega
++    rw [hlq, ofLE_cons, h256q]
++    have hdivmod := (Nat.div_add_mod (s[q]'hq_slen).toNat (2 ^ r)).symm
++    conv_lhs => rw [hdivmod]
++    rw [hzr, h256r]; ring
++  have hrem_lt : ofLE (s.take q) + 2 ^ (8 * q) * ((s[q]'hq_slen).toNat % 2 ^ r) < 2 ^ z := by
++    have h1 : ofLE (s.take q) < 2 ^ (8 * q) := by
++      have h := ofLE_lt (s.take q)
++      have hlq : (s.take q).length = q := by simp [hslen]; omega
++      rwa [hlq, h256q] at h
++    have h2 : (s[q]'hq_slen).toNat % 2 ^ r < 2 ^ r := Nat.mod_lt _ (by positivity)
++    have h3 : 2 ^ (8 * q) * ((s[q]'hq_slen).toNat % 2 ^ r + 1) ≤ 2 ^ (8 * q) * 2 ^ r :=
++      Nat.mul_le_mul_left _ h2
++    rw [Nat.mul_add, Nat.mul_one] at h3
++    rw [hzr]; omega
++  have hdiv_eq : ofLE s / 2 ^ z = (s[q]'hq_slen).toNat / 2 ^ r + 2 ^ (8 - r) * ofLE (s.drop (q + 1)) := by
++    rw [hof_s, Nat.add_mul_div_left _ _ (by positivity : 0 < 2 ^ z), Nat.div_eq_of_lt hrem_lt, Nat.zero_add]
++  have hfit : ofLE s < 2 ^ 64 := by
++    have h := ofLE_lt s; rwa [hslen] at h
++  have hfit2 : ofLE s / 2 ^ z * 2 ^ z < 2 ^ 64 := (Nat.div_mul_le_self _ _).trans_lt hfit
++  have hof_eq : ofLE (((trimMchg bw d).toList.drop 24).take 8) = ofLE s / 2 ^ z * 2 ^ z := by
++    rw [hof_t, ← hdiv_eq, Nat.mul_comm]
++  apply BitVec.eq_of_toNat_eq
++  rw [hof_eq, toNat_toWord hfit2]
++  simp only [wordLabelMchg, hbw, ↓reduceIte, BitVec.toNat_shiftLeft, BitVec.toNat_ushiftRight,
++    toNat_toWord hfit, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
++  exact (Nat.mod_eq_of_lt hfit2).symm
+@@ -301,0 +437,13 @@
++
++theorem lanesLabelMchg_1bit_digest {bw : ℕ} (h : bw < 23 ∨ bw = 31 ∨ bw = 32) (d : Digest) :
++    lanesLabelMchg bw (Multiproof.TruncatedMerkle.lanes d) = Multiproof.TruncatedMerkle.lanes (trimMchg bw d) := by
++  rcases h with hlt | rfl | rfl
++  · unfold lanesLabelMchg Multiproof.TruncatedMerkle.lanes
++    conv_lhs => arg 1; arg 2; rw [cr_pk_digest_eq4 d]
++    rw [cr_pk_digest_eq4 (trimMchg bw d), packed_trimMchg_early _ _ (by decide : 0 < 2),
++      packed_trimMchg_early _ _ (by decide : 1 < 2), packed_trimMchg_word2 bw d,
++      packed_trimMchg_1bit_last hlt d]
++    rfl
++  · exact lanesLabelMchg_digest (by decide) (by decide) d
++  · exact lanesLabelMchg_digest (by decide) (by decide) d
++
+@@ -527 +675 @@
+-/-- Branch-free MCHG mask computation into `rMkM` (word 3) and `rV` (word 2) from `M[hdr].toNat % 16`. -/
++/-- Branch-free MCHG mask computation into `rMkM` (word 3, `mchgMask64Byte (hdr % 256)`) and `rV` (word 2, 33 prims). -/
+@@ -529,12 +677,10 @@
+-  [.const rKc 15, .op .and rT1 hdr rKc,
+-   .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF),
+-   .const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 1),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+-   .const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 2),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+-   .const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 3),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+-   .const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 4),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+-   .const rKc 5, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 5),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
++  [.const rKc 255, .op .and rT1 hdr rKc,
++   .const rKc 0xC0, .op .and rT2 rT1 rKc, .const rKc 0x80, .op .eq rT2 rT2 rKc,
++   .const rKc 31, .op .and rMkM rT1 rKc, .op .mul rMkM rMkM rT2,
++   .const rKc 1, .op .sub rT2 rKc rT2,
++   .const rKc 15, .op .and rT1 rT1 rKc,
++   .const rKc 4, .op .ltu rKc rT1 rKc, .op .mul rT1 rT1 rKc,
++   .op .mul rT1 rT1 rT2, .const rKc 3, .op .shl rT1 rT1 rKc,
++   .op .add rT1 rMkM rT1, .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF), .op .shl rMkM rMkM rT1,
++   .const rKc 0, .const rKc 0, .const rKc 0,
++   .const rKc 15, .op .and rT1 hdr rKc,
+@@ -545 +691 @@
+-/-- Branch-free MCHG word-3 masking (`d := mchgMaskWord M[hdr] M[d]`). -/
++/-- Branch-free MCHG word-3 masking (`d := mchgMaskWord M[hdr] M[d]`, 29 prims). -/
+@@ -547,12 +693,9 @@
+-  [.const rKc 15, .op .and rT1 hdr rKc,
+-   .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF),
+-   .const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 1),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+-   .const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 2),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+-   .const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 3),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+-   .const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 4),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
+-   .const rKc 5, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 5),
+-   .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2,
++  [.const rKc 255, .op .and rT1 hdr rKc,
++   .const rKc 0xC0, .op .and rT2 rT1 rKc, .const rKc 0x80, .op .eq rT2 rT2 rKc,
++   .const rKc 31, .op .and rMkM rT1 rKc, .op .mul rMkM rMkM rT2,
++   .const rKc 1, .op .sub rT2 rKc rT2,
++   .const rKc 15, .op .and rT1 rT1 rKc,
++   .const rKc 4, .op .ltu rKc rT1 rKc, .op .mul rT1 rT1 rKc,
++   .op .mul rT1 rT1 rT2, .const rKc 3, .op .shl rT1 rT1 rKc,
++   .op .add rT1 rMkM rT1, .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF), .op .shl rMkM rMkM rT1,
++   .const rKc 0, .const rKc 0, .const rKc 0, .const rKc 0, .const rKc 0, .const rKc 0,
+@@ -576,5 +719,7 @@
+-  simp only [mchgMaskPs, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, List.exists_mem_cons,
+-    exists_eq_or_imp, exists_eq_left, or_false, not_or, not_false_eq_true, and_true]
+-  exact ⟨h1.symm, h2.symm, h4.symm, h1.symm, h3.symm, h1.symm, h3.symm, h4.symm,
+-    h1.symm, h3.symm, h1.symm, h3.symm, h4.symm, h1.symm, h3.symm, h1.symm, h3.symm, h4.symm,
+-    h1.symm, h3.symm, h1.symm, h3.symm, h4.symm, h1.symm, h3.symm, h1.symm, h3.symm, h4.symm, h5.symm⟩
++  intro hw
++  simp only [mchgMaskPs, Writes, Prim.dst, List.mem_cons, List.mem_nil_iff, or_false] at hw
++  rcases hw with ⟨p, hp, hdst⟩
++  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
++    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
++    simp only [Prim.dst] at hdst <;>
++    first | exact h1 hdst.symm | exact h2 hdst.symm | exact h3 hdst.symm | exact h4 hdst.symm | exact h5 hdst.symm
+@@ -638,0 +784,9 @@
++private def maskCoreExpr (bW : Word) : Word :=
++  let is1 := XOp.eq.eval (XOp.and.eval bW 0xC0) 0x80
++  let z1 := XOp.mul.eval (XOp.and.eval bW 31) is1
++  let not1 := XOp.sub.eval 1 is1
++  let nib := XOp.and.eval bW 15
++  let lt4 := XOp.ltu.eval nib 4
++  let z0 := XOp.shl.eval (XOp.mul.eval (XOp.mul.eval nib lt4) not1) 3
++  XOp.shl.eval (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF) (XOp.add.eval z1 z0)
++
+@@ -640,9 +794,2 @@
+-    let nib := XOp.and.eval hdr 15
+-    let m0 : Word := BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
+-    let m1 := XOp.sub.eval m0 (XOp.mul.eval (XOp.eq.eval nib 1) (mchgSubMask3 1))
+-    let m2 := XOp.sub.eval m1 (XOp.mul.eval (XOp.eq.eval nib 2) (mchgSubMask3 2))
+-    let m3 := XOp.sub.eval m2 (XOp.mul.eval (XOp.eq.eval nib 3) (mchgSubMask3 3))
+-    let m4 := XOp.sub.eval m3 (XOp.mul.eval (XOp.eq.eval nib 4) (mchgSubMask3 4))
+-    let m5 := XOp.sub.eval m4 (XOp.mul.eval (XOp.eq.eval nib 5) (mchgSubMask3 5))
+-    m5 = mchgMask64 (hdr.toNat % 16) := by
+-  have hnib : (XOp.and.eval hdr 15).toNat = hdr.toNat % 16 := by
++    maskCoreExpr (XOp.and.eval hdr 255) = mchgMask64Byte (hdr.toNat % 256) := by
++  have hbyte : (XOp.and.eval hdr 255).toNat = hdr.toNat % 256 := by
+@@ -650,5 +797,4 @@
+-    rw [show (15 : Word).toNat = 2 ^ 4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+-  have hlt : hdr.toNat % 16 < 16 := Nat.mod_lt _ (by decide)
+-  have heqW : XOp.and.eval hdr 15 = BitVec.ofNat 64 (hdr.toNat % 16) :=
+-    word_eq_of_toNat (by omega) hnib
+-  dsimp only
++    rw [show (255 : Word).toNat = 2 ^ 8 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
++  have hlt : hdr.toNat % 256 < 256 := Nat.mod_lt _ (by decide)
++  have heqW : XOp.and.eval hdr 255 = BitVec.ofNat 64 (hdr.toNat % 256) :=
++    word_eq_of_toNat (by omega) hbyte
+@@ -656,2 +802,3 @@
+-  generalize hdr.toNat % 16 = k at hlt ⊢
+-  interval_cases k <;> decide
++  have hcheck : (List.range 256).all (fun k =>
++      maskCoreExpr (BitVec.ofNat 64 k) == mchgMask64Byte k) = true := by decide +kernel
++  exact beq_iff_eq.mp (List.all_eq_true.mp hcheck (hdr.toNat % 256) (List.mem_range.mpr hlt))
+@@ -676,8 +823 @@
+-    let nib := XOp.and.eval hdr 15
+-    let m0 : Word := BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF
+-    let m1 := XOp.sub.eval m0 (XOp.mul.eval (XOp.eq.eval nib 1) (mchgSubMask3 1))
+-    let m2 := XOp.sub.eval m1 (XOp.mul.eval (XOp.eq.eval nib 2) (mchgSubMask3 2))
+-    let m3 := XOp.sub.eval m2 (XOp.mul.eval (XOp.eq.eval nib 3) (mchgSubMask3 3))
+-    let m4 := XOp.sub.eval m3 (XOp.mul.eval (XOp.eq.eval nib 4) (mchgSubMask3 4))
+-    let m5 := XOp.sub.eval m4 (XOp.mul.eval (XOp.eq.eval nib 5) (mchgSubMask3 5))
+-    XOp.and.eval a3 m5 = mchgMaskWord hdr a3 := by
++    XOp.and.eval a3 (maskCoreExpr (XOp.and.eval hdr 255)) = mchgMaskWord hdr a3 := by
+@@ -685,3 +825 @@
+-  have h := maskRegVal_eq hdr
+-  dsimp only at h
+-  rw [h]; rfl
++  rw [maskRegVal_eq hdr]; rfl
+@@ -856,76 +994,6 @@
+-  have hd_lt : d < regs := by rcases hd with rfl | rfl <;> decide
+-  have h1 : d ≠ rKc := by rcases hd with rfl | rfl <;> decide
+-  have h2 : d ≠ rT1 := by rcases hd with rfl | rfl <;> decide
+-  have h3 : d ≠ rT2 := by rcases hd with rfl | rfl <;> decide
+-  have h4 : d ≠ rMkM := by rcases hd with rfl | rfl <;> decide
+-  have hh1 : rKc ≠ hdr := by rcases hh with rfl | rfl <;> decide
+-  have hs := hM.1
+-  let p0 : List Prim := [.const rKc 15, .op .and rT1 hdr rKc, .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF)]
+-  let p1 : List Prim := [.const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 1),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p2 : List Prim := [.const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 2),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p3 : List Prim := [.const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 3),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p4 : List Prim := [.const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 4),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p5 : List Prim := [.const rKc 5, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 5),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p6 : List Prim := [.op .and d d rMkM]
+-  have hsplit : mchgMaskPs d hdr = p0 ++ p1 ++ p2 ++ p3 ++ p4 ++ p5 ++ p6 := rfl
+-  rw [semXIR_blk_M, hsplit, runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append]
+-  set vh := Lvm.X.rd s.M hdr
+-  set vd := Lvm.X.rd s.M d
+-  have hM0 : (runPrims p0 s.M).size = s.M.size ∧ Lvm.X.rd (runPrims p0 s.M) rT1 = XOp.and.eval vh 15 ∧
+-      Lvm.X.rd (runPrims p0 s.M) d = vd ∧ Lvm.X.rd (runPrims p0 s.M) rMkM = BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF := by
+-    simp only [regs] at hs
+-    have hKc : rKc < s.M.size := by unfold rKc; omega
+-    have hT1 : rT1 < s.M.size := by unfold rT1; omega
+-    have hMk : rMkM < s.M.size := by unfold rMkM; omega
+-    refine ⟨by simp [p0, runPrims, Prim.run], ?_, ?_, ?_⟩
+-    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
+-    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
+-    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
+-  generalize runPrims p0 s.M = M0 at hM0 ⊢
+-  have hM1 : (runPrims p1 M0).size = M0.size ∧ Lvm.X.rd (runPrims p1 M0) rT1 = XOp.and.eval vh 15 ∧
+-      Lvm.X.rd (runPrims p1 M0) d = vd ∧
+-      Lvm.X.rd (runPrims p1 M0) rMkM = XOp.sub.eval (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF)
+-        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 1) (mchgSubMask3 1)) := by
+-    have h := maskStep_sem M0 (by rw [hM0.1]; exact hs) d h1 h3 h4 1 (mchgSubMask3 1)
+-    rw [hM0.2.1, hM0.2.2.1, hM0.2.2.2] at h; exact h
+-  generalize runPrims p1 M0 = M1 at hM1 ⊢
+-  have hM2 : (runPrims p2 M1).size = M1.size ∧ Lvm.X.rd (runPrims p2 M1) rT1 = XOp.and.eval vh 15 ∧
+-      Lvm.X.rd (runPrims p2 M1) d = vd ∧
+-      Lvm.X.rd (runPrims p2 M1) rMkM = XOp.sub.eval (Lvm.X.rd M1 rMkM)
+-        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 2) (mchgSubMask3 2)) := by
+-    have h := maskStep_sem M1 (by rw [hM1.1, hM0.1]; exact hs) d h1 h3 h4 2 (mchgSubMask3 2)
+-    rw [hM1.2.1, hM1.2.2.1] at h; exact h
+-  rw [hM1.2.2.2] at hM2
+-  generalize runPrims p2 M1 = M2 at hM2 ⊢
+-  have hM3 : (runPrims p3 M2).size = M2.size ∧ Lvm.X.rd (runPrims p3 M2) rT1 = XOp.and.eval vh 15 ∧
+-      Lvm.X.rd (runPrims p3 M2) d = vd ∧
+-      Lvm.X.rd (runPrims p3 M2) rMkM = XOp.sub.eval (Lvm.X.rd M2 rMkM)
+-        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 3) (mchgSubMask3 3)) := by
+-    have h := maskStep_sem M2 (by rw [hM2.1, hM1.1, hM0.1]; exact hs) d h1 h3 h4 3 (mchgSubMask3 3)
+-    rw [hM2.2.1, hM2.2.2.1] at h; exact h
+-  rw [hM2.2.2.2] at hM3
+-  generalize runPrims p3 M2 = M3 at hM3 ⊢
+-  have hM4 : (runPrims p4 M3).size = M3.size ∧ Lvm.X.rd (runPrims p4 M3) rT1 = XOp.and.eval vh 15 ∧
+-      Lvm.X.rd (runPrims p4 M3) d = vd ∧
+-      Lvm.X.rd (runPrims p4 M3) rMkM = XOp.sub.eval (Lvm.X.rd M3 rMkM)
+-        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 4) (mchgSubMask3 4)) := by
+-    have h := maskStep_sem M3 (by rw [hM3.1, hM2.1, hM1.1, hM0.1]; exact hs) d h1 h3 h4 4 (mchgSubMask3 4)
+-    rw [hM3.2.1, hM3.2.2.1] at h; exact h
+-  rw [hM3.2.2.2] at hM4
+-  generalize runPrims p4 M3 = M4 at hM4 ⊢
+-  have hM5 : (runPrims p5 M4).size = M4.size ∧ Lvm.X.rd (runPrims p5 M4) rT1 = XOp.and.eval vh 15 ∧
+-      Lvm.X.rd (runPrims p5 M4) d = vd ∧
+-      Lvm.X.rd (runPrims p5 M4) rMkM = XOp.sub.eval (Lvm.X.rd M4 rMkM)
+-        (XOp.mul.eval (XOp.eq.eval (XOp.and.eval vh 15) 5) (mchgSubMask3 5)) := by
+-    have h := maskStep_sem M4 (by rw [hM4.1, hM3.1, hM2.1, hM1.1, hM0.1]; exact hs) d h1 h3 h4 5 (mchgSubMask3 5)
+-    rw [hM4.2.1, hM4.2.2.1] at h; exact h
+-  rw [hM4.2.2.2] at hM5
+-  generalize runPrims p5 M4 = M5 at hM5 ⊢
+-  have hD5 : d < M5.size := by simp only [regs] at hs hd_lt; omega
+-  simp only [p6, runPrims, List.foldl_cons, List.foldl_nil, Prim.run, rd_set_self hD5, hM5.2.2.1, hM5.2.2.2]
+-  exact maskVal_eq vh vd
++  have hs := hM.1; simp only [regs] at hs
++  rcases hd with rfl | rfl <;> rcases hh with rfl | rfl
++  all_goals
++    simp only [mchgMaskPs, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]
++    simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rKa, rKb, rHa, rHb]); omega)) only [rd_set_self, rd_set_ne]
++    exact maskVal_eq _ _
+@@ -974 +1042 @@
+-    Lvm.X.rd (semXIR I (.blk (mchgMaskRegPs rHdr)) s).M rMkM = mchgMask64 ((Lvm.X.rd s.M rHdr).toNat % 16) ∧
++    Lvm.X.rd (semXIR I (.blk (mchgMaskRegPs rHdr)) s).M rMkM = mchgMask64Byte ((Lvm.X.rd s.M rHdr).toNat % 256) ∧
+@@ -976,49 +1044 @@
+-  have hs := hM.1
+-  let p0 : List Prim := [.const rKc 15, .op .and rT1 rHdr rKc, .const rMkM (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF)]
+-  let p1 : List Prim := [.const rKc 1, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 1),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p2 : List Prim := [.const rKc 2, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 2),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p3 : List Prim := [.const rKc 3, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 3),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p4 : List Prim := [.const rKc 4, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 4),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p5 : List Prim := [.const rKc 5, .op .eq rT2 rT1 rKc, .const rKc (mchgSubMask3 5),
+-    .op .mul rT2 rT2 rKc, .op .sub rMkM rMkM rT2]
+-  let p6 : List Prim := [.const rV (BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF),
+-    .const rKc 5, .op .eq rT2 rT1 rKc, .const rKc mchgSubMask2,
+-    .op .mul rT2 rT2 rKc, .op .sub rV rV rT2]
+-  have hsplit : mchgMaskRegPs rHdr = p0 ++ p1 ++ p2 ++ p3 ++ p4 ++ p5 ++ p6 := rfl
+-  rw [semXIR_blk_M, hsplit, runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append, runPrims_append]
+-  set vh := Lvm.X.rd s.M rHdr
+-  have hM0 : (runPrims p0 s.M).size = s.M.size ∧ Lvm.X.rd (runPrims p0 s.M) rT1 = XOp.and.eval vh 15 ∧
+-      Lvm.X.rd (runPrims p0 s.M) rHdr = vh ∧ Lvm.X.rd (runPrims p0 s.M) rMkM = BitVec.ofNat 64 0xFFFFFFFFFFFFFFFF := by
+-    simp only [regs] at hs
+-    have hKc : rKc < s.M.size := by unfold rKc; omega
+-    have hT1 : rT1 < s.M.size := by unfold rT1; omega
+-    have hMk : rMkM < s.M.size := by unfold rMkM; omega
+-    refine ⟨by simp [p0, runPrims, Prim.run], ?_, ?_, ?_⟩
+-    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
+-    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]; rfl
+-    · simp only [p0, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]; simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rTa, rTb, rKa, rKb, rHa, rHb, rQL, rAd, rX, rY, rPa, rPb, rG, rH, rF, rFd, rLo, rN, rHdr, crSep, cOne]); omega)) only [rd_set_self, rd_set_ne]
+-  generalize runPrims p0 s.M = M0 at hM0 ⊢
+-  have hM1 := maskStep_sem M0 (by rw [hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 1 (mchgSubMask3 1)
+-  rw [hM0.2.1, hM0.2.2.1, hM0.2.2.2] at hM1
+-  generalize runPrims p1 M0 = M1 at hM1 ⊢
+-  have hM2 := maskStep_sem M1 (by rw [hM1.1, hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 2 (mchgSubMask3 2)
+-  rw [hM1.2.1, hM1.2.2.1, hM1.2.2.2] at hM2
+-  generalize runPrims p2 M1 = M2 at hM2 ⊢
+-  have hM3 := maskStep_sem M2 (by rw [hM2.1, hM1.1, hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 3 (mchgSubMask3 3)
+-  rw [hM2.2.1, hM2.2.2.1, hM2.2.2.2] at hM3
+-  generalize runPrims p3 M2 = M3 at hM3 ⊢
+-  have hM4 := maskStep_sem M3 (by rw [hM3.1, hM2.1, hM1.1, hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 4 (mchgSubMask3 4)
+-  rw [hM3.2.1, hM3.2.2.1, hM3.2.2.2] at hM4
+-  generalize runPrims p4 M3 = M4 at hM4 ⊢
+-  have hM5 := maskStep_sem M4 (by rw [hM4.1, hM3.1, hM2.1, hM1.1, hM0.1]; exact hs) rHdr (by decide) (by decide) (by decide) 5 (mchgSubMask3 5)
+-  rw [hM4.2.1, hM4.2.2.1, hM4.2.2.2] at hM5
+-  generalize runPrims p5 M4 = M5 at hM5 ⊢
+-  have hs5 : regs ≤ M5.size := by rw [hM5.1, hM4.1, hM3.1, hM2.1, hM1.1, hM0.1]; exact hs
+-  simp only [regs] at hs5
+-  have hKc : rKc < M5.size := by unfold rKc; omega
+-  have hT2 : rT2 < M5.size := by unfold rT2; omega
+-  have hV : rV < M5.size := by unfold rV; omega
++  have hs := hM.1; simp only [regs] at hs
+@@ -1026,6 +1046,6 @@
+-  · simp only [p6, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]
+-    simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rV]); omega)) only [rd_set_self, rd_set_ne]
+-    rw [hM5.2.2.2]; exact maskRegVal_eq vh
+-  · simp only [p6, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]
+-    simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rV]); omega)) only [rd_set_self, rd_set_ne]
+-    rw [hM5.2.1]; exact maskReg2Val_eq vh
++  · simp only [mchgMaskRegPs, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]
++    simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rV, rHdr]); omega)) only [rd_set_self, rd_set_ne]
++    exact maskRegVal_eq _
++  · simp only [mchgMaskRegPs, semXIR, runPrims, List.foldl_cons, List.foldl_nil, Prim.run]
++    simp (disch := first | decide | ((try simp only [size_set]); omega) | ((try simp only [size_set, rKc, rT1, rT2, rMkM, rV, rHdr]); omega)) only [rd_set_self, rd_set_ne]
++    exact maskReg2Val_eq _
+@@ -2430 +2450 @@
+-    (hMk : Lvm.X.rd s.M rMkM = mchgMask64 ((Lvm.X.rd s.M rHdr).toNat % 16))
++    (hMk : Lvm.X.rd s.M rMkM = mchgMask64Byte ((Lvm.X.rd s.M rHdr).toNat % 256))
+@@ -2594 +2614 @@
+-    (hMk : Lvm.X.rd s.M rMkM = mchgMask64 ((Lvm.X.rd s.M rHdr).toNat % 16))
++    (hMk : Lvm.X.rd s.M rMkM = mchgMask64Byte ((Lvm.X.rd s.M rHdr).toNat % 256))
+@@ -2625 +2645 @@
+-    have hMk1 : Lvm.X.rd s1.M rMkM = mchgMask64 ((Lvm.X.rd s1.M rHdr).toNat % 16) := by
++    have hMk1 : Lvm.X.rd s1.M rMkM = mchgMask64Byte ((Lvm.X.rd s1.M rHdr).toNat % 256) := by
+@@ -2688 +2708 @@
+-    (hMk : Lvm.X.rd s.M rMkM = mchgMask64 (hdr.toNat % 16))
++    (hMk : Lvm.X.rd s.M rMkM = mchgMask64Byte (hdr.toNat % 256))
+@@ -2695 +2715 @@
+-    Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rMkM = mchgMask64 (hdr.toNat % 16) ∧
++    Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rMkM = mchgMask64Byte (hdr.toNat % 256) ∧
+@@ -2699 +2719 @@
+-      Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rMkM = mchgMask64 (hdr.toNat % 16) ∧
++      Lvm.X.rd (semXIR I (bsBodyMchg st bX) s).M rMkM = mchgMask64Byte (hdr.toNat % 256) ∧
+@@ -2734 +2754 @@
+-        .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rMkM = mchgMask64 (hdr.toNat % 16) ∧
++        .const rKc (BitVec.ofNat 64 bX), .op .add rAd rMd rKc]) s).M rMkM = mchgMask64Byte (hdr.toNat % 256) ∧
+@@ -2765 +2785 @@
+-  have hMk2 : Lvm.X.rd s2.M rMkM = mchgMask64 ((Lvm.X.rd s2.M rHdr).toNat % 16) := by
++  have hMk2 : Lvm.X.rd s2.M rMkM = mchgMask64Byte ((Lvm.X.rd s2.M rHdr).toNat % 256) := by
+@@ -2805 +2825 @@
+-      Lvm.X.rd s.M rMkM = mchgMask64 (hdr.toNat % 16) →
++      Lvm.X.rd s.M rMkM = mchgMask64Byte (hdr.toNat % 256) →

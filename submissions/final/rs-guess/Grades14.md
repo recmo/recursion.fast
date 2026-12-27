@@ -582,3 +582,16 @@ Place its generated `final.s` under `BUILD/asm-accelerated/`, then use
 with a fresh entry. Leave `GLIBC_STATIC_LIB` unset for the Nix shell's
 Ubuntu compiler wrapper. A clean link produced a static 41,929,856-byte
 binary and all seven assembly sources matched the certified package.
+
+### Bit-level index
+
+Apply `rs-guess/bit_index.patch` with `patch --fuzz=0 -p1` in a fresh
+copy of the shared Lean staging directory. Add `BitGrade.lean` there and
+build `BipartiteMerkle`, `BitGrade` and `BipartiteIndex` in that order.
+These three modules passed targeted Lean checks. They adapt #1161's
+bit masks to the existing query classes, retaining 229-byte leaf
+queries and the prior whole-byte tags. The width table agrees with
+the 1841/54 schedule at all 72 layer and depth indices, including
+the default 248 bits beyond each shorter tree. The dynamic index
+distinguishes the bit tags from the whole-byte tags when masking
+the fourth digest word. The full machine and reader checks are separate.
