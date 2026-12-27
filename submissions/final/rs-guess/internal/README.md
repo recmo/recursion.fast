@@ -120,6 +120,8 @@ PrivateDigest
 PrivateScale
 PrivateEndpoint
 PrivateMasks
+PrivateCoords
+PrivateGroup
 CheckResources
 ```
 
@@ -400,3 +402,9 @@ The mask_dot theorem accounts for the constant mask in the target and
 all other masks in the appended private terms. It requires the coefficient
 array to have the same size as the address table. The identity holds on
 arbitrary stacks, even when the claimed subset products are inconsistent.
+
+PrivateCoords proves by induction that the executable coefficient array
+has exactly the mask-table length and order, and that each coordinate
+multiplies the correction by the required factor. PrivateGroup combines
+this with mask_dot for one block at any aligned offset. The proof uses
+the verifier's split between weighted and ordinary coordinates.

@@ -38,6 +38,7 @@ import ParentEvaluation
 import PrivateScale
 import PrivateEndpoint
 import PrivateMasks
+import PrivateGroup
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -158,3 +159,7 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.push_sum
 #print axioms Packed674.Shared.PrivateGrid.dot_sum
 #print axioms Packed674.Shared.PrivateGrid.mask_dot
+#print axioms Packed674.Shared.PrivateGrid.coord_step
+#print axioms Packed674.Shared.PrivateGrid.coord_fold
+#print axioms Packed674.Shared.PrivateGrid.table_spec
+#print axioms Packed674.Shared.PrivateGrid.one_group
