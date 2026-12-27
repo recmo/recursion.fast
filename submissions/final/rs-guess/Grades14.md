@@ -907,3 +907,24 @@ The phase totals were checked against both raw stack logs.
 The earlier uninstrumented CPU 19 median of 70.306 ms needs a 6.306 ms
 reduction just to reach 64 ms. This profile changes no verifier code
 and gives no latency measurement for the bit-packed variant.
+
+### Dependency-consistent bit reader check
+
+The earlier targeted check imported some unchanged dependents from the
+whole-byte build. Rechecking the affected import graph caught a stale
+legacy terminal size in `UnifiedCertificate`. The two-instruction saving
+at 281 lookups changes this size from 456,461 to 455,899. Commit
+`7dbc1f3` updates the generated constant. The kernel recomputed the
+equality, including the size of the legacy program used by its dependents.
+
+`check_bit_cache.py WHOLE_TREE BIT_TREE OUTPUT LOADER LEAN` takes the two
+Lake work trees with `submission` and `.lake/build` directories, a dedicated
+development cache and the existing Lean command. Set `LEAN_PATH` to the
+organizer libraries and Lean standard library. The bit tree must contain
+the corrected generated sources. The check reused 262 bit artifacts and
+11 unaffected whole-byte artifacts. It rebuilt 228 affected modules,
+including the corrected legacy certificate. The `--check-only` pass found
+501 cached modules and rebuilt zero. All nine axiom reports in
+`CheckBitIntegration.lean` used only the standard axioms. The targets
+cover the codec, opening reader, dispatch, extractor machine, program
+size and fuel. They exclude the final security theorem and badge.
