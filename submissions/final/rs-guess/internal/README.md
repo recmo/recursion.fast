@@ -665,7 +665,7 @@ under .lake/rs14, with TREE at
 The planner follows SpeedDispatch imports. It pins 189 unchanged
 source files together with their Lean and native objects. Changing
 LvmSchedule in a test invalidated 95 entries including its dependents.
-OUT/recheck orders 377 changed modules and dependents. It includes
+OUT/recheck orders 380 changed modules and dependents. It includes
 PackedBundle0323, whose archived object came from an instrumented C
 file. This object cannot be reused. In the development copy only, the
 planner marks PackedTable.keys explicitly noncomputable. This keeps
@@ -776,3 +776,42 @@ LEAN_NUM_THREADS=1 taskset -c 4 "$LOADER" "$DRIVER" \
 A separate run on the file and driver identified above returned
 `accept 107022996` (107.023 ms). This one-shot check is separate from
 the warmed three-run medians.
+
+### Factoring the projection
+
+The development verifier uses the tensor weights from
+[Succinct Multi-Linear Extensions](https://xn--2-umb.com/25/succint-mle/).
+SpeedFaces contracts the low four-limb pattern at 127 offsets once
+per twist and handles page carries separately. SpeedBank shares the
+plane kernel and scalar conjugates. SpeedLanes3 checks the low-digit
+identity before contracting adjacent tiles, reducing a five-product
+gather to three. Each specialization has a Lean equality proof for
+all inputs. The 1600/295 incremental theorem and timing checks passed.
+
+From the repository root, run
+`python3 -B submissions/final/rs-guess/internal/projection_ranks.py submissions/final/lean/ColumnTiles.lean`.
+This separate analysis script constructs binary matrix branching programs
+for the routing relation and tests all 2^22 Boolean inputs by bitset
+evaluation. It uses exact elimination and subset dynamic programming.
+Among orders pairing corresponding source and destination digits the
+minimum peak rank is 9. The resulting 11 matrices of four-way choices
+have 98 nonzero entries across all choices in this basis. Neither
+quantity measures the work for the whole verifier.
+
+After contracting the four lane weights and the 97 coefficients, each
+cut rank is bounded by the routing rank times the smaller number of
+distinct coefficient indices on either side, also capped by the two
+source dimensions. The script prints those upper bounds. They omit the
+source claims, the carry paths, and the final combination of conjugates.
+The bitset evaluator is diagnostic only. It does not evaluate arbitrary
+extension-field inputs.
+
+At cf1064e the signed 36,103-byte fixture gave 46.03, 45.02 and
+104.34 ms on CPU 4 and 71.64, 71.08 and 70.83 ms on CPU 19.
+Startup through warm-up ranged from 10.35 to 10.65 s and 15.62 to
+15.80 s respectively. Both runs rejected nine mutations. In 50
+repeated CPU 19 checks, projection accounted for 1,814 of 3,713
+samples. Within projection, 1,320 stacks included runCarryTables,
+84 included routedProducts and 40 included a twist symbol. These are
+inclusive sample counts from the incremental driver. The official
+badge has not been measured for this revision.
