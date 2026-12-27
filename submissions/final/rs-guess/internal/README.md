@@ -184,3 +184,10 @@ Compile HiddenRows before TripleInstances. Its three arbitrary column
 tables allow additional multiplication rows beyond the original program.
 The stage specifications use the nonzero guards to exclude degenerate
 scales when passing their starting claims to the caller.
+
+HiddenComposition combines the two stages with the initial and final
+Keccak checks. Its specification includes the hidden equality F(a) = y
+for any multilinear F and any 44-coordinate witness. The resulting
+obligations are the sponge claims, wire opening and hidden endpoint.
+This requires a proof of the wire identity linking the raw columns to
+the augmented matrix. It is a component of the security argument.
