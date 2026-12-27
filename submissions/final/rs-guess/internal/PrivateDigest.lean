@@ -83,6 +83,21 @@ theorem split_tail (p : HiddenEnd) (x : Hdr) (stmt : Digest) (s : Stack) (ρ : E
 def groupResult (l : Link) (ρ : FE2) :=
   blocks.toList.foldl (groupStep l ρ) (groupStart l ρ)
 
+private theorem finish_reduced (x : Hdr) (stmt : Digest) (s : Stack) (r : Output)
+    (ρ μ : FE2) (a : Halving.State FE2) (t : GroupState)
+    (e : Extra) (he : e = finishGroups (pack r μ a) stmt ρ t)
+    (scale : t.2.1.toE2 = ρ.toE2^7)
+    (groups : groupValue s t +
+      ρ.toE2*t.2.2.2.2.toE2*(acc (Placement.view s (publicWords x))).2 =
+      endpointPart (decodeEnd r) x s ρ.toE2 + groupPart (decodeEnd r) x s ρ.toE2) :
+    e.linear (Extra.restrict (fun i => algebraMap K E2 (s i))) - e.target.toE2 =
+      extraDefect (decodeEnd r) x stmt s ρ.toE2 (Packed674.Compact.Batch.decode a) := by
+  subst e
+  have h := finish_value (pack r μ a) stmt s (publicWords x) ρ t scale
+  rw [groups,add_assoc] at h
+  rw [extraDefect,split_tail]
+  exact h
+
 theorem reduced_of_groups (x : Hdr) (stmt : Digest) (s : Stack) (r : Output)
     (ρ μ : FE2) (a : Halving.State FE2)
     (scale : (groupResult r.link ρ).2.1.toE2 = ρ.toE2^7)
@@ -91,11 +106,9 @@ theorem reduced_of_groups (x : Hdr) (stmt : Digest) (s : Stack) (r : Output)
       endpointPart (decodeEnd r) x s ρ.toE2 + groupPart (decodeEnd r) x s ρ.toE2) :
     Reduced x stmt s r ρ μ a := by
   unfold Reduced
-  rw [reduce_eq]
-  have h := finish_value (pack r μ a) stmt s (publicWords x) ρ (groupResult r.link ρ) scale
-  rw [groups,add_assoc] at h
-  rw [extraDefect,split_tail]
-  exact h
+  exact finish_reduced x stmt s r ρ μ a (groupResult r.link ρ)
+    (Packed674.Columns14.Internal.reduce (pack r μ a) stmt r.link ρ)
+    (by unfold groupResult; exact reduce_eq (pack r μ a) stmt r.link ρ) scale groups
 
 end
 end Packed674.Shared.PrivateGrid

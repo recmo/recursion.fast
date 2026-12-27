@@ -29,9 +29,14 @@ def weight (e : Extra) (pt : List E2) :=
 def claim (e : Extra) : FClaim :=
   ⟨fun p => FE2.ofE2 (e.weight (p.map FE2.toE2)),e.target⟩
 
-theorem decoded (e : Extra) : e.claim.dec.1 = e.weight := by
+-- Keep the 2^21-term weight opaque to the field round-trip proof.
+private theorem decodeFn (f : List E2 → E2) (t : FE2) :
+    (FClaim.mk (fun p => FE2.ofE2 (f (p.map FE2.toE2))) t).dec.1 = f := by
   funext p
-  simp only [claim,FClaim.dec,map_toE2_ofE2,FE2.toE2_ofE2]
+  simp only [FClaim.dec,map_toE2_ofE2,FE2.toE2_ofE2]
+
+theorem decoded (e : Extra) : e.claim.dec.1 = e.weight :=
+  decodeFn e.weight e.target
 
 theorem mle (e : Extra) : Ring.Claim.Mle 21 e.claim.dec := by
   apply (multiaffine_iff_mle _ _).mp
@@ -43,6 +48,7 @@ theorem mle (e : Extra) : Ring.Claim.Mle 21 e.claim.dec := by
     | insert i u hi ih =>
       simp only [sum_insert hi]
       exact ((isMA_eqAtF 21 i).smul _).add ih
+  unfold weight
   exact ma (range (2^21))
 
 theorem cube (e : Extra) (i : Nat) (hi : i < 2^21) :
