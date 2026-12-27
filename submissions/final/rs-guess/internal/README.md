@@ -136,12 +136,13 @@ PrivateKey PrivateLoad
 PrivateDispatch
 CheckReplay PrivateTape
 PrivateStage
-PrivateReplay
-PrivatePath
-PrivateLayer
+PrivateReplay PrivateView
+PrivateHistory PrivatePath
+PrivateLayer PrivateRoute
 PrivateCarry
 PrivateRun
-PrivateFinish
+PrivateExecuted PrivateFinish
+PrivateBytes
 CheckResources
 ```
 
@@ -477,3 +478,13 @@ domain. Its Recovered hypothesis still requires the three layer facts,
 the private grid checks and the parent digest equality. This implication
 does not yet prove that every accepted proof meets those conditions or
 specify the extractor result outside the machine domain.
+
+PrivateView and PrivateHistory account for the 56-byte transcript header,
+the masked header suffix, the seed and the front. PrivateRoute checks
+the opening starts at query indices 153, 205 and 257. PrivateExecuted
+derives a single execution from the verifier and the layout guard on a
+clean log. PrivateBytes proves accepted_inputs for that execution, tying
+all twelve challenge pairs to the three roots, both early high blocks
+and the tagged terminal polynomial. This discharges the challenge
+history in TrialFacts. Recovery of the three layer messages from their
+authenticated rows still needs the probabilistic argument.

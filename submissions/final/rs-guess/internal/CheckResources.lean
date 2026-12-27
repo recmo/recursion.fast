@@ -45,6 +45,7 @@ import PrivateKey
 import PrivateDispatch
 import PrivateStage
 import PrivateFinish
+import PrivateBytes
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -203,3 +204,10 @@ open Packed674.Columns14
 #print axioms Packed674.Columns14.Input.TrialFacts.run
 #print axioms Packed674.Columns14.PrivateEntry.child_route
 #print axioms Packed674.Columns14.PrivateEntry.finish
+#print axioms Packed674.Columns14.SharedChain.virtual_view
+#print axioms Packed674.Columns14.SharedChain.front_route
+#print axioms Packed674.Columns14.SharedChain.schedule_fit
+#print axioms Packed674.Columns14.SharedChain.history
+#print axioms Packed674.Columns14.PrivateEntry.executed
+#print axioms Packed674.Columns14.Trial.Run.layout
+#print axioms Packed674.Columns14.PrivateEntry.accepted_inputs

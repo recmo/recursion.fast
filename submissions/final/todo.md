@@ -227,9 +227,12 @@ on the recovered stack and the required log conditions, the 120-draw
 argument now proves the private grid checks and parent digest equality.
 Lean also checked the reconstructed header, dispatch query bound, three
 opening traces and tagged coefficient load. The signed fixture passed
-the layout check and matched all 274 extractor queries. Recovering the
-committed rows, proving the sample tests, global probability accounting,
-full extractor composition and compiled timings are still open.
+the layout check and matched all 274 extractor queries. On a clean log,
+Lean now derives all twelve challenge pairs and the six opening inputs
+from acceptance. The machine emits the signed witness given the row,
+grid and parent checks. Deriving these checks, global probability
+accounting, extraction outside the machine domain and compiled timings
+are still open.
 Keep the existing certified candidate available.
 
 ## Execution and acceptance criteria

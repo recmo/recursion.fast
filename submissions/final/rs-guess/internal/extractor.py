@@ -8,6 +8,7 @@ src, dst = map(Path, sys.argv[1:])
 
 # Refuse to apply offset substitutions to a different generator revision.
 expected = {
+    'SharedHistory.lean': '6e1aa8f0171e7a9289ac20d86aae2e2d94e1ab2f15f735026186e793012aff51',
     'SharedReplay.lean': '7674fce49c40db83a8f3f8c37c856953749b55511afc7c649281138081dd8a1a',
     'SharedPath.lean': '4353d48e4ca1a6ffd2ee8b1fbffbd6af6a943cc44285671dc35b1260f78f3aea',
     'SharedLayer.lean': '1f41a99d6c3ed97b9443d4db2f3f1104eb4bb94bfdca1e75b584b6e998eabc27',
@@ -113,3 +114,40 @@ for part in ['Path','Layer','Carry','Run']:
             s=s.replace(name+' π L',name+' c π L')
         s=s.replace('SharedDense.virtual14 π','PrivateEntry.replayPrefix c π')
     emit('Private'+part,s)
+
+# The first 56 bytes seed the transcript. The ordinary front now starts
+# at byte 120 and the first opening block starts at replay index 153.
+offsets = {840:120, 976:256, 5120:4552, 4456:3864, 4496:3904, 4592:4000,
+           664:688, 15496:14904, 5256:4688, 5312:4744, 4648:4056,
+           10184:9616, 9520:8928, 14288:13720, 13624:13032,
+           149:152, 150:153, 167:170, 202:205, 219:222, 254:257, 271:274}
+def shift_route(s):
+    s=s.replace('(0,840)','(0,56)').replace('front.extract 0 840','(front.extract 0 120).extract 0 56')
+    s=s.replace('v.extract 0 840','v.extract 0 56')
+    s=s.replace('SharedLayout.frontSpans','privateSpans').replace('SharedLayout.replay_layout.1','privateLength')
+    s=s.replace('SharedLayout.','Internal.').replace('Front.startState','BEEP.Grid.privateStart')
+    return change(s,offsets)
+
+s=(src/'SharedHistory.lean').read_text()
+s='import PrivateView\n\n'+s[s.index('section ScopePackedExtChainFront'):]
+s=s.replace('theorem front_route','''def privateSpans := msgsAux [] Internal.schedule 256 96
+
+theorem privateLength : privateSpans.length = 120 := by decide +kernel
+
+theorem front_route''')
+emit('PrivateHistory',shift_route(s))
+
+s=(src/'SharedReplay.lean').read_text()
+s=s[s.index('section\nnamespace Packed674.Columns14.SharedChain'):]
+s=s[:s.index('end Packed674.Columns14.SharedChain\nend',s.index('theorem HistoryAt.captured'))]+'end Packed674.Columns14.SharedChain\nend\n'
+s=s.replace('SharedReader.rows_trace','Internal.rows_trace')
+s=s.replace('(early : (l == .last) = false) (anchor :','(early : (l == .last) = false) (_anchor :',1)
+s=s.replace('structure ScheduleFit','''def privateInitial : List Span := [(0,0),(0,56)] ++ draws 120 40 29
+
+structure ScheduleFit''')
+s=s.replace('unfold schedule SharedLayout.replay at f','unfold schedule at f')
+s=s.replace('Fits 0 initialSpans','Fits 0 privateInitial').replace('((initialSpans ++','((privateInitial ++')
+s=s.replace('i : initialSpans.length','i : privateInitial.length')
+s=s.replace('theorem HistoryAt.captured {e', 'theorem HistoryAt.captured {stmt : Digest} {e')
+s=s.replace('SharedDense.virtual14 pi','PrivateEntry.replayPrefix stmt pi')
+emit('PrivateRoute','import PrivateHistory\nimport PrivateReplay\n\n'+shift_route(s))
