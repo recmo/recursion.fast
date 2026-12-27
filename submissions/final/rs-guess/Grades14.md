@@ -101,8 +101,8 @@ layer. The reader rejects nonzero padding. `bit_trial.py --stage DIR`
 takes a fresh short terminal after `stage_opening.py --terminal`. It
 does not generate an assembly marker. `BitLabels.lean` checks the
 per-depth inequalities and proves round trips for bounded packed
-integers. It does not yet link the Rust byte layout to the authenticated
-reader or to the extractor.
+integers. The combined trial below checks authentication on a native fixture.
+The full extractor and soundness link remains open.
 
 Scanning all positive integer splits of 1,895 gives an unrounded saving
 of 572.056 bytes at 1600/295, compared with 570.221 at 1583/312 and
@@ -112,18 +112,18 @@ less than a byte on average after selection in these holdouts.
 
 `SharedLayout.lean` checks the two shared blocks against the shape of the
 message schedule, retaining the five one-element Frobenius halvings.
-The hypothetical front has 222 field elements after its 816-byte header,
+The shared front has 222 field elements after its 816-byte header,
 91 nonces and 659 used nonce bits. Six nonce bytes fit inside the initial
 eight bytes. Rounding the rest to 64-bit words gives 80 trailing bytes,
-so the total is 4,456 bytes. The fixed saving would be 1,344 bytes.
-The replay would use 271 spans instead of 325. The experimental
-`SharedCompact.capture` passes the transformed point to the existing
+so the total is 4,456 bytes. The measured fixed saving is 1,344 bytes.
+The replay uses 271 spans instead of 325. The experimental
+`SharedLayout.capture` passes the transformed point to the existing
 compact matrix, returns the original witness point, and retains the
 five halvings. `compact_shift` (in namespace
 `Packed674.Shared`) proves the reweighted sum identity for the actual
 substituted matrix under the existing live guard and nonzero scale.
-The shared round soundness, native prover and extractor integration
-are still open. No scored dispatch reaches this experiment.
+The shared round proofs and machine checks are described below.
+The full certificate remains open. No scored dispatch reaches this experiment.
 
 For the differential codec test, compile BitLabels, SharedLayout,
 SharedCompact and SharedShift in order, writing their .olean files to a
@@ -402,3 +402,29 @@ were propext, Classical.choice and Quot.sound. These resource and
 conditional semantic theorems do not yet imply knowledge soundness
 for the shared reader. In particular the reader must establish the
 scanner's history hypotheses on good logs.
+
+## Combined shared and bit-packed trial
+
+Stage `bit_trial.py --bank 1841 --stage DIR` before applying
+`stage_shared.py --fixture DIR` on a fresh opening. The development
+fixture uses the same archived signed intermediate and oracle fixture
+as the shared-front trial. Run `verify_shared.sh OUT --bits ABSOLUTE_DIR`
+with the native output directory and graded dependencies. The independent
+serialization check is `audit_paths.py --shared --bits 1841 DIR`.
+
+The unsigned terminal SHA-256 was
+`a22ff3a9527117497e9e911b8ae4d9a1097fe1cea799e5bb3e407063b13c50c6`.
+Lean accepted 36,695 bytes and 1,021 queries, rejected the six mutations
+and shortened trace, and matched the prefix, nine coefficients and log
+lookup. The three layers used 8,363, 6,125 and 4,695 sibling bytes.
+The Python check matched all 19,183 bytes and caught each of the 14
+individual padding-bit mutations, including the final spill byte.
+`BitPaths.finish_iff` proves that the Lean reader advances exactly to
+the byte boundary and requires all skipped bits to vanish.
+
+These paths would cost 19,342 bytes at the graded byte widths and
+19,724 at the original conservative widths. The same-path savings are
+159 and 541 bytes respectively. Against the 36,664-byte native shared
+fixture the actual size increased by 31 bytes because the changed
+commitments selected different paths. The combined reader is an
+experimental verifier. There is no compiled badge measurement for it.

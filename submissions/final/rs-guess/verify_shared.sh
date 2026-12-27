@@ -33,9 +33,23 @@ import BitWire
 #print axioms BitLabels.wire_iff
 LEAN
 "${lean_cmd[@]}" -j1 Audit.lean
+reader=CheckSharedReader
+if [[ ${1:-} == --bits ]]; then
+    shift
+    cp "$src/BitPaths.lean" .
+    python3 -B "$src/bit_reader.py" BitReader.lean
+    for m in BitPaths BitReader; do
+        "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
+    done
+    reader=CheckBits
+    sed -e '1a import BitReader' -e 's/SharedReader.verify/BitReader.verify/g' \
+        "$src/CheckSharedReader.lean" >CheckBits.lean
+else
+    cp "$src/CheckSharedReader.lean" .
+fi
 if (( $# )); then
-    for m in CheckSharedPrefix CheckSharedReader; do
-        cp "$src/$m.lean" .
+    cp "$src/CheckSharedPrefix.lean" .
+    for m in CheckSharedPrefix "$reader"; do
         "${lean_cmd[@]}" -j1 -s131072 --run "$m.lean" "$@"
     done
 fi
