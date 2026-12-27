@@ -31,6 +31,7 @@ import PrivateRounds
 import PrivateCapture
 import PrivateFlow
 import ExtraPages
+import ExtraCombined
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -118,3 +119,8 @@ open Packed674.Columns14
 #print axioms Packed674.Columns14.Internal.Extra.mle
 #print axioms Packed674.Columns14.Internal.Extra.on_stack
 #print axioms Packed674.Columns14.Internal.Extra.project_eq
+#print axioms Packed674.Columns14.Internal.Extra.combined_mle
+#print axioms Packed674.Columns14.Internal.Extra.combined_defect
+#print axioms Packed674.Columns14.Internal.Extra.combined_projection
+#print axioms Packed674.Columns14.Internal.Extra.check
+#print axioms Packed674.Columns14.Internal.Extra.target_eq
