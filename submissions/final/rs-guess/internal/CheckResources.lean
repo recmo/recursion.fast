@@ -6,6 +6,7 @@ import TripleBlock
 import EndpointBatch
 import TripleTwin
 import HiddenPhi
+import HiddenLink
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -25,3 +26,6 @@ open Packed674.Columns14
 #print axioms Internal.Algebra.switch
 #print axioms Internal.Algebra.first_claim
 #print axioms Internal.Algebra.second_claim
+#print axioms Internal.Algebra.carry
+#print axioms Internal.Algebra.six_groups
+#print axioms Internal.Algebra.endpoint

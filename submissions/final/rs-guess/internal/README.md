@@ -127,3 +127,9 @@ HiddenPhi proves multilinear interpolation for the two public circuits,
 the equivalence of the zero initial claim to the hidden evaluation, and
 the weighted starting value of the second phase. TripleTwin connects the
 executable block and coordinate change to their verifier specifications.
+
+HiddenLink proves the scaled carry between the two phases and the exact
+partition of their 23 and 21 coordinates into six groups. It derives the
+second endpoint from the group-product equations and the last linear
+equation. Relating these equations to the physical stack and opening is
+a separate obligation.
