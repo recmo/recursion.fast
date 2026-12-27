@@ -789,3 +789,20 @@ Only the placement and direct local evaluation have passed the prototype
 checks. Of these options the shared reduction merits further study if a
 small committed endpoint check can be proved. The 16-byte reconstruction
 remains independent. The baseline continues to send the full claim.
+
+### Recursive cache audit for task 41
+
+Both checked-in recursive tiers contain calls into `prove_inner4`,
+including `prove_leaf4`. The maintained `prover-src` and the staged
+terminal kernel lack that module. A scan of the available repository and
+worktree Rust caches found 31 `lvm6_prover*.d` dependency files with
+`prove6.rs` and none with `prove_inner4.rs`. The terminal fixture cache
+contains the opening and front dependencies only. The recursive setup
+expects separate pure and leaf circuits. Using the release circuit in
+the standalone P17 binary stopped at the region check before ready.
+
+Reusing the six assembly files preserves the released recursive prefix
+for functional replay. It cannot measure a source change to that prefix.
+Paired unified comparisons need matching source and an accelerated
+incremental cache for the two-circuit prover. Until then the standalone
+results above are the only full P17 comparisons.
