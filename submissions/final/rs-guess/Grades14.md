@@ -696,3 +696,17 @@ signatures, 75 replays, zero refusals and zero mismatches.
 None showed a median gain in this small sample. Both options stay off
 by default. The results describe the standalone P17 source on this host.
 They cannot predict the unified release's total time or AVX-512 behavior.
+
+### Combined bit-packed package
+
+`TERMINAL_COLUMNS=14 TERMINAL_DRAWS=15-12-9-bits` stages the
+1841/54 policy and shared front together. The V4 Rust terminal sources
+matched the tested bit fixture byte for byte. The static prover linked
+at 41,925,760 bytes. The local archive SHA-256 is
+`01c6916ff5d95bfc81a9687582ef556521f5516a84ec6dc3f98dbaed21b51406`.
+The manifest matched and the source rule reported zero findings in
+554 Lean files. The staged replacements matched the targeted check
+sources and `Solution` imports the wire codec proof. The two 50,000-case
+simulations with fixed cost reduced by 1,344 bytes yield mean selected
+sizes of 36,543.37 and 36,543.14 bytes. The earlier unsigned bit fixture
+was 36,695 bytes. These projections do not establish a scored size.

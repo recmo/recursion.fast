@@ -1,7 +1,8 @@
 """Stage the graded shared entry in a new Lean module directory."""
 from pathlib import Path
 import re
-import sys
+import argparse
+import shutil
 import tempfile
 
 import grades
@@ -37,7 +38,7 @@ def generate(deps, out):
         generator.stage(deps, out)
 
 
-def package(lean):
+def package(lean, bits=False):
     lean.mkdir()
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp) / 'base'
@@ -49,11 +50,20 @@ def package(lean):
         replaced = {src.stem for src in deps.glob('Joint*.lean')} - {'JointBinding'}
         replaced.update(('JointMachine', 'TagLog'))
         generate(deps, base)
+        if bits:
+            import bit_stage
+            changes = Path(tmp) / 'bits'
+            bit_stage.stage(base, changes)
+            for path in changes.glob('*.lean'):
+                shutil.copyfile(path, base / path.name)
+            shutil.copyfile(HERE / 'BitWire.lean', base / 'BitWire.lean')
         for src in base.glob('*.lean'):
             if src.stem in replaced:
                 continue
             text = src.read_text()
             if src.stem == 'Solution':
+                if bits:
+                    text = 'import BitWire\n' + text
                 for old, new in [('import JointCertified', 'import SharedCertified'),
                                  ('Columns14.TrialEntry.', 'Columns14.SharedEntry.')]:
                     if old not in text:
@@ -67,4 +77,7 @@ def package(lean):
 
 
 if __name__ == '__main__':
-    package(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('lean', type=Path)
+    parser.add_argument('--bits', action='store_true')
+    package(**vars(parser.parse_args()))
