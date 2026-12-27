@@ -630,3 +630,25 @@ It compared the full stack and every word of all 24 layers against
 eager generation for 4,096 blocks, checked deferred proof and transcript
 equality, and exercised a 131,072-block tree. These correctness tests
 provide no full-prover timing result.
+
+### Reconstructing the accumulator value
+
+`RecoverClaim.lean` evaluates the existing paired polynomial on the last
+43 coordinates and combines the two outputs with the first coordinate.
+It proves that the result passes the paired accumulator guard. After
+building `SharedFixture` via `verify_shared.sh`, use the same Lean search
+path for `lean -j1 -s131072 --run RecoverClaim.lean DIR` or replace
+`DIR` by `--signed VK FILE STATEMENTS`.
+
+The prototype removed packed header bytes 808 through 823 and rebuilt
+them before verification. Both tests reproduced the original entire
+proof and consumed the unchanged trace. The unsigned fixture went from
+36,664 to 36,648 bytes (1,015 queries). The signed fixture went from
+36,733 to 36,717 bytes (1,017 queries), with its signature verified.
+These are experimental wire sizes only. A straightforward reader wrapper
+runs the paired evaluator twice. The extractor prefix currently copies
+102 raw header words starting at word 1, including both words of the
+value. Adopting the omission needs a way to restore those two words on
+the machine and a proof tying them to the transcript. The current
+submission retains the field. The experiment adds no witness slots
+or circuit constraints and does not hide the 44 coordinates.
