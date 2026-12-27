@@ -672,3 +672,34 @@ planner marks PackedTable.keys explicitly noncomputable. This keeps
 its Lean definition and proofs while avoiding enumeration of a large
 proof-only set during module initialization. The timing executable has
 different startup behavior from Gate's reachable-code build.
+
+Two more development-only annotations make the driver usable with
+a normal 8 MiB stack. Explicitly marking the two local Fintype Word
+instances noncomputable avoids enumerating 2^64 words. The compiler
+had also generated an eager copy of the specification matrix for
+baseEntries. Its recursive tplInsts call overflowed the stack. The
+timing copy marks baseEntries noncomputable and retains the actual
+checkedData initializer, rowGuard and matrix corrections. All four
+definitions keep their original values. No annotation is applied to
+the staged challenge. No generated C or assembly is edited.
+
+For the local build, put OUT/lean first on LEAN_PATH, followed by
+TREE/.lake/build/lib/lean and the cached organizer dependencies.
+For each module in OUT/recheck, run `lean -j2 -s131072 M.lean -o M.olean -c M.c`
+in OUT/lean and compile the C with the cached column experiment's
+`leanc -O3 -c M.c -o ../obj/M.o` flags. Compile TimeDispatch.lean the
+same way. Use the same Lean 4.36.0 Yukon toolchain for all steps. Link
+TimeDispatch.o, the CACHE/obj/M.c.o files from OUT/reuse and the
+OUT/obj/M.o files from OUT/recheck with clang and @CACHE/link.rsp.
+The response file references the existing organizer objects.
+
+TimeDispatch uses the published RFBadge.main with the private dispatch
+and the existing column submission's unused fields. In the original
+1600/295 incremental theorem workspace, compile TimeDispatch.lean
+against the unchanged PrivateDispatch imports, then check
+CheckTimeDispatch.lean against PrivateSolution. The proof identifies
+the query bound and verifier by definitional equality, then proves
+equality of accF and RFBadge.check on all inputs. Its axiom report
+contains only propext, Classical.choice and Quot.sound. This establishes
+the check performed by the driver. Compiler inlining, code layout,
+initialization and memory use can differ from the final badge.

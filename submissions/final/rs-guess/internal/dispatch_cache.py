@@ -67,6 +67,21 @@ def stage(src, tree, cache, out):
     for m in rebuild:
         p = src / f'{m}.lean'
         body = p.read_bytes()
+        if m in ('PackedBundle0320', 'PackedDigest'):
+            # Both local instances support cardinality proofs. Eager native
+            # enumeration would allocate a list of 2^64 words.
+            inst = b'local instance : Fintype Word := Fintype.ofEquiv _ wordEquiv.symm'
+            if body.count(inst) != 1:
+                raise ValueError(f'unexpected Word instance in {m}')
+            body = body.replace(inst, b'noncomputable ' + inst)
+        if m == 'CheckedMatrix':
+            # The correctness theorem quantifies over the specification
+            # matrix. Its recursive list constructor overflows the native
+            # stack. The live verifier computes checkedData separately.
+            spec = b'def baseEntries := substitute Packed674.Compact.columns (entsE program liveLay)'
+            if body.count(spec) != 1:
+                raise ValueError('unexpected specification matrix')
+            body = body.replace(spec, b'noncomputable ' + spec)
         if m == 'PackedBundle0323':
             # In a per-module build the compiler tries to enumerate this proof-only
             # set at startup. Keep its exact value and all theorems about it.
