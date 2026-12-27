@@ -8,6 +8,7 @@ import TripleTwin
 import HiddenPhi
 import HiddenLink
 import MaskProduct
+import BlockRead
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -31,3 +32,4 @@ open Packed674.Columns14
 #print axioms Internal.Algebra.six_groups
 #print axioms Internal.Algebra.endpoint
 #print axioms Internal.Algebra.committed_group
+#print axioms Internal.Algebra.read_group

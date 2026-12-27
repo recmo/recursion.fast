@@ -139,3 +139,10 @@ and product lists use the lowest bit for the first coordinate. The proof
 covers all masks through width eight. Given the singleton cells and the
 multiplication constraints for each nonsingleton mask, their dot product
 is exactly the group evaluation. The empty mask contributes one.
+
+BlockLayout and BlockRead follow MaskProduct. The kernel evaluated the
+actual verifier table. It found all 44 singleton addresses at the prescribed
+offsets and exactly 974 other pairs in order from 245889 through 247836.
+BlockRead uses those addresses to derive the group result from the stack
+inputs and multiplication rows. It still requires a proof that the modified
+matrix enforces the rows.
