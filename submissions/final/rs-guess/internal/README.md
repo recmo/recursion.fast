@@ -154,3 +154,9 @@ these 96 bytes returns the original proof. The only public statement
 is the 32-byte digest supplied by the runner. The contract authenticates
 the final oracle trace under a separately supplied verification key.
 Compile SingleDigest before CheckResources.
+
+TripleInstances specializes the shared three-family specification to
+the first 15+5 and second 15+6 rounds. Both use the deployed Keccak
+families, and the second accepts an arbitrary list of matrix entries.
+The first hidden family has three ordinary rounds left after the gate
+claim is removed. Compile this module after TripleBlock and HiddenLink.

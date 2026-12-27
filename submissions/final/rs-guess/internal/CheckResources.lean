@@ -10,6 +10,7 @@ import HiddenLink
 import MaskProduct
 import BlockRead
 import SingleDigest
+import TripleInstances
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -36,3 +37,5 @@ open Packed674.Columns14
 #print axioms Internal.Algebra.read_group
 #print axioms Internal.pieces
 #print axioms Internal.roundtrip
+#print axioms Packed674.Shared.tripleTopSpec
+#print axioms Packed674.Shared.tripleMidSpec
