@@ -216,8 +216,10 @@ This is the maximum gross saving before any added proof costs.
 
 **Task 46 is in progress.** The [single-digest prototype](rs-guess/internal/README.md)
 checks the hidden accumulator and both child digests inside the final proof.
-Its fixed size fell by 688 bytes. Lean replay accepted the local 35,855-byte
-fixture. The full soundness and extraction proofs and compiled measurements
+Its fixed size fell by 688 bytes. Lean accepted a signed 35,879-byte
+five-step proof and rejected all mutations. Secure replay matched every
+file and all nine signatures. Machine size and fuel checks passed. The
+full soundness and semantic extraction proofs and compiled measurements
 are still open. Keep the existing certified candidate available.
 
 ## Execution and acceptance criteria

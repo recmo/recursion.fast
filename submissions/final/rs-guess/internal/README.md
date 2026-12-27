@@ -85,3 +85,21 @@ and a shortened trace. These tests use Lean's interpreter. They provide no
 compiled badge timing. The resource argument establishes the machine's
 behavior within its fuel bound. Recovering a valid witness from every
 accepting log still requires the semantic extraction proof.
+
+## Signed five-step replay
+
+A local run with seed `compact-L0-ab` and the statement-seeded terminal
+produced a 35,879-byte proof. Its 16,824 fixed bytes and 19,055 path
+bytes agree with the independent path audit. The three layers contributed
+8,327, 6,097 and 4,631 path bytes. The signed file was 162,197 bytes.
+Its SHA-256 was
+`213e67fe70ca15fb6c704a34ca1d28bc40e5bbf7ac195a5eee729753c3331482`.
+
+All five secure files matched the timed outputs byte for byte. The service
+replayed all nine signatures with zero refusals and zero mismatches.
+CheckReplay verified the final signature over 1,020 queries and reconstructed
+all 274 extractor queries from the statement and proof. This run used a
+fallback prefix and provides functional evidence only. It does not measure
+the full 16-step competition stream.
+CheckInternal accepted the signed proof and rejected all eight byte
+mutations, a different digest, a different key and a shortened trace.
