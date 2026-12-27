@@ -76,8 +76,8 @@ modules and their importers.
 
 ```text
 AccumulatorAlgebra EndpointBatch HiddenRows ParentBinding PrivateLayout TripleBlock
-HiddenFamily HiddenWire
-HiddenPhi
+HiddenFamily HiddenWire ParentSponge
+HiddenPhi ParentSignature
 HiddenLink Tensor
 SubsetOrder TensorFamily
 MaskProduct TripleInstances
@@ -263,7 +263,7 @@ these claims and connecting the restored header to recursive extraction.
 StackGrid proves that the six groups cover the 44 private coordinates in
 order. It specializes the reduction to the deployed pair of circuits and
 the compact stack. RestoreView proves the effect of every redirected
-address and recovers the original grid predicate given the reconstructed
+address and recovers the original matrix and wiring given the reconstructed
 header and its accumulator. PrivateWords proves that the two private
 digests and 45 pairs of field words reconstruct that header exactly,
 including the unchanged verification key and the trailing zero padding.
@@ -272,3 +272,11 @@ The checked evaluator accepted the signed 35,879-byte fixture with 1,020
 queries under the Lean interpreter. It rejected eight proof mutations, a
 different statement, a different key and a shortened trace. These checks
 provide no compiled badge timing.
+
+ParentSponge defines the extra input at row 2501, where the previous
+sponge used a zero message. It proves the tag, byte shifts and padding
+for all 136 bytes and derives the node digest from rows 2499 and 2500.
+StackGrid uses this column in both the premise and the reduced claims.
+ParentSignature proves that rows 0 through 2500 still supply the trace
+digest and all signature inputs. The opening must enforce the modified
+column and the digest at row 2501.

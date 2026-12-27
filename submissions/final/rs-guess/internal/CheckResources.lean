@@ -24,6 +24,7 @@ import CheckedMatrix
 import StackSpec
 import RestoreView
 import PrivateWords
+import ParentSignature
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -77,3 +78,7 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.header_eq
 #print axioms Packed674.Shared.PrivateGrid.restored
 #print axioms Packed674.Shared.PrivateGrid.private_length
+#print axioms Packed674.Shared.PrivateGrid.relation
+#print axioms Packed674.Shared.PrivateGrid.parent_input
+#print axioms Packed674.Shared.PrivateGrid.parent_node
+#print axioms Packed674.Shared.PrivateGrid.parent_signature_inputs

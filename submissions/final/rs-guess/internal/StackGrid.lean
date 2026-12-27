@@ -1,4 +1,5 @@
 import StackSpec
+import ParentSponge
 import SharedGrid
 
 namespace Packed674.Shared
@@ -40,7 +41,7 @@ def phi (x : Hdr) := Lvm6.Inner4Ary.Ty2.phiBothE (iBdep x).Ti0.Q (iBdep x).Ti0.l
 def good (x : Hdr) (s : Stack) :=
   let z := Placement.view s (publicWords x)
   PhB.AccOkBoth (iBdep x).Ti0.Q (iBdep x).Ti0.lay (iBdep x).Ti1.Q (iBdep x).Ti1.lay (acc z) ∧
-  Placement.Sponge s ∧ Ty.WiringRelE program liveLay
+  parentSponge s ∧ Ty.WiringRelE program liveLay
     (Packed674.Compact.Matrix.restore Packed674.Compact.columns (z ∘ redirect))
 
 def start (valid : liveOk = true) (check : checkedData.1 = true) (x : Hdr) (s : Stack) :
@@ -48,14 +49,14 @@ def start (valid : liveOk = true) (check : checkedData.1 = true) (x : Hdr) (s : 
       (fun _ => ¬ good x s)
       (fun p _ => KBB.SpongeShapeB 12 p.sp ∧ p.ry.length = 21 ∧ p.groups.length = 6 ∧
         p.point.length = 44 ∧ p.weights.length = 30 ∧ p.point.drop 23 = p.ry ∧
-        ¬ (p.wire.valid (publicWords x) s ∧ Grid.claims s p.sp ∧
+        ¬ (p.wire.valid (publicWords x) s ∧ KBB.SpongeClaimsB 12 25 (parentColumn s) (Placement.output s) p.sp ∧
           opened p (Placement.view s (publicWords x)) (phi x)
             (acc (Placement.view s (publicWords x))).2))
       Params17BS.εIB_enn 0 0 := by
   let z := Placement.view s (publicWords x)
   refine (stackSpec (C := fun _ => (Set.univ : Set Unit)) (fun _ => z) (fun _ => phi x)
     (fun _ => (acc z).2) (fun _ => both_linear _ _ _ _) (fun _ _ _ => rfl) (fun _ => by simp)
-    (fun _ => True) valid check (fun _ => Placement.column s) (fun _ => Placement.output s)).mono
+    (fun _ => True) valid check (fun _ => parentColumn s) (fun _ => Placement.output s)).mono
     ?_ ?_ Params17BS.eps25_le_εIB le_rfl le_rfl
   · intro _ hp _ _ h
     exact hp ⟨by rw [point_eq] at h; exact h.2.2.2.1,⟨h.1,h.2.1⟩,h.2.2.1⟩

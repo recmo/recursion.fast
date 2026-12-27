@@ -43,7 +43,8 @@ theorem redirected (s : Stack) (pub : Nat → K) :
 theorem restore_good (x original : Hdr) (s : Stack)
     (header : recover (Placement.view s (publicWords x)) (publicWords x) = publicWords original)
     (claimed : original.accIn = acc (Placement.view s (publicWords x)))
-    (h : good x s) : Grid.Compact.good Packed674.Compact.columns liveLay original s := by
+    (h : good x s) : Grid.matrix original ∧ parentSponge s ∧
+      Ty.WiringRelE program liveLay (restoredWords s (publicWords original)) := by
   obtain ⟨a,b,c⟩ := h
   rw [redirected,header] at c
   refine ⟨?_,b,c⟩
