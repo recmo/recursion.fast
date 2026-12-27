@@ -1,4 +1,5 @@
 import CheckedMatrix
+import SharedReader
 
 /- Development verifier for a final proof carrying no accumulator. All
    extra linear functionals reduce to the existing terminal opening. -/
