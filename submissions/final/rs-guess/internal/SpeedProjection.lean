@@ -1,3 +1,4 @@
+import SpeedRows
 import SpeedBank
 import SpeedFaces
 import PrivateVerifier
@@ -42,7 +43,7 @@ theorem sumFour_add (f g : Nat → FE2) (r s : FE2) :
 /-- Build each routed array once for the base and private projections. -/
 def together (r : Packed674.Compact.Result) (extra : Extra) (eq : Equation) : FE2 :=
   let ws := eq.alphas.toList
-  let cols := lookupBank (materializeBank r.sp)
+  let cols := lookupBank (fastRows r.sp)
   let ready := fastBuild r.sp r.wire r.μ r.state.weights cols
   let cache := (carryRows ready).read
   BEEP.sumFour (fun k =>
@@ -60,7 +61,7 @@ theorem together_eq (r : Packed674.Compact.Result) (extra : Extra) (eq : Equatio
   have h : part extra eq = fun k => extraPart extra k
       (chunk ((lowPoint eq.alphas.toList).map (twist k)))
       (routedPages eq.alphas.toList eq.poly k) := rfl
-  simp only [together, fastBuild_eq, strideFactor_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
+  simp only [together, fastRows_eq, fastBuild_eq, strideFactor_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
     routedProducts_eq, ← fastRoutes_eq, fastRoutes_def, routeArray]
 
 end Packed674.Columns14.Internal
