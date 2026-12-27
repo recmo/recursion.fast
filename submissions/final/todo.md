@@ -21,6 +21,7 @@ items refer to the specific result named on each line.
 - [x] Verify the archived baseline package, badge and fixture digests at `7059e2f`.
 - [x] Measure baseline badge latency, startup and three mutation checks on two core types.
 - [x] Sample compiled hotspots, compare #1183 and hoist the recovery padding allocation (`1fdec6a`).
+- [x] Measure inclusive startup, signatures, replay, front, matrix, opening, recovery and projection stacks on the baseline.
 - [ ] Attribute all verifier phases and obtain headroom on the slow core.
 - [x] Check shared-front layout, nonce sizes and replay spans with five halvings (`fcca05d`).
 - [x] Check experimental shared capture, the compact public-matrix transformation and Rust-to-Lean front expansion.

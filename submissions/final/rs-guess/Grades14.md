@@ -242,3 +242,35 @@ Reproduce with
 `taskset -c 0,2,4,6,8,10,12,13 bash submissions/final/rs-guess/bench_virtual.sh .lake/virtual-run`
 in the Nix shell with a fresh output directory. These are isolated
 eight-worker timings. The staged recursive assembly remains unchanged.
+
+## Call stacks on the archived badge
+
+Run `taskset -c 4 python3 -B submissions/final/rs-guess/badge_sample.py "$loader" "$badge" "$stream"`
+using a local glibc loader. The diagnostic preloads a 1 ms CPU timer
+outside the harness. It warms the unwinder before sampling and reads
+the unstripped executable's symbols with nm. Stack sampling can perturb
+timings. Use separate clean processes for acceptance and timing.
+
+Of 7,449 samples through the first valid response, 7,093 contained the
+badge initializer. Checked matrix construction accounted for 2,027,
+including 1,059 in validation. Leaf and pure program guards accounted
+for 873 and 787 respectively.
+
+| Frame on the stack | Samples in 100 more valid requests | Share of 5,064 |
+| --- | ---: | ---: |
+| Signature verification | 22 | 0.4% |
+| Trace bytes | 12 | 0.2% |
+| Replay prefix reconstruction | 209 | 4.1% |
+| Compact front | 1,762 | 34.8% |
+| Direct public matrix evaluation | 695 | 13.7% |
+| Opening row reader | 24 | 0.5% |
+| Merkle ascents | 54 | 1.1% |
+| Final opening layer | 52 | 1.0% |
+| Nine-coefficient recovery | 11 | 0.2% |
+| Final projection check | 2,623 | 51.8% |
+| Lane contractions | 1,193 | 23.6% |
+| Routed page construction | 184 | 3.6% |
+
+Counts are inclusive. For example, matrix samples also count toward
+the compact front. Inlining and the continuations between oracle calls
+split logical phases over multiple frames.
