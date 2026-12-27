@@ -28,6 +28,7 @@ import ParentSignature
 import PrivateEmit
 import PrivateBatch
 import PrivateRounds
+import ParentTower
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -97,3 +98,8 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.bottom_correct
 #print axioms Packed674.Shared.PrivateGrid.quadratic
 #print axioms Packed674.Shared.PrivateGrid.muSpec
+#print axioms Packed674.Shared.PrivateGrid.child_bit
+#print axioms Packed674.Shared.PrivateGrid.payload_sum
+#print axioms Packed674.Shared.PrivateGrid.lane_terms
+#print axioms Packed674.Shared.PrivateGrid.parent_terms
+#print axioms Packed674.Shared.PrivateGrid.slices_value

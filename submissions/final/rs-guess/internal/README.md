@@ -102,6 +102,9 @@ PrivateWords
 PrivateBatch PrivatePacket
 ParentValue PrivateEmit
 PrivateRounds
+ParentBits
+ParentPayload
+ParentTower
 CheckResources
 ```
 
@@ -305,3 +308,11 @@ that all other bottom rows and the entire top claim are unchanged.
 PrivateRounds proves the quadratic draw for the modified bottom claim,
 the top claim and the bit planes while retaining the degree-11 opening
 defect. It charges the existing two-bit grinding budget.
+
+ParentBits and ParentPayload prove that the changed bottom claim is
+the sum of the six fixed bits at positions 1, 2, 3, 6, 520 and 1087
+and the 512 bits of the two child digests, with the point weight for
+row 2501. ParentTower expresses the latter as 32 Frobenius terms on
+the 16 physical limbs of those digests. The proof uses the low-subfield
+invariant of the extracted stack. It covers the full input row and
+the unused capacity bits.
