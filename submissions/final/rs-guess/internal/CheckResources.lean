@@ -22,6 +22,7 @@ import PhysicalBridge
 import RowGuard
 import CheckedMatrix
 import StackSpec
+import RestoreView
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -68,3 +69,7 @@ open Packed674.Columns14
 #print axioms Internal.base_low
 #print axioms Packed674.Shared.checked_rounds
 #print axioms Packed674.Shared.stackSpec
+#print axioms Packed674.Shared.PrivateGrid.point_eq
+#print axioms Packed674.Shared.PrivateGrid.start
+#print axioms Packed674.Shared.PrivateGrid.redirected
+#print axioms Packed674.Shared.PrivateGrid.restore_good

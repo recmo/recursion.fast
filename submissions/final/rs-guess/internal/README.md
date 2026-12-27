@@ -96,6 +96,8 @@ HiddenJoined
 HiddenComposition
 TableSpec
 StackSpec
+StackGrid
+RestoreView
 CheckResources
 ```
 
@@ -256,3 +258,14 @@ theorem connects the executable rounds to this reduction. Its hypotheses
 are the startup checks on the live layout and compiled entries.
 The remaining work includes proving that the batched opening supplies
 these claims and connecting the restored header to recursive extraction.
+
+StackGrid proves that the six groups cover the 44 private coordinates in
+order. It specializes the reduction to the deployed pair of circuits and
+the compact stack. RestoreView proves the effect of every redirected
+address and recovers the original grid predicate given the reconstructed
+header and its accumulator. Proving those header premises remains open.
+
+The checked evaluator accepted the signed 35,879-byte fixture with 1,020
+queries under the Lean interpreter. It rejected eight proof mutations, a
+different statement, a different key and a shortened trace. These checks
+provide no compiled badge timing.
