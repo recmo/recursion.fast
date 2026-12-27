@@ -205,3 +205,11 @@ below row 524288, vanishing of the augmented gate table implies both
 the original wiring on restored private inputs and the multiplication
 relations required by every group. The compiler-specific bound on the
 base rows and the efficient matrix evaluation identity remain to prove.
+
+RowPermutation and RowGuard check the compiled entry list against the
+abstract base matrix. CheckRows found 2,196,029 entries below row 524288.
+The 294 affected entries combine into 98 nonzero terms because outputs
+2 and 3 share a batch weight. CorrectionProof uses the entire filtered
+list, including cancellations. CheckedMatrix proves that the compact
+cache plus these corrections and the 974 new rows computes the augmented
+matrix. Its four lookup tables split the 41 challenges into 10+10+10+11.

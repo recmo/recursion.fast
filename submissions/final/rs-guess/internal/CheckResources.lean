@@ -19,6 +19,8 @@ import HiddenRows
 import HiddenComposition
 import TableSpec
 import PhysicalBridge
+import RowGuard
+import CheckedMatrix
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -59,3 +61,7 @@ open Packed674.Columns14
 #print axioms Internal.augment_fits
 #print axioms Internal.physical_group
 #print axioms Internal.restore_wiring
+#print axioms Internal.low_checked
+#print axioms Internal.corrections_perm
+#print axioms Internal.checkedMatrix_ok
+#print axioms Internal.base_low
