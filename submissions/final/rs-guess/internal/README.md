@@ -111,6 +111,7 @@ ExtraLinear PrivateFlow
 ExtraPages
 ExtraCombined
 PrivateDefect
+PrivateReads
 CheckResources
 ```
 
@@ -359,3 +360,8 @@ slices and that scalar. Its captured_holds theorem supplies the opening
 implication used by privateFinish under one remaining identity, Reduced.
 This identity equates the verifier's generated linear terms minus their
 target to the parent input contribution plus coefficients 1 through 11.
+
+PrivateReads proves that the linear claim reads each private pair from
+the same physical words as the matrix, including the outgoing scalar
+at offset 88. Appending the two raw limbs of each of the four output
+words changes the linear evaluation by its scaled row-2501 value.
