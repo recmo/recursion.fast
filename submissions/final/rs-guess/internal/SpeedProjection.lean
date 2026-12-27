@@ -1,3 +1,4 @@
+import SpeedBank
 import SpeedFaces
 import PrivateVerifier
 import SpeedLanes2
@@ -42,7 +43,7 @@ theorem sumFour_add (f g : Nat → FE2) (r s : FE2) :
 def together (r : Packed674.Compact.Result) (extra : Extra) (eq : Equation) : FE2 :=
   let ws := eq.alphas.toList
   let cols := lookupBank (materializeBank r.sp)
-  let ready := Tables.cachedBuild r.sp r.wire r.μ r.state.weights cols
+  let ready := fastBuild r.sp r.wire r.μ r.state.weights cols
   BEEP.sumFour (fun k =>
     let lo := (lowPoint ws).map (twist k)
     let ls := (eqTable ((ws.take 4).map (twist k))).read
@@ -58,7 +59,7 @@ theorem together_eq (r : Packed674.Compact.Result) (extra : Extra) (eq : Equatio
   have h : part extra eq = fun k => extraPart extra k
       (chunk ((lowPoint eq.alphas.toList).map (twist k)))
       (routedPages eq.alphas.toList eq.poly k) := rfl
-  simp only [together, fastFactorWith2_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
+  simp only [together, fastBuild_eq, fastFactorWith2_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
     routedProducts_eq, ← fastRoutes_eq, fastRoutes_def, routeArray]
 
 end Packed674.Columns14.Internal
