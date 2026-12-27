@@ -9,6 +9,7 @@
 -/
 import RecursionFast.Contract
 import PrivateSubmission
+import SpeedDispatch
 
 namespace RecursionFast.Challenge
 open RecursionFast
@@ -24,10 +25,14 @@ noncomputable def declared : Declared where
 
 /-- The submission (provided by the solution). -/
 def submission : Submission :=
-  Packed674.Columns14.PrivateEntry.submission
+  { Packed674.Columns14.PrivateEntry.submission with
+    V := Lvm6.VTw.VwithS Packed674.Columns14.PrivateEntry.quickDispatch }
 
 /-- **The certificate against the rendered claim** (`Contract/Certificate.lean`). -/
 theorem certified : CertificateR declared submission :=
-  Packed674.Columns14.PrivateEntry.certified
+  by
+    unfold submission
+    rw [Packed674.Columns14.PrivateEntry.quickDispatch_eq]
+    exact Packed674.Columns14.PrivateEntry.certified
 
 end RecursionFast.Challenge

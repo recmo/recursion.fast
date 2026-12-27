@@ -27,7 +27,7 @@ def closure(src, tree, cache):
         changed[name] = any(affected) or not old.exists() or old.read_bytes() != entry.read_bytes()
         return changed[name]
 
-    visit('PrivateDispatch')
+    visit('SpeedDispatch')
     reuse = [m for m in changed if not changed[m]]
     rebuild = [m for m in changed if changed[m]]
     if not reuse or 'PackedBundle0323' not in rebuild:
