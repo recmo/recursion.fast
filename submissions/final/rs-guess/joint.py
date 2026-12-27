@@ -25,7 +25,7 @@ def width(i, left):
 
 
 @cache
-def paths(i, n, draws, scale=R):
+def paths(i, n, draws, scale=R, *, counts=False):
     """Mean sibling bytes, counting a shared sibling once even for repeated positions."""
     assert 0 < n <= scale and draws > 0
     h = (n-1).bit_length()
@@ -44,7 +44,7 @@ def paths(i, n, draws, scale=R):
         large_count = boundary(start+size*count) - boundary(start) - small*count
         return (count-large_count)*active(small) + large_count*active(small+1)
 
-    total = 0
+    siblings = []
     parents = den
     for depth in range(1, h+1):
         block = 1 << (h-depth)
@@ -60,9 +60,10 @@ def paths(i, n, draws, scale=R):
         else:
             # At the last depth the other parents are shallow leaves.
             parents -= run(deep, 1, n-deep)
-        total += (2*parents-live)*width(i, h-depth)
+        siblings.append(F(2*parents-live, den))
         parents = live
-    return F(total, den)
+    ordered = tuple(reversed(siblings))
+    return ordered if counts else sum(c*width(i,r) for r,c in enumerate(ordered))
 
 
 def charge(i, agreement, draws):

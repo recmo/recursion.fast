@@ -9,7 +9,7 @@ matrix=$(realpath "${2:?compact terminal matrix}")
 columns=${TERMINAL_COLUMNS:-11}
 wire=fast$columns-compact
 if [[ -n ${TERMINAL_DRAWS:-} ]]; then
-    if [[ $columns != 14 || $TERMINAL_DRAWS != 15-12-9 ]]; then
+    if [[ $columns != 14 || ! $TERMINAL_DRAWS =~ ^15-12-9(-graded)?$ ]]; then
         echo "TERMINAL_DRAWS=15-12-9 requires TERMINAL_COLUMNS=14" >&2
         exit 2
     fi
@@ -33,7 +33,11 @@ if [[ $columns == 14 ]]; then
     python3 -B submissions/final/rs-guess/stage_opening.py --terminal "$out/src/terminal"
 fi
 if [[ -n ${TERMINAL_DRAWS:-} ]]; then
-    python3 -B submissions/final/rs-guess/stopping.py --recover --target 38388 \
+    policy=(--target 38388)
+    if [[ $TERMINAL_DRAWS == 15-12-9-graded ]]; then
+        policy=(--graded --target 38007)
+    fi
+    python3 -B submissions/final/rs-guess/stopping.py --recover "${policy[@]}" \
         --stage "$out/src/terminal"
 fi
 cp "$matrix" "$out/src/terminal/matrix.bin"

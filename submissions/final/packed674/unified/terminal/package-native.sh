@@ -21,7 +21,7 @@ if [[ ${LINK_PREBUILT:-0} != 1 ]]; then
 fi
 case ${TERMINAL_COLUMNS:-11}/${TERMINAL_DRAWS:-} in
     11/) wire=fast11-compact ;;
-    14/15-12-9) wire=fast14-compact-15-12-9 ;;
+    14/15-12-9|14/15-12-9-graded) wire=fast14-compact-$TERMINAL_DRAWS ;;
     *) echo "Unsupported terminal layout" >&2; exit 2 ;;
 esac
 tail -n1 "$build/asm-accelerated/final.s" | grep -Fx "# unified-wire=$wire"

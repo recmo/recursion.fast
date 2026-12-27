@@ -67,5 +67,9 @@ def package(lean):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination', type=Path)
+    parser.add_argument('--graded', action='store_true')
     args = parser.parse_args()
     package(args.destination)
+    if args.graded:
+        from grades import stage_lean
+        stage_lean(args.destination)

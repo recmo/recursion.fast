@@ -96,6 +96,30 @@ class ModelTests(unittest.TestCase):
                     self.assertGreater(j.reserve(k,l.bits,g,c[:i]+(a-1,)+c[i+1:]),1)
 
 
+class GradeTests(unittest.TestCase):
+    def test_schedule(self):
+        import grades as g
+        for row,(lo,hi) in zip(g.BYTES,[(7,14),(4,11),(1,8)],strict=True):
+            self.assertEqual(row,(29,)*lo+(30,)*(hi-lo)+(31,)*(len(row)-hi))
+        for bank in (1841,1583,1600):
+            for row,(n,q,a,t) in zip(g.schedule(bank),g.LAYOUT,strict=True):
+                self.assertEqual(len(row),(n-1).bit_length())
+                for r,b in enumerate(row):
+                    def fits(bits):
+                        return ((1895<<238)*((a+(1<<r))**q-a**q) <= (bank<<bits)*a**q
+                                and ((33<<51)*t+4440)<<139 <= (1895-bank)<<bits)
+                    self.assertTrue(b==248 or fits(b))
+                    self.assertFalse(fits(b-1))
+
+    def test_savings(self):
+        import grades as g
+        saving = 0
+        for i,(n,q,_,_) in enumerate(g.LAYOUT):
+            counts = j.paths(i,n,q,counts=True)
+            saving += j.paths(i,n,q)-sum(x*y for x,y in zip(counts,g.BYTES[i],strict=True))
+        self.assertAlmostEqual(float(saving),380.61380171)
+
+
 class StoppingTests(unittest.TestCase):
     def test_exact_costs(self):
         import stopping as s
@@ -107,19 +131,27 @@ class StoppingTests(unittest.TestCase):
             positions = rng.integers(l.n,size=(256,l.draws))
             positions[:4] = np.array([0,deep-1,deep,l.n-1])[:,None]
             positions[4:8,:4] = [deep,deep-1,0,0]
+            import grades as g
             actual = s.costs(i,positions)
-            for x,row in zip(actual,positions):
+            graded = s.costs(i,positions,grades=g.BYTE_BITS)
+            packed = s.costs(i,positions,grades=g.BITS)
+            for x,y,z,row in zip(actual,graded,packed,positions,strict=True):
                 live = {int(2**h+p if p<deep else l.n+p-deep) for p in row}
-                size = 0
+                size = new_size = bits = 0
                 while max(live)>1:
                     node = max(live)
                     live.remove(node)
                     if node^1 in live:
                         live.remove(node^1)
                     else:
-                        size += j.width(i,h+1-node.bit_length())
+                        r = h+1-node.bit_length()
+                        size += j.width(i,r)
+                        new_size += g.BYTES[i][r]
+                        bits += g.BITS[i][r]
                     live.add(node//2)
                 self.assertEqual(x,size)
+                self.assertEqual(y,new_size)
+                self.assertEqual(z,(bits+7)//8)
 
     def test_recovery_target_and_pairing(self):
         import stopping as s

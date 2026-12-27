@@ -13,7 +13,7 @@ TICKETS = (7,14,20)
 TS = wire_thresholds(LAYERS)
 
 
-def costs(i, positions):
+def costs(i, positions, *, grades=None):
     """Count distinct live children and their parents at each actual depth."""
     n = LAYERS[i].n
     h = (n-1).bit_length()
@@ -32,19 +32,20 @@ def costs(i, positions):
         missing = 2*parents-prev
         if left == 0:
             missing -= shallow[:,0]+np.count_nonzero(shallow[:,1:] & (p[:,1:]!=p[:,:-1]),axis=1)
-        total += missing*width(i,left)
+        total += missing*(8*width(i,left) if grades is None else grades[i][left])
         prev = parents
-    return total
+    # Each layer ends at a byte boundary. Grades are in bits.
+    return (total+7)//8
 
 
-def draw(rng,i,count):
+def draw(rng,i,count,grades=None):
     l = LAYERS[i]
     # Avoid overflow of 40 + 24 bits by multiplying unsigned words.
     x = rng.integers(R,size=(count,l.draws),dtype=np.uint64)
-    return costs(i,(x*l.n >> 40).astype(np.int64))
+    return costs(i,(x*l.n >> 40).astype(np.int64),grades=grades)
 
 
-def train(samples,seed,horizon,price,target,bonus,*,recover=False):
+def train(samples,seed,horizon,price,target,bonus,*,recover=False,grades=None):
     """Backward induction. price is measured in bytes per complete window.
 
     A prefix and an incumbent are each rounded to BIN. Model the mandatory
@@ -55,7 +56,7 @@ def train(samples,seed,horizon,price,target,bonus,*,recover=False):
     rng = np.random.default_rng(seed)
     hist = []
     for i in range(3):
-        value,count = np.unique((draw(rng,i,samples)+BIN//2)//BIN,return_counts=True)
+        value,count = np.unique((draw(rng,i,samples,grades)+BIN//2)//BIN,return_counts=True)
         hist.append((value,count/samples))
     limits = np.array([(int(x.min()),int(x.max())) for x,_ in hist])
     offsets = np.vstack(([0,0],limits.cumsum(axis=0)))
@@ -93,7 +94,7 @@ def train(samples,seed,horizon,price,target,bonus,*,recover=False):
     return policies
 
 
-def evaluate(policies,n,seed,*,recover=False):
+def evaluate(policies,n,seed,*,recover=False,grades=None):
     # Couple mandatory draws across policies even when earlier stages
     # consume different numbers of optional windows.
     streams = np.random.SeedSequence(seed).spawn(4)
@@ -106,7 +107,7 @@ def evaluate(policies,n,seed,*,recover=False):
     for i,(base,values,policy) in enumerate(policies):
         for t in TS[(TICKETS[i-1]+1 if i else 0):TICKETS[i]+1]:
             work += mandatory.geometric(t/U,n)
-        best = draw(mandatory,i,n)
+        best = draw(mandatory,i,n,grades)
         rng = np.random.default_rng(streams[i+1])
         first += best
         live = np.arange(n)
@@ -118,7 +119,7 @@ def evaluate(policies,n,seed,*,recover=False):
             hits = rng.binomial(WINDOW,TS[TICKETS[i]]/U,len(live))
             extra[live] += WINDOW
             if hits.sum():
-                np.minimum.at(best,np.repeat(live,hits),draw(rng,i,hits.sum()))
+                np.minimum.at(best,np.repeat(live,hits),draw(rng,i,hits.sum(),grades))
         prefix += best
     return first,fixed+prefix,work,work+extra
 
@@ -227,6 +228,7 @@ if __name__ == '__main__':
     p.add_argument('--save')
     p.add_argument('--stage',help='fresh staged src/terminal directory')
     p.add_argument('--recover',action='store_true',help='train, report and stage with 112-byte compression')
+    p.add_argument('--graded',action='store_true',help='use 7/14, 4/11, 1/8 Merkle grades')
     p.add_argument('--first',action='store_true')
     p.add_argument('--sweep',action='store_true',help='compare price and bonus settings offline')
     p.add_argument('--fixed-seconds',type=float,default=25.,help='modeled time excluding nonce trials')
@@ -234,6 +236,13 @@ if __name__ == '__main__':
     opt = p.parse_args()
     if opt.sweep and (opt.stage or opt.save or opt.first):
         p.error('--sweep is simulation only')
+    grades = None
+    if opt.graded:
+        from grades import BYTE_BITS, stage_native
+        grades = BYTE_BITS
+        if opt.stage:
+            from pathlib import Path
+            stage_native(Path(opt.stage))
     if opt.recover and opt.stage:
         compress(opt.stage)
     if opt.first:
@@ -245,14 +254,14 @@ if __name__ == '__main__':
     if opt.sweep:
         settings = [(6,400),(6,0),(16,0),(36,0),(36,400)]
     for price,bonus in settings:
-        policy = train(opt.train,401,opt.windows,price,opt.target,bonus,recover=opt.recover)
+        policy = train(opt.train,401,opt.windows,price,opt.target,bonus,recover=opt.recover,grades=grades)
         if opt.stage:
             stage(opt.stage,policy)
         if opt.save:
             np.savez_compressed(opt.save,**{f'{i}_{name}':v for i,row in enumerate(policy)
                                 for name,v in zip(('base','values','policy'),row)})
         for seed in (769071,2950122):
-            a,b,c,d = evaluate(policy,opt.test,seed,recover=opt.recover)
+            a,b,c,d = evaluate(policy,opt.test,seed,recover=opt.recover,grades=grades)
             assert np.all(b<=a) and np.all(d>=c) and np.all(d-c<=opt.windows*WINDOW)
             for label,x,t in [('first',a,c),('select',b,d)]:
                 seconds = opt.fixed_seconds+t/WINDOW*opt.window_ms/1000
