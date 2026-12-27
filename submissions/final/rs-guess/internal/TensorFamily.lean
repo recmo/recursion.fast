@@ -28,7 +28,7 @@ theorem functional_exact (a : List E2) (w : Weights)
     (matchesTable : ∀ p : List E2, p.length = a.length → tensor w [] p = factor a [] p)
     (G : List E2 → E2) (h : Linear G) :
     functional a.length w G = G a := by
-  rw [← interpolate_cube G h a, functional,mleYE]
+  rw [← interpolate_cube G h a, functional,cube_eq,mleYE]
   refine Finset.sum_congr rfl fun i _ => ?_
   have e := factor_cube a [] (by simp) i
   simp only [eqAtF_nil,one_mul,show wireScale [] = 1 by rfl] at e

@@ -44,10 +44,10 @@ variable {β : Type} [Finite β] {C : List Ev → Set β}
 open Packed674.Columns14.Internal.Algebra
 variable (es : List EntT) (fit : ∀ e ∈ es, e.x < 2^xVars)
 variable (z : β → ℕ → LeanVM.Parameters.K)
-variable (a : β → List E2) (G : β → List E2 → E2) (y : β → E2)
-variable (hG : ∀ q, Linear (G q)) (ha : ∀ q, (a q).length = 21)
+variable (a : β → Weights) (G : β → List E2 → E2) (y : β → E2)
+variable (hG : ∀ q, Linear (G q))
 variable (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
-include hst hcard fit hG ha
+include hst hcard fit hG
 open Classical in
 def hiddenMatrixStageSpec (T : β → States) (t : HiddenGateOut) (g : E2)
     (hs : ClaimShapeB 12 t.layer) (hr : t.rx.length = xVars) :
@@ -55,11 +55,11 @@ def hiddenMatrixStageSpec (T : β → States) (t : HiddenGateOut) (g : E2)
       (Doomed C fun q => ClaimTrueB (afterRoundB (T q) 2) 12 t.layer ∧
         wireScale t.layer.point * wBatchE g t.abc =
           eqCubeSumF t.layer.point yVars (wireTerm es g t.rx t.layer.point (z q)) [] ∧
-        t.partialValue = G q (a q) + y q ∧ wireScale t.layer.point ≠ 0 ∧ R q)
+        t.partialValue = functional 21 (a q) (G q) + y q ∧ wireScale t.layer.point ≠ 0 ∧ R q)
       (fun p h => ClaimShapeB 12 p.layer ∧ p.ry.length = yVars ∧ p.groups.length = 6 ∧
         Doomed C (fun q => ClaimTrueB (T q) 12 p.layer ∧
           p.full = mleYE p.ry (embed (z q)) ∧
-          p.finalValue = integrand (a q) t.layer.point (G q) (y q) p.ry ∧ R q) h) εS 0 0 := by
+          p.finalValue = mixed 21 (a q) t.layer.point (G q) (y q) p.ry ∧ R q) h) εS 0 0 := by
   let c := t.layer
   let s := wireScale c.point
   let init := c.value + iotaSB 12 2 c
@@ -72,8 +72,7 @@ def hiddenMatrixStageSpec (T : β → States) (t : HiddenGateOut) (g : E2)
       ?_ (fun _ _ hp => hp) le_rfl le_rfl le_rfl).bind' fun mix => ?_
     · intro _ hd q hq h
       refine hd q hq.1 ⟨claimTrueB_of_iota (T q) 2 12 (by decide) c hc h.1.1,h.1.2,?_,hn,hq.2⟩
-      have e := start_value (a q) c.point (G q) (hG q) (y q) (by rw [hc,ha]; decide)
-      rw [ha] at e
+      have e := mixed_start 21 (a q) c.point (G q) (y q) (by rw [hc]; decide)
       exact mul_left_cancel₀ hn (h.2.trans e)
     · let b := mix.2
       by_cases hx : b.2.1.length = 15
@@ -84,7 +83,7 @@ def hiddenMatrixStageSpec (T : β → States) (t : HiddenGateOut) (g : E2)
           let p := changePoint c.point ry
           let A := fun q => b.2.2.2 = FXB9 (T q) 12 c.weights x 1 u +
             b.1 * tCubeSumF 6 (fun y => wireTerm es g t.rx c.point (z q) (x++y)) u +
-            mix.1 * tCubeSumF 6 (fun t => integrand (a q) c.point (G q) (y q) (x++t)) u
+            mix.1 * tCubeSumF 6 (fun t => mixed 21 (a q) c.point (G q) (y q) (x++t)) u
           refine (Spec.require (Post := fun _ h => Doomed (keep C R) A h)
             (fun _ hp _ => hp.2.2)).bind' fun _ => ?_
           refine (e2ReadSpec (T := 0) (keepStable hst R) A zero_le).bind' fun full => ?_
@@ -94,7 +93,7 @@ def hiddenMatrixStageSpec (T : β → States) (t : HiddenGateOut) (g : E2)
           swap
           · exact Spec.dead.mono (fun _ hp => hg hp.1) (fun _ _ hh => hh) le_rfl le_rfl le_rfl
           let B := fun q => full = mleYE ry (embed (z q)) ∧
-            last = integrand (a q) c.point (G q) (y q) ry ∧ R q
+            last = mixed 21 (a q) c.point (G q) (y q) ry ∧ R q
           let rem := b.2.2.2 + mix.1*last + b.1 * (p.1 * wireMES es xVars g t.rx p.2 * full)
           refine (Spec.require (Post := fun _ h =>
             Doomed C (fun q => rem = FXB9 (T q) 12 c.weights x 1 u ∧ B q) h)

@@ -55,8 +55,18 @@ theorem tensor_cube (n : Nat) (w : Weights) (b : List E2) (hb : b.length ≤ n) 
           Option.getD_some,Option.getD_none,add_zero,mul_one,one_mul]
         linear_combination h*(1+h)*hl + h*(1+h)*hr
 
+/-- Keep the concrete Boolean cube out of definitional equality checks.
+    Rewrites expose exactly the usual finite sum when needed. -/
+private theorem cube_exists (n : Nat) : ∃ s : Finset Nat, s = range (2^n) :=
+  ⟨_,rfl⟩
+
+def cube (n : Nat) : Finset Nat := Classical.choose (cube_exists n)
+
+theorem cube_eq (n : Nat) : cube n = range (2^n) :=
+  Classical.choose_spec (cube_exists n)
+
 def functional (n : Nat) (w : Weights) (G : List E2 → E2) :=
-  ∑ i ∈ range (2^n), tensor w [] (bitsF i n) * G (bitsF i n)
+  ∑ i ∈ cube n, tensor w [] (bitsF i n) * G (bitsF i n)
 
 def mixed (n : Nat) (w : Weights) (b : List E2) (G : List E2 → E2) (y : E2) (p : List E2) :=
   tensor w b p * G p + factor (bitsF 0 n) b p * y
@@ -66,7 +76,7 @@ theorem mixed_start (n : Nat) (w : Weights) (b : List E2) (G : List E2 → E2) (
     eqCubeSumF b n (mixed n w b G y) [] = wireScale b * (functional n w G + y) := by
   have hz : 0 < 2 ^ n := by positivity
   have zero := sum_eqAtF_bitsF hz (fun _ => y)
-  rw [eqCubeSumF_nil,functional]
+  rw [eqCubeSumF_nil,functional,cube_eq]
   conv_rhs => rhs; rhs; rw [← zero]
   rw [← Finset.sum_add_distrib,Finset.mul_sum]
   refine Finset.sum_congr rfl fun i _ => ?_

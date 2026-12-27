@@ -17,7 +17,7 @@ variable {β : Type} [Finite β] {C : List Ev → Set β}
 variable (cols : β → RawColumns)
 variable (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
 open Packed674.Columns14.Internal.Algebra
-variable (a : β → List E2) (G : β → List E2 → E2) (y : β → E2)
+variable (a : β → Weights) (G : β → List E2 → E2) (y : β → E2)
 variable (hG : ∀ q, Linear (G q))
 structure HiddenGateOut where
   layer : KClaim E2
@@ -53,13 +53,13 @@ def hiddenGateStageSpec (T S : β → States) (r tau rzy rc : List E2) (hr : r.l
     Spec (hiddenGateStage r tau rzy rc)
       (Doomed C fun q => firstValue r rzy rc =
           FPMitm (T q) (topXorRc (S q)) 12 (firstWeight rzy rc) rzy rc r [] ∧
-        0 = rawGates cols r tau q [] ∧ 0 = eqCubeSumF r 23 (integrand (a q) r (G q) (y q)) [] ∧ (∀ x ∈ r, x ≠ 0 ∧ x ≠ 1) ∧ R q)
+        0 = rawGates cols r tau q [] ∧ 0 = eqCubeSumF r 23 (mixed 23 (a q) r (G q) (y q)) [] ∧ (∀ x ∈ r, x ≠ 0 ∧ x ≠ 1) ∧ R q)
       (fun p h => ClaimShapeB 12 p.layer ∧ ClaimShapeB 12 p.endpoint ∧
         p.rx.length = xVars ∧ p.abc.length = 3 ∧ p.firstPoint.length = 23 ∧
         (∀ x ∈ r, x ≠ 0 ∧ x ≠ 1) ∧
         Doomed C (fun q => ClaimTrueB (T q) 12 p.layer ∧ ClaimTrueB (S q) 12 p.endpoint ∧
           p.abc = rawValues (cols q) p.rx ∧
-          p.partialValue = integrand (a q) r (G q) (y q) p.firstPoint ∧ R q) h) εS 0 0 := by
+          p.partialValue = mixed 23 (a q) r (G q) (y q) p.firstPoint ∧ R q) h) εS 0 0 := by
   let w := firstWeight rzy rc
   let U := fun q => topXorRc (S q)
   unfold hiddenGateStage
@@ -78,14 +78,14 @@ def hiddenGateStageSpec (T S : β → States) (r tau rzy rc : List E2) (hr : r.l
   refine (Spec.require (Post := fun _ h => b.2.1.length = r.length ∧ b.2.2.1.length = 5 ∧
     Doomed (keep C R) (fun q => b.2.2.2 = FXMitm (T q) (U q) 12 w rzy rc b.2.1 b.2.2.1 +
       b.1 * suffix (rawGates cols r tau) tau b.2.1 q b.2.2.1 + mix.1 *
-        tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (b.2.1++t)) b.2.2.1) h)
+        tCubeSumF 8 (fun t => mixed 23 (a q) r (G q) (y q) (b.2.1++t)) b.2.2.1) h)
     (fun _ hp _ => hp)).bind' fun _ => ?_
   by_cases hx : b.2.1.length = 15
   · by_cases hu : b.2.2.1.length = 5
     · let x := b.2.1
       let u := b.2.2.1
       let A := fun q => b.2.2.2 = FXMitm (T q) (U q) 12 w rzy rc x u +
-        b.1 * suffix (rawGates cols r tau) tau x q u + mix.1 * tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (x++t)) u
+        b.1 * suffix (rawGates cols r tau) tau x q u + mix.1 * tCubeSumF 8 (fun t => mixed 23 (a q) r (G q) (y q) (x++t)) u
       refine (Spec.require (Post := fun _ h => Doomed (keep C R) A h)
         (fun _ hp _ => hp.2.2)).bind' fun _ => ?_
       refine (e2ReadsSpec (T := 0) (keepStable hst R) A zero_le 2).bind' fun abc => ?_
@@ -95,7 +95,7 @@ def hiddenGateStageSpec (T S : β → States) (r tau rzy rc : List E2) (hr : r.l
         let rem := b.2.2.2 + b.1 * (eqPtPoly tau u * zfinE abc)
         refine ((sumcheckGSpec (T := 0) hst hcard B
           (plainCombine (FXMitm_plainFamily T U 12 w rzy rc x)
-            (suffix_family a r G y hG x 8) (by decide) (by decide) mix.1) (count := 5) (by decide)
+            (mixed_suffix a r G y hG 23 x 8) (by decide) (by decide) mix.1) (count := 5) (by decide)
           (by decide) (g := gC4B) (by decide) errG_c4B 3 u rem (by rw [hu])).mono
           ?_ (fun _ _ hh => hh) le_rfl le_rfl le_rfl).bind' fun v => ?_
         · intro _ hp q hq good
@@ -106,12 +106,12 @@ def hiddenGateStageSpec (T S : β → States) (r tau rzy rc : List E2) (hr : r.l
           exact cancelTail _ _ _ good.1
         · by_cases hv : (u++v.1).length = 8
           · let A' := fun q => v.2 = combine (fun q => FXMitm (T q) (U q) 12 w rzy rc x)
-              (fun q => tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (x++t))) mix.1 q (u++v.1)
+              (fun q => tCubeSumF 8 (fun t => mixed 23 (a q) r (G q) (y q) (x++t))) mix.1 q (u++v.1)
             refine ((e2ReadSpec (T := 0) (keepStable hst B) A' zero_le).mono
               (fun _ hp q hq good => hp.2 q hq.1 ⟨good,hq.2⟩)
               (fun _ _ hh => hh) le_rfl le_rfl le_rfl).bind' fun first => ?_
             let D := fun q => abc = rawValues (cols q) (x++u) ∧
-              first = integrand (a q) r (G q) (y q) (x++u++v.1) ∧ R q
+              first = mixed 23 (a q) r (G q) (y q) (x++u++v.1) ∧ R q
             refine ((sumcheckGSpec (T := 0) hst hcard D
               (FXMitm_plainFamily T U 12 w rzy rc x) (count := 5) (by decide)
               (by decide) (g := gC4B) (by decide) errG_c4B 1 (u++v.1) (v.2 + mix.1*first)

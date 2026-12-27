@@ -26,39 +26,40 @@ theorem guard_scale (r : List E2) (h : ∀ x ∈ r, x ≠ 0 ∧ x ≠ 1) : wireS
       x + 1 = 0)).trans (zero_add _))
     exact mul_ne_zero (mul_ne_zero nz ne) (ih (fun u hu => h u (by simp [hu])))
 
+attribute [local irreducible] functional Packed674.Columns14.Internal.Algebra.tensor
 variable {β : Type} [Finite β] {C : List Ev → Set β}
 variable (cols : β → RawColumns) (es : List EntT) (fit : ∀ e ∈ es, e.x < 2^xVars)
 variable (z : β → ℕ → K)
 variable (wire : ∀ q g rx r, rx.length = xVars →
     eqCubeSumF r yVars (wireTerm es g rx r (z q)) [] =
       wireScale r * wBatchE g (rawValues (cols q) rx))
-variable (a : β → List E2) (F : β → List E2 → E2) (y : β → E2)
-variable (linear : ∀ q, Linear (F q)) (length : ∀ q, (a q).length = 44)
+variable (a₁ a₂ : β → Weights) (F : β → List E2 → E2) (y : β → E2)
+variable (linear : ∀ q, Linear (F q))
 
 def finalRelation (p : HiddenEnd) (q : β) :=
   ∀ x b d : List E2, x.length = 23 → b.length = 15 → d.length = 15 →
     p.point = x ++ p.ry → p.weights = b ++ d →
-    p.last = integrand ((a q).drop 23) d
-      (fun t => Packed674.Columns14.Internal.Algebra.factor ((a q).take 23) b x * F q (x++t))
+    p.last = mixed 21 (a₂ q) d
+      (fun t => Packed674.Columns14.Internal.Algebra.tensor (a₁ q) b x * F q (x++t))
       (Packed674.Columns14.Internal.Algebra.factor (bitsF 0 23) b x * y q) p.ry
 
 variable (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
-include hst hcard fit wire linear length
+include hst hcard fit wire linear
 open Classical in
 def hiddenJoinedSpec (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) :
     Spec (hiddenJoined es)
       (Doomed C fun q => RegionValidB 12 (col q) ∧ OutRel29 12 25 (col q) (Y q) ∧
-        ZeroOnF (rawDelta (cols q)) [] xVars ∧ F q (a q) = y q ∧ R q)
+        ZeroOnF (rawDelta (cols q)) [] xVars ∧ functional 23 (a₁ q) (fun r => functional 21 (a₂ q) (fun u => F q (r++u))) = y q ∧ R q)
       (fun p h => SpongeShapeB 12 p.sp ∧ p.ry.length = yVars ∧ p.groups.length = 6 ∧
         p.point.length = 44 ∧ p.weights.length = 30 ∧ p.point.drop 23 = p.ry ∧
         Doomed C (fun q => SpongeClaimsB 12 25 (col q) (Y q) p.sp ∧
-          p.full = mleYE p.ry (embed (z q)) ∧ finalRelation a F y p q ∧ R q) h) εS 0 0 := by
+          p.full = mleYE p.ry (embed (z q)) ∧ finalRelation a₁ a₂ F y p q ∧ R q) h) εS 0 0 := by
   let D := fun q => mitmDeltaB 12 (col q) (Y q)
   let G := fun q => rawDelta (cols q)
   let I := fun q => inState 12 (col q)
   let S := fun q => topStateOf 12 (col q) (Y q)
   unfold hiddenJoined
-  let P := fun q => F q (a q) = y q ∧ R q
+  let P := fun q => functional 23 (a₁ q) (fun r => functional 21 (a₂ q) (fun u => F q (r++u))) = y q ∧ R q
   refine ((startSpec D G P hst hcard).mono ?_
     (fun _ _ hp => hp) le_rfl le_rfl le_rfl).bind' fun r => ?_
   · intro _ hd q hq h
@@ -73,23 +74,16 @@ def hiddenJoinedSpec (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) :
   have ha : (r.take 15).length = 15 := by simp [hr]
   have hy : ((r.drop 15).take 9).length = 9 := by simp [hr]
   have hτ : (r.take 15 ++ tau).length = xVars := by rw [List.length_append,ha,ht]
-  let a₁ := fun q => (a q).take 23
-  let a₂ := fun q => (a q).drop 23
-  let F₁ := fun q r => F q (r ++ a₂ q)
-  have l₁ : ∀ q, Linear (F₁ q) := by
-    intro q pre post
-    simpa only [F₁,List.append_assoc,List.cons_append] using linear q pre (post ++ a₂ q)
-  have n₁ : ∀ q, (a₁ q).length = 23 := fun q => by simp [a₁,length]
-  have n₂ : ∀ q, (a₂ q).length = 21 := fun q => by simp [a₂,length]
+  let F₁ := fun q r => functional 21 (a₂ q) (fun u => F q (r++u))
+  have l₁ : ∀ q, Linear (F₁ q) := fun q => conditional_linear _ (linear q) _ _
   refine ((hiddenGateStageSpec cols hst hcard R a₁ F₁ y l₁ (fun q => statesOfB (I q) 2) S
     (r.take 15) tau ((r.drop 15).take 9) (r.drop 24) ha ht hy).mono ?_
     (fun _ _ hp => hp) le_rfl le_rfl le_rfl).bind' fun t => ?_
   · intro _ hp q hq h
-    have ep := start_value (a₁ q) (r.take 15) (F₁ q) (l₁ q) (y q) (by rw [n₁,ha]; decide)
-    rw [n₁,← h.2.2.1] at ep
+    have ep := mixed_start 23 (a₁ q) (r.take 15) (F₁ q) (y q) (by rw [ha]; decide)
+    rw [← h.2.2.1] at ep
     have nz := guard_scale _ h.2.2.2.1
     have ey := (cancelTail _ _ _ ((mul_eq_zero.mp ep.symm).resolve_left nz)).trans (zero_add _)
-    simp only [F₁,a₁,a₂,List.take_append_drop] at ey
     refine hp.2 q hq ⟨hτ.le,?_,hr.le,mitmDeltaB_zeroOn 12 (by decide) (col q) (Y q) hr h.1,ey,h.2.2.2.2⟩
     intro i hi
     rw [hτ,Nat.sub_self,pow_zero,Nat.lt_one_iff] at hi
@@ -107,20 +101,25 @@ def hiddenJoinedSpec (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) :
   case neg => exact Spec.dead.mono (fun _ hp => hv hp.2.2.2.1) (fun _ _ hh => hh) le_rfl le_rfl le_rfl
   by_cases hn : t.firstPoint.length = 23
   case neg => exact Spec.dead.mono (fun _ hp => hn hp.2.2.2.2.1) (fun _ _ hh => hh) le_rfl le_rfl le_rfl
-  let F₂ := fun q u => Packed674.Columns14.Internal.Algebra.factor (a₁ q) (r.take 15) t.firstPoint * F q (t.firstPoint++u)
+  let F₂ := fun q u => Packed674.Columns14.Internal.Algebra.tensor (a₁ q) (r.take 15) t.firstPoint * F q (t.firstPoint++u)
   let y₂ := fun q => Packed674.Columns14.Internal.Algebra.factor (bitsF 0 23) (r.take 15) t.firstPoint * y q
   have l₂ : ∀ q, Linear (F₂ q) := by
     intro q pre post
     simpa only [F₂,List.append_assoc] using (linear q (t.firstPoint++pre) post).const_mul
-      (Packed674.Columns14.Internal.Algebra.factor (a₁ q) (r.take 15) t.firstPoint)
+      (Packed674.Columns14.Internal.Algebra.tensor (a₁ q) (r.take 15) t.firstPoint)
   let B := fun q => ClaimTrueB (S q) 12 t.endpoint ∧ R q
-  let A := fun q => ClaimTrueB (statesOfB (I q) 2) 12 t.layer ∧ t.partialValue = F₂ q (a₂ q) + y₂ q ∧ B q
+  let A := fun q => ClaimTrueB (statesOfB (I q) 2) 12 t.layer ∧ t.partialValue = functional 21 (a₂ q) (F₂ q) + y₂ q ∧ B q
   refine ((gammaSpec (keepStable hst A) (keepBound hcard A) t.abc
     (fun q => rawValues (cols q) t.rx) hv (fun q => by simp [rawValues])).mono
     (fun _ hp q hq h => hp.2.2.2.2.2.2 q hq.1 ⟨hq.2.1,hq.2.2.2.1,h,by
-      simp only [integrand,n₁]; exact hq.2.2.1,hq.2.2.2.2⟩)
+      have e := hq.2.2.1
+      have val : functional 21 (a₂ q) (F₂ q) =
+          Packed674.Columns14.Internal.Algebra.tensor (a₁ q) (r.take 15) t.firstPoint * F₁ q t.firstPoint :=
+        scale_functional 21 (a₂ q) _ (fun u => F q (t.firstPoint++u))
+      rw [val] at e
+      exact e,hq.2.2.2.2⟩)
     (fun _ _ hp => hp) le_rfl le_rfl le_rfl).bind' fun g => ?_
-  refine ((hiddenMatrixStageSpec es fit z a₂ F₂ y₂ l₂ n₂ hst hcard B
+  refine ((hiddenMatrixStageSpec es fit z a₂ F₂ y₂ l₂ hst hcard B
     (fun q => statesOfB (I q) 3) t g hs hx).mono
     (fun _ hp q hq h => hp q ⟨hq,(claimTrueB_round (I q) (d := 2) (by decide) 12 t.layer).2 h.1,
       h.2.2.1,h.2.2.2.2⟩ (mul_left_cancel₀ h.2.2.2.1 (h.2.1.trans (wire q g t.rx t.layer.point hx))))
@@ -132,7 +131,7 @@ def hiddenJoinedSpec (col : β → ℕ → K) (Y : β → ℕ → ℕ → K) :
   by_cases hg : m.groups.length = 6
   case neg => exact Spec.dead.mono (fun _ hp => hg hp.2.2.1) (fun _ _ hh => hh) le_rfl le_rfl le_rfl
   let U := fun q => m.full = mleYE m.ry (embed (z q)) ∧
-    m.finalValue = integrand (a₂ q) t.layer.point (F₂ q) (y₂ q) m.ry ∧ B q
+    m.finalValue = mixed 21 (a₂ q) t.layer.point (F₂ q) (y₂ q) m.ry ∧ B q
   refine ((layerSpecMulti (T := 0) hst hcard U (fun q => statesOfB (I q) 4)
       3 12 (by decide) m.layer hm errG_c4B).mono
     (fun _ hp => Doomed.mono hp.2.2.2 fun q h =>

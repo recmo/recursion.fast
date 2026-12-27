@@ -1,3 +1,4 @@
+import TensorFamily
 import HiddenRows
 -- Adapted from zkfriendly, recursion.fast PR 1183 at ad8a6853 (Apache-2.0).
 -- Compact experiment using substituted columns and the original witness point.
@@ -20,7 +21,7 @@ variable (cols : β → RawColumns) (r tau : List E2)
 
 open Packed674.Columns14.Internal.Algebra
 open Packed674.Compact.Matrix Lvm6.PhB
-variable (a : β → List E2) (G : β → List E2 → E2) (y : β → E2)
+variable (a : β → Weights) (G : β → List E2 → E2) (y : β → E2)
 variable (hG : ∀ q, Linear (G q))
 include hG
 variable [Finite β] {C : List Ev → Set β}
@@ -32,26 +33,26 @@ def tripleTopSpec (T S : β → States) (w rzy rc : List E2) (hr : r.length = 15
     (ht : tau.length = 5) (hy : rzy.length = 9) (init : E2) :
     Spec (triple r 3 3 4 5 init 0 0)
       (Doomed C fun q => (init = FPMitm (T q) (S q) 12 w rzy rc r [] ∧
-        0 = rawGates cols r tau q []) ∧ 0 = eqCubeSumF r 23 (integrand (a q) r (G q) (y q)) [])
+        0 = rawGates cols r tau q []) ∧ 0 = eqCubeSumF r 23 (mixed 23 (a q) r (G q) (y q)) [])
       (fun (out : E2 × BlockOut) h => let b := out.2; b.2.1.length = r.length ∧ b.2.2.1.length = 5 ∧
         Doomed C (fun q => b.2.2.2 = FXMitm (T q) (S q) 12 w rzy rc b.2.1 b.2.2.1 +
           b.1 * suffix (rawGates cols r tau) tau b.2.1 q b.2.2.1 + out.1 *
-          tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (b.2.1++t)) b.2.2.1) h) εS 0 0 := by
+          tCubeSumF 8 (fun t => mixed 23 (a q) r (G q) (y q) (b.2.1++t)) b.2.2.1) h) εS 0 0 := by
   have hf := rawFamily cols r tau hr ht
   refine tripleSpec hst hcard init 0 0 (FPMitm_eqFamily T S 12 w rzy rc r hr)
     (takePrefix hf)
-    (prefix_family a r G y hG 23 (by omega))
-    (t := fun x q => tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (x++t)))
+    (mixed_prefix a r G y hG 23 (by omega))
+    (t := fun x q => tCubeSumF 8 (fun t => mixed 23 (a q) r (G q) (y q) (x++t)))
     (l := fun x q => FXMitm (T q) (S q) 12 w rzy rc x)
     (j := suffix (rawGates cols r tau) tau)
     (fun x _ => restrictPlain (FXMitm_plainFamily T S 12 w rzy rc x) le_rfl (by decide))
     (fun x hx => restrictPlain (ordinarySuffix hf hx) (by decide) (by omega))
-    (fun x _ => restrictPlain (suffix_family a r G y hG x 8) le_rfl (by decide))
+    (fun x _ => restrictPlain (mixed_suffix a r G y hG 23 x 8) le_rfl (by decide))
     ?_ (by decide) (by decide) (by decide) errG_c3 errG_c4B
   intro x hx q
   rw [FPMitm_full _ _ _ _ _ _ _ _ hr (hx.trans hr),FXMitm_nil _ _ _ _ _ _ _ hy]
   refine ⟨rfl,by simp [suffix,eqPtPoly],?_⟩
-  simpa only [hr] using switch a r G y x 8 hx q
+  simpa only [hr] using mixed_switch a r G y 23 x 8 hx q
 
 /-- Fifteen quadratic rounds and six cubic rounds for the second overlap. -/
 def tripleMidSpec (es : List EntT) (z : β → ℕ → LeanVM.Parameters.K) (T : β → States) (w : List E2) (hr : r.length = 15)
@@ -59,25 +60,25 @@ def tripleMidSpec (es : List EntT) (z : β → ℕ → LeanVM.Parameters.K) (T :
     Spec (triple r 2 2 3 6 init value carryIn)
       (Doomed C fun q => (init = FPB (T q) 12 w r [] ∧
         value = eqCubeSumF r yVars (wireTerm es g rx r (z q)) []) ∧
-        carryIn = eqCubeSumF r 21 (integrand (a q) r (G q) (y q)) [])
+        carryIn = eqCubeSumF r 21 (mixed 21 (a q) r (G q) (y q)) [])
       (fun (out : E2 × BlockOut) h => let b := out.2; b.2.1.length = r.length ∧ b.2.2.1.length = 6 ∧
         Doomed C (fun q => b.2.2.2 = FXB9 (T q) 12 w b.2.1 1 b.2.2.1 +
           b.1 * tCubeSumF 6 (fun y => wireTerm es g rx r (z q) (b.2.1++y)) b.2.2.1 + out.1 *
-          tCubeSumF 6 (fun t => integrand (a q) r (G q) (y q) (b.2.1++t)) b.2.2.1) h)
+          tCubeSumF 6 (fun t => mixed 21 (a q) r (G q) (y q) (b.2.1++t)) b.2.2.1) h)
       εS 0 0 := by
   refine tripleSpec hst hcard init value carryIn (FPB_eqFamily 12 w T r hr)
     (wire_prefix es g rx r z hr)
-    (prefix_family a r G y hG 21 (by omega))
-    (t := fun x q => tCubeSumF 6 (fun t => integrand (a q) r (G q) (y q) (x++t)))
+    (mixed_prefix a r G y hG 21 (by omega))
+    (t := fun x q => tCubeSumF 6 (fun t => mixed 21 (a q) r (G q) (y q) (x++t)))
     (l := fun x q => FXB9 (T q) 12 w x 1)
     (j := fun x q => tCubeSumF 6 (fun y => wireTerm es g rx r (z q) (x++y)))
     (fun x _ => restrictPlain (FXB9_plainFamily 12 w T x 1) le_rfl (by decide))
     (fun x _ => restrictPlain (wire_suffix es g rx r z x) (by decide) le_rfl)
-    (fun x _ => restrictPlain (suffix_family a r G y hG x 6) le_rfl (by decide))
+    (fun x _ => restrictPlain (mixed_suffix a r G y hG 21 x 6) le_rfl (by decide))
     ?_ (by decide) (by decide) (by decide) errG_c2 errG_c3
   intro x hx q
   rw [FPB_full _ _ _ _ _ hr (hx.trans hr),FXB9_nil,one_mul]
   refine ⟨rfl,wire_switch es g rx r (z q) x hr (hx.trans hr),?_⟩
-  simpa only [hr] using switch a r G y x 6 hx q
+  simpa only [hr] using mixed_switch a r G y 21 x 6 hx q
 end
 end Packed674.Shared
