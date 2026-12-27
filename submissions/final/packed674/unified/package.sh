@@ -7,6 +7,7 @@ tail -n4 "$native/prover/unified-accelerated.s" | grep -Fx '# terminal-cpu=v4'
 wire=$(tail -n1 "$native/prover/unified-accelerated.s")
 case $wire in
     '# unified-wire=fast11-compact'|'# unified-wire=fast14-compact-15-12-9'|'# unified-wire=fast14-compact-15-12-9-graded'|'# unified-wire=fast14-compact-15-12-9-shared'|'# unified-wire=fast14-compact-15-12-9-bits') ;;
+    '# unified-wire=fast14-compact-15-12-9-private-1841'|'# unified-wire=fast14-compact-15-12-9-private-1600') ;;
     *) echo "Unknown terminal wire format" >&2; exit 2 ;;
 esac
 grep -Fq '.Lunsupported_terminal:' "$native/prover/dispatch.s"
@@ -14,7 +15,10 @@ mkdir "$out"
 entry="$out/submissions/final"
 mkdir -p "$entry/prover"
 cp submissions/final/claim.json "$entry/"
-if [[ $wire == '# unified-wire=fast14-compact-15-12-9-bits' ]]; then
+if [[ $wire == '# unified-wire=fast14-compact-15-12-9-private-'* ]]; then
+    python3 -B submissions/final/rs-guess/internal/package.py \
+        "$entry/lean" --split "${wire##*-}"
+elif [[ $wire == '# unified-wire=fast14-compact-15-12-9-bits' ]]; then
     python3 -B submissions/final/rs-guess/package_shared.py "$entry/lean" --bits
 elif [[ $wire == '# unified-wire=fast14-compact-15-12-9-shared' ]]; then
     python3 -B submissions/final/rs-guess/package_shared.py "$entry/lean"

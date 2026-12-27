@@ -576,3 +576,61 @@ input for comparisons. For both splits all Rust sources and embedded
 binary data matched the local signed driver sources. The staging script
 also copies a lengths.txt fixture used by tests. The default wire formats
 remain available. No release assembly was regenerated for this check.
+
+## Lean source packaging
+
+Use `python3 -B internal/package.py NEW_LEAN_DIR --split 1841` from
+rs-guess. The script stages the shared bit-packed sources, checks the
+pinned inputs to the two private generators and writes the dependencies
+reachable from PrivateSolution. It names that module Solution. Pass
+`--packed BIT_LEAN_DIR` to reuse a staged source directory. The old
+legacy terminal size expression is rejected. The corrected definition
+has 455,899 instructions.
+
+The 1841/54 package has 649 Lean files and 24,485,528 bytes. Its sources
+matched the incremental workspace, including the rendered claim.
+The repository source rule reported zero findings. Regeneration from
+the maintained sources produced identical files. These checks cover
+source staging only. The development entry has no new release assembly,
+official badge timing or official competition result.
+
+## 1600/295 signed replay
+
+The same five leaves with seed `compact-L0-ab` gave the same statement.
+The service used fresh keys. The local timed output contained 36,103
+proof bytes and 1,028 trace entries. The signed file was 163,293 bytes
+with SHA-256
+`f03323e9a32008d6b83daf512d2fa2bbba432f162bb4ce42c0ce02a19ac10212`.
+The secure replay reproduced all five files and all nine signatures
+with zero mismatches or refusals over 193,821,482 secure queries.
+
+| Layer | Siblings | 1841/54 on these paths | Actual 1600/295 | Padding bits |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 284 | 8420 | 8395 | 5 |
+| 1 | 208 | 6221 | 6217 | 0 |
+| 2 | 154 | 4666 | 4667 | 2 |
+
+The independent path audit recovered all 19,279 sibling bytes and
+16,824 fixed bytes. It found unused high bits at offsets 25818 and 8823.
+On the new paths the split saved 28 bytes. The new trace had eight
+more siblings and the proof was 224 bytes larger than the previous
+signed example. With fresh keys and different paths, one sample cannot
+establish an expected saving.
+
+The final timed and secure requests took 25.398 and 29.558 seconds.
+The five-step totals were 619.413 and 611.484 seconds. The recursive
+self-test selected v4p on this host. These timings document a functional
+run only. They are unsuitable for comparing accelerated implementations
+or estimating the competition result.
+
+Use `--split 1600` for the other schedule. The six changed modules
+are BitGrade, TrialReader, JointBinding, JointPrice, SharedLate and
+PrivateLate. The per-layer floors are 229, 230 and 232 bits. The middle
+layer needs its own 230-bit floor for the retroactive ticket inequality.
+Lean checked both charging inequalities and the scheduled widths.
+The 1600/295 source scan also returned zero findings across 649 files.
+For incremental development, `split.py BIT_LEAN_DIR GENERATED_DIR OVERLAY`
+writes the affected sources and a topological order in OVERLAY/order.
+Use a dedicated overlay first on LEAN_PATH with the 1841 cache behind it.
+The two terminal wire markers select their corresponding Lean packages
+in packed674/unified/package.sh.
