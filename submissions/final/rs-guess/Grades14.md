@@ -365,3 +365,21 @@ On the timed output's exact paths, 1841/54 bit packing would occupy
 19,060 bytes. The two other splits would occupy 19,033 and 19,031
 bytes respectively. This holds positions fixed. Rebuilding the trees
 changes oracle answers and positions.
+
+## Signed shared replay
+
+The five-step local development replay produced byte-identical timed and
+secure files, with nine signatures, nine replays, zero refusals and zero
+mismatches. The secure run issued 173,371,405 queries. The recursive
+fallback took most of the 655.131 s timed and 671.179 s secure streams.
+These are functional checks on the i5 host and cannot estimate Zen 4
+performance.
+
+With the graded submission dependencies on LEAN_PATH, pass a fresh
+output directory followed by `--signed KEY FILE STATEMENTS` to
+`verify_shared.sh`. Use absolute paths to the stream's `vk.hex`,
+`proof-5.bin` and `statements`. Both Lean checks validated the trace
+signature. The prefix check matched all 2,020 words, 271 answers and
+nine coefficients. The reader accepted the 36,733-byte argument and
+rejected six byte changes and a shortened trace. Neither check uses
+the badge dispatch or establishes the full shared certificate.

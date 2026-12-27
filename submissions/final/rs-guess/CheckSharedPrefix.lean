@@ -1,19 +1,6 @@
-import SharedPrefix
+import SharedFixture
 
 open RecursionFast Packed674 Packed674.Wire Packed674.Columns14
-
-private def parseTrace (raw : ByteArray) : IO (Array (ByteArray × Digest)) := do
-  let mut tr := #[]
-  let mut i := 0
-  while i < raw.size do
-    unless i+40 ≤ raw.size do throw (IO.userError "short query header")
-    let n := Layer.little raw i 8
-    let j := i+8+n
-    unless j+32 ≤ raw.size do throw (IO.userError "short answer")
-    tr := tr.push (raw.extract (i+8) j, Vector.ofFn fun k : Fin 32 => raw[j+k.val]!)
-    i := j+32
-  return tr
-
 
 open Lvm Lvm.T Lvm6 Lvm6.CompactB Machine.Chain Columns14.Reader Recover9
 namespace Packed674.Columns14.SharedPrefix
@@ -72,7 +59,5 @@ def check (packed : Proof) (tr : Array (ByteArray × Digest)) : IO Unit := do
 end Packed674.Columns14.SharedPrefix
 
 def main (args : List String) : IO Unit := do
-  let dir : System.FilePath := args.headD "."
-  let pi ← IO.FS.readBinFile (dir / "terminal.bin")
-  let tr ← parseTrace (← IO.FS.readBinFile (dir / "terminal.trace"))
+  let (_, _, pi, tr) ← SharedFixture.load args
   SharedPrefix.check pi tr

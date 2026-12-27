@@ -14,8 +14,9 @@ fi
 ps -eo pid,etime,rss,comm --sort=-rss | head || true
 rustc --edition 2024 --test "$src/shared_codec.rs" -o "$out/codec"
 SHARED_FIXTURE="$out" "$out/codec"
+shift
 cd "$out"
-for m in BitLabels BitWire Shared{Layout,Compact,Shift,Spec,Block,Wire,Instances,Gate,Matrix,Joined,Grid,Twin,GateTwin,MatrixTwin,GridTwin}; do
+for m in BitLabels BitWire Shared{Layout,Compact,Shift,Spec,Block,Wire,Instances,Gate,Matrix,Joined,Grid,Twin,GateTwin,MatrixTwin,GridTwin,Reader,Prefix,Fixture}; do
     cp "$src/$m.lean" .
     "${lean_cmd[@]}" -j1 -s65536 "$m.lean" -o "$m.olean"
 done
@@ -30,3 +31,9 @@ import BitWire
 #print axioms BitLabels.wire_iff
 LEAN
 "${lean_cmd[@]}" -j1 Audit.lean
+if (( $# )); then
+    for m in CheckSharedPrefix CheckSharedReader; do
+        cp "$src/$m.lean" .
+        "${lean_cmd[@]}" -j1 -s131072 --run "$m.lean" "$@"
+    done
+fi
