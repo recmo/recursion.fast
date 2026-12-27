@@ -119,6 +119,7 @@ PrivateLoops
 PrivateDigest
 PrivateScale
 PrivateEndpoint
+PrivateMasks
 CheckResources
 ```
 
@@ -393,3 +394,9 @@ hidden endpoint. The starting target agrees with the product of the
 six group evaluations. The opening_holds theorem now requires the two
 GroupEquations for the executable group loop, covering the correction
 factor and the sum of the six weighted group differences.
+
+PrivateMasks checks the bounds of every pair in the real address tables.
+The mask_dot theorem accounts for the constant mask in the target and
+all other masks in the appended private terms. It requires the coefficient
+array to have the same size as the address table. The identity holds on
+arbitrary stacks, even when the claimed subset products are inconsistent.
