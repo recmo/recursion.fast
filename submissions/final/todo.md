@@ -25,7 +25,7 @@ items refer to the specific result named on each line.
 - [x] Prove that the 64 cached lane products reproduce every routed page in ColumnProjection.
 - [x] Prove word-level prefix reconstruction equals the extractor plan on all proofs and slots.
 - [x] Re-run the complete certificate, comparator, kernel, Gate and both badge batches after the verifier changes (`e9a7e95`).
-- [ ] Attribute all verifier phases and obtain headroom on the slow core.
+- [x] Attribute verifier phases and obtain slow-core headroom in the incremental driver ([measurements](rs-guess/internal/README.md#joint-lane-and-conjugate-contraction)).
 - [x] Check shared-front layout, nonce sizes and replay spans with five halvings (`fcca05d`).
 - [x] Check experimental shared capture, the compact public-matrix transformation and Rust-to-Lean front expansion.
 - [x] Prove both shared sumcheck reductions through the compact five-halving grid specification in Lean.
@@ -234,7 +234,10 @@ passed all six signed checks and both nine-case rejection batches.
 Lean proved its signed check equal to the private submission's check.
 Local median verification took 105.659 ms on CPU 4 and 150.040 ms on
 CPU 19. Both exceed 64 ms. Private projection accounted for 43.2% of
-CPU 19 samples. Keep the candidate for final optimization and validation.
+CPU 19 samples. After the joint lane and conjugate optimizations,
+the signed incremental driver at `b1101db` took 56.834 ms median on CPU 19.
+The hot modules used the harness compiler flags. Startup through warm-up
+peaked at 13.59 seconds. The actual badge remains part of task 35.
 Preserve the certified baseline until the actual badge meets both limits.
 
 ## Execution and acceptance criteria

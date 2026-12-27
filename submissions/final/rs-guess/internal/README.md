@@ -665,7 +665,7 @@ under .lake/rs14, with TREE at
 The planner follows SpeedDispatch imports. It pins 189 unchanged
 source files together with their Lean and native objects. Changing
 LvmSchedule in a test invalidated 95 entries including its dependents.
-OUT/recheck orders 380 changed modules and dependents. It includes
+OUT/recheck orders 387 changed modules and dependents. It includes
 PackedBundle0323, whose archived object came from an instrumented C
 file. This object cannot be reused. In the development copy only, the
 planner marks PackedTable.keys explicitly noncomputable. This keeps
@@ -815,3 +815,105 @@ samples. Within projection, 1,320 stacks included runCarryTables,
 84 included routedProducts and 40 included a twist symbol. These are
 inclusive sample counts from the incremental driver. The official
 badge has not been measured for this revision.
+
+### Joint lane and conjugate contraction
+
+Revision `b1101db` retains the signed proof and transcript. It contracts
+the following smaller matrices separately, allowing each one to use
+its own order and to share work across conjugates.
+
+* `SpeedStride` checks a factorization of the 25 by 17 continuation
+  matrix. The first page is independent. The next sixteen pages come
+  in four groups whose normalized weights are shared. Five columns
+  therefore suffice for all 32 input rows. A failed identity uses the
+  previous evaluation, including on malformed inputs.
+* `SpeedLanes4` packs three prepared factors into one record per lane.
+  The two weight records depend on parity and are shared across lanes.
+  All three products accumulate before reduction. Two- and three-bit
+  equality kernels use the binary field identity directly.
+* `SpeedRows` uses a dual-column linear combination that follows a
+  geometric progression on the last 60 coordinates. The progression
+  is checked by Lean. The second column, four exceptional terms and
+  a shift recurrence recover the dense row for each conjugate.
+* `SpeedTwist` evaluates the additive 32-square map with 16 byte
+  lookups. `SpeedScalar` shares three aligned wire windows over the
+  four twists. `SpeedCarry` and `SpeedReuse` share endpoint tables and
+  avoid reconstructing them when reading each padding word.
+
+The incremental 1600/295 checks of `CheckPrivate` and
+`CheckTimeDispatch` printed only propext, Classical.choice and
+Quot.sound for the certificate and signed-check equivalence.
+The staged tree passed the source rule with 665 modules. Each of the
+16 Speed modules matched the source in both incremental builds.
+
+#### Compiler settings and local comparison
+
+The older development driver used `-O3` alone. The evaluator's badge
+compilation in `harness/evaluate.py` uses `leanc -c -O3 -DNDEBUG`.
+For a closer local comparison, recompile the following cached C files
+with those flags into a separate object directory and substitute those
+objects in the development link described above. Keep the remaining
+cached objects. The two reused modules LvmSchedule and ColumnTiles
+use TREE/.lake/build/ir. No Lean certificate checks change.
+
+```text
+All Speed modules
+BipartiteMerkle ColumnProjection ColumnTiles Lvm6PhiStrF Lvm6TowerBridge
+Lvm6VM2K Lvm6VPhi2L Lvm6VPhiDiag Lvm6VPhiE8 Lvm6VPhiRK LvmSchedule
+PackedBundle0301 PrivateVerifier SparseBank SparseDiagonal SparsePack022
+SparsePack023 SparsePhi TrialReader UnifiedDotDirect
+```
+
+Disassembly of the unrolled tripleDot for the default x86-64 target
+showed 288 scalar integer multiplies. No packed multiplication was
+emitted. The harness flags removed the compiler's runtime assertion
+paths. No CPU-specific flags, intrinsics or generated C edits were used.
+
+The same signed 36,103-byte proof on CPU 19 gave the following
+within-process timings, nine consecutive requests per version.
+The baseline link uses the earlier SpeedProjection and the same hot
+object settings. These measurements isolate the source comparison
+from the change in compiler flags. They are exploratory and unpaired.
+
+| Projection | Median ms | Range ms |
+|---|---:|---:|
+| Before joint changes | 64.517 | 63.475–65.058 |
+| Lane, row and carry changes | 61.374 | 59.609–78.907 |
+| With byte-table Frobenius | 60.840 | 59.146–60.933 |
+| With aligned wire windows | 59.925 | 58.398–60.201 |
+| With endpoint reuse | 58.643 | 58.079–60.994 |
+
+A separate CPU 19 profile collected 3,579 samples across 60 repeated
+checks after startup and the first check. The sampler assigns each
+stack to its nearest recognized phase.
+
+| Phase | Samples | Share |
+|---|---:|---:|
+| Projection | 1,624 | 45.4% |
+| Front excluding matrix | 1,070 | 29.9% |
+| Matrix | 549 | 15.3% |
+| Opening | 97 | 2.7% |
+| Signature and trace | 21 | 0.6% |
+| Header and layout | 11 | 0.3% |
+| Replay prefix | 8 | 0.2% |
+| Coefficient recovery | 2 | 0.1% |
+| Other | 197 | 5.5% |
+
+The final incremental timing executable had SHA-256
+`bd34c925355b75effd730e0681803e1e67e77bfcb2fff0a29035a990053dbf21`.
+The original signed fixture had SHA-256
+`f03323e9a32008d6b83daf512d2fa2bbba432f162bb4ce42c0ce02a19ac10212`.
+The following local checks use separate processes and include parsing.
+Startup through warm-up includes the fourth process for mutation tests.
+
+| CPU | Three checks in ms | Median ms | Startup through warm-up in s |
+|---|---|---:|---|
+| 19 | 57.664, 56.786, 56.834 | 56.834 | 13.092–13.589 |
+| 4 | 35.727, 38.967, 36.534 | 36.534 | 8.222–8.959 |
+
+All six signed checks passed. Both cores rejected all nine mutations.
+The development script also prints a historical multiplier projection
+of 94.345 ms for CPU 19 and 60.647 ms for CPU 4. These projections
+are separate from the local measurements and do not establish target
+hardware latency. The official Gate build, final badge and full stream
+remain pending. No baseline cutover has taken place.
