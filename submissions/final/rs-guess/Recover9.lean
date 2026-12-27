@@ -17,10 +17,11 @@ def basis9 (fs : Array FE2) : Array FE2 := Id.run do
   return a.push (fs[6]! * fs[3]!)
 
 def matrix9 (ss : Array Sample) (poly : Array FE2) : Array (Array FE2) := Id.run do
+  let padded := terminalPad poly 101
   let mut rows := #[]
   for s in ss do
     let fs := factors s.z
-    let rhs := s.target + evaluate7 fs 0 (terminalPad poly 101)
+    let rhs := s.target + evaluate7 fs 0 padded
     rows := rows.push ((basis9 fs).push rhs)
   return rows
 
