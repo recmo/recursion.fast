@@ -210,3 +210,17 @@ core separately.
 The third decimal is rounded. CPU 19 exceeds the verifier limit. The
 different fixtures and run conditions preclude attributing the timing
 differences to the grading or recovery changes.
+
+## Parallel sponge lanes
+
+The [parallel prover](https://github.com/Layr-Labs/recursion.fast/pull/1180)
+assigns whole Y lanes to workers. The local variant fills spare capacity
+and sets the vector length after the workers join. A differential test
+compared every element with `7059e2f` for both SP17 and shape B.
+On the AVX2 host, 24 alternating pairs of 64 calls on the same shape B
+stack gave median 145.84 µs serial and 28.79 µs parallel. A second batch
+gave 143.17 and 21.79 µs. All 48 pairs favored parallel filling.
+Reproduce with
+`taskset -c 0,2,4,6,8,10,12,13 bash submissions/final/rs-guess/bench_virtual.sh .lake/virtual-run`
+in the Nix shell with a fresh output directory. These are isolated
+eight-worker timings. The staged recursive assembly remains unchanged.

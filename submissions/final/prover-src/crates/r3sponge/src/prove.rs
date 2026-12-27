@@ -128,21 +128,24 @@ pub fn y_virt(lay: &SpLay) -> usize {
 pub fn virtual_y(lay: &SpLay, stack: &[F64]) -> Vec<F64> {
     let (n, half, yv) = (lay.rows(), 1usize << HALF_LOG, y_virt(lay));
     assert!(yv < SPLIT && lay.halves << HALF_LOG == n);
-    let mut t = vec![F64::ZERO; LANES * n];
-    for (l, dst) in t.chunks_mut(n).enumerate() {
+    let mut t = Vec::<F64>::with_capacity(LANES * n);
+    parallel::chunks_mut(&mut t.spare_capacity_mut()[..LANES * n], n, |l, dst| {
         for h in 0..lay.halves {
             let x0 = h << HALF_LOG;
-            dst[x0 + yv..x0 + half].copy_from_slice(&stack[lay.y_idx(x0 + yv, l)..][..half - yv]);
+            dst[x0 + yv..x0 + half].write_copy_of_slice(&stack[lay.y_idx(x0 + yv, l)..][..half - yv]);
             let s0 = &stack[lay.sp_idx(x0 + 1, l)..][..yv];
             if l < MSG_LANES {
                 for (k, (d, &a)) in dst[x0..x0 + yv].iter_mut().zip(s0).enumerate() {
-                    *d = a + stack[lay.m_idx(h, k + 1, l)];
+                    d.write(a + stack[lay.m_idx(h, k + 1, l)]);
                 }
             } else {
-                dst[x0..x0 + yv].copy_from_slice(s0);
+                dst[x0..x0 + yv].write_copy_of_slice(s0);
             }
         }
-    }
+    });
+    // SAFETY: the joined dispatch wrote every lane. Within each half the
+    // virtual prefix and the stored suffix partition all of its rows.
+    unsafe { t.set_len(LANES * n) };
     t
 }
 
