@@ -171,3 +171,9 @@ changes the matrix coordinates, checks the carry and removes both terms
 before the last three Keccak rounds. Its specification assumes bounded
 matrix rows and leaves the initial wire identity and final group binding
 for the surrounding proof.
+
+HiddenGateTwin and HiddenMatrixTwin relate the executable stage outputs
+to these specifications. HiddenMatrixTwin assumes MatrixCorrect for the
+supplied matrix evaluator. It decodes the final value and groups. The
+point and weight lists stored in Link still need to be related to both
+stages when proving the combined opening.

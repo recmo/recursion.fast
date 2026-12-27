@@ -13,6 +13,7 @@ import SingleDigest
 import TripleInstances
 import HiddenGate
 import HiddenMatrix
+import HiddenMatrixTwin
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -43,3 +44,5 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.tripleMidSpec
 #print axioms Packed674.Shared.hiddenGateStageSpec
 #print axioms Packed674.Shared.hiddenMatrixStageSpec
+#print axioms Packed674.Shared.hiddenGateTwin
+#print axioms Packed674.Shared.hiddenMatrixTwin
