@@ -133,3 +133,9 @@ partition of their 23 and 21 coordinates into six groups. It derives the
 second endpoint from the group-product equations and the last linear
 equation. Relating these equations to the physical stack and opening is
 a separate obligation.
+
+Compile SubsetOrder and MaskProduct after HiddenLink. The coefficient
+and product lists use the lowest bit for the first coordinate. The proof
+covers all masks through width eight. Given the singleton cells and the
+multiplication constraints for each nonsingleton mask, their dot product
+is exactly the group evaluation. The empty mask contributes one.
