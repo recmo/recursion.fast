@@ -1,4 +1,4 @@
-import HiddenComposition
+import HiddenRows
 
 namespace Packed674.Shared
 open LeanVM.Parameters Lvm.E2V Lvm.E2T Lvm6.Ty Lvm.Typed Lvm.Loop

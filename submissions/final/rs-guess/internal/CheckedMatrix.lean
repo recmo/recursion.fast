@@ -7,41 +7,45 @@ set_option autoImplicit false
 set_option maxHeartbeats 850000
 attribute [local irreducible] liveCache liveLay program liveOk
 
-def lookup (p : List FE2) : Nat → FE2 :=
-  let v := eqKernelAFB p
-  let n := 2^p.length
-  fun i => v.getD (i%n) 0
+structure Chunk where
+  weights : Array FE2
+  radix : Nat
 
-def splitLookup : Nat → List FE2 → Nat → FE2
-  | 0, p => if p.length ≤ 11 then lookup p else eqAtFB p
-  | n+1, p =>
-    let l := p.take 10
-    let a := lookup l
-    let b := splitLookup n (p.drop 10)
-    let d := 2^l.length
-    fun i => a i * b (i/d)
+def chunk (p : List FE2) : Chunk := ⟨eqKernelAFB p,2^p.length⟩
 
-theorem lookup_ok (p : List FE2) (i : Nat) : lookup p i = eqAtF p i := by
-  dsimp only [lookup]
+def prepare : Nat → List FE2 → List Chunk
+  | 0, p => [chunk p]
+  | n+1, p => chunk (p.take 10) :: prepare n (p.drop 10)
+
+def applyChunks : List Chunk → Nat → FE2
+  | [], _ => 1
+  | c::cs, i => c.weights.getD (i%c.radix) 0 * applyChunks cs (i/c.radix)
+
+theorem chunk_ok (p : List FE2) (i : Nat) :
+    (chunk p).weights.getD (i%(chunk p).radix) 0 = eqAtF p i := by
+  dsimp only [chunk]
   rw [eqKernelAFB_eq,eqKernelAF_getD,ite_eq_left (Nat.mod_lt _ (by positivity)),
     ← eqAtF_mod]
 
-theorem split_ok (n : Nat) (p : List FE2) (i : Nat) : splitLookup n p i = eqAtF p i := by
+theorem prepare_ok (n : Nat) (p : List FE2) (i : Nat) :
+    applyChunks (prepare n p) i = eqAtF p i := by
   induction n generalizing p i with
-  | zero => rw [splitLookup]; split <;> simp only [lookup_ok,eqAtFB_eq]
+  | zero => rw [prepare,applyChunks,applyChunks,mul_one,chunk_ok]
   | succ n ih =>
-    simp only [splitLookup,lookup_ok,ih]
+    rw [prepare,applyChunks,chunk_ok,ih]
+    change eqAtF (p.take 10) i * eqAtF (p.drop 10) (i / 2^(p.take 10).length) = _
     rw [← eqAtF_append,List.take_append_drop]
 
 def changeEval (es : List EntT) (g : FE2) (p : List FE2) :=
-  let v := splitLookup 3 p
+  let tables := if p.length ≤ 41 then prepare 3 p else []
+  let v := fun i => if p.length ≤ 41 then applyChunks tables i else eqAtFB p i
   es.foldr (fun e acc =>
     let w := if e.o = 0 then 1 else if e.o = 1 then g else g*g
     w * (e.c * v (e.x+2^xVars*e.y)) + acc) 0
 
 theorem changeEval_eq (es : List EntT) (g : FE2) (p : List FE2) :
     changeEval es g p = Grid.Compact.coefficient es g p := by
-  simp only [changeEval,Grid.Compact.coefficient,split_ok]
+  by_cases h : p.length ≤ 41 <;> simp only [changeEval,Grid.Compact.coefficient,h,ite_true,ite_false,prepare_ok,eqAtFB_eq]
 
 def checkedData : Bool × List EntT :=
   let a := Packed674.Compact.rows program liveLay

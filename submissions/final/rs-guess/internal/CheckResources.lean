@@ -21,6 +21,7 @@ import TableSpec
 import PhysicalBridge
 import RowGuard
 import CheckedMatrix
+import StackSpec
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -65,3 +66,5 @@ open Packed674.Columns14
 #print axioms Internal.corrections_perm
 #print axioms Internal.checkedMatrix_ok
 #print axioms Internal.base_low
+#print axioms Packed674.Shared.checked_rounds
+#print axioms Packed674.Shared.stackSpec

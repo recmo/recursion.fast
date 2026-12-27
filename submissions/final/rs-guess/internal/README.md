@@ -70,10 +70,36 @@ The proof that the batched opening enforces those premises remains open.
 Generate the three private extractor modules with
 `python3 extractor.py BIT_LEAN_DIR CACHE_DIR`. The inputs are the pinned
 bit-packed modules, the output directory is the incremental Lean workspace.
-Compile PrivateVerifier, PrivatePrefix, PrivateChain, PrivatePipeline and
-PrefixRead in that order. Compile AccumulatorAlgebra, ParentBinding, TripleBlock, EndpointBatch,
-TripleTwin, HiddenFamily and HiddenPhi in order, then run
-CheckResources. The generated chain and pipeline specialize the original
+For the initial incremental build over the cached bit-packed dependencies,
+compile these modules in order. On subsequent edits rebuild only changed
+modules and their importers.
+
+```text
+AccumulatorAlgebra EndpointBatch HiddenRows ParentBinding PrivateLayout TripleBlock
+HiddenFamily HiddenWire
+HiddenPhi
+HiddenLink Tensor
+SubsetOrder TensorFamily
+MaskProduct TripleInstances
+BlockLayout HiddenGate
+BlockRead HiddenMatrix
+PrivateRows TensorSplit
+PhysicalRows RowPermutation TensorDot
+PhysicalBridge RowGuard
+CheckRows CorrectionProof TensorStack
+CheckedMatrix TensorValid
+CheckMatrix PrivateVerifier TensorEndpoint
+CheckInternal CheckTensor PrivatePrefix SingleDigest TripleTwin
+HiddenGateTwin PrefixRead PrivateChain
+CheckReplay HiddenMatrixTwin PrivatePipeline
+HiddenJoined
+HiddenComposition
+TableSpec
+StackSpec
+CheckResources
+```
+
+The generated chain and pipeline specialize the original
 declarations, so import them in place of SharedChain and SharedPipeline.
 
 The kernel checked 466,350 terminal instructions and 1,027,085 total
@@ -203,8 +229,8 @@ with redirected inputs and six entries per product. The kernel checked
 the 974 physical rows and all their address bounds. For a base matrix
 below row 524288, vanishing of the augmented gate table implies both
 the original wiring on restored private inputs and the multiplication
-relations required by every group. The compiler-specific bound on the
-base rows and the efficient matrix evaluation identity remain to prove.
+relations required by every group. The verifier checks the base row bound at startup using the same
+entry representation as the compact cache.
 
 RowPermutation and RowGuard check the compiled entry list against the
 abstract base matrix. CheckRows found 2,196,029 entries below row 524288.
@@ -213,3 +239,20 @@ The 294 affected entries combine into 98 nonzero terms because outputs
 list, including cancellations. CheckedMatrix proves that the compact
 cache plus these corrections and the 974 new rows computes the augmented
 matrix. Its four lookup tables split the 41 challenges into 10+10+10+11.
+
+## Soundness on arbitrary stack values
+
+The sumchecks must handle stacks whose subset products are inconsistent.
+TensorStack interprets the committed cells as six linear functionals.
+TensorEndpoint reduces their contribution to six openings and one scalar
+opening without assuming the multiplication constraints. TensorValid uses
+the multiplication rows to recover evaluation at the original 44 coordinates
+once the augmented wiring holds.
+
+StackSpec combines these arguments with TableSpec and the checked base
+row bound. It derives the original wiring on redirected columns and the
+private accumulator equality from the reduced claims. The checked_rounds
+theorem connects the executable rounds to this reduction. Its hypotheses
+are the startup checks on the live layout and compiled entries.
+The remaining work includes proving that the batched opening supplies
+these claims and connecting the restored header to recursive extraction.

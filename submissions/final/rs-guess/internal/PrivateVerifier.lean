@@ -1,4 +1,4 @@
-import SharedReader
+import CheckedMatrix
 
 /- Development verifier for a final proof carrying no accumulator. All
    extra linear functionals reduce to the existing terminal opening. -/
@@ -38,59 +38,6 @@ theorem sizes : (slots.map Prod.snd).sum = 680 ∧
   by decide +kernel
 
 open Lvm6.KBB Lvm6.Subfield32.Fast
-def accStart := 245799
-def widths : List Nat := [8,8,7,7,7,7]
-def yUnit : FE2 := ⟨0,1⟩
-
--- Address table for the six multilinear product expansions.
-structure Block where
-  offset : Nat
-  width : Nat
-  addr : Array Nat
-
-def blocks : Array Block := Id.run do
-  let mut out := #[]
-  let mut off := 0
-  let mut next := accStart+90
-  for width in widths do
-    let mut addr := #[0]
-    for mask in [1:2^width] do
-      let bit := (mask &&& (mask ^^^ (mask-1))).log2
-      if mask == 2^bit then
-        addr := addr.push (accStart+2*(off+bit))
-      else
-        addr := addr.push next
-        next := next+2
-    out := out.push ⟨off,width,addr⟩
-    off := off+width
-  return out
-
--- Adjust only the redirected terms and the new multiplication rows.
-def matrix (γ : FE2) (p : List FE2) := Id.run do
-  let x := p.take 20
-  let y := p.drop 20
-  let pair := fun i => eqAtFB y i + yUnit * eqAtFB y (i+1)
-  let mut v := Packed674.Compact.eval γ p
-  for j in [:45] do
-    let row := if j == 44 then 67624 else 67361+2*j
-    v := v + γ*γ*eqAtFB x row*(pair (1116175+2*j) + pair (accStart+2*j))
-  -- Relocate the hidden leaf root and previous statement.
-  for i in [:8] do
-    let xw := if i < 4 then eqAtFB x (79557+8*i)
-              else eqAtFB x (79555+8*(i-4))
-    v := v + γ*xw*(eqAtFB y (1116163+i) + eqAtFB y (247837+i))
-  let mut row := 524288
-  for b in blocks do
-    for m in [1:b.addr.size] do
-      let rest := m &&& (m-1)
-      if rest != 0 then
-        let a := pair b.addr[m-rest]!
-        let c := pair b.addr[rest]!
-        let d := pair b.addr[m]!
-        v := v + eqAtFB x row * (a + γ*(c + γ*d))
-        row := row+1
-  return v
-
 structure Link where
   point : List FE2
   weights : List FE2
@@ -288,7 +235,7 @@ def rounds (matrix : MatrixEval) : VF Output :=
 open Packed674.Unified.Terminal Packed674.Unified.Terminal.Grid
 
 def capture (stmt : Digest) : VF (Packed674.Compact.Result × Extra) :=
-  VF.bind (rounds matrix) fun r =>
+  VF.bind (rounds checkedMatrix) fun r =>
   let o : Unified.Terminal.Wire.FastResult := ⟨r.ry,r.wEval,1,r.full⟩
   VF.bind (fE2Sample 4) fun ρ =>
   VF.bind (fE2Sample 2) fun μ =>
@@ -371,7 +318,7 @@ def afterSeed (stmt : Digest) (token front : ByteArray) (c : Packed674.Wire.Curs
     if last.off != front.size || !last.buf.isEmpty then .ret false else
     let hdr := front.extract 0 120 ++ ByteArray.mk (Array.replicate 720 0)
     let x := hdrView P17B (Lvm6.Subfield32.Fast.hdrBytesB hdr)
-    match (VF.guard (Unified.Terminal.liveOk && V.flagB) (capture stmt)) front last.acc.reverse with
+    match (VF.guard (Unified.Terminal.liveOk && checkedData.1 && V.flagB) (capture stmt)) front last.acc.reverse with
     | some ((r,ext),[]) =>
       let target := (r.outputs x).1 + ext.target
       let cursor := { c with st := last.st, pending := last.buf }
