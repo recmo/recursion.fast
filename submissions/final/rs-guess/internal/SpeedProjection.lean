@@ -1,3 +1,4 @@
+import SpeedFaces
 import PrivateVerifier
 import SpeedLanes2
 
@@ -11,15 +12,13 @@ set_option maxRecDepth 8192
 /-- Use the eight low-coordinate bits as a lookup instead of repeating
     their multilinear product on every limb. -/
 def extraPart (extra : Extra) (k : Nat) (low : Chunk) (pages : Array FE2) : FE2 := Id.run do
-  let limb := fun i => low.weights.getD (i%low.radix) 0 * pages.getD (i/256) 0
-  let word := fun a =>
-    let i := 2*(393216+a)
-    limb i + FE2.ofK FK.x * limb (i+1)
+  let bank := faceBank low
+  let limb := fun i => m2B (low.weights.getD (i%low.radix) 0) (pages.getD (i/256) 0)
   let mut v : FE2 := 0
   for (a,c) in extra.terms do
-    v := v + c*(word a + yUnit*word (a+1))
+    v := v + m2B c (readFace low pages bank a)
   for (i,c) in extra.raw do
-    v := v + c*limb i
+    v := v + m2B c (limb i)
   return twist ((4-k)%4) v
 
 def part (extra : Extra) (eq : Equation) (k : Nat) :=
@@ -31,7 +30,7 @@ theorem part_eq (extra : Extra) (eq : Equation) :
   unfold project
   congr 1
   funext k
-  simp only [part, extraPart, chunk_ok, eqAtFB_eq]
+  simp only [part, extraPart, readFace_eq, m2B_mul, chunk_ok, eqAtFB_eq]
 
 theorem sumFour_add (f g : Nat → FE2) (r s : FE2) :
     BEEP.sumFour (fun k => f k + g k) r s =
