@@ -115,6 +115,9 @@ PrivateReads
 ParentCoefficient
 ParentLoop
 ParentEvaluation
+PrivateLoops
+PrivateDigest
+PrivateScale
 CheckResources
 ```
 
@@ -375,3 +378,10 @@ ParentLoop connects the nested loops in parentTerms to the 32 conjugates
 on each of the 16 limbs. ParentEvaluation sums these coefficients on the
 physical stack. Its parent_eval theorem proves the parent input portion
 of Reduced for arbitrary stack contents.
+
+PrivateLoops rewrites the actual reduce program as folds over the
+coordinate, group and digest updates. PrivateScale proves that the six
+groups end at the seventh power of the batching challenge. PrivateDigest
+checks the four remaining powers against the supplied statement and
+the parent's four output words. With scale_seven, reduced_of_groups
+leaves the group and endpoint identity for coefficients 1 through 7.
