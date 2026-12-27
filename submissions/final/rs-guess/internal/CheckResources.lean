@@ -41,6 +41,8 @@ import PrivateMasks
 import PrivateGroup
 import PrivateOpened
 import PrivateLoad
+import PrivateKey
+import PrivateDispatch
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -184,3 +186,9 @@ open Packed674.Columns14
 #print axioms Packed674.Columns14.Internal.accepted_source
 #print axioms Packed674.Columns14.Internal.accepted_load
 #print axioms Packed674.Columns14.Internal.accepted_draws
+#print axioms Packed674.Columns14.Internal.restore_header
+#print axioms Packed674.Columns14.Internal.header_key
+#print axioms Packed674.Columns14.PrivatePrefix.prefix_eq
+#print axioms Packed674.Columns14.PrivateEntry.layout_spec
+#print axioms Packed674.Columns14.PrivateEntry.query_bound
+#print axioms Packed674.Columns14.PrivateEntry.terminal_accepted

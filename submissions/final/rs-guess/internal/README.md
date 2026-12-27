@@ -91,7 +91,7 @@ CheckedMatrix TensorValid
 CheckMatrix PrivateVerifier TensorEndpoint
 CheckInternal CheckTensor PrivatePrefix SingleDigest TripleTwin
 HiddenGateTwin PrefixRead PrivateChain
-CheckReplay HiddenMatrixTwin PrivatePipeline
+HiddenMatrixTwin PrivatePipeline
 HiddenJoined
 HiddenComposition
 TableSpec
@@ -131,8 +131,9 @@ PrivateUnpack
 PrivateSeed
 PrivateAcceptance
 PrivateAccepted
-PrivateLoad
-CheckResources
+PrivateKey PrivateLoad
+PrivateDispatch
+CheckReplay CheckResources
 ```
 
 The generated chain and pipeline specialize the original
@@ -438,3 +439,14 @@ PrivateLoad derives the three draw receipts and, on a clean log, the
 tagged polynomial load including all 101 coefficients. The remaining
 soundness argument must recover the committed rows from these traces,
 prove the required sample tests and connect them to the extractor output.
+
+PrivateKey proves that the logged 56-byte prefix and the external key
+reconstruct the checked 120-byte header, including the zero digest.
+PrivateDispatch routes terminal proofs through a layout check and the
+private verifier. Other tags keep the existing dispatch. The layout check
+compares 1,949 replay words with the decoded proof, masking the unused
+key bytes, then checks three root slices and both early high blocks.
+The forward reader is proved equal to the extractor's slot specification.
+CheckReplay passed this layout check on the 35,879-byte signed fixture.
+The query bound holds for the full dispatch. A global extraction proof
+must still work without supplying the verification key to the extractor.

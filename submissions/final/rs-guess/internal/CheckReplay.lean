@@ -1,15 +1,15 @@
-import PrivateChain
+import PrivateDispatch
 import SharedFixture
 
 open RecursionFast Packed674.Columns14
 
 def main (args : List String) : IO Unit := do
-  let (_, stmt, pi, full) ← SharedFixture.load args
+  let (vk, stmt, pi, full) ← SharedFixture.load args
   -- Domain and Merkle queries are interleaved with the Fiat–Shamir chain.
   let tr := full.filter fun e => !([16,69,229,261].contains e.1.size)
   unless tr.size > SharedChain.schedule.length do throw (IO.userError "short replay trace")
-  let raw := PrivatePrefix.tape pi
-  let tape := raw.extract 0 24 ++ Lvm.digestBytes stmt ++ raw.extract 56 raw.size
+  unless PrivateEntry.layout vk stmt pi do throw (IO.userError "private layout mismatch")
+  let tape := PrivateEntry.replayPrefix stmt pi
   unless tape.size = 1949*8 do throw (IO.userError "wrong replay window")
   let mut st := Lvm.zeroDigest
   for i in [:SharedChain.schedule.length] do

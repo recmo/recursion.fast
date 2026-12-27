@@ -225,7 +225,10 @@ Lean checked the combined projection, all six accumulator groups, the
 16 child-digest limbs and the four statement words. Given a valid opening
 on the recovered stack and the required log conditions, the 120-draw
 argument now proves the private grid checks and parent digest equality.
-Deriving these hypotheses from acceptance, global probability accounting,
+Lean also checked the reconstructed header, dispatch query bound, three
+opening traces and tagged coefficient load. The signed fixture passed
+the layout check and matched all 274 extractor queries. Recovering the
+committed rows, proving the sample tests, global probability accounting,
 full extractor composition and compiled timings are still open.
 Keep the existing certified candidate available.
 
