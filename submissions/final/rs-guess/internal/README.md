@@ -563,3 +563,16 @@ fixture, the same sibling positions cost 8,300, 6,093 and 4,632 bytes
 under the new widths. That would save 30 bytes. Changing the tree
 changes the transcript, so this calculation only compares identical
 paths. It predicts neither the new fixture's size nor a timing result.
+
+## Native staging
+
+With the existing packed release in `PACKED674_STAGE`, set
+`TERMINAL_COLUMNS=14` and choose `TERMINAL_DRAWS=15-12-9-private-1841`
+or `TERMINAL_DRAWS=15-12-9-private-1600`. Run
+`bash submissions/final/packed674/unified/terminal/build-final.sh OUT MATRIX --stage-only`
+in the Nix shell to generate Rust sources without invoking Cargo. OUT
+should be a new directory. Its bit-reference subdirectory preserves the
+input for comparisons. For both splits all Rust sources and embedded
+binary data matched the local signed driver sources. The staging script
+also copies a lengths.txt fixture used by tests. The default wire formats
+remain available. No release assembly was regenerated for this check.

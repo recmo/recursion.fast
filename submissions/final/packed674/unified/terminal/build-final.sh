@@ -9,7 +9,7 @@ matrix=$(realpath "${2:?compact terminal matrix}")
 columns=${TERMINAL_COLUMNS:-11}
 wire=fast$columns-compact
 if [[ -n ${TERMINAL_DRAWS:-} ]]; then
-    if [[ $columns != 14 || ! $TERMINAL_DRAWS =~ ^15-12-9(-graded|-shared|-bits)?$ ]]; then
+    if [[ $columns != 14 || ! $TERMINAL_DRAWS =~ ^15-12-9(-graded|-shared|-bits|-private-(1841|1600))?$ ]]; then
         echo "TERMINAL_DRAWS=15-12-9 requires TERMINAL_COLUMNS=14" >&2
         exit 2
     fi
@@ -32,7 +32,7 @@ python3 -B "$u/terminal/stage_fast11.py" "$stage/src/crates" "$out/src/terminal"
 if [[ $columns == 14 ]]; then
     python3 -B submissions/final/rs-guess/stage_opening.py --terminal "$out/src/terminal"
 fi
-if [[ ${TERMINAL_DRAWS:-} == 15-12-9-bits ]]; then
+if [[ ${TERMINAL_DRAWS:-} =~ ^15-12-9-(bits|private-(1841|1600))$ ]]; then
     python3 -B submissions/final/rs-guess/bit_trial.py --bank 1841 --stage "$out/src/terminal"
 elif [[ -n ${TERMINAL_DRAWS:-} ]]; then
     policy=(--target 38388)
@@ -42,7 +42,7 @@ elif [[ -n ${TERMINAL_DRAWS:-} ]]; then
     python3 -B submissions/final/rs-guess/stopping.py --recover "${policy[@]}" \
         --stage "$out/src/terminal"
 fi
-if [[ ${TERMINAL_DRAWS:-} =~ ^15-12-9-(shared|bits)$ ]]; then
+if [[ ${TERMINAL_DRAWS:-} =~ ^15-12-9-(shared|bits|private-(1841|1600))$ ]]; then
     python3 -B submissions/final/rs-guess/stage_shared.py "$out/src/terminal"
 fi
 cp "$matrix" "$out/src/terminal/matrix.bin"
@@ -66,6 +66,16 @@ cp "$matrix" "$out/src/terminal/matrix.bin"
 RUST
 } > "$out/src/main.rs"
 python3 -B "$u/terminal/intermediate_speed.py" "$out/src"
+if [[ ${TERMINAL_DRAWS:-} == 15-12-9-private-* ]]; then
+    # Keep a copy of the exact bit-packed input for incremental comparisons.
+    mkdir "$out/bit-reference"
+    mv "$out/src" "$out/bit-reference/src"
+    python3 -B submissions/final/rs-guess/internal/stage.py "$out/bit-reference" "$out" \
+        --split "${TERMINAL_DRAWS##*-}"
+fi
+if [[ ${3:-} == --stage-only ]]; then
+    exit 0
+fi
 ps -eo pid,etime,rss,comm --sort=-rss | head
 if [[ -n ${FINAL_ASM:-} ]]; then
     [[ $FINAL_ASM == accelerated ]]
