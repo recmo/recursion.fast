@@ -218,9 +218,12 @@ This is the maximum gross saving before any added proof costs.
 checks the hidden accumulator and both child digests inside the final proof.
 Its fixed size fell by 688 bytes. Lean accepted a signed 35,879-byte
 five-step proof and rejected all mutations. Secure replay matched every
-file and all nine signatures. Machine size and fuel checks passed. The
-full soundness and semantic extraction proofs and compiled measurements
-are still open. Keep the existing certified candidate available.
+file and all nine signatures. Machine size and fuel checks passed.
+Lean checked header reconstruction, parent hashing, signed child replay,
+the extractor finish stage, all five halvings and the 120-draw front.
+The remaining work includes the executable projection, global log and
+probability accounting, full extractor composition and compiled timings.
+Keep the existing certified candidate available.
 
 ## Execution and acceptance criteria
 

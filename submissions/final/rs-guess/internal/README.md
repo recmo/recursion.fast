@@ -107,6 +107,7 @@ ParentPayload
 ParentTower
 PrivateFront
 PrivateCapture
+PrivateFlow
 CheckResources
 ```
 
@@ -326,3 +327,9 @@ shape bounds needed to interpret it. PrivateCapture proves that the
 executable capture replays this program and returns its particular
 compact result and extra terms. Proving that the actual projected
 opening enforces that equation is a separate obligation.
+
+PrivateFlow checks the executable schedule of 120 draws and the 120-byte
+initial cursor offset. Given the fixed log tests, a clean log and the
+projected opening implication, privateFinish recovers both the grid
+predicate and the statement equality. Registering those tests in the
+global query accounting remains open.

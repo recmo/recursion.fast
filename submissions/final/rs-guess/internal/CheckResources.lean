@@ -29,6 +29,7 @@ import PrivateEmit
 import PrivateBatch
 import PrivateRounds
 import PrivateCapture
+import PrivateFlow
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -107,3 +108,9 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.frontSpec
 #print axioms Packed674.Shared.PrivateGrid.padding_dec
 #print axioms Packed674.Shared.PrivateGrid.capture_twin
+#print axioms Packed674.BEEP.Grid.privateGrouped
+#print axioms Packed674.BEEP.Grid.privateDraws
+#print axioms Packed674.BEEP.Grid.privateOk
+#print axioms Packed674.BEEP.Grid.privateAligned
+#print axioms Packed674.BEEP.Grid.privateReplay
+#print axioms Packed674.BEEP.Grid.privateFinish
