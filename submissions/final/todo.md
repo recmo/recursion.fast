@@ -31,6 +31,7 @@ items refer to the specific result named on each line.
 - [x] Prove both shared sumcheck reductions through the compact five-halving grid specification in Lean.
 - [x] Prove executable shared capture matches the compact grid specification and audit the component axioms.
 - [x] Run the native shared prover against a signed intermediate and check the full unsigned trace and mutations in Lean.
+- [x] Prove shared prefix machine reads and resource bounds, then check 2,020 words, 271 answers and nine coefficients.
 - [ ] Integrate shared gate and wire reductions, matrix transformation and full certificate.
 - [x] Recompute whole-byte boundaries and retrain the selector for 15/12/9.
 - [x] Match the complete serialized sibling stream against both signed traces and reprice identical paths.

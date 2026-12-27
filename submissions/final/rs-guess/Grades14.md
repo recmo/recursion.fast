@@ -338,3 +338,12 @@ public projection, and rejected six byte mutations and a shortened
 trace. Use the graded TrialReader dependency and the shared modules.
 The test terminal is unsigned. This measurement is independent of the
 graded badge above. The scored entry does not dispatch to this reader.
+
+The shared nonce crossing differs from the original split. Slot 135
+reads one low bit at offset 55 and six bits from word 547. The
+`SharedPrefix.read_word` proof checks the XIR prefix program against the
+slot semantics. Its size bound is 60,682 statements and cost bound is
+82,902 steps. These are bounds for prefix recovery alone.
+`CheckSharedPrefix.lean` matched all 2,020 words to the expanded verifier
+prefix on that native fixture, followed all 271 Fiat–Shamir answers and
+recovered the same nine coefficients as the tagged log lookup.
