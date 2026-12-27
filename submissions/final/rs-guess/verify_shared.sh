@@ -70,8 +70,13 @@ if (( ! ${#variant[@]} )); then
     python3 -B "$src/shared_entry.py" templates .
     python3 -B "$src/shared_policy.py" templates .
     python3 -B "$src/shared_trail.py" templates .
+    cp "$src/SharedTests.lean" .
+    python3 -B "$src/shared_events.py" templates .
+    python3 -B "$src/shared_rows.py" templates .
     for m in Shared{Pipeline,Path,Layer,Carry,Run,Header,Unified,Submission,Finish} \
-             Shared{Hidden,Pulls,Seed,Fold,Routes,Policy,Exceptions,Trail,FrontData}; do
+             Shared{Hidden,Pulls,Seed,Fold,Routes,Policy,Exceptions,Trail,FrontData} \
+             Shared{Tests,Events,Quota,Post,Later,Switch,GridProof,Roots,Posted,Bytes} \
+             Shared{Visible,Freeze,Hits,Bind,Coverage,Certified}; do
         "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
     done
 fi

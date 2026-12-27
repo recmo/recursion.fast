@@ -534,3 +534,14 @@ ledger and mask law, scanner and assignment chain through
 `SharedChain.first_weight`. That proof recovers the first weight from the
 shared front using the seed buffer and the query at index 149. All reported
 dependencies stayed within the three standard axioms.
+
+### Shared knowledge theorem
+
+Lean checked `Packed674.Columns14.SharedEntry.certified` for the whole-byte
+shared entry. The shared grouping proof counts 117 draws, with each read
+group aligned to eight bytes. The event proof uses the shared grid, shifted
+root queries and fold histories. The coverage proof connects those events
+to all three extracted rows and the authenticated 101-value tagged query.
+The final theorem reports only propext, Classical.choice and Quot.sound.
+The development check uses packaged dependencies on LEAN_PATH. Evaluation
+of a standalone submission still requires the separate harness checks.
