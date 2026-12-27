@@ -347,3 +347,21 @@ slot semantics. Its size bound is 60,682 statements and cost bound is
 `CheckSharedPrefix.lean` matched all 2,020 words to the expanded verifier
 prefix on that native fixture, followed all 271 Fiat–Shamir answers and
 recovered the same nine coefficients as the tagged log lookup.
+
+## Shared path audit
+
+Run `audit_paths.py --graded --shared` with a signed file or a directory
+containing `terminal.bin` and `terminal.trace`. The audit checks the
+serialized paths independently of signature and verifier acceptance.
+It matched all 19,152 sibling bytes on the unsigned fixture and all
+19,221 on the five-step timed output with file SHA-256
+`f7fb504616357396e8fc66238e727163b8b4c7c560e32a05e23d06e450902a93`.
+The latter has 36,733 proof bytes, 1,017 queries and paths of 8,370,
+6,082 and 4,769 bytes. Both have 17,512 fixed bytes. Five mutations
+in each proof, covering a nonce, a spare row suffix and three main
+path bytes, failed the serialization check.
+
+On the timed output's exact paths, 1841/54 bit packing would occupy
+19,060 bytes. The two other splits would occupy 19,033 and 19,031
+bytes respectively. This holds positions fixed. Rebuilding the trees
+changes oracle answers and positions.
