@@ -37,7 +37,7 @@ fn walk(mut visit:impl FnMut(usize,usize,usize,usize)) {
     assert_eq!(next,247837);
 }
 
-pub fn install(m:&mut typed::Matrix,w:&mut typed::Witness,q:&mut [u64])->Point {
+pub fn install(m:&mut typed::Matrix,w:&mut typed::Witness,q:&mut [u64],stmt:[u8;32])->Point {
     assert_eq!(include_bytes!("keep.bin").len()/4,START);
     assert_eq!(m.start[FIRST_ROW],m.terms.len());
     let values=w.public.split_off(15);
@@ -45,9 +45,17 @@ pub fn install(m:&mut typed::Matrix,w:&mut typed::Witness,q:&mut [u64])->Point {
     assert_eq!(&w.z[SRC..SRC+90],&values);
     w.z[START..START+90].copy_from_slice(&values);
     w.z[SRC..SRC+90].fill(0);
+    // Hide the leaf root and preceding statement in the same commitment.
+    w.z[247837..247845].copy_from_slice(&w.public[3..11]);
+    w.public[3..11].fill(0);
+    for (j,p) in stmt.chunks_exact(8).enumerate() {
+        w.public[3+j]=u64::from_le_bytes(p.try_into().unwrap());
+    }
+    w.z[SRC-12..SRC-4].copy_from_slice(&w.public[3..11]);
     for term in &mut m.terms {
         let i=term.y as usize;
-        assert!(!(START..247837).contains(&i));
+        assert!(!(START..247845).contains(&i));
+        if (SRC-12..SRC-4).contains(&i) { term.y=(247837+i-(SRC-12)) as u32; }
         if (SRC..SRC+90).contains(&i) { term.y=(START+i-SRC) as u32; }
     }
     walk(|row,x,y,dst| {
@@ -63,7 +71,7 @@ pub fn install(m:&mut typed::Matrix,w:&mut typed::Witness,q:&mut [u64])->Point {
     m.start[FIRST_ROW+974..].fill(m.terms.len());
     stack::place(q,&w.z[..stack::WORDS]);
     let live=super::bridge::supported();
-    for i in START..247837 {
+    for i in START..247845 {
         assert!(live[stack::moved(i).unwrap()/2]);
         assert_eq!(stack::view(q,&w.public,i), w.z[i]);
     }
@@ -176,7 +184,7 @@ pub struct Opening {
     pub end:F, pub groups:[F;6], pub r:Vec<F>, pub weights:[Vec<F>;2],
 }
 impl Opening {
-    pub fn bind(&self,q:&[Circuit;2],rho:F,w:&mut [F])->F {
+    pub fn bind(&self,q:&[Circuit;2],rho:F,w:&mut [F],stmt:[u8;32])->F {
         assert_eq!(self.r.len(),44);
         let mut forms=Vec::new();
         for (u,b) in [(&self.r[..23],&self.weights[0]),(&self.r[23..],&self.weights[1])] {
@@ -220,6 +228,14 @@ impl Opening {
             base+=width;
         }
         assert_eq!(next,247837);
+        // The extra Keccak row computes the entire public statement.
+        for (lane,p) in stmt.chunks_exact(8).enumerate() {
+            factor*=rho;
+            let i=2*stack::cell(5,lane,2501);
+            w[i]+=factor;
+            w[i+1]+=factor*F::new(2,0);
+            target+=factor*F::new(u64::from_le_bytes(p.try_into().unwrap()),0);
+        }
         target
     }
 }

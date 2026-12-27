@@ -74,6 +74,11 @@ def matrix (γ : FE2) (p : List FE2) := Id.run do
   for j in [:45] do
     let row := if j == 44 then 67624 else 67361+2*j
     v := v + γ*γ*eqAtFB x row*(pair (1116175+2*j) + pair (accStart+2*j))
+  -- Relocate the hidden leaf root and previous statement.
+  for i in [:8] do
+    let xw := if i < 4 then eqAtFB x (79557+8*i)
+              else eqAtFB x (79555+8*(i-4))
+    v := v + γ*xw*(eqAtFB y (1116163+i) + eqAtFB y (247837+i))
   let mut row := 524288
   for b in blocks do
     for m in [1:b.addr.size] do
@@ -95,8 +100,31 @@ structure Link where
 structure Extra where
   target : FE2
   terms : Array (Nat × FE2)
+  raw : Array (Nat × FE2)
 
-def reduce (l : Link) (ρ : FE2) : Extra := Id.run do
+def cell (lane row : Nat) := (125+lane)*2560+row
+
+-- The two child outputs occupy bits 8..519 of the parent input.
+-- Fold their bit coefficients into the same tower linear forms.
+def parentTerms (r : Packed674.Compact.Result) : Array (Nat × FE2) := Id.run do
+  let c := r.sp.1
+  let mut w := Array.replicate 16 (0:FE2)
+  for k in [:32] do
+    let a := r.state.weights ⟨k%32,by omega⟩ * invFrobFE2 k (eqAtFB c.point 2501)
+    for i in [:8] do
+      for b in [:2] do
+        let mut v : FE2 := 0
+        for j in [:64] do
+          let x := invFrobFE2 k (c.weights.getD (8+64*i+j) 0)
+          v := v + FE2.mulK x (sigma32FK b j)
+        w := w.set! (2*i+b) (w[2*i+b]! + a*v)
+  return Array.ofFn fun i : Fin 16 =>
+    (2*cell (i.val/2%4) (2499+i.val/8)+i.val%2,w[i.val]!)
+
+def parentPadding (c : KClaimF) : FE2 :=
+  eqAtFB c.point 2501 * ([1,2,3,6,520,1087].foldl (fun v j => v + c.weights.getD j 0) 0)
+
+def reduce (r : Packed674.Compact.Result) (stmt : Digest) (l : Link) (ρ : FE2) : Extra := Id.run do
   let q := TwinRuns.paired l.point.tail
   let phi := q.1 + l.point.headD 0 * (q.1 + q.2)
   let mut target := ρ * (l.last + l.groups.foldl (· * ·) phi)
@@ -119,7 +147,13 @@ def reduce (l : Link) (ρ : FE2) : Extra := Id.run do
     blockIdx := blockIdx+1
     for m in [1:b.addr.size] do
       terms := terms.push (b.addr[m]!,scale*coeff[m]!)
-  return ⟨target,terms.push (accStart+88,ρ*delta)⟩
+  let mut raw := parentTerms r
+  for i in [:4] do
+    scale := scale*ρ
+    let addr := 2*cell i 2501
+    raw := (raw.push (addr,scale)).push (addr+1,scale*FE2.ofK FK.x)
+    target := target + scale*FE2.ofK (Lvm6.Inner4Ary.Ty2.digWordK stmt i)
+  return ⟨target,terms.push (accStart+88,ρ*delta),raw⟩
 
 def project (extra : Extra) (eq : Equation) : FE2 :=
   let ws := eq.alphas.toList
@@ -133,6 +167,8 @@ def project (extra : Extra) (eq : Equation) : FE2 :=
     let mut v : FE2 := 0
     for (a,c) in extra.terms do
       v := v + c*(word a + yUnit*word (a+1))
+    for (i,c) in extra.raw do
+      v := v + c*limb i
     return twist ((4-k)%4) v) eq.lambda dualCoordinates.2.2
 
 -- Shared Keccak rounds adapted from SharedCompact.lean and #1183 (Apache-2.0).
@@ -250,14 +286,15 @@ def rounds (matrix : MatrixEval) : VF Output :=
 
 open Packed674.Unified.Terminal Packed674.Unified.Terminal.Grid
 
-def capture : VF (Packed674.Compact.Result × Extra) :=
+def capture (stmt : Digest) : VF (Packed674.Compact.Result × Extra) :=
   VF.bind (rounds matrix) fun r =>
   let o : Unified.Terminal.Wire.FastResult := ⟨r.ry,r.wEval,1,r.full⟩
   VF.bind (fE2Sample 4) fun ρ =>
   VF.bind (fE2Sample 2) fun μ =>
-  let c := adjustedOpt false r.sp.1 + μ * adjustedOpt true r.sp.2 + (μ*μ)*o.wEval
+  let c := adjustedOpt false r.sp.1 + parentPadding r.sp.1 + μ * adjustedOpt true r.sp.2 + (μ*μ)*o.wEval
   VF.bind (Packed674.Compact.Batch.verify c) fun a =>
-  VF.pure (⟨r.sp,o,μ,a⟩,reduce r.link ρ)
+  let result : Packed674.Compact.Result := ⟨r.sp,o,μ,a⟩
+  VF.pure (result,reduce result stmt r.link ρ)
 
 def expand (pi : ByteArray) : Option ByteArray := do
   guard (pi.size ≥ packedSize)
@@ -326,14 +363,14 @@ def trialOpening14 (token : ByteArray) (base : Nat) (target : FE2) (initial : Di
   trialLast token base lambda b
 
 open Lvm.T Lvm6 Lvm6.V Lvm6.CompactB Lvm6.Subfield32.Fast
-def afterSeed (token front : ByteArray) (c : Packed674.Wire.Cursor)
+def afterSeed (stmt : Digest) (token front : ByteArray) (c : Packed674.Wire.Cursor)
     (initial : Digest × Array Sample) : OProg Bool :=
   let ns : NS := ⟨120,c.pending,c.st,[],[],[],0⟩
   driveN front [] schedule ns fun last =>
     if last.off != front.size || !last.buf.isEmpty then .ret false else
     let hdr := front.extract 0 120 ++ ByteArray.mk (Array.replicate 720 0)
     let x := hdrView P17B (Lvm6.Subfield32.Fast.hdrBytesB hdr)
-    match (VF.guard (Unified.Terminal.liveOk && V.flagB) capture) front last.acc.reverse with
+    match (VF.guard (Unified.Terminal.liveOk && V.flagB) (capture stmt)) front last.acc.reverse with
     | some ((r,ext),[]) =>
       let target := (r.outputs x).1 + ext.target
       let cursor := { c with st := last.st, pending := last.buf }
@@ -350,19 +387,24 @@ def trialVerifyWith (token : ByteArray) (vk stmt : Digest) (pi : ByteArray) : OP
   match expand pi with
   | some front =>
     let hdr := front.extract 0 120
-    if hdrOkWithM Cert.magicB leafStmtF nodeStmtF (toVB P17B).nStar vk stmt hdr then
+    if Lvm.digestAt hdr 24 == stmt && Lvm.digestAt hdr 56 == Lvm.zeroDigest &&
+        Lvm.digestAt hdr 88 == vk then
       .query q0Q fun a =>
       .query (Lvm.digestBytes a ++ hdr) fun st =>
       let cursor : Packed674.Wire.Cursor :=
         { pi := pi, st, k := packedSize, path := packedSize+13768 }
       ((trialSeed .first).run.run cursor).bind fun r =>
         match r.1 with
-        | some initial => afterSeed token front r.2 initial
+        | some initial => afterSeed stmt token front r.2 initial
         | none => .ret false
     else .ret false
   | _ => .ret false
 
-def verify (vk stmt : Digest) (packed : Proof) : OProg Bool :=
+def unpackHeader (vk stmt : Digest) (pi : Proof) :=
+  pi.extract 0 8 ++ digestBytes stmt ++ digestBytes Lvm.zeroDigest ++ digestBytes vk ++ pi.extract 8 pi.size
+
+def verify (vk stmt : Digest) (pi : Proof) : OProg Bool :=
+  let packed := unpackHeader vk stmt pi
   if packed.size < omitted + 32 then .ret false else
   let tag := packed.extract omitted (omitted+32)
   let placeholder := tag ++ ByteArray.mk (Array.replicate 112 0)

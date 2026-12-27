@@ -24,13 +24,13 @@ patch('mod.rs', [
     ('mod batch;', 'mod batch;\nmod acc;'),
     ('let (matrix, witness) = placement::project(matrix, witness, &mut q);',
      '''let (mut matrix, mut witness) = placement::project(matrix, witness, &mut q);
-    let point = acc::install(&mut matrix, &mut witness, &mut q);
+    let point = acc::install(&mut matrix, &mut witness, &mut q, statement);
     let setup = std::env::var_os("RF_SETUP").expect("public setup");
     let circuits = acc::circuits(std::path::Path::new(&setup));'''),
     ('let (claims, row) = shared_native::reduce(&mut ps, &inputs, &q, &matrix, &witness, &low);',
      '''let (claims, row, endpoint, rho) = shared_native::reduce(&mut ps, &inputs, &q,
         &matrix, &witness, &low, &point, &circuits);'''),
-    ('let target = row.private + value;', '''let extra = endpoint.bind(&circuits, rho, &mut w);
+    ('let target = row.private + value;', '''let extra = endpoint.bind(&circuits, rho, &mut w, statement);
     let target = row.private + value + extra;'''),
     ('143 + batch::QUERIES', '146 + batch::QUERIES'),
 ])
@@ -88,4 +88,46 @@ patch('shared_native/mod.rs', [
     ('Gates { a,b,c }, |rx,gamma|','Gates { a,b,c }, point, circuits, |rx,gamma|'),
     ('    let [a,b,c] = abc;', '    let point=a;\n    let [a,b,c] = abc;'),
     ('plane:out.bits })','plane:out.bits },out.acc,out.rho)'),
+])
+
+# Use one otherwise zero Keccak row to absorb N || left || right.
+patch('../rows.rs', [
+    ('    rows.resize(2560 * 136, 0);', '''    let parent = [b"N".as_slice(), &a, &b].concat();
+    assert_eq!(absorb(&mut rows, &parent), f);
+    rows.resize(2560 * 136, 0);'''),
+    ('assert!(rows[2501*136..].iter()', 'assert_eq!(rows[2501*136], 0x4e);\n        assert!(rows[2502*136..].iter()'),
+])
+patch('stack.rs', [
+    ('        TRACE..2501 => q[x_cell(r - TRACE, l)],', '''        TRACE..2501 => q[x_cell(r - TRACE, l)],
+        2501 => {
+            let child = |i: usize| q[cell(5, i % 4, 2499 + i / 4)];
+            match l {
+                0 => 0x4e ^ (child(0) << 8),
+                1..=7 => (child(l-1) >> 56) ^ (child(l) << 8),
+                8 => (child(7) >> 56) ^ 0x100,
+                16 => 1 << 63,
+                _ => 0,
+            }
+        },'''),
+    ('        (2498, vk),', '        (2498, vk), (2501, f),'),
+])
+patch('sponge.rs', [
+    ('    seg[0] * rows[2051]', '''    let parent: E = [1,2,3,6,520,1087].into_iter().map(|j| sp.weights[j]).sum();
+    seg[0] * rows[2501] * parent + seg[0] * rows[2051]'''),
+    ('    for (l, bits) in weights.chunks_exact(64).enumerate() {', '''    if bottom {
+        for j in 0..8 {
+            let begin=8+64*j;
+            let pair=encode(&weights[begin..begin+64]);
+            add(emit,cell(5,j%4,2499+j/4),r[2501]*seg[0],pair);
+        }
+    }
+    for (l, bits) in weights.chunks_exact(64).enumerate() {'''),
+])
+patch('mod.rs', [
+    ('    (recover9::encode(transport, &trace).expect("polynomial tag"), trace)', '''    let mut encoded=recover9::encode(transport, &trace).expect("polynomial tag");
+    assert_eq!(&encoded[8..40], &statement);
+    assert_eq!(&encoded[40..72], &[0;32]);
+    assert_eq!(&encoded[72..104], &vk);
+    encoded.drain(8..104);
+    (encoded, trace)'''),
 ])

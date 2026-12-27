@@ -27,8 +27,8 @@ def fixture(directory):
     return proof
 
 
-def audit(proof, graded, shared=False, bits=None):
-    base = 4456 if shared else 5800
+def audit(proof, graded, shared=False, bits=None, internal=False):
+    base = 3768 if internal else 4456 if shared else 5800
     if proof is None:
         raise ValueError("invalid signed file")
     stream = bytearray()
@@ -124,8 +124,9 @@ if __name__ == '__main__':
     parser.add_argument("signed_file", type=Path)
     parser.add_argument("--graded", action="store_true")
     parser.add_argument("--shared", action="store_true")
+    parser.add_argument("--internal", action="store_true", help="single-digest terminal proof")
     parser.add_argument("--bits", type=int, choices=(1841,1583,1600))
     args = parser.parse_args()
     path = args.signed_file
     proof = fixture(path) if path.is_dir() else parse(path.read_bytes())
-    audit(proof, args.graded, args.shared, args.bits)
+    audit(proof, args.graded, args.shared, args.bits, args.internal)
