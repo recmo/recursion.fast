@@ -1,7 +1,18 @@
 //! Position rounds of the four-checkpoint Keccak reduction.
-use primitives::field::F128;
+use primitives::field::{F128, F128x8, Prod8};
 use primitives::multilinear::{eq_table_serial, interp};
 use verifier::keccak::{BITS, along};
+
+// Interleaved pairs are consecutive Boolean evaluations in one half.
+// Both vectors are loaded before an in-place fold overwrites any input.
+#[inline(always)]
+fn endpoints(pairs: &[F128; 16]) -> (F128x8, F128x8) {
+    (F128x8::from_array(&std::array::from_fn(|i| pairs[2*i])),
+     F128x8::from_array(&std::array::from_fn(|i| pairs[2*i+1])))
+}
+
+const WIDE: bool = cfg!(all(target_arch = "x86_64", target_feature = "avx2",
+                            target_feature = "vpclmulqdq"));
 
 const HALF: usize = 512;
 const CYCLE_AFFINE: usize = 960;
@@ -62,6 +73,12 @@ impl PositionTables {
     pub fn mask_a(&mut self, inverse: &[F128]) {
         assert_eq!(inverse.len(), HALF);
         for half in self.a.chunks_exact_mut(HALF) {
+            if WIDE {
+                for (v,w) in half.as_chunks_mut::<8>().0.iter_mut().zip(inverse.as_chunks::<8>().0) {
+                    (F128x8::from_array(v) * F128x8::from_array(w)).store_into(v);
+                }
+                continue;
+            }
             for (value, &weight) in half.iter_mut().zip(inverse) {
                 *value *= weight;
             }
@@ -73,6 +90,27 @@ impl PositionTables {
     pub fn round(&self, suffix: &[F128]) -> [F128; 3] {
         let pairs = suffix.len();
         assert!(pairs > 0 && self.a.len().is_multiple_of(2 * pairs));
+        // The three weighted products at 0, 1 and infinity determine
+        // the polynomial in characteristic two. Delay reduction across
+        // all halves. Each half has a power-of-two number of pairs.
+        if WIDE && pairs.is_multiple_of(8) {
+            let mut at_zero = Prod8::ZERO;
+            let mut at_one = Prod8::ZERO;
+            let mut leading = Prod8::ZERO;
+            let weights = suffix.as_chunks::<8>().0;
+            for ((a,b),w) in self.a.as_chunks::<16>().0.iter()
+                    .zip(self.b.as_chunks::<16>().0).zip(weights.iter().cycle()) {
+                let (a0,a1) = endpoints(a);
+                let (b0,b1) = endpoints(b);
+                let w = F128x8::from_array(w);
+                at_zero ^= w.mul_unreduced(a0*b0);
+                at_one ^= w.mul_unreduced(a1*b1);
+                leading ^= w.mul_unreduced((a0+a1)*(b0+b1));
+            }
+            let c0 = at_zero.reduce();
+            let c2 = leading.reduce();
+            return [c0, c0 + at_one.reduce() + c2, c2];
+        }
         let mut f = [F128::ZERO; 3];
         for (ah, bh) in self.a.chunks_exact(2 * pairs).zip(self.b.chunks_exact(2 * pairs)) {
             for (k, &weight) in suffix.iter().enumerate() {
@@ -89,7 +127,16 @@ impl PositionTables {
 
     pub fn bind(&mut self, x: F128) {
         fn fold(table: &mut Vec<F128>, x: F128) {
-            for k in 0..table.len()/2 {
+            let mut start = 0;
+            if WIDE {
+                let r = F128x8::splat(x);
+                while start + 8 <= table.len()/2 {
+                    let (lo,hi) = endpoints(table[2*start..2*start+16].try_into().unwrap());
+                    table[start..start+8].copy_from_slice(&(lo + (lo+hi)*r).to_array());
+                    start += 8;
+                }
+            }
+            for k in start..table.len()/2 {
                 table[k] = interp(table[2*k], table[2*k+1], x);
             }
             table.truncate(table.len()/2);
