@@ -513,3 +513,14 @@ machine execution. Kernel reduction gives 469,844 statements for the terminal
 and 1,030,579 for the full program, leaving 17,997 below the cap. This
 saves 1,390 statements versus the graded release. These checks cover the
 machine component. The combined knowledge theorem still needs integration.
+
+### Shared completeness and conditional security
+
+The graded branch defines the complete submission with its unchanged
+intermediate dispatch. Lean checked `SharedEntry.complete14`, `computes`,
+`intermediate` and `certificate_of_rows`, including the shared header and
+verification query bound. The last theorem still requires recovery of the
+rows. The assignment proofs use seed indices 2/167/219, mixing indices
+149/201/253 and fold indices 150/202/254. Lean also checked hidden counts,
+joint seed and fold prices, assignment, and the graded exception bound.
+Only propext, Classical.choice and Quot.sound appeared in the axiom reports.

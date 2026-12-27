@@ -60,7 +60,11 @@ for m in SharedHistory SharedReplay; do
 done
 if (( ! ${#variant[@]} )); then
     python3 -B "$src/shared_pipeline.py" templates .
-    for m in Shared{Pipeline,Path,Layer,Carry,Run}; do
+    cp "$src/SharedHeader.lean" .
+    python3 -B "$src/shared_entry.py" templates .
+    python3 -B "$src/shared_policy.py" templates .
+    for m in Shared{Pipeline,Path,Layer,Carry,Run,Header,Unified,Submission,Finish} \
+             Shared{Hidden,Pulls,Seed,Fold,Routes,Policy,Exceptions}; do
         "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
     done
 fi
