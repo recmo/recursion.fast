@@ -9,6 +9,7 @@ import HiddenPhi
 import HiddenLink
 import MaskProduct
 import BlockRead
+import SingleDigest
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -33,3 +34,5 @@ open Packed674.Columns14
 #print axioms Internal.Algebra.endpoint
 #print axioms Internal.Algebra.committed_group
 #print axioms Internal.Algebra.read_group
+#print axioms Internal.pieces
+#print axioms Internal.roundtrip

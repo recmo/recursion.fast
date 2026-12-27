@@ -146,3 +146,11 @@ offsets and exactly 974 other pairs in order from 245889 through 247836.
 BlockRead uses those addresses to derive the group result from the stack
 inputs and multiplication rows. It still requires a proof that the modified
 matrix enforces the rows.
+
+SingleDigest proves the exact public interface of the packed header.
+For any proof with the eight-byte prefix, unpacking inserts precisely
+the runner's digest, 32 zero bytes and the verification key. Stripping
+these 96 bytes returns the original proof. The only public statement
+is the 32-byte digest supplied by the runner. The contract authenticates
+the final oracle trace under a separately supplied verification key.
+Compile SingleDigest before CheckResources.
