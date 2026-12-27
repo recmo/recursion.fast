@@ -917,3 +917,67 @@ of 94.345 ms for CPU 19 and 60.647 ms for CPU 4. These projections
 are separate from the local measurements and do not establish target
 hardware latency. The official Gate build, final badge and full stream
 remain pending. No baseline cutover has taken place.
+
+### Single transcript-dependent projection experiment (0b6c35d)
+
+The development executable in `MBPTime.lean` evaluates one branching
+program for the entire projection. It uses the same signed file as the
+incremental checks above. The production dispatch and package are unchanged.
+
+Run `python3 -B mbp_order.py` from this directory. The script reads the
+Lean tile routing and searches all subsets of the 14 opening axes. It
+allows the coefficient matrix at any position and minimizes peak width,
+then the sum of widths, then the size of the central matrix. Within each
+side, the dynamic program chooses the last axis by minimizing the cost
+of the preceding subset. Width grows monotonically towards the matrix.
+
+| From each end toward the matrix | Widths |
+|---|---|
+| Lane bits 1, 2, 3, 0 then polynomial band | 2, 4, 7, 14, 1352 |
+| Row bits 0 through 7 then lambda power | 2, 4, 8, 16, 32, 64, 128, 256, 1024 |
+
+The optimum is exact for this model with an independent coefficient
+for every live entry. It gives upper bounds for correlated transcripts.
+It does not establish a minimum for arbitrary factorizations of those
+transcripts. In particular, even a dense matrix of this shape has
+ordinary matrix rank at most 1024. The width 1352 counts addresses
+between the left selectors and the transcript core.
+
+`MBP.build` is independent of every opening axis. The logical matrix
+has 1,384,448 entries. For tile t, row q and conjugate k, each entry
+sums the four inverse-twisted limb weights against the normalized dual
+basis and applies the common scale. The implementation moves the twist
+through the dot product, shares the 512-word state factors across lanes,
+uses one outer product for the 704 moved wire tiles and stores irregular
+contributions separately. Lambda powers are fused into the multiply.
+The earlier fully expanded version took 3,110 ms locally and the version
+with just state and input factoring took 566 ms (three checks per process,
+medians rounded). These figures describe intermediate experiments.
+
+For the comparison, compile only MBPLanes, MBPWire, MBPProjection,
+MBPDispatch and MBPTime in that order against the incremental verifier
+cache. Link those objects in place of TimeDispatch, retaining the release
+objects for the other modules. The experimental executable had SHA-256
+`8e04abdf227ca3502c03b1cf1f790e0fa0ee5c4cccf8d230da50944c7fb6460b`.
+Run with `--compare --serve` for the differential check. It passed for
+one signed transcript, including the original opening, eight Boolean
+corners with single-band polynomials and eight dense perturbations.
+This is empirical evidence only. No equivalence theorem or security
+certificate was added for this experiment.
+
+For timing, use `--serve` with a single Lean thread on CPU 19. Take the
+first signed check per fresh process after startup, in pair order
+experimental/current, current/experimental, experimental/current.
+All measurements include file parsing and matrix construction where
+applicable. These are local incremental measurements.
+
+| Implementation | First checks in ms | Median ms |
+|---|---|---:|
+| Current (98fdb5d) | 56.810, 57.003, 56.834 | 56.834 |
+| Single matrix (0b6c35d) | 328.062, 324.614, 324.421 | 324.614 |
+
+All six checks accepted. The single matrix took 5.71 times as long.
+Even after factoring, the input scatter alone evaluates 25 × 2501 × 2
+inner products of length 32 before applying the opening point. The
+current verifier can contract opening variables earlier. Keep the
+current verifier for the submission.
