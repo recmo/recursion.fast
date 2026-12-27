@@ -562,3 +562,15 @@ The local archive SHA-256 is
 All 560 manifest entries passed and the source rule reported zero
 findings in 552 Lean sources. All generated shared modules matched the
 development checks after removal of the axiom reporting commands.
+
+The standalone shared package from `7fa8e9e` passed `rf-cert final`
+with status `ok`, no reasons and no provisional reasons. The local
+build took 1,020.8 s, the comparator and default kernel replay 434.3 s,
+Gate 77.8 s and badge compilation 103.5 s. Gate checked 89,901 constants
+and reported only `propext`, `Classical.choice` and `Quot.sound`.
+Its 18 duplicate normalized declaration diagnostics matched those from
+the last passing graded package. The verifier SHA-256 is
+`b0f5967192fba4d438c965dd3365cf43cbb12748229beb2a8790d6477f9445cc`.
+The claim keeps error 2⁻¹²⁸, completeness error zero, 16,384 verifier
+queries and fuel 2⁴⁸ + 8,192t. This staging result does not replace the
+checked-in submission.
