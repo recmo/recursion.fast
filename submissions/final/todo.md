@@ -34,6 +34,7 @@ items refer to the specific result named on each line.
 - [x] Prove shared prefix machine reads and resource bounds, then check 2,020 words, 271 answers and nine coefficients.
 - [x] Independently match shared path bytes and verify the 1,344-byte fixed saving on unsigned and signed outputs.
 - [x] Reproduce the five-step shared stream with all nine signatures and check the signed reader, mutations and extractor prefix in Lean.
+- [x] Prove shared scanner semantics, challenge copies, relocated tag reads and machine fuel and program bounds.
 - [ ] Integrate shared gate and wire reductions, matrix transformation and full certificate.
 - [x] Recompute whole-byte boundaries and retrain the selector for 15/12/9.
 - [x] Match the complete serialized sibling stream against both signed traces and reprice identical paths.

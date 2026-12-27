@@ -383,3 +383,22 @@ signature. The prefix check matched all 2,020 words, 271 answers and
 nine coefficients. The reader accepted the 36,733-byte argument and
 rejected six byte changes and a shortened trace. Neither check uses
 the badge dispatch or establishes the full shared certificate.
+
+## Machine specialization for shared rounds
+
+`shared_chain.py` generates `SharedChain.lean` from the joint scanner,
+shared prefix and tagged input proofs. The high polynomial offsets are
+5,464, 10,336 and 14,440 bytes. The answer tag starts in tape word
+1,938 including the input header. The three groups of challenge pairs
+begin at answers 150, 202 and 254. The scanner preserves its 2,236-word
+window with 216 trailing zero words. The kernel checks that all 271
+replay spans end inside the first 2,020 words.
+
+Lean checked the scanner stage semantics, framing, challenge copies,
+replay target equality conditional on the prefix check, tag reads,
+terminal size at most 487,841, full program size at most 1,048,576
+and `Computes` at the original fuel bound. The printed dependencies
+were propext, Classical.choice and Quot.sound. These resource and
+conditional semantic theorems do not yet imply knowledge soundness
+for the shared reader. In particular the reader must establish the
+scanner's history hypotheses on good logs.

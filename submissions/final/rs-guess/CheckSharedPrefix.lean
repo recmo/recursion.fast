@@ -1,4 +1,5 @@
 import SharedFixture
+import SharedChain
 
 open RecursionFast Packed674 Packed674.Wire Packed674.Columns14
 
@@ -34,6 +35,8 @@ def check (packed : Proof) (tr : Array (ByteArray × Digest)) : IO Unit := do
   let some expanded := Trial.decode SharedLayout.packedSize
       (SharedReader.spliceShared packed placeholder 32) | throw (IO.userError "bad nonce table")
   let tapeBytes := tape packed
+  unless SharedDense.replayPrefix packed == SharedChain.padded expanded front do
+    throw (IO.userError "padded scanner input differs")
   unless tapeBytes == virtualPrefix expanded front do throw (IO.userError "extractor prefix differs")
   let mut prev := tr[0]!.2
   let mut v := #[]

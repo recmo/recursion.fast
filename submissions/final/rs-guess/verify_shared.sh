@@ -20,6 +20,8 @@ for m in BitLabels BitWire Shared{Layout,Compact,Shift,Spec,Block,Wire,Instances
     cp "$src/$m.lean" .
     "${lean_cmd[@]}" -j1 -s65536 "$m.lean" -o "$m.olean"
 done
+python3 -B "$src/shared_chain.py" SharedChain.lean
+"${lean_cmd[@]}" -j1 -s131072 SharedChain.lean -o SharedChain.olean
 cp "$src/CheckShared.lean" .
 "${lean_cmd[@]}" -j1 -s65536 --run CheckShared.lean .
 cat >Audit.lean <<'LEAN'
