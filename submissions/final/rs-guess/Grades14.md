@@ -274,3 +274,31 @@ for 873 and 787 respectively.
 Counts are inclusive. For example, matrix samples also count toward
 the compact front. Inlining and the continuations between oracle calls
 split logical phases over multiple frames.
+
+## Certified verifier changes at e9a7e95
+
+The archive changed only ColumnProjection and JointMachine relative to
+the first graded package. It caches the 64 products of four limb and
+sixteen lane weights, and reconstructs the prefix with verified UInt64
+loads and direct byte appends. The fallback handles irregular slots.
+The full build took 993.4 s, comparator and Lean kernel 439.1 s, Gate
+76.6 s and badge compilation 100.0 s. The result was `ok` with no
+provisional or rejection reasons and the same bounds and axiom set.
+The 18 normalized-name diagnostics persisted.
+
+- Archive SHA-256 `a995a4899634214e926f4d0cd233e6107116bb6473b9733911aeac4e81312d4e`
+- Badge SHA-256 `5ba7f79f1d0bd6edc1e7fabd2d85eec97c6f87bdbde6abb3819ed47efd33ab23`
+
+This badge accepted the identical graded fixture in six processes and
+rejected all nine negative cases on each core.
+
+| CPU | Verification in run order (ms) | Median (ms) | Startup through warm-up (s) |
+| --- | --- | ---: | --- |
+| 4 | 50.961, 48.465, 48.840 | 48.840 | 8.905–9.360 |
+| 19 | 71.719, 73.575, 72.140 | 72.140 | 12.651–12.819 |
+
+The medians improved by 2.51 and 3.65 ms on the same input. These
+are sequential batches, with both changes together. CPU 19 still
+exceeds 64 ms. In a separate 4,771-sample profile over 100 checks,
+10 samples contained replay prefix reconstruction, 114 routed product
+construction, 1,146 lane contraction and 690 direct matrix evaluation.
