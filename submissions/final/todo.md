@@ -46,6 +46,7 @@ items refer to the specific result named on each line.
 - [x] Implement the experimental Rust bit stream, test padding and evaluate rounded selector costs (`9e394ae`).
 - [x] Authenticate a combined native shared and bit-packed fixture in Lean, prove padding checks and audit all serialized siblings.
 - [ ] Connect bit-level authentication to the Lean reader and extractor, certify and time the badge.
+- [x] Correct digest-only P17 replay in the submission test and run all four tests against the archived source.
 - [x] Vectorize the checkpoint position kernel and benchmark it against the baseline (`08376b9`).
 - [x] Parallelize virtual Y, compare every lane at both layouts and measure 48 paired AVX2 kernel runs.
 - [ ] Rebuild the recursive tiers and measure paired full-prover runs for each native optimization.

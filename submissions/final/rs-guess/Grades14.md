@@ -428,3 +428,16 @@ These paths would cost 19,342 bytes at the graded byte widths and
 fixture the actual size increased by 31 bytes because the changed
 commitments selected different paths. The combined reader is an
 experimental verifier. There is no compiled badge measurement for it.
+
+## Recursive tree regression check
+
+The existing P17 standalone replay test failed the first layer's final
+identity on both the original `7059e2f` source and the local tree branch
+with identical field values. It used the sampled coordinates in the last
+three first-layer position rounds. The digest-only P17 prover binds those
+coordinates to zero. The test now verifies that all weights outside the
+four lanes vanish, checks all nine field elements in the three messages
+are zero, consumes each challenge, and binds zero. The final identity and
+all other checks remain in place. All four original tests passed when
+only this test correction was applied to the archived source. The change
+is confined to the submission's Rust tests.

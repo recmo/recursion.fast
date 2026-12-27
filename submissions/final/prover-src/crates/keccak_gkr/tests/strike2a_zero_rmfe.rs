@@ -267,8 +267,17 @@ impl<'a> V6Replay<'a> {
                 next_point.push(self.eq_round(r_i, &mut cur_val));
             }
             let mut local = Vec::with_capacity(LOCAL_BITS);
-            for _ in 0..LOCAL_BITS {
-                local.push(self.cubic_round(&mut cur_val));
+            for bit in 0..LOCAL_BITS {
+                // In the P17 digest-only head all weight is on lanes 0..3.
+                // Consume each vacuous round and verify its canonical message.
+                if !cfg!(feature = "every") && step == 0 && bit >= 8 {
+                    assert!(weights[256..].iter().all(|w| *w == F128::ZERO));
+                    assert_eq!([self.read_e(), self.read_e(), self.read_e()], [F128::ZERO; 3]);
+                    let _ = self.grind_draw(2);
+                    local.push(F128::ZERO);
+                } else {
+                    local.push(self.cubic_round(&mut cur_val));
+                }
             }
             let t = [self.read_e(), self.read_e(), self.read_e()];
             let eq_local = eq_table(&local);
