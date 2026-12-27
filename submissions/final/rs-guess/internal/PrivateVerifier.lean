@@ -108,6 +108,7 @@ def cell (lane row : Nat) := (125+lane)*2560+row
 -- Fold their bit coefficients into the same tower linear forms.
 def parentTerms (r : Packed674.Compact.Result) : Array (Nat × FE2) := Id.run do
   let c := r.sp.1
+  let powers := Packed674.Unified.Terminal.Grid.powerRows (c.weights.extract 8 520)
   let mut w := Array.replicate 16 (0:FE2)
   for k in [:32] do
     let a := r.state.weights ⟨k%32,by omega⟩ * invFrobFE2 k (eqAtFB c.point 2501)
@@ -115,7 +116,7 @@ def parentTerms (r : Packed674.Compact.Result) : Array (Nat × FE2) := Id.run do
       for b in [:2] do
         let mut v : FE2 := 0
         for j in [:64] do
-          let x := invFrobFE2 k (c.weights.getD (8+64*i+j) 0)
+          let x := (powers.getD k #[]).getD (64*i+j) 0
           v := v + FE2.mulK x (sigma32FK b j)
         w := w.set! (2*i+b) (w[2*i+b]! + a*v)
   return Array.ofFn fun i : Fin 16 =>
@@ -390,7 +391,7 @@ def trialVerifyWith (token : ByteArray) (vk stmt : Digest) (pi : ByteArray) : OP
     if Lvm.digestAt hdr 24 == stmt && Lvm.digestAt hdr 56 == Lvm.zeroDigest &&
         Lvm.digestAt hdr 88 == vk then
       .query q0Q fun a =>
-      .query (Lvm.digestBytes a ++ hdr) fun st =>
+      .query (Lvm.digestBytes a ++ hdr.extract 0 56) fun st =>
       let cursor : Packed674.Wire.Cursor :=
         { pi := pi, st, k := packedSize, path := packedSize+13768 }
       ((trialSeed .first).run.run cursor).bind fun r =>
@@ -412,5 +413,19 @@ def verify (vk stmt : Digest) (pi : Proof) : OProg Bool :=
   | none => .ret false
   | some logical => limit qVlvm (trialVerifyWith tag vk stmt logical)
 
+
+end Packed674.Columns14.Internal
+
+namespace Packed674.Columns14.Internal
+open RecursionFast Lvm.T
+
+theorem verify_queries (vk stmt : Digest) (pi : Proof) (H : ByteArray → Digest) :
+    ((verify vk stmt pi).queries H).length ≤ qVlvm := by
+  simp only [verify]
+  split
+  · exact Nat.zero_le _
+  · split
+    · exact Nat.zero_le _
+    · exact limit_queries _ _ _
 
 end Packed674.Columns14.Internal

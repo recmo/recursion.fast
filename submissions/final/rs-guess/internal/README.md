@@ -39,6 +39,7 @@ selected Merkle paths.
 | Shared bit-packed reference | 17,512 | 18,651 | 36,163 | 1,004 |
 | Hidden accumulator, cf46740 | 16,920 | 18,940 | 35,860 | 1,016 |
 | Single digest, 9390590 | 16,824 | 19,031 | 35,855 | 1,019 |
+| Statement-seeded replay | 16,824 | 19,302 | 36,126 | 1,028 |
 
 The fixed reduction is 720 + 96 − 128 = 688 bytes. The eight leading bytes
 contain two format bytes and six nonce bytes. The 96 omitted bytes were the
@@ -54,3 +55,14 @@ AccumulatorAlgebra proves the coordinate and subset identities. A matching
 trace checks interoperability on that input. Certification still requires
 the connection to the terminal circuit, the composed soundness and extraction
 proofs, probability accounting and integration into the submitted entry.
+
+## Transcript and extractor
+
+The extractor tape starts with four statement words and has no key argument.
+The first Fiat–Shamir message after the domain query now consists of the
+previous answer, 24 fixed protocol bytes and the 32-byte statement. The
+verification key remains an input to the circuit. The independent verifier
+matched all 1,028 queries of the new fixture. The Lean query bound applies
+to arbitrary inputs and oracle functions. The parent binding theorem derives
+the node hash from a sponge relation and the tagged, padded child bytes.
+The proof that the batched opening enforces those premises remains open.

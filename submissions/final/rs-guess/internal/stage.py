@@ -131,3 +131,8 @@ patch('mod.rs', [
     encoded.drain(8..104);
     (encoded, trace)'''),
 ])
+# The extractor receives the statement on its input tape. The external
+# verification key enters the terminal circuit through the public K words.
+patch('mod.rs', [
+    ('Transcript::start(oracle, &header)', 'Transcript::start(oracle, &header[..56])'),
+])
