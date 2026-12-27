@@ -32,6 +32,7 @@ def audit(proof, graded, shared=False, bits=None):
     if proof is None:
         raise ValueError("invalid signed file")
     stream = bytearray()
+    padding = []
     for i, (n, draws, _, _) in enumerate(LAYOUT):
         height = (n-1).bit_length()
         live = {}
@@ -87,6 +88,8 @@ def audit(proof, graded, shared=False, bits=None):
         if leaves != draws or set(live) != {1}:
             raise ValueError("incomplete trace")
         stream.extend(packed.to_bytes((length+7)//8, 'little'))
+        if length % 8:
+            padding.append(len(stream)-1)
         print(f"L{i} pad={-length%8} siblings={len(widths)} conservative={sum(width(i,r) for r in widths)}"
               f" graded={sum(BYTES[i][r] for r in widths)}", end="")
         for bank in (1841,1583,1600):
@@ -98,16 +101,22 @@ def audit(proof, graded, shared=False, bits=None):
     # nonce slots and unused L0 row suffixes, in that order.
     offsets = (32,184,352,552,768,1000,1104,1208,5056,5224,5424,5640,
                5872,5976,6080,9160,9328,9528,9744,9976,11600-112)
-    spill = bytearray()
+    spill = []
     for off in offsets:
-        spill.extend(proof.pi[base+off:base+8+off])
+        spill.extend(range(base+off, base+8+off))
     for j in range(15):
         pos = base+1440+256*j
         used = min(32,max(0,48-32*j))
-        spill.extend(proof.pi[pos+used:pos+32])
-    if len(spill) != 600 or proof.pi[base+13656:] + spill != stream:
+        spill.extend(range(pos+used, pos+32))
+    if len(proof.pi) < base + 13656:
+        raise ValueError("truncated path header")
+    positions = [*range(base+13656, len(proof.pi)), *spill]
+    if len(spill) != 600 or bytes(proof.pi[j] for j in positions) != stream:
         raise ValueError("serialized path suffix differs")
     print(f"matched {len(stream)} sibling bytes in {len(proof.pi)} bytes")
+    if bits:
+        # Physical byte indices whose top bit is unused, including spilled bytes.
+        print("padding offsets", *(positions[j] for j in padding))
 
 
 if __name__ == '__main__':

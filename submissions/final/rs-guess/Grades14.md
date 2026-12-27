@@ -834,3 +834,41 @@ Deleting them produced a 35,443-byte string and changed the extractor
 input. No end-to-end private proof was produced, so full private proving
 and badge times are unavailable. The retained format has **zero net
 bytes saved** and introduces no extra verifier work or soundness charge.
+
+### Five-step bit-packed development replay
+
+The five-step `compact-L0-ab` stream used the existing checkpoint and
+an incrementally compiled shared terminal with the 1841/54 bit schedule.
+All five files matched byte for byte. The service recorded nine signatures,
+nine replays, zero refusals and zero mismatches. The secure run made
+163,261,110 queries. The recursive CPU self-test selected the fallback
+tier, so this is a functional run only. The final signed file was 161,480
+bytes, SHA-256 `8c2d87e4abe97a41d2e88511fe3000814d476e5d6381bb6ea74bb758b1ba8f3e`.
+It contained a 36,163-byte proof and 1,004 trace entries.
+
+| Layer | Siblings | Original bytes | Graded bytes | Packed bytes | Padding bits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| L0 | 281 | 8580 | 8400 | 8330 | 7 |
+| L1 | 205 | 6320 | 6177 | 6126 | 0 |
+| L2 | 139 | 4294 | 4234 | 4195 | 3 |
+| Total | 625 | 19194 | 18811 | 18651 | 10 |
+
+Repricing the same siblings gives a saving of 543 bytes against the
+original and 160 against the whole-byte grades. The other 17,512 bytes
+are fixed. This is a single draw and does not change the simulated mean.
+
+`python3 -B submissions/final/rs-guess/audit_paths.py --bits 1841 --shared
+STREAM/proof-5.bin` reconstructed every sibling byte. Run
+`CheckSharedPrefix.lean` and `CheckSharedDispatch.lean` against the cached
+bit modules with `--signed STREAM/vk.hex STREAM/proof-5.bin STREAM/statements`.
+Append the audit's padding offsets to the dispatch arguments, here
+`26441 9511`. Lean verified the signature, matched 2,020 prefix words,
+271 challenges and nine coefficients, and accepted the unmodified proof.
+The dispatch rejected each high padding bit set separately, including the
+spilled L2 byte, a changed embedded key, a truncated proof, an incomplete
+trace and deletion of the 720-byte accumulator. The independent Python
+audit also rejected both padding changes and a truncated header.
+
+The cached Lean axiom check for `SharedEntry.certified` reported only
+`propext`, `Classical.choice` and `Quot.sound`. Full package certification,
+kernel replay and badge timings are still pending for this variant.
