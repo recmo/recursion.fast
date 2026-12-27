@@ -450,7 +450,7 @@ the main thread claim 512-row blocks while waiting for the upper stack
 worker, checking readiness between blocks. It uses the existing atomic
 claim counter and fences once per participating worker. Both P17 stack
 allocation paths are covered. This is opt-in in the maintained source.
-The AVX2 backend completes the witness eagerly, so it cannot measure
+The default AVX2 backend completes the witness eagerly, so it cannot measure
 a work-stealing gain. The AVX-512 path has been compile checked only.
 
 The separate `tree-defer` feature moves the join from the start of the
@@ -664,3 +664,35 @@ down from 370 and 7,612. Lean checked a terminal size of 469,282,
 a total body of 1,030,017 statements (18,559 spare), and the unchanged
 fuel bound. These targeted checks used previously built dependencies.
 A clean standalone build and kernel replay remain separate checks.
+
+### Paired full P17 request timings
+
+The current release circuit failed the maintained P17 source's region
+check at startup. The benchmark uses its matching Compact43 circuit
+from `da9a118` and verifies the assembly SHA-256 before building. All
+four builds reported the same embedded circuit. Reproduce in the Nix
+shell with `r=submissions/final/rs-guess`.
+
+```sh
+bash "$r/build_tree_bench.sh" .lake/paired-tree
+taskset -c 0,2,4,6,8,10,12,13 python3 -Bu "$r/bench_tree.py" \
+  .lake/paired-tree "$ORACLE" --steps 2 --pairs 4
+```
+
+Local i5-14500, AVX2 with VPCLMULQDQ, eight threads, one 2¹⁷-block
+first request followed by one node request. Elapsed times sum the two
+go-to-exit intervals. Each comparison alternated order over four pairs.
+The common baseline uses AVX2 fill with neither scheduling option.
+Each signed file was 697,583 bytes. The secure control and all 24 timed
+streams matched both baseline files exactly. The service reported three
+signatures, 75 replays, zero refusals and zero mismatches.
+
+| Option | Baseline median (s) | Option median (s) | Median paired change (ms) |
+| --- | ---: | ---: | ---: |
+| Steal | 1.8082 | 1.8284 | +15.9 |
+| Defer | 1.7113 | 1.7918 | +44.6 |
+| Both | 1.7664 | 1.7787 | +19.5 |
+
+None showed a median gain in this small sample. Both options stay off
+by default. The results describe the standalone P17 source on this host.
+They cannot predict the unified release's total time or AVX-512 behavior.
