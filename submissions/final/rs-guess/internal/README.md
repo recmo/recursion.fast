@@ -174,6 +174,8 @@ for the surrounding proof.
 
 HiddenGateTwin and HiddenMatrixTwin relate the executable stage outputs
 to these specifications. HiddenMatrixTwin assumes MatrixCorrect for the
-supplied matrix evaluator. It decodes the final value and groups. The
-point and weight lists stored in Link still need to be related to both
-stages when proving the combined opening.
+supplied matrix evaluator.
+HiddenJoined then relates all executable rounds to their composed verifier
+program. It checks that Link contains the first 23 challenges followed by
+the 21 wire challenges, the original weights of both stages, the final
+value and the six groups. It retains the same matrix hypothesis.

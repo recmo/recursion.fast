@@ -34,7 +34,7 @@ def hiddenGateDecode (t : Packed674.Columns14.Internal.Top) : HiddenGateOut :=
   ⟨t.layer.dec,t.endpoint.dec,t.rx.map FE2.toE2,t.abc.map FE2.toE2,t.partialValue.toE2,t.firstPoint.map FE2.toE2⟩
 
 theorem hiddenGateTwin (r tau : List FE2) (hr : r.length = 27) :
-    TwinP (fun t => t.rx.length = 20) hiddenGateDecode
+    TwinP (fun t => t.rx.length = 20 ∧ t.firstWeights = r.take 15) hiddenGateDecode
       (hiddenGateStage ((r.take 15).map FE2.toE2) (tau.map FE2.toE2)
         (((r.drop 15).take 9).map FE2.toE2) ((r.drop 24).map FE2.toE2))
       (Packed674.Columns14.Internal.top r tau) := by
@@ -87,7 +87,7 @@ theorem hiddenGateTwin (r tau : List FE2) (hr : r.length = 27) :
   dsimp only [scD]
   simp only [← List.map_append]
   refine tw_bindG (tw_mitmTailB 12 _ _ _ _ (fun x hx => ?_) (fun x _ => ?_)
-    b.2.1 (y,last.2) hy) fun p => twP_pure (by simp [hiddenGateDecode]) (by simp [hb.1,hrxm,hb.2])
+    b.2.1 (y,last.2) hy) fun p => twP_pure (by simp [hiddenGateDecode]) (by simp [hb.1,hrxm,hb.2,rxm])
   · have hl : (y.map FE2.toE2).length = 9 := by simp [hy]
     simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_range, hx, ite_true,
       Option.map_some, Option.getD_some]

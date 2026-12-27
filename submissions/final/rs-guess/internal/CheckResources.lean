@@ -14,6 +14,7 @@ import TripleInstances
 import HiddenGate
 import HiddenMatrix
 import HiddenMatrixTwin
+import HiddenJoined
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -46,3 +47,4 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.hiddenMatrixStageSpec
 #print axioms Packed674.Shared.hiddenGateTwin
 #print axioms Packed674.Shared.hiddenMatrixTwin
+#print axioms Packed674.Shared.joined_eq
