@@ -52,7 +52,7 @@ items refer to the specific result named on each line.
 - [x] Prove exact byte encoding, canonical decoding and projection of the retained high bits in `BitWire.lean`.
 - [x] Implement the experimental Rust bit stream, test padding and evaluate rounded selector costs (`9e394ae`).
 - [x] Authenticate a combined native shared and bit-packed fixture in Lean, prove padding checks and audit all serialized siblings.
-- [ ] Connect bit-level authentication to the Lean reader and extractor, certify and time the badge.
+- [x] **35.** Connect bit-level authentication to the Lean reader and extractor, certify and time the badge.
 - [x] Correct digest-only P17 replay in the submission test and run all four tests against the archived source.
 - [x] Vectorize the checkpoint position kernel and benchmark it against the baseline (`08376b9`).
 - [x] Parallelize virtual Y, compare every lane at both layouts and measure 48 paired AVX2 kernel runs.
@@ -237,8 +237,10 @@ CPU 19. Both exceed 64 ms. Private projection accounted for 43.2% of
 CPU 19 samples. After the joint lane and conjugate optimizations,
 the signed incremental driver at `b1101db` took 56.834 ms median on CPU 19.
 The hot modules used the harness compiler flags. Startup through warm-up
-peaked at 13.59 seconds. The actual badge remains part of task 35.
-Preserve the certified baseline until the actual badge meets both limits.
+peaked at 13.59 seconds. The [clean certificate and Gate badge](rs-guess/internal/README.md#clean-single-digest-certificate-and-compiled-badge)
+at `170c24e` passed the certificate checks and all nine rejection tests.
+Startup stayed under 16 seconds. CPU 19 exceeded 64 ms in the first
+signed batch. Keep the baseline until the target-machine run passes.
 
 ## Execution and acceptance criteria
 

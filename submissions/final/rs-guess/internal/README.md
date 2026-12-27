@@ -1040,3 +1040,80 @@ pending for this version.
 check and `loweredCertified` for the private submission with only its
 verifier replaced. Both checked incrementally with only propext,
 Classical.choice and Quot.sound. The staged submission remains unchanged.
+
+## Clean single-digest certificate and compiled badge
+
+At `170c24e` the private challenge uses the factored projection through
+`SpeedDispatch`. The timing comparison above describes the earlier
+incremental drivers. `UnifiedInstance` shares the live rows between
+matrix validation and the private correction table. Both checks still run.
+The private proof format and extractor are unchanged.
+
+Run `python3 -B submissions/final/rs-guess/internal/package.py --split 1600 DEST`
+with the packaging dependencies available. Use a new directory for DEST
+and stage it as the entry's Lean directory alongside the existing claim.
+The local certificate used fresh submission artifacts and the cached
+organizer dependencies. It covered the Lean entry only.
+
+The first clean attempt exhausted memory in ExtraLinear. Two general
+lemmas now keep the 2^21-term weight and the folded group state abstract
+during rewriting. Splitting SharedCore from the layout reader lets the
+shared reductions build independently of the extractor layout.
+Packaging combines single-import proof chains in scoped sections.
+The final package has 636 Lean modules, down from 656 on the failed run.
+There is no successful pre-change clean timing for this candidate.
+
+| Local phase | Seconds | Limit in seconds |
+|---|---:|---:|
+| Lean build | 1027.3 | 1200 |
+| Comparator and Lean kernel replay | 448.6 | 600 |
+| Gate | 74.0 | 120 |
+| Badge compilation | 98.2 | 180 |
+
+The evaluator returned `ok` with no provisional reasons. The comparator
+and Gate used the same 1,274 artifacts. Gate reported only propext,
+Classical.choice and Quot.sound. It also emitted the same 18 duplicate
+normalized declaration name diagnostics for PSigma.casesOn._arg_pusher
+as the preceding certified build and returned PASS. The optional second
+kernel was omitted.
+
+The certificate covers knowledge error 2^-128 per query at logCap 2^120,
+zero completeness error, qV 16,384 and fuel 2^48 + 8192 t.
+PrivateTerminal proves the extractor size is 1,027,085 statements
+against the 1,048,576 cap. The badge SHA-256 is
+`40fe953b76dce431a478b1a87d1931b92b9a56e9a94919f6e2ef51478a7cb1f8`.
+
+Regenerating all 636 files without the packed source cache reproduced the
+certified sources byte for byte. Local timing used `check_final.py` with
+`--steps 5`, the Yukon loader, one pinned core and one Lean thread.
+Each batch used three fresh processes for the signed checks and a
+fourth for rejection tests. Startup includes the warm-up response.
+The five-step fixture has a 36,103-byte proof and 1,028 queries in a
+163,293-byte signed file with SHA-256
+`f03323e9a32008d6b83daf512d2fa2bbba432f162bb4ce42c0ce02a19ac10212`.
+
+| CPU and batch | Startup range in s | Signed checks in ms | Median in ms |
+|---|---:|---|---:|
+| 19 first | 12.577–13.051 | 66.641, 106.390, 104.848 | 104.848 |
+| 4 | 8.056–8.385 | 39.610, 40.585, 39.259 | 39.610 |
+| 19 second | 12.903–13.163 | 61.023, 61.799, 61.241 | 61.241 |
+| 19 third | 12.761–13.172 | 61.016, 61.971, 62.638 | 61.971 |
+
+Every batch accepted all three signed checks and rejected the two
+statement canaries and seven mutations. Startup stayed below 16 seconds.
+The first CPU 19 batch exceeded 64 ms and the two repeats had only
+2–3 ms of median margin. The cause of the first batch's slowdown
+remains unresolved.
+
+An additional diagnostic on CPU 19 alternated three pairs of fresh
+Gate and development processes in AB, BA, AB order. Each process
+received a warm-up and ten signed checks. Median latency within each
+process was 59.839, 59.795 and 59.747 ms for Gate and 57.182, 57.032
+and 57.131 ms for the incremental driver. These repeated checks do
+not replace first-check measurements. In a separate 45-check sample,
+front verification including matrix evaluation accounted for 48.8%
+of samples and the factored projection for 42.1%.
+
+Task 35 covers local certification and measurement. The baseline stays
+in place pending a complete 16-step timed and secure run on the target
+machine. These results are local and no entry was submitted.
