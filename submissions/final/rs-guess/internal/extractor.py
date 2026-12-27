@@ -8,6 +8,11 @@ src, dst = map(Path, sys.argv[1:])
 
 # Refuse to apply offset substitutions to a different generator revision.
 expected = {
+    'SharedReplay.lean': '7674fce49c40db83a8f3f8c37c856953749b55511afc7c649281138081dd8a1a',
+    'SharedPath.lean': '4353d48e4ca1a6ffd2ee8b1fbffbd6af6a943cc44285671dc35b1260f78f3aea',
+    'SharedLayer.lean': '1f41a99d6c3ed97b9443d4db2f3f1104eb4bb94bfdca1e75b584b6e998eabc27',
+    'SharedCarry.lean': 'dc7ee93520aaa374915c787c377f7bd1b3db6b62c266e9f31217e328b9703840',
+    'SharedRun.lean': 'b618c1048d1993afd4fc4e3f97874eda12140efb6a9fd712715d8186ee1abfae',
     'SharedChain.lean': 'f4bb15bfb65439b3132bfe58550a8dd6a8b49f6586d776ff91a7f4e32b0f8500',
     'SharedPipeline.lean': '4f1317b0453e1473f8fc2b0f87e5f6bd9a743bb59aa501e385353ef3a0a93477',
     'SharedPrefix.lean': 'c8f8ffaa59ec09d2ef1efff17cdfd3b7c0d9444c3df75aa9e4596dbb8a684c0a',
@@ -87,3 +92,24 @@ theorem private_program_words :
 end Packed674.Columns14.Tagged
 '''
 emit('PrivatePipeline',s)
+
+# The opening authentication and decoder use the same three layers.
+# Transcript offsets after the front are handled separately.
+s=(src/'SharedReplay.lean').read_text()
+s=s[:s.index('section\nnamespace Packed674.Columns14.SharedChain')]
+s=s.replace('import SharedHistory','import PrivateStage').replace('Columns14.SharedReader','Columns14.Internal')
+emit('PrivateReplay',s)
+for part in ['Path','Layer','Carry','Run']:
+    s=(src/('Shared'+part+'.lean')).read_text()
+    for dep in ['Replay','Pipeline','Path','Layer','Carry']:
+        s=s.replace('import Shared'+dep+'\n','import Private'+dep+'\n')
+    if part == "Path":
+        s=s.replace("if_neg (by omega)", "ite_eq_right (by omega)")
+        s=s.replace("simpa [targetLenMchg, sortLeaf, payloadSize, *] using h",
+                    "simp [targetLenMchg, sortLeaf, payloadSize, *]")
+    if part == 'Run':
+        for name in ['TrialCaptured','TrialFacts']:
+            s=s.replace(name+' (π : Proof)',name+' (c : Digest) (π : Proof)')
+            s=s.replace(name+' π L',name+' c π L')
+        s=s.replace('SharedDense.virtual14 π','PrivateEntry.replayPrefix c π')
+    emit('Private'+part,s)

@@ -67,10 +67,11 @@ to arbitrary inputs and oracle functions. The parent binding theorem derives
 the node hash from a sponge relation and the tagged, padded child bytes.
 The proof that the batched opening enforces those premises remains open.
 
-Generate the three private extractor modules with
+Generate the private extractor modules with
 `python3 extractor.py BIT_LEAN_DIR CACHE_DIR`. The inputs are the pinned
 bit-packed modules, the output directory is the incremental Lean workspace.
-For the initial incremental build over the cached bit-packed dependencies,
+Include ColumnCoverage and ColumnLayers in the bit-packed dependency
+cache. For the initial incremental build over those dependencies,
 compile these modules in order. On subsequent edits rebuild only changed
 modules and their importers.
 
@@ -135,6 +136,12 @@ PrivateKey PrivateLoad
 PrivateDispatch
 CheckReplay PrivateTape
 PrivateStage
+PrivateReplay
+PrivatePath
+PrivateLayer
+PrivateCarry
+PrivateRun
+PrivateFinish
 CheckResources
 ```
 
@@ -460,3 +467,13 @@ remaining machine words can have arbitrary values. Under the machine
 input bounds, a clean log and the captured challenge history, stage_sem
 proves that the scanner installs the four challenge pairs for each of
 the three layers and preserves unrelated memory.
+
+PrivateReplay converts an opening trace to an execution with the three
+fold and authentication records. PrivatePath, PrivateLayer, PrivateCarry
+and PrivateRun connect the recovered row conditions to the decoded stack
+in machine memory. PrivateFinish proves the terminal program emits the
+signed child witness for the private dispatch on inputs in the machine
+domain. Its Recovered hypothesis still requires the three layer facts,
+the private grid checks and the parent digest equality. This implication
+does not yet prove that every accepted proof meets those conditions or
+specify the extractor result outside the machine domain.

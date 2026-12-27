@@ -44,6 +44,7 @@ import PrivateLoad
 import PrivateKey
 import PrivateDispatch
 import PrivateStage
+import PrivateFinish
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -198,3 +199,7 @@ open Packed674.Columns14
 #print axioms Packed674.Columns14.PrivatePrefix.code_frame
 #print axioms Packed674.Columns14.SharedChain.target_prefix
 #print axioms Packed674.Columns14.SharedChain.stage_sem
+#print axioms Packed674.Columns14.Trial.execution
+#print axioms Packed674.Columns14.Input.TrialFacts.run
+#print axioms Packed674.Columns14.PrivateEntry.child_route
+#print axioms Packed674.Columns14.PrivateEntry.finish
