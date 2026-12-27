@@ -133,7 +133,9 @@ PrivateAcceptance
 PrivateAccepted
 PrivateKey PrivateLoad
 PrivateDispatch
-CheckReplay CheckResources
+CheckReplay PrivateTape
+PrivateStage
+CheckResources
 ```
 
 The generated chain and pipeline specialize the original
@@ -450,3 +452,11 @@ The forward reader is proved equal to the extractor's slot specification.
 CheckReplay passed this layout check on the 35,879-byte signed fixture.
 The query bound holds for the full dispatch. A global extraction proof
 must still work without supplying the verification key to the extractor.
+
+PrivateTape proves word-for-word equality of the live part of the machine
+tape and the forward reader, including the four words copied from the
+statement. PrivateStage bounds every query span by 15,592 bytes. The
+remaining machine words can have arbitrary values. Under the machine
+input bounds, a clean log and the captured challenge history, stage_sem
+proves that the scanner installs the four challenge pairs for each of
+the three layers and preserves unrelated memory.
