@@ -103,3 +103,20 @@ fallback prefix and provides functional evidence only. It does not measure
 the full 16-step competition stream.
 CheckInternal accepted the signed proof and rejected all eight byte
 mutations, a different digest, a different key and a shortened trace.
+
+## Selection simulation
+
+Run `python3 internal/holdout.py STAGED/src/terminal` from rs-guess.
+Retraining on 100,000 samples with seed 401 moved the bonus threshold
+to 35,814 bytes to preserve the same incentive after the fixed reduction.
+The script matched all three packed decision tables byte for byte and
+checked their indexing in the staged Rust source. Each independent holdout
+used 50,000 samples with physical sibling sharing and bit rounding.
+
+| Seed | First ticket mean bytes | Selected mean bytes | Below 36,500 |
+| --- | ---: | ---: | ---: |
+| 769071 | 36,342.62 | 35,855.37 | 99.786% |
+| 2950122 | 36,342.53 | 35,855.14 | 99.766% |
+
+All simulated selections were below 37,000 bytes. These estimates give
+neither a size guarantee nor an official result.

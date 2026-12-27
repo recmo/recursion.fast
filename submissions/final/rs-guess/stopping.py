@@ -45,7 +45,7 @@ def draw(rng,i,count,grades=None):
     return costs(i,(x*l.n >> 40).astype(np.int64),grades=grades)
 
 
-def train(samples,seed,horizon,price,target,bonus,*,recover=False,grades=None):
+def train(samples,seed,horizon,price,target,bonus,*,recover=False,grades=None,fixed_saving=0):
     """Backward induction. price is measured in bytes per complete window.
 
     A prefix and an incumbent are each rounded to BIN. Model the mandatory
@@ -61,7 +61,7 @@ def train(samples,seed,horizon,price,target,bonus,*,recover=False,grades=None):
     limits = np.array([(int(x.min()),int(x.max())) for x,_ in hist])
     offsets = np.vstack(([0,0],limits.cumsum(axis=0)))
     policies = [None]*3
-    x = FIXED-recover*RECOVERED+BIN*np.arange(offsets[3,0],offsets[3,1]+1)
+    x = FIXED-recover*RECOVERED-fixed_saving+BIN*np.arange(offsets[3,0],offsets[3,1]+1)
     future = np.broadcast_to(x-bonus*(x<target),(horizon+1,len(x)))
     for i in reversed(range(3)):
         values,probs = hist[i]
@@ -94,12 +94,12 @@ def train(samples,seed,horizon,price,target,bonus,*,recover=False,grades=None):
     return policies
 
 
-def evaluate(policies,n,seed,*,recover=False,grades=None):
+def evaluate(policies,n,seed,*,recover=False,grades=None,fixed_saving=0):
     # Couple mandatory draws across policies even when earlier stages
     # consume different numbers of optional windows.
     streams = np.random.SeedSequence(seed).spawn(4)
     mandatory = np.random.default_rng(streams[0])
-    fixed = FIXED-recover*RECOVERED
+    fixed = FIXED-recover*RECOVERED-fixed_saving
     work = np.zeros(n,dtype=np.int64)
     first = np.full(n,fixed,dtype=np.int64)
     prefix = np.zeros(n,dtype=np.int64)
