@@ -441,3 +441,14 @@ are zero, consumes each challenge, and binds zero. The final identity and
 all other checks remain in place. All four original tests passed when
 only this test correction was applied to the archived source. The change
 is confined to the submission's Rust tests.
+
+## Cooperative tree filling
+
+The P17 source already starts one fill worker during witness generation
+and a second during commitment. The new `tree-steal` feature also lets
+the main thread claim 512-row blocks while waiting for the upper stack
+worker, checking readiness between blocks. It uses the existing atomic
+claim counter and fences once per participating worker. Both P17 stack
+allocation paths are covered. This is opt-in in the maintained source.
+The AVX2 backend completes the witness eagerly, so it cannot measure
+a work-stealing gain. The AVX-512 path has been compile checked only.

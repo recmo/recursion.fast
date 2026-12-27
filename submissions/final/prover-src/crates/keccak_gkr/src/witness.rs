@@ -1067,10 +1067,18 @@ impl TreeFill {
 
     /// Claim and execute blocks until all `written` blocks have their deferred rounds populated.
     pub fn run_until_done(&self) {
+        self.run_while(|| true);
+    }
+
+    /// Help an existing worker while the caller has no other work.
+    /// Check readiness between blocks and fence once before returning.
+    pub fn run_while(&self, mut idle: impl FnMut() -> bool) {
+        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+        let _ = &mut idle;
         #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
         {
             let mut ran = false;
-            loop {
+            while idle() {
                 let g = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if g >= self.written {
                     break;

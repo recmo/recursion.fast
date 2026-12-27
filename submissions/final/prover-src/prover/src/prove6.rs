@@ -444,6 +444,8 @@ fn prove6_core(n: u64, xs: &[u8], vk: &Digest, child_in: ChildInput<'_, '_>, opt
                 let (witness, tree_fill) = unsafe { tr.witness_deferred_into(tree_slice) };
                 let tree_fill = std::sync::Arc::new(tree_fill);
                 let fill_guard = spawn_tree_fill(&tree_fill);
+                #[cfg(feature = "tree-steal")]
+                tree_fill.run_while(|| !up.is_finished());
                 let (upper, stack_hi) = up.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
                 (tr, h, hdr, c, acc_in, wsh, witness, tree_fill, fill_guard, upper, stack_hi)
             });
@@ -495,6 +497,8 @@ fn prove6_core(n: u64, xs: &[u8], vk: &Digest, child_in: ChildInput<'_, '_>, opt
             let (fill_guard, sp_w, ty_w, mb_w, prev_data) = {
                 let (_, stack_hi) = stack.split_at_mut(UPPER_BASE);
                 let fill_guard = spawn_tree_fill(&tree_fill);
+                #[cfg(feature = "tree-steal")]
+                tree_fill.run_while(|| !up.is_finished());
                 let (upper, mut scratch) = up.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
                 if one_step && !opts.check {
                     let len = (wsh.lanes - UPPER.start) << layout::ROW_LOG;
