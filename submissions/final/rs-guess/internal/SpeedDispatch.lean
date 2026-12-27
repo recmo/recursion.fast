@@ -1,6 +1,6 @@
 import SpeedMatrix
 import SpeedFront
-import SpeedProjection
+import LoweredProjection
 import PrivateDispatch
 
 namespace Packed674.Columns14.Internal
@@ -16,7 +16,7 @@ def quickAfter (stmt : Digest) (token front : ByteArray) (c : Packed674.Wire.Cur
     (fun r e => (r.outputs (headerView front)).1 + e.target)
     (fun r e eq => r.sp.1.point.length == 15 && r.sp.2.point.length == 15 &&
        eq.alphas.size == 12 && decide (97 ≤ eq.poly.size) &&
-       together r e eq == eq.required)
+       Lowered.evaluate r e eq == eq.required)
     token front c initial
 
 def quickTrial (token : ByteArray) (vk stmt : Digest) (pi : ByteArray) : OProg Bool :=
@@ -50,7 +50,7 @@ def quickVerify (vk stmt : Digest) (pi : Proof) : OProg Bool :=
 theorem quickAfter_eq : quickAfter = afterSeed := by
   funext stmt token front c initial
   have hm : fastMatrix = checkedMatrix := funext fun g => funext (fastMatrix_eq g)
-  simp only [quickAfter, afterSeed, hm, fastCapture_eq, together_eq]
+  simp only [quickAfter, afterSeed, hm, fastCapture_eq, Lowered.evaluate_eq, together_eq]
 
 theorem quickTrial_eq : quickTrial = trialVerifyWith := by
   funext token vk stmt pi
