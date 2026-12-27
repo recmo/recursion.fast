@@ -651,3 +651,24 @@ queries. The interpreted submission wrapper accepted 36,103 bytes and
 a shortened trace, empty and truncated proofs, a trailing byte, eight
 byte mutations and two noncanonical padding edits. These tests give
 no compiled startup or latency measurement.
+
+## Incremental native timing cache
+
+A second development cache in the rs-width-13-14 worktree contains
+ordinary per-module Lean objects. From rs-guess run
+`python3 -B internal/dispatch_cache.py SRC TREE CACHE OUT` with the
+staged 1600/295 Lean directory, the old column build's work/tree,
+its opt/ab directory and a fresh scratch path. The audited copy lives
+under .lake/rs14, with TREE at
+`release.qkbNKH5R/logs/cert/run.i3vELgM9/work/tree` and CACHE at `opt/ab`.
+
+The planner follows PrivateDispatch imports. It pins 189 unchanged
+source files together with their Lean and native objects. Changing
+LvmSchedule in a test invalidated 95 entries including its dependents.
+OUT/recheck orders 371 changed modules and dependents. It includes
+PackedBundle0323, whose archived object came from an instrumented C
+file. This object cannot be reused. In the development copy only, the
+planner marks PackedTable.keys explicitly noncomputable. This keeps
+its Lean definition and proofs while avoiding enumeration of a large
+proof-only set during module initialization. The timing executable has
+different startup behavior from Gate's reachable-code build.
