@@ -221,8 +221,11 @@ five-step proof and rejected all mutations. Secure replay matched every
 file and all nine signatures. Machine size and fuel checks passed.
 Lean checked header reconstruction, parent hashing, signed child replay,
 the extractor finish stage, all five halvings and the 120-draw front.
-The remaining work includes the executable projection, global log and
-probability accounting, full extractor composition and compiled timings.
+Lean also checked the combined executable projection, stack reads and
+all 32 conjugates on the 16 child-digest limbs. The remaining opening
+proof must connect the accumulator and digest coefficients to the batch.
+Global log and probability accounting, full extractor composition and
+compiled timings are still open.
 Keep the existing certified candidate available.
 
 ## Execution and acceptance criteria

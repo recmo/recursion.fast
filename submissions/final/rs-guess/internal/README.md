@@ -112,6 +112,9 @@ ExtraPages
 ExtraCombined
 PrivateDefect
 PrivateReads
+ParentCoefficient
+ParentLoop
+ParentEvaluation
 CheckResources
 ```
 
@@ -365,3 +368,10 @@ PrivateReads proves that the linear claim reads each private pair from
 the same physical words as the matrix, including the outgoing scalar
 at offset 88. Appending the two raw limbs of each of the four output
 words changes the linear evaluation by its scaled row-2501 value.
+
+ParentCoefficient proves that the 64 bit weights for each lane inside
+the extracted 512-bit child payload give the required tower coefficient.
+ParentLoop connects the nested loops in parentTerms to the 32 conjugates
+on each of the 16 limbs. ParentEvaluation sums these coefficients on the
+physical stack. Its parent_eval theorem proves the parent input portion
+of Reduced for arbitrary stack contents.

@@ -34,6 +34,7 @@ import ExtraPages
 import ExtraCombined
 import PrivateDefect
 import PrivateReads
+import ParentEvaluation
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -135,3 +136,8 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.acc_pair
 #print axioms Packed674.Shared.PrivateGrid.output_push
 #print axioms Packed674.Shared.PrivateGrid.eval_extra
+#print axioms Packed674.Shared.PrivateGrid.laneCoeff_eq
+#print axioms Packed674.Shared.PrivateGrid.loop_eq
+#print axioms Packed674.Shared.PrivateGrid.coefficients_read
+#print axioms Packed674.Shared.PrivateGrid.coeff_decode
+#print axioms Packed674.Shared.PrivateGrid.parent_eval
