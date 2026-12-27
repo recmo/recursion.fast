@@ -47,13 +47,14 @@ def together (r : Packed674.Compact.Result) (extra : Extra) (eq : Equation) : FE
   let cols := lookupBank (fastRows r.sp)
   let ready := fastBuild r.sp r.wire r.μ r.state.weights cols
   let cache := (carryRows ready).read
+  let sc := (ScalarRank.plan r.wire).read
   BEEP.sumFour (fun k =>
     let lo := (lowPoint ws).map (FaceTwist.applyTwist k)
     let ls := (eqTable ((ws.take 4).map (FaceTwist.applyTwist k))).read
     let top := (eqTable ((ws.drop 10).map (FaceTwist.applyTwist k))).read
     let vals := eq.poly.map (FaceTwist.applyTwist k)
     let pages := routedProducts routes ls top vals
-    FaceTwist.applyTwist ((4-k)%4) (strideFactor cache r ready lo ls top vals pages) +
+    FaceTwist.applyTwist ((4-k)%4) (strideFactor sc cache r ready lo ls top vals pages) +
       extraPart extra k (chunk lo) pages)
     eq.lambda dualCoordinates.2.2
 

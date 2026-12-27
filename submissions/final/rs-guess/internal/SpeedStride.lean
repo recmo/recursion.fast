@@ -1,3 +1,4 @@
+import SpeedScalar
 import SpeedLanes4
 import SpeedCarry
 import SpeedLanes3
@@ -95,7 +96,7 @@ theorem weights (d : Carry.Shared) (r lo : List FE2) (ctx : DotContext) (digits 
   unfold Carry.build
   split <;> rfl
 
-def joint (cache : Fin 32 → CarryRow) (top : Pages) (r : Packed674.Compact.Result) (t : Tables.Ready)
+def joint (sc : ScalarRank.Window) (cache : Fin 32 → CarryRow) (top : Pages) (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ctx : DotContext) (make : List FE2 → List FE2 → Pages × Pages) : FE2 :=
   if !compatible ctx top then Packed674.Columns14.runCarryTables r t lo ctx make else
   let factor := cols ctx
@@ -112,24 +113,24 @@ def joint (cache : Fin 32 → CarryRow) (top : Pages) (r : Packed674.Compact.Res
     let states := make x.bottom.point x.top.point
     term.1 * (Tables.lanes x.cols.1 lo states.1 (some (read ctx pads pages factor top (fastCarry plan (cache k) ctx g.digits)).read) +
       x.a * endpointPrepared g x.cols.2 true x.top.point lo ctx states.2 pads d + x.c * plane)) +
-    Tables.scalar r.wire ctx lo
+    ScalarRank.scalar sc r.wire ctx lo
 
 theorem joint_eq (top : Pages) (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ctx : DotContext) (make : List FE2 → List FE2 → Pages × Pages) :
-    joint (carryRows t).read top r t lo ctx make = Packed674.Columns14.runCarryTables r t lo ctx make := by
+    joint (ScalarRank.plan r.wire).read (carryRows t).read top r t lo ctx make = Packed674.Columns14.runCarryTables r t lo ctx make := by
   unfold joint
   split
   · rfl
   · rename_i h
     simp only [Bool.not_eq_true', Bool.not_eq_false] at h
-    simp only [carryRows_eq,fastCarry_eq,Packed674.Columns14.runCarryTables,Packed674.Columns14.carryEndpoint,read_eq _ _ _ _ _ h (weights ..)]
+    simp only [ScalarRank.scalar_eq,carryRows_eq,fastCarry_eq,Packed674.Columns14.runCarryTables,Packed674.Columns14.carryEndpoint,read_eq _ _ _ _ _ h (weights ..)]
 
 end StrideRank
 
 open private Packed674.Columns14.tileCache Packed674.Columns14.pairsOK from SpeedLanes3
 open private Packed674.Columns14.rows3 Packed674.Columns14.groupedGather from SpeedLanes4
 
-def strideFactor (cache : Fin 32 → CarryRow) (r : Packed674.Compact.Result) (t : Tables.Ready)
+def strideFactor (sc : ScalarRank.Window) (cache : Fin 32 → CarryRow) (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ls top : Pages) (vals p : Array FE2) : FE2 :=
   let tile := (Packed674.Columns14.tileCache (tileWeight ls vals)).read
   let f := sumRangeFE2 8 (fun j => ls (2*j))
@@ -137,14 +138,14 @@ def strideFactor (cache : Fin 32 → CarryRow) (r : Packed674.Compact.Result) (t
     let ctx : DotContext := ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩
     if (List.range 150).all (fun l => ctx.page (20*l+19) == m2B (top 3) (tile (5*l+4))) then
       let tiles := Packed674.Columns14.rows3 tile
-      StrideRank.joint cache top r t lo ctx fun u v =>
+      StrideRank.joint sc cache top r t lo ctx fun u v =>
         ((Packed674.Columns14.groupedGather f top tiles u lo.tail ctx).read, (Packed674.Columns14.groupedGather f top tiles v lo.tail ctx).read)
     else factorWith r t lo ls top vals p
   else fastFactorWith2 r t lo ls top vals p
 
 theorem strideFactor_eq (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ls top : Pages) (vals p : Array FE2) :
-    strideFactor (carryRows t).read r t lo ls top vals p = factorWith r t lo ls top vals p := by
+    strideFactor (ScalarRank.plan r.wire).read (carryRows t).read r t lo ls top vals p = factorWith r t lo ls top vals p := by
   rw [← fastFactorWith4_eq]
   simp only [strideFactor,fastFactorWith4,StrideRank.joint_eq]
 
