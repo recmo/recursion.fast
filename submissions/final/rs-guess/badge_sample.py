@@ -57,16 +57,21 @@ def symbols(badge):
 # Assign each sample to its innermost recognizable phase. Subroutines such
 # as directGK and lanes stay in the enclosing front or projection bucket.
 PHASES = (
-    ('initialization', ('initialize_RFBadgeVerify',)),
+    ('initialization', ('initialize_RFBadgeVerify', 'initialize_TimeDispatch')),
     ('signature and trace', ('SigOkF', 'traceBytesB', 'traceDigestF')),
     ('header and layout', ('hdrKey6BC', 'SharedEntry_layout', 'TrialEntry_layout',
+                           'PrivateEntry_layout', 'Internal_unpack', 'Internal_expand',
                            'Cert_isB', 'SharedLayout_expand', 'SharedReader_unpack')),
-    ('replay prefix', ('SharedDense_replayPrefix', 'SharedDense_appendSlot', 'JointPrefix_replayPrefix')),
-    ('front', ('SharedLayout_capture', 'Compact_capture')),
-    ('projection', ('Columns14_fastCheck',)),
+    ('replay prefix', ('PrivatePrefix_replayPrefix', 'PrivatePrefix_appendSlot',
+                       'PrivateEntry_replayPrefix', 'SharedDense_replayPrefix',
+                       'SharedDense_appendSlot', 'JointPrefix_replayPrefix')),
+    ('matrix', ('Internal_checkedMatrix', 'Internal_changeEval')),
+    ('front', ('Internal_capture', 'Internal_rounds', 'Internal_middle',
+               'Internal_top', 'Internal_fastBlock', 'SharedLayout_capture', 'Compact_capture')),
+    ('projection', ('Columns14_fastCheck', 'Columns14_cachedProject', 'Internal_project')),
     ('recovery', ('Recover9_',)),
     ('opening', ('Trial_ascend', 'Trial_trialOpenRows', 'Trial_trialLast', 'SharedReader_trialLast',
-                 'SharedReader_trialOpening14', 'Trial_pair', 'Layer_sibling', 'Layer_insert')),
+                 'SharedReader_trialOpening14', 'Trial_pair', 'Trial_sibling', 'Layer_sibling', 'Layer_insert')),
 )
 
 
@@ -81,7 +86,12 @@ def partition(counts):
 
 def summary(counts):
     # Inclusive attribution. A sample can contain more than one of these frames.
-    for stem in ('initialize_RFBadgeVerify', 'Matrix_buildChecked', 'Matrix_validate',
+    for stem in ('initialize_TimeDispatch', 'initialize_CheckedMatrix', 'Internal_checkedData',
+                 'PrivateEntry_layout', 'PrivatePrefix_replayPrefix', 'Internal_expand',
+                 'Internal_rounds', 'Internal_capture', 'Internal_checkedMatrix',
+                 'Internal_changeEval', 'Internal_project', 'Columns14_routedPages',
+                 'Columns14_cachedProject',
+                 'Trial_sibling', 'initialize_RFBadgeVerify', 'Matrix_buildChecked', 'Matrix_validate',
                  'guardLeaf4At', 'guardPure4', 'SigOkF', 'traceBytesB',
                  'SharedEntry_layout', 'SharedDense_replayPrefix', 'SharedDense_appendSlot',
                  'SharedLayout_expand', 'SharedLayout_capture', 'SharedReader_unpack',

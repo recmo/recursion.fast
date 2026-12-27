@@ -703,3 +703,57 @@ equality of accF and RFBadge.check on all inputs. Its axiom report
 contains only propext, Classical.choice and Quot.sound. This establishes
 the check performed by the driver. Compiler inlining, code layout,
 initialization and memory use can differ from the final badge.
+
+## Local single-digest verifier measurements
+
+The development executable's SHA-256 was
+`a39a58edb9d11467fb902d006ce3a2378d016fc6f4ec96b758f3a0d066494cf5`.
+Run the local `packed674/unified/check_final.py` function
+`check_badge(executable, oracle, stream, loader, 5, False, 16384)`
+with CPU affinity set before the call. It recalculates all five
+statements, checks the file format and uses the organizer warm-up.
+The table reports actual local times without the historical ratio.
+
+| CPU | Three verification times (ms) | Median (ms) | Startup through warm-up (s), including negative batch |
+| --- | --- | ---: | --- |
+| 4 | 109.269287, 103.021184, 105.658971 | 105.658971 | 10.098, 10.046, 10.029, 9.688 |
+| 19 | 149.305735, 150.040214, 150.269851 | 150.040214 | 15.247, 15.026, 15.125, 15.323 |
+
+All six fresh processes accepted the signed 36,103-byte proof.
+Both negative batches rejected a changed statement, a child statement,
+a modified opening, signature, authentication path or oracle answer,
+a truncated file, a trailing byte and an oversized length. Both medians
+exceeded 64 ms. CPU 19 had only 0.677 seconds of startup margin in the
+slowest process. The comparison to the limit is diagnostic. Gate and
+the official runner must determine compliance before cutover.
+
+### Sampled costs
+
+In a separate run, `badge_sample.py LOADER DRIVER STREAM --steps 5 --count 100 --raw`
+accepted one initial and 100 repeated requests on each CPU. The sampler
+used a 1 ms CPU timer. Startup through first acceptance had 8,111 and
+12,619 samples, with 508 and 730 in checkedData respectively. The
+table partitions only the repeated requests by nearest recognized
+stack frame. Inlining and continuation boundaries limit attribution.
+
+| Phase | CPU 4 | CPU 19 |
+| --- | ---: | ---: |
+| Projection | 7,616 | 10,845 |
+| Front excluding matrix | 1,410 | 2,139 |
+| Matrix | 1,129 | 1,713 |
+| Opening | 124 | 181 |
+| Signature and trace | 18 | 37 |
+| Layout | 13 | 10 |
+| Replay prefix | 11 | 14 |
+| Coefficient recovery | 9 | 20 |
+| Other | 300 | 410 |
+| Total | 10,630 | 15,369 |
+
+The two projection functions account for most samples. On CPU 19,
+cachedProject appeared in 4,209 stacks and Internal.project in 6,636.
+Of those 6,636 stacks, 5,592 included routedPages. On CPU 4, the
+corresponding counts were 2,819, 4,797 and 4,061. The private projection
+builds 8,192 routed entries in each of four passes, separately from
+cachedProject. These counts locate a source of repeated work. They
+do not establish the speedup from sharing it. Replaying the classifier
+on the two previous whole-byte profiles preserved both phase tables.

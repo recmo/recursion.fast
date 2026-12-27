@@ -210,11 +210,13 @@ This is the maximum gross saving before any added proof costs.
       existing sumchecks, and discharging the claim at the penultimate step.
 - [x] Evaluate reconstructing just the 16-byte claimed value from the public
       point as a smaller independent change.
-- [ ] Measure added constraints, witness occupancy, net serialized bytes,
-      proving time and verifier latency. Verify extractor compatibility and
-      the full Lean knowledge-soundness certificate before adoption.
+- [x] **46.** Use cached, incremental builds to measure added constraints,
+      witness occupancy, net serialized bytes, proving time and verifier
+      latency. Check extractor compatibility and the Lean soundness
+      proofs. Decide whether to include the private accumulator before
+      requesting confirmation for final validation.
 
-**Task 46 is in progress.** Include the [single-digest terminal proof](rs-guess/internal/README.md)
+**Task 46 development decision.** Include the [single-digest terminal proof](rs-guess/internal/README.md)
 in final validation. It checks the entire accumulator and both child
 digests internally and saves 688 fixed bytes. The 974 added multiplication
 rows use 5,844 sparse terms. The witness occupies 247,845 of 249,856
@@ -225,9 +227,15 @@ the proof for oversized logs and the bit-packed root lookup.
 The 1600/295 five-step fixture used 36,103 proof bytes. The final
 request took 25.398 seconds locally and 29.558 seconds in secure replay.
 The recursive prefix used the fallback implementation. These functional
-timings cannot establish accelerated prover performance. The cache
-has no compatible compiled private verifier. Keep this item open for
-verifier latency and preserve the certified baseline through validation.
+timings cannot establish accelerated prover performance.
+
+The [compiled development driver](rs-guess/internal/README.md#local-single-digest-verifier-measurements)
+passed all six signed checks and both nine-case rejection batches.
+Lean proved its signed check equal to the private submission's check.
+Local median verification took 105.659 ms on CPU 4 and 150.040 ms on
+CPU 19. Both exceed 64 ms. Private projection accounted for 43.2% of
+CPU 19 samples. Keep the candidate for final optimization and validation.
+Preserve the certified baseline until the actual badge meets both limits.
 
 ## Execution and acceptance criteria
 
