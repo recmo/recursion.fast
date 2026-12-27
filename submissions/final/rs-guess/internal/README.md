@@ -197,3 +197,11 @@ and recovers the original restored columns on the unmodified matrix.
 TableSpec applies it to HiddenComposition. The next step is to identify
 the physical evaluator with a bounded list and derive the intended
 constraints from its three columns.
+
+PrivateRows, PhysicalRows and PhysicalBridge define the sparse matrix
+with redirected inputs and six entries per product. The kernel checked
+the 974 physical rows and all their address bounds. For a base matrix
+below row 524288, vanishing of the augmented gate table implies both
+the original wiring on restored private inputs and the multiplication
+relations required by every group. The compiler-specific bound on the
+base rows and the efficient matrix evaluation identity remain to prove.

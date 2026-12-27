@@ -18,6 +18,7 @@ import HiddenJoined
 import HiddenRows
 import HiddenComposition
 import TableSpec
+import PhysicalBridge
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -55,3 +56,6 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.hiddenJoinedSpec
 #print axioms Packed674.Shared.base_table
 #print axioms Packed674.Shared.tableSpec
+#print axioms Internal.augment_fits
+#print axioms Internal.physical_group
+#print axioms Internal.restore_wiring
