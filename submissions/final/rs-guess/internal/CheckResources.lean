@@ -23,6 +23,7 @@ import RowGuard
 import CheckedMatrix
 import StackSpec
 import RestoreView
+import PrivateWords
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -73,3 +74,6 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.start
 #print axioms Packed674.Shared.PrivateGrid.redirected
 #print axioms Packed674.Shared.PrivateGrid.restore_good
+#print axioms Packed674.Shared.PrivateGrid.header_eq
+#print axioms Packed674.Shared.PrivateGrid.restored
+#print axioms Packed674.Shared.PrivateGrid.private_length
