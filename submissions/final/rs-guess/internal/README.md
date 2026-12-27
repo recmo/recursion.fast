@@ -52,8 +52,8 @@ physical siblings independently. Use the same incremental Lean dependencies
 as `check_bit_cache.py` for PrivateVerifier, SharedFixture and CheckInternal.
 
 AccumulatorAlgebra proves the coordinate and subset identities. A matching
-trace checks interoperability on that input. PrivateSolution proves the rendered CertificateR
-claim in the incremental Lean workspace. CheckPrivate prints the axioms
+trace checks interoperability on that input. PrivateSolution proves the
+rendered CertificateR claim in the incremental Lean workspace. CheckPrivate prints the axioms
 of the submission and certificate. Both use only propext, Classical.choice
 and Quot.sound. The claim uses error 2⁻¹²⁸, completeness error zero,
 16,384 verifier queries and fuel 2⁴⁸ + 8,192t. This development check
@@ -196,8 +196,16 @@ CheckReplay verified the final signature over 1,020 queries and reconstructed
 all 274 extractor queries from the statement and proof. This run used a
 fallback prefix and provides functional evidence only. It does not measure
 the full 16-step competition stream.
+CheckDispatchSmoke verified the signature and accepted the same 35,879
+bytes through the submitted VTw.VwithS wrapper in the Lean interpreter.
 CheckInternal accepted the signed proof and rejected all eight byte
 mutations, a different digest, a different key and a shortened trace.
+
+For the local five-step replay the final request took 25.564 seconds
+in timed mode and 29.825 seconds in secure mode. These numbers include
+the final recursive join and the single-digest terminal prover. The
+five-step totals were 647.343 and 645.761 seconds with the fallback
+prefix. No paired speed comparison follows from this fixture.
 
 ## Selection simulation
 
@@ -225,8 +233,8 @@ executable block and coordinate change to their verifier specifications.
 HiddenLink proves the scaled carry between the two phases and the exact
 partition of their 23 and 21 coordinates into six groups. It derives the
 second endpoint from the group-product equations and the last linear
-equation. Relating these equations to the physical stack and opening is
-a separate obligation.
+equation. StackSpec and PrivateOpened relate these equations to the
+physical stack and opening.
 
 Compile SubsetOrder and MaskProduct after HiddenLink. The coefficient
 and product lists use the lowest bit for the first coordinate. The proof
