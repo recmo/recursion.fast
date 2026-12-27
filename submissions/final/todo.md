@@ -23,6 +23,7 @@ items refer to the specific result named on each line.
 - [x] Sample compiled hotspots, compare #1183 and hoist the recovery padding allocation (`1fdec6a`).
 - [ ] Attribute all verifier phases and obtain headroom on the slow core.
 - [x] Check shared-front layout, nonce sizes and replay spans with five halvings (`fcca05d`).
+- [x] Check experimental shared capture, the compact public-matrix transformation and Rust-to-Lean front expansion.
 - [ ] Integrate shared gate and wire reductions, matrix transformation and full certificate.
 - [x] Recompute whole-byte boundaries and retrain the selector for 15/12/9.
 - [x] Match the complete serialized sibling stream against both signed traces and reprice identical paths.

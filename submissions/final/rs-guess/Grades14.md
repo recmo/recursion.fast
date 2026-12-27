@@ -116,12 +116,30 @@ The hypothetical front has 222 field elements after its 816-byte header,
 91 nonces and 659 used nonce bits. Six nonce bytes fit inside the initial
 eight bytes. Rounding the rest to 64-bit words gives 80 trailing bytes,
 so the total is 4,456 bytes. The fixed saving would be 1,344 bytes.
-The replay would use 271 spans instead of 325. This is a layout proof.
-It does not prove the joint reduction or implement the coordinate change
-on the compact public matrix. Those changes must precede any dispatch.
-To check the layout, build `BitLabels.olean` next to the experiment in a
-scratch directory and include that directory and the baseline submission
-dependencies on `LEAN_PATH`.
+The replay would use 271 spans instead of 325. The experimental
+`SharedCompact.capture` passes the transformed point to the existing
+compact matrix, returns the original witness point, and retains the
+five halvings. `compact_shift` (in namespace
+`Packed674.Shared`) proves the reweighted sum identity for the actual
+substituted matrix under the existing live guard and nonzero scale.
+The shared round soundness, native prover and extractor integration
+are still open. No scored dispatch reaches this experiment.
+
+For the differential codec test, compile BitLabels, SharedLayout,
+SharedCompact and SharedShift in order, writing their .olean files to a
+scratch directory on LEAN_PATH alongside the packaged dependencies.
+Then from the source directory run the following in the Nix shell.
+
+```sh
+rustc --edition 2024 --test shared_codec.rs -o "$scratch/shared_codec"
+SHARED_FIXTURE="$scratch" "$scratch/shared_codec"
+lean --run CheckShared.lean "$scratch"
+```
+
+The native test round-tripped 16 fixtures and rejected overflow at
+every nonce slot. The Lean expander reproduced all 5,120 logical
+bytes of the first native fixture and rejected truncation and each
+of the 29 nonzero padding bits.
 
 ## Native kernel comparison
 
