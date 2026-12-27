@@ -143,18 +143,18 @@ PrivateLayer PrivateRoot PrivateRoute
 PrivateCarry PrivateCutoff PrivateTerminal
 PrivateRun PrivateUnified
 PrivateExecuted PrivateFinish
-PrivateBytes PrivateHidden
-CheckResources PrivatePulls
-PrivateCandidates
-PrivateFold
-PrivateRoutes
+PrivateBytes PrivateHidden PrivateOutsidePaths PrivateOutsideRows
+CheckResources PrivateOutsideSupport PrivateOutsideUnique PrivatePulls
+PrivateCandidates PrivateOutsideLog PrivateOutsideReplay PrivateOutsideRoot
+PrivateFold PrivateOutsideFacts
+PrivateOutside PrivateRoutes
 PrivatePolicy
 PrivateExceptions
 PrivateTrail
 PrivateFreeze PrivatePayload PrivateTests
 PrivateFrontData PrivateHits
 PrivateBind PrivateEvents PrivateStart
-PrivateLater PrivateQuota PrivateVisible
+PrivateLater PrivateQuota PrivateSmall PrivateVisible
 PrivateGood PrivatePost PrivateSwitch
 PrivateCoverage PrivateRoots
 PrivatePosted
@@ -528,3 +528,16 @@ bounded log outside the charged events, it derives all three decoded
 messages, the private grid constraints and the parent digest equality.
 The first message supplies the stack used by PrivateFinish. This proof
 uses the combined MLE of the original front and the private accumulator.
+
+## Extraction on oversized logs
+
+The contract bounds the machine tape for Computes, while knowledge
+soundness also covers logs outside that domain. PrivateOutside constructs
+a shorter log in original order from the polynomial token, replay answers,
+root and domain queries, authentication paths and a final bounded query.
+PrivateSmall proves each root has a later bounded query. On clean logs
+the filter retains at most 2^32 entries of at most 2^20 bytes and preserves
+the row recovery facts. The same terminal machine can therefore decode a
+witness on the shorter input. Neither branch needs the verification key
+as an extractor input. PrivateOutsideUnique independently proves that
+the recovered first message is unique.
