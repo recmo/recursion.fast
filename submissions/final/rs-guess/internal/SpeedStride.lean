@@ -1,3 +1,4 @@
+import SpeedLanes4
 import SpeedCarry
 import SpeedLanes3
 
@@ -125,8 +126,8 @@ theorem joint_eq (top : Pages) (r : Packed674.Compact.Result) (t : Tables.Ready)
 
 end StrideRank
 
-open private Packed674.Columns14.tileCache Packed674.Columns14.pairsOK
-  Packed674.Columns14.compactTiles Packed674.Columns14.pairedGather from SpeedLanes3
+open private Packed674.Columns14.tileCache Packed674.Columns14.pairsOK from SpeedLanes3
+open private Packed674.Columns14.rows3 Packed674.Columns14.groupedGather from SpeedLanes4
 
 def strideFactor (cache : Fin 32 → CarryRow) (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ls top : Pages) (vals p : Array FE2) : FE2 :=
@@ -135,16 +136,16 @@ def strideFactor (cache : Fin 32 → CarryRow) (r : Packed674.Compact.Result) (t
   if Packed674.Columns14.pairsOK tile f then
     let ctx : DotContext := ⟨(eqTable lo.tail).read,fun j => p.getD (j%8192) 0⟩
     if (List.range 150).all (fun l => ctx.page (20*l+19) == m2B (top 3) (tile (5*l+4))) then
-      let tiles := Packed674.Columns14.compactTiles tile
+      let tiles := Packed674.Columns14.rows3 tile
       StrideRank.joint cache top r t lo ctx fun u v =>
-        ((Packed674.Columns14.pairedGather f top tiles u lo.tail ctx).read, (Packed674.Columns14.pairedGather f top tiles v lo.tail ctx).read)
+        ((Packed674.Columns14.groupedGather f top tiles u lo.tail ctx).read, (Packed674.Columns14.groupedGather f top tiles v lo.tail ctx).read)
     else factorWith r t lo ls top vals p
   else fastFactorWith2 r t lo ls top vals p
 
 theorem strideFactor_eq (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ls top : Pages) (vals p : Array FE2) :
     strideFactor (carryRows t).read r t lo ls top vals p = factorWith r t lo ls top vals p := by
-  rw [← fastFactorWith3_eq]
-  simp only [strideFactor,fastFactorWith3,StrideRank.joint_eq]
+  rw [← fastFactorWith4_eq]
+  simp only [strideFactor,fastFactorWith4,StrideRank.joint_eq]
 
 end Packed674.Columns14
