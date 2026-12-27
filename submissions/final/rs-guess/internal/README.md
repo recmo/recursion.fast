@@ -66,3 +66,22 @@ matched all 1,028 queries of the new fixture. The Lean query bound applies
 to arbitrary inputs and oracle functions. The parent binding theorem derives
 the node hash from a sponge relation and the tagged, padded child bytes.
 The proof that the batched opening enforces those premises remains open.
+
+Generate the three private extractor modules with
+`python3 extractor.py BIT_LEAN_DIR CACHE_DIR`. The inputs are the pinned
+bit-packed modules, the output directory is the incremental Lean workspace.
+Compile PrivateVerifier, PrivatePrefix, PrivateChain, PrivatePipeline and
+PrefixRead in that order. Compile the other four proof modules and run
+CheckResources. The generated chain and pipeline specialize the original
+declarations, so import them in place of SharedChain and SharedPipeline.
+
+The kernel checked 466,350 terminal instructions and 1,027,085 total
+program statements, leaving 21,491 below the cap. The machine satisfies
+the existing fuel bound. PrefixRead proves the four statement reads and
+all other prefix word sources. CheckReplay matched all 274 chain queries
+and the polynomial tag on the statement-seeded fixture. CheckInternal
+accepted it and rejected eight mutations, a wrong statement, a wrong key
+and a shortened trace. These tests use Lean's interpreter. They provide no
+compiled badge timing. The resource argument establishes the machine's
+behavior within its fuel bound. Recovering a valid witness from every
+accepting log still requires the semantic extraction proof.
