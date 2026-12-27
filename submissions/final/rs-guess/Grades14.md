@@ -246,7 +246,9 @@ eight-worker timings. The staged recursive assembly remains unchanged.
 ## Call stacks on the archived badge
 
 Run `taskset -c 4 python3 -B submissions/final/rs-guess/badge_sample.py "$loader" "$badge" "$stream"`
-using a local glibc loader. The diagnostic preloads a 1 ms CPU timer
+using a local glibc loader and the cached sampler from `badge_sample.c`.
+The default sampler is `.lake/sample2.so`. Use `--sampler PATH` for an
+existing library elsewhere. The diagnostic preloads a 1 ms CPU timer
 outside the harness. It warms the unwinder before sampling and reads
 the unstripped executable's symbols with nm. Stack sampling can perturb
 timings. Use separate clean processes for acceptance and timing.
@@ -872,3 +874,36 @@ audit also rejected both padding changes and a truncated header.
 The cached Lean axiom check for `SharedEntry.certified` reported only
 `propext`, `Classical.choice` and `Quot.sound`. Full package certification,
 kernel replay and badge timings are still pending for this variant.
+
+### Shared verifier profiles on both core types
+
+The cached compiled shared whole-byte badge (SHA-256
+`b0f5967192fba4d438c965dd3365cf43cbb12748229beb2a8790d6477f9445cc`)
+accepted the 36,733-byte signed fixture once at startup and another
+100 times per CPU. The sampling command above used CPUs 4 and 19
+separately with `--raw`. For each sample the first matching stack frame
+from the inside out determines one phase. Unrecognized frames remain
+in the other bucket. Inlining and continuations limit this attribution.
+
+| Repeated request phase | CPU 4 samples | CPU 19 samples |
+| --- | ---: | ---: |
+| Final projection | 2,891 | 3,810 |
+| Shared front | 2,044 | 2,695 |
+| Opening | 161 | 184 |
+| Header and layout | 61 | 112 |
+| Signature and trace | 26 | 31 |
+| Replay prefix | 9 | 6 |
+| Coefficient recovery | 8 | 13 |
+| Other | 277 | 336 |
+| Total | 5,477 | 7,187 |
+
+Projection and front account for 90.1% and 90.5% respectively on
+CPUs 4 and 19. Within the inclusive stacks, lane contractions appeared
+in 1,321 and 1,767 samples and direct public matrix evaluation in 798
+and 1,098. During startup through the first request the initializer
+appeared in 8,869 of 9,302 and 10,953 of 11,456 samples respectively.
+The phase totals were checked against both raw stack logs.
+
+The earlier uninstrumented CPU 19 median of 70.306 ms needs a 6.306 ms
+reduction just to reach 64 ms. This profile changes no verifier code
+and gives no latency measurement for the bit-packed variant.
