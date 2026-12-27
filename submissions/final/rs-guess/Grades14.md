@@ -314,3 +314,27 @@ Classical.choice and Quot.sound for the grid, shift and twin. To reproduce,
 set LEAN_PATH to the packaged dependencies and pass a fresh output directory.
 This is a local component proof. The scored entry still uses separate
 sumchecks. The extractor and full certificate have not switched schedules.
+
+## Native shared-front trial
+
+`stage_shared.py` installs the shared reductions and codec in a fresh
+copy of the graded terminal source directory. Use `--fixture` for the
+standalone intermediate reader. Its arguments are a signed J file,
+an existing output directory and a 32-byte development key in hex.
+The executable checks the intermediate signature, both stack dot
+products, every shared round, the opening and all recorded oracle answers.
+
+On the archived J file with SHA-256
+`b585715715d8f2b53ab96d8e25bb764759484eca0cdefc680757ea972435e6db`
+and the SHA-256 of `terminal-layout-comparison/0` as the development
+key, the terminal emitted 36,664 bytes and 1,015 queries. Its path
+lengths were 8,371, 6,113 and 4,668 bytes. The fixed payload was
+17,512 bytes, exactly 1,344 below the graded separate front.
+The output SHA-256 was
+`0cdc138337c6dfb6400a103664256f0fd5424bfbd1890be051e430fcd4d0c11f`.
+
+`CheckSharedReader.lean` ran the complete unsigned sequence, including
+public projection, and rejected six byte mutations and a shortened
+trace. Use the graded TrialReader dependency and the shared modules.
+The test terminal is unsigned. This measurement is independent of the
+graded badge above. The scored entry does not dispatch to this reader.
