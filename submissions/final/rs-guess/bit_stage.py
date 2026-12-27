@@ -110,6 +110,15 @@ def resize_lookup(s):
              .replace('lookMchgDynCost l.sortLeaf = 7612', 'lookMchgDynCost l.sortLeaf = 7610'))
 
 
+def unified(s):
+    # The legacy machine also contains 281 dynamic lookups. Its exact
+    # size is recomputed by the existing terminal_size kernel proof.
+    old = 'if Layer.first.payloadSize = 224 then 456461 else 456437'
+    if s.count(old) != 1:
+        raise ValueError('unexpected legacy terminal size expression')
+    return s.replace(old, '455899')
+
+
 def pipeline(s):
     s = s.replace('469844', '469282').replace('1030579', '1030017')
     return resize_lookup(s).replace('then 224 else 240) + (32 - Columns14.Trial.width l i)',
@@ -191,7 +200,7 @@ def stage(base, out):
     subprocess.run(['patch','--batch','--fuzz=0','-p1','-i',str(HERE/'bit_index.patch')],cwd=out,check=True)
     shutil.copyfile(HERE/'BitGrade.lean',out/'BitGrade.lean')
     for name, f in [('PackedBundle0318', resize_lookup), ('PackedBundle0352', resize_lookup),
-                    ('ColumnInputs', resize_lookup), ('SharedChain', resize_lookup),
+                    ('UnifiedCertificate', unified), ('ColumnInputs', resize_lookup), ('SharedChain', resize_lookup),
                     ('TrialReader',reader), ('JointBinding',binding), ('JointPrice',price),
                     ('SharedLate',late), ('SharedPipeline',pipeline), ('SharedReplay',replay),
                     ('SharedHits',hits), ('PackedBundle0303',legacy), ('SharedPath',path_proof)]:
