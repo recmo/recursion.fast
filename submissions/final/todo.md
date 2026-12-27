@@ -214,29 +214,20 @@ This is the maximum gross saving before any added proof costs.
       proving time and verifier latency. Verify extractor compatibility and
       the full Lean knowledge-soundness certificate before adoption.
 
-**Task 46 is in progress.** The [single-digest prototype](rs-guess/internal/README.md)
-checks the hidden accumulator and both child digests inside the final proof.
-Its fixed size fell by 688 bytes. Lean accepted a signed 35,879-byte
-five-step proof and rejected all mutations. Secure replay matched every
-file and all nine signatures. Machine size and fuel checks passed.
-Lean checked header reconstruction, parent hashing, signed child replay,
-the extractor finish stage, all five halvings and the 120-draw front.
-Lean checked the combined projection, all six accumulator groups, the
-16 child-digest limbs and the four statement words. Given a valid opening
-on the recovered stack and the required log conditions, the 120-draw
-argument now proves the private grid checks and parent digest equality.
-Lean also checked the reconstructed header, dispatch query bound, three
-opening traces and tagged coefficient load. The signed fixture passed
-the layout check and matched all 274 extractor queries. On a clean log,
-Lean now derives all twelve challenge pairs and the six opening inputs
-from acceptance. The machine emits the signed witness given the row,
-grid and parent checks. Lean now proves recovery of the private grid and parent
-digest, including the corrected bit-packed root lookup, shifted event
-budget and extraction on oversized logs without a key. The incremental
-PrivateSolution check passed the rendered CertificateR claim with
-only standard Lean axioms. The development proof still needs compiled
-latency measurements and a decision on inclusion before final validation.
-Keep the existing certified candidate available.
+**Task 46 is in progress.** Include the [single-digest terminal proof](rs-guess/internal/README.md)
+in final validation. It checks the entire accumulator and both child
+digests internally and saves 688 fixed bytes. The 974 added multiplication
+rows use 5,844 sparse terms. The witness occupies 247,845 of 249,856
+words. The extractor fits in 1,027,085 statements. The incremental
+CertificateR check passed with only standard Lean axioms, including
+the proof for oversized logs and the bit-packed root lookup.
+
+The 1600/295 five-step fixture used 36,103 proof bytes. The final
+request took 25.398 seconds locally and 29.558 seconds in secure replay.
+The recursive prefix used the fallback implementation. These functional
+timings cannot establish accelerated prover performance. The cache
+has no compatible compiled private verifier. Keep this item open for
+verifier latency and preserve the certified baseline through validation.
 
 ## Execution and acceptance criteria
 
