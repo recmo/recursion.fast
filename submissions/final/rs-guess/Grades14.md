@@ -806,3 +806,31 @@ for functional replay. It cannot measure a source change to that prefix.
 Paired unified comparisons need matching source and an accelerated
 incremental cache for the two-circuit prover. Until then the standalone
 results above are the only full P17 comparisons.
+
+### Private accumulator decision for task 46
+
+Keep the public accumulator. The prototype can change cell placement
+without adding rows, but it does not supply a verifier check linking a
+hidden evaluation to the opening. The private evaluation in
+`bound_claim` is a hypothesis. Neither that theorem nor `same_terms`
+proves a verifier with this check removed. Both targeted Lean checks
+used only `propext`, `Classical.choice` and `Quot.sound`.
+
+On CPU 4 the cached AVX2 and VPCLMULQDQ fixture ran two warm-up pairs
+and 16 alternating pairs on the same witness. The measured region
+includes stack placement and checking all 1,048,576 rows. Matrix
+decoding, static redirection, assignment generation and negative controls
+are outside both intervals. Public and private medians were 7.649 and
+7.645 ms. The median paired private minus public difference was +0.027 ms.
+All 1,988,475 terms remained in the same rows. Occupancy rose by 90 words
+to 245,889. The local interpreted Lean evaluation with access to the
+private words took 24.201 s including decoding and comparison. That
+interpreter timing cannot estimate compiled badge latency.
+
+The shared extractor reads proof words 13 through 102 into prefix words
+15 through 104, as checked by `CheckSharedPrefix.accumulator_reads`.
+On the signed bit fixture the prefix matched the original 720 bytes.
+Deleting them produced a 35,443-byte string and changed the extractor
+input. No end-to-end private proof was produced, so full private proving
+and badge times are unavailable. The retained format has **zero net
+bytes saved** and introduces no extra verifier work or soundness charge.

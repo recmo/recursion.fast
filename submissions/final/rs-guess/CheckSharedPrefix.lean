@@ -6,6 +6,9 @@ open RecursionFast Packed674 Packed674.Wire Packed674.Columns14
 open Lvm Lvm.T Lvm6 Lvm6.CompactB Machine.Chain Columns14.Reader Recover9
 namespace Packed674.Columns14.SharedPrefix
 
+-- Omitting the accumulator would change all these extractor inputs.
+theorem accumulator_reads : (fields.take 105).drop 15 = raw 13 90 := by decide +kernel
+
 def samplesAt (h : Nat) (π : Proof) (v : Array Digest) : Array Sample := Id.run do
   let mut ss : Array Sample := #[]
   for j in [:6] do
@@ -38,6 +41,12 @@ def check (packed : Proof) (tr : Array (ByteArray × Digest)) : IO Unit := do
   unless SharedDense.replayPrefix packed == SharedChain.padded expanded front do
     throw (IO.userError "padded scanner input differs")
   unless tapeBytes == virtualPrefix expanded front do throw (IO.userError "extractor prefix differs")
+  unless tapeBytes.extract 120 840 == packed.extract 104 824 do
+    throw (IO.userError "accumulator differs in extractor prefix")
+  let stripped := packed.extract 0 104 ++ packed.extract 824 packed.size
+  if (tape stripped).extract 120 840 == tapeBytes.extract 120 840 then
+    throw (IO.userError "expected omission to change extractor input")
+  IO.println s!"Removing 720 bytes changes the extractor prefix ({packed.size} to {stripped.size})"
   let mut prev := tr[0]!.2
   let mut v := #[]
   for (q,a) in tr do

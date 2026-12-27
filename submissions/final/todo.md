@@ -214,6 +214,11 @@ This is the maximum gross saving before any added proof costs.
       proving time and verifier latency. Verify extractor compatibility and
       the full Lean knowledge-soundness certificate before adoption.
 
+**Task 46 decision.** Keep the public accumulator. Placement and local
+evaluation were measured. Omitting the claim changes 90 extractor inputs
+and lacks a certified replacement check. No valid private proof exists
+for end-to-end timing. See [the measurements](rs-guess/Grades14.md#private-accumulator-decision-for-task-46).
+
 ## Execution and acceptance criteria
 
 - Follow the repository's `AGENTS.md` and use its Nix development shell.
