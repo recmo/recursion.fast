@@ -981,3 +981,62 @@ Even after factoring, the input scatter alone evaluates 25 × 2501 × 2
 inner products of length 32 before applying the opening point. The
 current verifier can contract opening variables earlier. Keep the
 current verifier for the submission.
+
+### Compiling the symbolic projection to a factored evaluator
+
+The matrix above describes the coefficients of one polynomial. Its
+two address sets need never coexist in memory. The implementation in
+`LoweredProjection.lean` specializes the contraction by hand for the
+14-column layout. It has no dependency on the dense MBP experiment.
+
+* Compile the public routing permutation to operand indices once.
+  Per twist, form the 64 lane/top products, cache repeated page ranges
+  and compute individual remaining page weights on demand.
+* Contract the row coordinates inside the existing endpoint and carry
+  kernels. Keep paired state tiles in their three-term representation.
+  The private link shares the same page lookup with the other terms.
+* For each aligned wire interval, write the page index as 4j+d.
+  The wire kernel splits into a high factor at j and a two-bit factor
+  at d. The routed page splits into a tile coefficient at j and a top
+  weight at d. The four-entry dot product of the low factors is common
+  to every tile, so compute it once per twist. The three long windows
+  have 544, 160 and 68 tiles, down from 2176, 640 and 272 pages. Keep
+  unaligned cells, short points and the transcript remainder exact.
+* Keep the high tables across the four twists. Passing the tables
+  through a separate function matters in native Lean. Sampling showed
+  that an earlier closure rebuilt both tables inside every high lookup.
+  Inspecting the generated C confirmed both calls moved outside the loop.
+
+`collapse` (in the namespace
+`Packed674.Columns14.Internal.Lowered`) proves the aligned-window
+identity. `evaluate_eq` proves equality to `together` on all
+inputs. The timing executable uses `LoweredDispatch` and `LoweredTime`
+in place of `SpeedDispatch` and `TimeDispatch`. The latter two remain
+available for comparison. The check module is excluded from timing.
+
+The CPU 19 development comparison uses the cached release objects
+and identical signed fixture described above. Only the five new
+executable modules were compiled. The new executable has SHA-256
+`435cfd196bc61c7735dce48c5366417275807e2d4e428fa6e13bfe5e850a4216`.
+The nine-check single-process medians were 56.813 ms for the compiled
+contraction and 58.103 ms for the current verifier.
+
+Fresh processes on the same core used one warm-up followed by one
+signed check. Pairs alternated new/current, current/new, new/current.
+
+| Incremental executable | Three signed checks in ms | Median ms | Startup through warm-up in s |
+|---|---|---:|---|
+| Current | 57.163, 56.720, 57.024 | 57.024 | 14.348–14.935 |
+| Compiled contraction | 55.782, 55.457, 56.015 | 55.782 | 14.486–14.947 |
+
+The fourth new process started through warm-up in 15.121 s and rejected
+all nine canaries and mutations (two statements, opening, signature,
+authentication path, truncation, trailing byte, length and oracle answer).
+There is limited local startup margin. These are development results
+only. The clean build, comparator, replay, Gate and official badge are
+pending for this version.
+
+`CheckLowered.lean` proves both `timing_check_eq` for the whole badge
+check and `loweredCertified` for the private submission with only its
+verifier replaced. Both checked incrementally with only propext,
+Classical.choice and Quot.sound. The staged submission remains unchanged.
