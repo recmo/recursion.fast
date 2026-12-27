@@ -1,3 +1,4 @@
+import SpeedTwist
 import SpeedRows
 import SpeedBank
 import SpeedFaces
@@ -47,12 +48,12 @@ def together (r : Packed674.Compact.Result) (extra : Extra) (eq : Equation) : FE
   let ready := fastBuild r.sp r.wire r.μ r.state.weights cols
   let cache := (carryRows ready).read
   BEEP.sumFour (fun k =>
-    let lo := (lowPoint ws).map (twist k)
-    let ls := (eqTable ((ws.take 4).map (twist k))).read
-    let top := (eqTable ((ws.drop 10).map (twist k))).read
-    let vals := eq.poly.map (twist k)
+    let lo := (lowPoint ws).map (FaceTwist.applyTwist k)
+    let ls := (eqTable ((ws.take 4).map (FaceTwist.applyTwist k))).read
+    let top := (eqTable ((ws.drop 10).map (FaceTwist.applyTwist k))).read
+    let vals := eq.poly.map (FaceTwist.applyTwist k)
     let pages := routedProducts routes ls top vals
-    twist ((4-k)%4) (strideFactor cache r ready lo ls top vals pages) +
+    FaceTwist.applyTwist ((4-k)%4) (strideFactor cache r ready lo ls top vals pages) +
       extraPart extra k (chunk lo) pages)
     eq.lambda dualCoordinates.2.2
 
@@ -61,7 +62,7 @@ theorem together_eq (r : Packed674.Compact.Result) (extra : Extra) (eq : Equatio
   have h : part extra eq = fun k => extraPart extra k
       (chunk ((lowPoint eq.alphas.toList).map (twist k)))
       (routedPages eq.alphas.toList eq.poly k) := rfl
-  simp only [together, fastRows_eq, fastBuild_eq, strideFactor_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
+  simp only [together, FaceTwist.applyTwist_eq, fastRows_eq, fastBuild_eq, strideFactor_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
     routedProducts_eq, ← fastRoutes_eq, fastRoutes_def, routeArray]
 
 end Packed674.Columns14.Internal
