@@ -14,7 +14,7 @@ set_option maxRecDepth 7000
 noncomputable section
 
 variable {β : Type} [Finite β] {C : List Ev → Set β}
-variable (Q : Program) (ly : Lay) (z : β → ℕ → FK)
+variable (cols : β → RawColumns)
 variable (hst : Stable C) (hcard : ∀ h, (C h).ncard ≤ 1) (R : β → Prop)
 open Packed674.Columns14.Internal.Algebra
 variable (a : β → List E2) (G : β → List E2 → E2) (y : β → E2)
@@ -53,27 +53,31 @@ def hiddenGateStageSpec (T S : β → States) (r tau rzy rc : List E2) (hr : r.l
     Spec (hiddenGateStage r tau rzy rc)
       (Doomed C fun q => firstValue r rzy rc =
           FPMitm (T q) (topXorRc (S q)) 12 (firstWeight rzy rc) rzy rc r [] ∧
-        0 = gates Q ly z r tau q [] ∧ 0 = eqCubeSumF r 23 (integrand (a q) r (G q) (y q)) [] ∧ R q)
+        0 = rawGates cols r tau q [] ∧ 0 = eqCubeSumF r 23 (integrand (a q) r (G q) (y q)) [] ∧ (∀ x ∈ r, x ≠ 0 ∧ x ≠ 1) ∧ R q)
       (fun p h => ClaimShapeB 12 p.layer ∧ ClaimShapeB 12 p.endpoint ∧
         p.rx.length = xVars ∧ p.abc.length = 3 ∧ p.firstPoint.length = 23 ∧
         (∀ x ∈ r, x ≠ 0 ∧ x ≠ 1) ∧
         Doomed C (fun q => ClaimTrueB (T q) 12 p.layer ∧ ClaimTrueB (S q) 12 p.endpoint ∧
-          p.abc = vals3 Q ly (z q) p.rx ∧
+          p.abc = rawValues (cols q) p.rx ∧
           p.partialValue = integrand (a q) r (G q) (y q) p.firstPoint ∧ R q) h) εS 0 0 := by
   let w := firstWeight rzy rc
   let U := fun q => topXorRc (S q)
   unfold hiddenGateStage
-  refine ((tripleTopSpec Q ly z r tau a G y hG (keepStable hst R) (keepBound hcard R)
-      T U w rzy rc hr ht hy (firstValue r rzy rc)).mono
-    (fun _ hd q hq h => hd q hq.1 ⟨h.1.1,h.1.2,h.2,hq.2⟩)
-    (fun _ _ hp => hp) le_rfl le_rfl le_rfl).bind' fun mix => ?_
-  let b := mix.2
   by_cases nz : ∀ x ∈ r, x ≠ 0 ∧ x ≠ 1
   swap
-  · refine (Spec.require (Post := fun _ _ => False) (fun _ _ h => nz h)).bind' fun _ => Spec.dead
+  · refine ((tripleTopSpec cols r tau a G y hG
+      (keepStable hst (fun _ => False)) (keepBound hcard (fun _ => False))
+      T U w rzy rc hr ht hy (firstValue r rzy rc)).mono
+      (fun _ _ _ hq => hq.2.elim) (fun _ _ hp => hp) le_rfl le_rfl le_rfl).bind' fun _ => ?_
+    refine (Spec.require (Post := fun _ _ => False) (fun _ _ h => nz h)).bind' fun _ => Spec.dead
+  refine ((tripleTopSpec cols r tau a G y hG (keepStable hst R) (keepBound hcard R)
+      T U w rzy rc hr ht hy (firstValue r rzy rc)).mono
+    (fun _ hd q hq h => hd q hq.1 ⟨h.1.1,h.1.2,h.2,nz,hq.2⟩)
+    (fun _ _ hp => hp) le_rfl le_rfl le_rfl).bind' fun mix => ?_
+  let b := mix.2
   refine (Spec.require (Post := fun _ h => b.2.1.length = r.length ∧ b.2.2.1.length = 5 ∧
     Doomed (keep C R) (fun q => b.2.2.2 = FXMitm (T q) (U q) 12 w rzy rc b.2.1 b.2.2.1 +
-      b.1 * suffix (gates Q ly z r tau) tau b.2.1 q b.2.2.1 + mix.1 *
+      b.1 * suffix (rawGates cols r tau) tau b.2.1 q b.2.2.1 + mix.1 *
         tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (b.2.1++t)) b.2.2.1) h)
     (fun _ hp _ => hp)).bind' fun _ => ?_
   by_cases hx : b.2.1.length = 15
@@ -81,13 +85,13 @@ def hiddenGateStageSpec (T S : β → States) (r tau rzy rc : List E2) (hr : r.l
     · let x := b.2.1
       let u := b.2.2.1
       let A := fun q => b.2.2.2 = FXMitm (T q) (U q) 12 w rzy rc x u +
-        b.1 * suffix (gates Q ly z r tau) tau x q u + mix.1 * tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (x++t)) u
+        b.1 * suffix (rawGates cols r tau) tau x q u + mix.1 * tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (x++t)) u
       refine (Spec.require (Post := fun _ h => Doomed (keep C R) A h)
         (fun _ hp _ => hp.2.2)).bind' fun _ => ?_
       refine (e2ReadsSpec (T := 0) (keepStable hst R) A zero_le 2).bind' fun abc => ?_
       dsimp only
       by_cases ha : abc.length = 3
-      · let B := fun q => abc = vals3 Q ly (z q) (x++u) ∧ R q
+      · let B := fun q => abc = rawValues (cols q) (x++u) ∧ R q
         let rem := b.2.2.2 + b.1 * (eqPtPoly tau u * zfinE abc)
         refine ((sumcheckGSpec (T := 0) hst hcard B
           (plainCombine (FXMitm_plainFamily T U 12 w rzy rc x)
@@ -97,7 +101,7 @@ def hiddenGateStageSpec (T S : β → States) (r tau rzy rc : List E2) (hr : r.l
         · intro _ hp q hq good
           apply hp.2 q ⟨hq,good.2.2⟩
           unfold A
-          rw [gate_finish Q ly z r tau hr ht q x u hx hu,← good.2.1]
+          rw [rawFinish cols r tau hr ht q x u hx hu,← good.2.1]
           rw [add_right_comm]
           exact cancelTail _ _ _ good.1
         · by_cases hv : (u++v.1).length = 8
@@ -106,7 +110,7 @@ def hiddenGateStageSpec (T S : β → States) (r tau rzy rc : List E2) (hr : r.l
             refine ((e2ReadSpec (T := 0) (keepStable hst B) A' zero_le).mono
               (fun _ hp q hq good => hp.2 q hq.1 ⟨good,hq.2⟩)
               (fun _ _ hh => hh) le_rfl le_rfl le_rfl).bind' fun first => ?_
-            let D := fun q => abc = vals3 Q ly (z q) (x++u) ∧
+            let D := fun q => abc = rawValues (cols q) (x++u) ∧
               first = integrand (a q) r (G q) (y q) (x++u++v.1) ∧ R q
             refine ((sumcheckGSpec (T := 0) hst hcard D
               (FXMitm_plainFamily T U 12 w rzy rc x) (count := 5) (by decide)

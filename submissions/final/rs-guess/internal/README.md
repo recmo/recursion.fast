@@ -179,3 +179,8 @@ HiddenJoined then relates all executable rounds to their composed verifier
 program. It checks that Link contains the first 23 challenges followed by
 the 21 wire challenges, the original weights of both stages, the final
 value and the six groups. It retains the same matrix hypothesis.
+
+Compile HiddenRows before TripleInstances. Its three arbitrary column
+tables allow additional multiplication rows beyond the original program.
+The stage specifications use the nonzero guards to exclude degenerate
+scales when passing their starting claims to the caller.

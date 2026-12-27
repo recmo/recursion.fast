@@ -55,7 +55,7 @@ def hiddenMatrixStageSpec (T : β → States) (t : HiddenGateOut) (g : E2)
       (Doomed C fun q => ClaimTrueB (afterRoundB (T q) 2) 12 t.layer ∧
         wireScale t.layer.point * wBatchE g t.abc =
           eqCubeSumF t.layer.point yVars (wireTerm es g t.rx t.layer.point (z q)) [] ∧
-        t.partialValue = G q (a q) + y q ∧ R q)
+        t.partialValue = G q (a q) + y q ∧ wireScale t.layer.point ≠ 0 ∧ R q)
       (fun p h => ClaimShapeB 12 p.layer ∧ p.ry.length = yVars ∧ p.groups.length = 6 ∧
         Doomed C (fun q => ClaimTrueB (T q) 12 p.layer ∧
           p.full = mleYE p.ry (embed (z q)) ∧
@@ -71,7 +71,7 @@ def hiddenMatrixStageSpec (T : β → States) (t : HiddenGateOut) (g : E2)
       T c.weights hc g t.rx init (s * wBatchE g t.abc) (s*t.partialValue)).mono
       ?_ (fun _ _ hp => hp) le_rfl le_rfl le_rfl).bind' fun mix => ?_
     · intro _ hd q hq h
-      refine hd q hq.1 ⟨claimTrueB_of_iota (T q) 2 12 (by decide) c hc h.1.1,h.1.2,?_,hq.2⟩
+      refine hd q hq.1 ⟨claimTrueB_of_iota (T q) 2 12 (by decide) c hc h.1.1,h.1.2,?_,hn,hq.2⟩
       have e := start_value (a q) c.point (G q) (hG q) (y q) (by rw [hc,ha]; decide)
       rw [ha] at e
       exact mul_left_cancel₀ hn (h.2.trans e)

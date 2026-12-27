@@ -1,3 +1,4 @@
+import HiddenRows
 -- Adapted from zkfriendly, recursion.fast PR 1183 at ad8a6853 (Apache-2.0).
 -- Compact experiment using substituted columns and the original witness point.
 import TripleBlock
@@ -15,7 +16,7 @@ set_option maxHeartbeats 850000
 noncomputable section
 
 variable {β : Type}
-variable (Q : Program) (ly : Lay) (z : β → ℕ → FK) (r tau : List E2)
+variable (cols : β → RawColumns) (r tau : List E2)
 
 open Packed674.Columns14.Internal.Algebra
 open Packed674.Compact.Matrix Lvm6.PhB
@@ -31,18 +32,18 @@ def tripleTopSpec (T S : β → States) (w rzy rc : List E2) (hr : r.length = 15
     (ht : tau.length = 5) (hy : rzy.length = 9) (init : E2) :
     Spec (triple r 3 3 4 5 init 0 0)
       (Doomed C fun q => (init = FPMitm (T q) (S q) 12 w rzy rc r [] ∧
-        0 = gates Q ly z r tau q []) ∧ 0 = eqCubeSumF r 23 (integrand (a q) r (G q) (y q)) [])
+        0 = rawGates cols r tau q []) ∧ 0 = eqCubeSumF r 23 (integrand (a q) r (G q) (y q)) [])
       (fun (out : E2 × BlockOut) h => let b := out.2; b.2.1.length = r.length ∧ b.2.2.1.length = 5 ∧
         Doomed C (fun q => b.2.2.2 = FXMitm (T q) (S q) 12 w rzy rc b.2.1 b.2.2.1 +
-          b.1 * suffix (gates Q ly z r tau) tau b.2.1 q b.2.2.1 + out.1 *
+          b.1 * suffix (rawGates cols r tau) tau b.2.1 q b.2.2.1 + out.1 *
           tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (b.2.1++t)) b.2.2.1) h) εS 0 0 := by
-  have hf := gate_family Q ly z r tau hr ht
+  have hf := rawFamily cols r tau hr ht
   refine tripleSpec hst hcard init 0 0 (FPMitm_eqFamily T S 12 w rzy rc r hr)
     (takePrefix hf)
     (prefix_family a r G y hG 23 (by omega))
     (t := fun x q => tCubeSumF 8 (fun t => integrand (a q) r (G q) (y q) (x++t)))
     (l := fun x q => FXMitm (T q) (S q) 12 w rzy rc x)
-    (j := suffix (gates Q ly z r tau) tau)
+    (j := suffix (rawGates cols r tau) tau)
     (fun x _ => restrictPlain (FXMitm_plainFamily T S 12 w rzy rc x) le_rfl (by decide))
     (fun x hx => restrictPlain (ordinarySuffix hf hx) (by decide) (by omega))
     (fun x _ => restrictPlain (suffix_family a r G y hG x 8) le_rfl (by decide))
