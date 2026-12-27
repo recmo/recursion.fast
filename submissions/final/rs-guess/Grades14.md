@@ -165,3 +165,21 @@ log. All 544 archived files matched their manifest. The prover linked to
 The proof retains the 487,841 bound on terminal IR size, the 1,048,576
 program limit, the 16,384 query limit, fuel 2^48 + 8192 t and per-query
 error 2^-128 at logCap 2^120. The run did not measure a Yukon score.
+
+## Repricing the selected paths
+
+Run `python3 -B submissions/final/rs-guess/audit_paths.py proof-5.bin`
+with `--graded` for the new variant. The script walks the signed query
+trace, checks parent order, child projections and tags, then compares
+every missing sibling with the proof including the 600 bytes stored in
+nonce slots and spare row space. Five mutations spread across the main
+path and spill area all failed the byte comparison.
+
+| Signed fixture | Siblings L0/L1/L2 | Conservative bytes | Graded bytes | Same-path reduction |
+| --- | --- | ---: | ---: | ---: |
+| Archived | 278 / 205 / 155 | 19,598 | 19,216 | 382 |
+| Local graded | 286 / 207 / 159 | 20,030 | 19,650 | 380 |
+
+Both have 18,856 other bytes. The local graded proof was 38,506 bytes,
+52 more than the archived 38,454 bytes. Repricing holds the paths fixed,
+while a new oracle and new header tags change the actual paths.

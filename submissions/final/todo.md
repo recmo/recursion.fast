@@ -25,6 +25,7 @@ items refer to the specific result named on each line.
 - [x] Check shared-front layout, nonce sizes and replay spans with five halvings (`fcca05d`).
 - [ ] Integrate shared gate and wire reductions, matrix transformation and full certificate.
 - [x] Recompute whole-byte boundaries and retrain the selector for 15/12/9.
+- [x] Match the complete serialized sibling stream against both signed traces and reprice identical paths.
 - [x] Check the graded Lean build, comparator and default kernel replay.
 - [x] Pass Gate and compile the graded badge with the original error and resource bounds (`d2e2932`).
 - [ ] Verify signed replay, compiled acceptance, latency and mutations on the graded candidate.
