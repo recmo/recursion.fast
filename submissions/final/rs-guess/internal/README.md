@@ -757,3 +757,22 @@ builds 8,192 routed entries in each of four passes, separately from
 cachedProject. These counts locate a source of repeated work. They
 do not establish the speedup from sharing it. Replaying the classifier
 on the two previous whole-byte profiles preserved both phase tables.
+
+### Standalone verification of the signed final file
+
+With the cached development executable and the five-step stream,
+run this from the Nix shell. Set LOADER to the dynamic loader for
+the cached binary, DRIVER to the timing executable and STREAM to the
+fixture directory. The last 32 bytes of statements give the single
+public digest. No previous proof, accumulator file or oracle key is
+passed to the verifier.
+
+```sh
+stmt=$(tail -c 32 "$STREAM/statements" | od -An -v -tx1 | tr -d ' \n')
+LEAN_NUM_THREADS=1 taskset -c 4 "$LOADER" "$DRIVER" \
+    "$(cat "$STREAM/vk.hex")" "$stmt" "$STREAM/proof-5.bin"
+```
+
+A separate run on the file and driver identified above returned
+`accept 107022996` (107.023 ms). This one-shot check is separate from
+the warmed three-run medians.

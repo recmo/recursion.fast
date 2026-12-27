@@ -803,6 +803,16 @@ contains the opening and front dependencies only. The recursive setup
 expects separate pure and leaf circuits. Using the release circuit in
 the standalone P17 binary stopped at the region check before ready.
 
+The complete GitHub trees of the pinned submissions confirm the
+source mismatch. [#674 at ce3abc6](https://github.com/Layr-Labs/recursion.fast/tree/ce3abc6515a8e818858b22dbd99c5a7c0316f843/submissions/final)
+has only one Rust file, tools/placement/support.rs. The verifier
+fixtures use its archived recursive assembly. The stream implementations
+in [#1180](https://github.com/Layr-Labs/recursion.fast/blob/67c12419d708a15c5edf19133045d5d5c5612ca6/submissions/final/prover/prover/src/stream.rs#L410)
+and [#1184](https://github.com/Layr-Labs/recursion.fast/blob/12607bf6e4084a4a923ff019cbc283637ad4081f/submissions/final/prover/prover/src/stream.rs)
+call prove6::prove_leaf and prove6::prove6 respectively. The cached
+stream sources matched the upstream Git blob IDs. Neither submission
+contains a prove_inner4 source path.
+
 Reusing the six assembly files preserves the released recursive prefix
 for functional replay. It cannot measure a source change to that prefix.
 Paired unified comparisons need matching source and an accelerated
