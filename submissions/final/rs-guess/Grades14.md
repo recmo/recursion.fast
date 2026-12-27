@@ -545,3 +545,20 @@ to all three extracted rows and the authenticated 101-value tagged query.
 The final theorem reports only propext, Classical.choice and Quot.sound.
 The development check uses packaged dependencies on LEAN_PATH. Evaluation
 of a standalone submission still requires the separate harness checks.
+
+### Shared package
+
+Use the graded build and packaging commands above with
+`TERMINAL_DRAWS=15-12-9-shared`. The stage applies the same whole-byte
+stopping policy followed by the shared front. Subtracting 1,344 bytes
+from both the fixed cost and target leaves the continuation decision
+unchanged. The native terminal source tree matched the signed development
+run exactly. The assembler emitted the AVX-512 variant with the shared
+wire marker. The packaging script selects the corresponding Lean reader
+and theorem and excludes the superseded machine modules.
+
+The local archive SHA-256 is
+`289d39e4ae9753caa967545bd761ab29e9605882233b1ed74a984f4ec6818133`.
+All 560 manifest entries passed and the source rule reported zero
+findings in 552 Lean sources. All generated shared modules matched the
+development checks after removal of the axiom reporting commands.
