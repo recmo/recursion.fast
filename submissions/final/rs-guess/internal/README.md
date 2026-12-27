@@ -105,6 +105,8 @@ PrivateRounds
 ParentBits
 ParentPayload
 ParentTower
+PrivateFront
+PrivateCapture
 CheckResources
 ```
 
@@ -316,3 +318,11 @@ row 2501. ParentTower expresses the latter as 32 Frobenius terms on
 the 16 physical limbs of those digests. The proof uses the low-subfield
 invariant of the extracted stack. It covers the full input row and
 the unused capacity bits.
+
+PrivateFront composes the shared reductions, the two mixing draws,
+the five Frobenius halvings and the final scale. Its postcondition is
+the single remaining opening equation on the recovered stack, with the
+shape bounds needed to interpret it. PrivateCapture proves that the
+executable capture replays this program and returns its particular
+compact result and extra terms. Proving that the actual projected
+opening enforces that equation is a separate obligation.
