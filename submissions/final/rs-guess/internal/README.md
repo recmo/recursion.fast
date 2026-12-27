@@ -126,6 +126,12 @@ PrivateSegments
 PrivateAlignment
 PrivateOpening
 PrivateOpened
+PrivateTrace
+PrivateUnpack
+PrivateSeed
+PrivateAcceptance
+PrivateAccepted
+PrivateLoad
 CheckResources
 ```
 
@@ -422,3 +428,13 @@ result in the 120-draw flow theorem. Given an opening on the recovered
 stack, the verifier guards, a clean log and the required fixed sample
 tests, it proves the private grid predicate and the parent digest equality.
 The global proof must still derive those log and opening hypotheses.
+
+PrivateUnpack identifies the extractor tag in the short proof with the
+token in the restored proof. PrivateSeed recovers the first two logged
+queries and establishes the chain anchor. PrivateAcceptance and
+PrivateAccepted connect a successful verifier run to the front guards,
+the captured claim, its projection equation and the three opening traces.
+PrivateLoad derives the three draw receipts and, on a clean log, the
+tagged polynomial load including all 101 coefficients. The remaining
+soundness argument must recover the committed rows from these traces,
+prove the required sample tests and connect them to the extractor output.

@@ -311,24 +311,36 @@ def trialOpening14 (token : ByteArray) (base : Nat) (target : FE2) (initial : Di
   trialLast token base lambda b
 
 open Lvm.T Lvm6 Lvm6.V Lvm6.CompactB Lvm6.Subfield32.Fast
-def afterSeed (stmt : Digest) (token front : ByteArray) (c : Packed674.Wire.Cursor)
+open Lvm6.V
+def headerView (front : Proof) :=
+  hdrView P17B (Lvm6.Subfield32.Fast.hdrBytesB (front.extract 0 120 ++ ByteArray.mk (Array.replicate 720 0)))
+
+def afterWith (active : Bool) (cap : VF (Packed674.Compact.Result × Extra))
+    (targetOf : Packed674.Compact.Result → Extra → FE2)
+    (check : Packed674.Compact.Result → Extra → Equation → Bool)
+    (token front : ByteArray) (c : Packed674.Wire.Cursor)
     (initial : Digest × Array Sample) : OProg Bool :=
   let ns : NS := ⟨120,c.pending,c.st,[],[],[],0⟩
   driveN front [] schedule ns fun last =>
     if last.off != front.size || !last.buf.isEmpty then .ret false else
-    let hdr := front.extract 0 120 ++ ByteArray.mk (Array.replicate 720 0)
-    let x := hdrView P17B (Lvm6.Subfield32.Fast.hdrBytesB hdr)
-    match (VF.guard (Unified.Terminal.liveOk && checkedData.1 && V.flagB) (capture stmt)) front last.acc.reverse with
+    match (VF.guard active cap) front last.acc.reverse with
     | some ((r,ext),[]) =>
-      let target := (r.outputs x).1 + ext.target
+      let target := targetOf r ext
       let cursor := { c with st := last.st, pending := last.buf }
       ((trialOpening14 token packedSize target initial).run.run cursor).bind fun result =>
         match result.1 with
-        | some eq => .ret (r.sp.1.point.length == 15 && r.sp.2.point.length == 15 &&
-            eq.alphas.size == 12 && decide (97 ≤ eq.poly.size) &&
-            cachedProject r eq + project ext eq == eq.required)
+        | some eq => .ret (check r ext eq)
         | none => .ret false
     | _ => .ret false
+
+def afterSeed (stmt : Digest) (token front : ByteArray) (c : Packed674.Wire.Cursor)
+    (initial : Digest × Array Sample) : OProg Bool :=
+  afterWith (Unified.Terminal.liveOk && checkedData.1 && V.flagB) (capture stmt)
+    (fun r e => (r.outputs (headerView front)).1 + e.target)
+    (fun r e eq => r.sp.1.point.length == 15 && r.sp.2.point.length == 15 &&
+       eq.alphas.size == 12 && decide (97 ≤ eq.poly.size) &&
+       cachedProject r eq + project e eq == eq.required)
+    token front c initial
 
 def trialVerifyWith (token : ByteArray) (vk stmt : Digest) (pi : ByteArray) : OProg Bool :=
   if pi.size < 17296 then .ret false else

@@ -40,6 +40,7 @@ import PrivateEndpoint
 import PrivateMasks
 import PrivateGroup
 import PrivateOpened
+import PrivateLoad
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -171,3 +172,15 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.group_equations
 #print axioms Packed674.Shared.PrivateGrid.final_opening
 #print axioms Packed674.BEEP.Grid.privateOpened
+#print axioms Packed674.Columns14.Internal.expand_size
+#print axioms Packed674.Columns14.Internal.simple_schedule
+#print axioms Packed674.Columns14.Internal.opening_trace
+#print axioms Packed674.Columns14.Internal.physical_tag
+#print axioms Packed674.Columns14.Internal.unpacked
+#print axioms Packed674.Columns14.Internal.seed_version
+#print axioms Packed674.Columns14.Internal.start_ok
+#print axioms Packed674.Columns14.Internal.after_seed
+#print axioms Packed674.Columns14.Internal.accepted_opening
+#print axioms Packed674.Columns14.Internal.accepted_source
+#print axioms Packed674.Columns14.Internal.accepted_load
+#print axioms Packed674.Columns14.Internal.accepted_draws
