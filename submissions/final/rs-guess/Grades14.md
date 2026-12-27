@@ -469,3 +469,18 @@ overlaps the leaf signature with setup. The extra Shape B stack and
 typed buffers prepared by #1180 would be consumed by `prove_b`.
 The unified compact terminal does not call that routine. Preparing
 those extra buffers there would allocate memory without a consumer.
+
+## Conditional extraction and guard checks
+
+`shared_accept.py` specializes the opening and draw proofs to either
+reader. On logs outside `FullBad`, acceptance implies that the tagged
+load recovers all 101 polynomial entries and preserves memory outside
+the destination. This connects nine-coefficient recovery to the actual
+machine load. The experimental dispatch leaves nonterminal tags alone,
+checks the window, all root slices, early high blocks, key and padded
+prefix, and has the same 16,384-query bound on every oracle function.
+
+The guarded dispatch accepted the signed whole-byte proof and the
+unsigned 1841/54 bit fixture in Lean. It rejected changes to the key
+and truncation to 19,637 bytes for each. The tests use the Lean runner.
+The full good-log argument and compiled badge still require integration.

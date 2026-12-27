@@ -34,6 +34,7 @@ import BitWire
 LEAN
 "${lean_cmd[@]}" -j1 Audit.lean
 reader=CheckSharedReader
+variant=()
 if [[ ${1:-} == --bits ]]; then
     shift
     cp "$src/BitPaths.lean" .
@@ -42,14 +43,18 @@ if [[ ${1:-} == --bits ]]; then
         "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
     done
     reader=CheckBits
+    variant=(--bits)
     sed -e '1a import BitReader' -e 's/SharedReader.verify/BitReader.verify/g' \
         "$src/CheckSharedReader.lean" >CheckBits.lean
 else
     cp "$src/CheckSharedReader.lean" .
 fi
+python3 -B "$src/shared_accept.py" SharedAcceptance.lean "${variant[@]}"
+"${lean_cmd[@]}" -j1 -s131072 SharedAcceptance.lean -o SharedAcceptance.olean
 if (( $# )); then
+    cp "$src/CheckSharedDispatch.lean" .
     cp "$src/CheckSharedPrefix.lean" .
-    for m in CheckSharedPrefix "$reader"; do
+    for m in CheckSharedPrefix CheckSharedDispatch "$reader"; do
         "${lean_cmd[@]}" -j1 -s131072 --run "$m.lean" "$@"
     done
 fi
