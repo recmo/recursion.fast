@@ -30,6 +30,7 @@ import PrivateBatch
 import PrivateRounds
 import PrivateCapture
 import PrivateFlow
+import ExtraPages
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -114,3 +115,6 @@ open Packed674.Columns14
 #print axioms Packed674.BEEP.Grid.privateAligned
 #print axioms Packed674.BEEP.Grid.privateReplay
 #print axioms Packed674.BEEP.Grid.privateFinish
+#print axioms Packed674.Columns14.Internal.Extra.mle
+#print axioms Packed674.Columns14.Internal.Extra.on_stack
+#print axioms Packed674.Columns14.Internal.Extra.project_eq

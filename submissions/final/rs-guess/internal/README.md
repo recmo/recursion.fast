@@ -107,7 +107,8 @@ ParentPayload
 ParentTower
 PrivateFront
 PrivateCapture
-PrivateFlow
+ExtraLinear PrivateFlow
+ExtraPages
 CheckResources
 ```
 
@@ -333,3 +334,13 @@ initial cursor offset. Given the fixed log tests, a clean log and the
 projected opening implication, privateFinish recovers both the grid
 predicate and the statement equality. Registering those tests in the
 global query accounting remains open.
+
+ExtraLinear represents the extra word pairs and raw limbs as a linear
+functional on the 21-bit stack. Its multilinear claim has exactly the
+defect of that functional on the stack restricted to the cube. ExtraPages
+proves that the executable projection of these terms equals the 14-column
+projection of this claim for 12 challenges and at least 97 coefficients.
+Reads outside the cube vanish because each routed array has 8192 pages.
+The remaining opening argument must combine this claim with the compact
+claim and identify the generated coefficients with the front's final
+equation.
