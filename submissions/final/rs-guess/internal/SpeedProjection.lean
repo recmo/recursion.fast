@@ -44,13 +44,14 @@ def together (r : Packed674.Compact.Result) (extra : Extra) (eq : Equation) : FE
   let ws := eq.alphas.toList
   let cols := lookupBank (materializeBank r.sp)
   let ready := fastBuild r.sp r.wire r.μ r.state.weights cols
+  let cache := (carryRows ready).read
   BEEP.sumFour (fun k =>
     let lo := (lowPoint ws).map (twist k)
     let ls := (eqTable ((ws.take 4).map (twist k))).read
     let top := (eqTable ((ws.drop 10).map (twist k))).read
     let vals := eq.poly.map (twist k)
     let pages := routedProducts routes ls top vals
-    twist ((4-k)%4) (strideFactor r ready lo ls top vals pages) +
+    twist ((4-k)%4) (strideFactor cache r ready lo ls top vals pages) +
       extraPart extra k (chunk lo) pages)
     eq.lambda dualCoordinates.2.2
 
