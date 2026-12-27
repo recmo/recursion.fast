@@ -99,4 +99,6 @@ if __name__ == '__main__':
     text = generate(deps)
     if '--bits' in sys.argv[3:]:
         text = bit_variant(text, deps)
+    else:
+        text = text.replace('import JointLate', 'import SharedLate')
     Path(sys.argv[2]).write_text(text)

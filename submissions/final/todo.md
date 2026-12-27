@@ -39,6 +39,7 @@ items refer to the specific result named on each line.
 - [x] Prove both shared histories and log-linked rows, including the scanner writes for all twelve challenge pairs.
 - [x] Prove graded shared extractor execution across all layers and kernel-check the full 1,030,579-statement program.
 - [x] Prove shared completeness and machine computation, conditional certification from recovered rows, and shifted assignment bounds.
+- [x] Rebase draw charges and late root lookups, recheck the mask law and recover the shared front and first weight from history.
 - [ ] Integrate shared gate and wire reductions, matrix transformation and full certificate.
 - [x] Recompute whole-byte boundaries and retrain the selector for 15/12/9.
 - [x] Match the complete serialized sibling stream against both signed traces and reprice identical paths.

@@ -55,6 +55,12 @@ PYTHONPATH="$src${PYTHONPATH:+:$PYTHONPATH}" python3 -B -c \
     'from pathlib import Path; import joint_cert; joint_cert.adaptive(Path("templates"))'
 python3 -B "$src/shared_history.py" templates SharedHistory.lean
 python3 -B "$src/shared_replay.py" templates SharedReplay.lean "${variant[@]}"
+if (( ! ${#variant[@]} )); then
+    python3 -B "$src/shared_draw.py" templates .
+    for m in Shared{Late,Domain,Scan,Mask,Law,Plans}; do
+        "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
+    done
+fi
 for m in SharedHistory SharedReplay; do
     "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
 done
@@ -63,8 +69,9 @@ if (( ! ${#variant[@]} )); then
     cp "$src/SharedHeader.lean" .
     python3 -B "$src/shared_entry.py" templates .
     python3 -B "$src/shared_policy.py" templates .
+    python3 -B "$src/shared_trail.py" templates .
     for m in Shared{Pipeline,Path,Layer,Carry,Run,Header,Unified,Submission,Finish} \
-             Shared{Hidden,Pulls,Seed,Fold,Routes,Policy,Exceptions}; do
+             Shared{Hidden,Pulls,Seed,Fold,Routes,Policy,Exceptions,Trail,FrontData}; do
         "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
     done
 fi

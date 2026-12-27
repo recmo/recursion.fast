@@ -6,6 +6,7 @@ import sys
 def generate(deps):
     text = (deps / 'JointPipeline.lean').read_text()
     text = text.replace('import JointMachine', 'import SharedChain')
+    text = text.replace('import JointScan', 'import SharedScan')
     text = text.replace('JointChain.stage', 'SharedChain.stage')
     for old,new in [('471234','469844'), ('1031969','1030579')]:
         if text.count(old) != 1:
@@ -25,6 +26,7 @@ def stage(deps, out):
                    + src[src.index('theorem trial_node_range'):])
         for dep in ('Pipeline','Path','Layer','Carry'):
             src = src.replace('import Joint' + dep, 'import Shared' + dep)
+        src = src.replace('from JointScan', 'from SharedScan')
         src = src.replace('JointChain', 'SharedChain').replace('JointPrefix','SharedDense')
         (out / f'Shared{module}.lean').write_text(src)
 

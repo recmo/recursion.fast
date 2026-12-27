@@ -524,3 +524,13 @@ rows. The assignment proofs use seed indices 2/167/219, mixing indices
 149/201/253 and fold indices 150/202/254. Lean also checked hidden counts,
 joint seed and fold prices, assignment, and the graded exception bound.
 Only propext, Classical.choice and Quot.sound appeared in the axiom reports.
+
+### Draw and front history
+
+The shared whole-byte generator specializes the draw planner to 198/250/272
+and the late root lookup to 2/167/219. The final draw follows the 271
+replayed entries and the tagged polynomial query. Lean checked the updated
+ledger and mask law, scanner and assignment chain through
+`SharedChain.first_weight`. That proof recovers the first weight from the
+shared front using the seed buffer and the query at index 149. All reported
+dependencies stayed within the three standard axioms.

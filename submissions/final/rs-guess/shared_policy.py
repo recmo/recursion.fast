@@ -11,6 +11,7 @@ def stage(deps, out):
         src = (deps / f'Joint{name}.lean').read_text()
         for dep in ('Finish', *MODULES):
             src = src.replace('import Joint' + dep, 'import Shared' + dep)
+        src = src.replace('from JointDomain', 'from SharedDomain')
         if name == 'Fold':
             # SharedReplay already needs the observed prices.
             src = src[:src.index('def priceAt')] + src[src.index('variable {k : Fin 3}'):]

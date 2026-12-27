@@ -7,6 +7,7 @@ def stage(deps, out):
     for name in ('Unified', 'Entry', 'Finish'):
         src = (deps / f'Joint{name}.lean').read_text()
         if name == 'Unified':
+            src = src.replace('import JointPlans', 'import SharedPlans')
             src = src.replace('import JointPipeline', 'import SharedPipeline\nimport SharedAcceptance')
             src = (src[:src.index('  unfold Trial.verify')] +
                    '  exact SharedReader.query_bound vk H c π\n\n' +
