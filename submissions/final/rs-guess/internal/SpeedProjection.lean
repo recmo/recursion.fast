@@ -1,7 +1,7 @@
 import SpeedBank
 import SpeedFaces
 import PrivateVerifier
-import SpeedLanes2
+import SpeedLanes3
 
 namespace Packed674.Columns14.Internal
 open RecursionFast Lvm Lvm.E2V Lvm6 Lvm6.V Lvm6.Tower32 Lvm6.Subfield32.Fast
@@ -50,7 +50,7 @@ def together (r : Packed674.Compact.Result) (extra : Extra) (eq : Equation) : FE
     let top := (eqTable ((ws.drop 10).map (twist k))).read
     let vals := eq.poly.map (twist k)
     let pages := routedProducts routes ls top vals
-    twist ((4-k)%4) (fastFactorWith2 r ready lo ls top vals pages) +
+    twist ((4-k)%4) (fastFactorWith3 r ready lo ls top vals pages) +
       extraPart extra k (chunk lo) pages)
     eq.lambda dualCoordinates.2.2
 
@@ -59,7 +59,7 @@ theorem together_eq (r : Packed674.Compact.Result) (extra : Extra) (eq : Equatio
   have h : part extra eq = fun k => extraPart extra k
       (chunk ((lowPoint eq.alphas.toList).map (twist k)))
       (routedPages eq.alphas.toList eq.poly k) := rfl
-  simp only [together, fastBuild_eq, fastFactorWith2_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
+  simp only [together, fastBuild_eq, fastFactorWith3_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
     routedProducts_eq, ← fastRoutes_eq, fastRoutes_def, routeArray]
 
 end Packed674.Columns14.Internal
