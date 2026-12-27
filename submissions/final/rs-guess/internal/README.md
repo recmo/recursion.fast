@@ -1,0 +1,56 @@
+# Single-digest terminal proof
+
+This development variant changes the native terminal prover and Lean verifier.
+The certified baseline is still packaged separately. The verifier takes the
+contract statement and verification key, a final proof and oracle answers.
+There is no child proof or accumulator argument. The contract still requires
+the signature on the final trace.
+
+## Where the public inputs went
+
+The terminal matrix redirects 90 limbs of the outgoing claim and eight
+words of the two child inputs to private stack words. The 44 field coordinates
+are split into groups of 8, 8, 7, 7, 7 and 7. The six groups need 974
+additional subset products. Each has one multiplication row, giving
+5,844 new sparse terms. The witness occupies 247,845 of 249,856 live words.
+Keccak row 2501 absorbs the node tag and the outputs of rows 2499 and 2500.
+Its four output words enter the batched opening against the supplied digest.
+The verification key enters through the existing public matrix inputs.
+
+The extra sumcheck reduces the hidden claim to an evaluation of the two
+public circuits at transcript challenges. It shares 23 rounds with the first
+Keccak layer and 21 with the second. For each weighted coordinate the
+equality factor is b(1+t)+(b+t)a and the zero factor is b(1+t).
+Ordinary coordinates use 1+t+a and 1+t. Each weighted round contributes a
+factor b(1+b) to the starting claim. The verifier rejects zero scales.
+The two partial values and six group products cost 128 bytes. Three new
+draws fit in the nonce area. Powers 1 through 11 of the last mixing
+challenge bind the final claim, six groups and four output words.
+
+## Local development fixtures
+
+The reference is the signed five-step bit-packed run. Both prototypes use
+the same signed recursive input. Each prototype produces an unsigned
+terminal fixture with an oracle trace. Changing the transcript changes the
+selected Merkle paths.
+
+| Variant | Fixed bytes | Siblings | Total | Queries |
+| --- | ---: | ---: | ---: | ---: |
+| Shared bit-packed reference | 17,512 | 18,651 | 36,163 | 1,004 |
+| Hidden accumulator, cf46740 | 16,920 | 18,940 | 35,860 | 1,016 |
+| Single digest, 9390590 | 16,824 | 19,031 | 35,855 | 1,019 |
+
+The fixed reduction is 720 + 96 − 128 = 688 bytes. The eight leading bytes
+contain two format bytes and six nonce bytes. The 96 omitted bytes were the
+leaf data root, previous statement and a redundant copy of the key.
+
+Use `stage.py` with an existing staged bit fixture and a new destination,
+then run `cached_fixture.sh` with the cached Rust target, staged main.rs and
+driver path. Run `audit_paths.py DIRECTORY --internal --bits 1841` to check
+physical siblings independently. Use the same incremental Lean dependencies
+as `check_bit_cache.py` for PrivateVerifier, SharedFixture and CheckInternal.
+
+AccumulatorAlgebra proves the coordinate and subset identities. A matching
+trace checks interoperability on that input. Certification still requires
+the connection to the terminal circuit, the composed soundness and extraction
+proofs, probability accounting and integration into the submitted entry.

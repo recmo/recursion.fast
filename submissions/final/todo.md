@@ -214,10 +214,11 @@ This is the maximum gross saving before any added proof costs.
       proving time and verifier latency. Verify extractor compatibility and
       the full Lean knowledge-soundness certificate before adoption.
 
-**Task 46 decision.** Keep the public accumulator. Placement and local
-evaluation were measured. Omitting the claim changes 90 extractor inputs
-and lacks a certified replacement check. No valid private proof exists
-for end-to-end timing. See [the measurements](rs-guess/Grades14.md#private-accumulator-decision-for-task-46).
+**Task 46 is in progress.** The [single-digest prototype](rs-guess/internal/README.md)
+checks the hidden accumulator and both child digests inside the final proof.
+Its fixed size fell by 688 bytes. Lean replay accepted the local 35,855-byte
+fixture. The full soundness and extraction proofs and compiled measurements
+are still open. Keep the existing certified candidate available.
 
 ## Execution and acceptance criteria
 

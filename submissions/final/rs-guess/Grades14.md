@@ -809,9 +809,10 @@ Paired unified comparisons need matching source and an accelerated
 incremental cache for the two-circuit prover. Until then the standalone
 results above are the only full P17 comparisons.
 
-### Private accumulator decision for task 46
+### Original placement experiment for task 46
 
-Keep the public accumulator. The prototype can change cell placement
+The [single-digest prototype](internal/README.md) supersedes this experiment.
+The original prototype could change cell placement
 without adding rows, but it does not supply a verifier check linking a
 hidden evaluation to the opening. The private evaluation in
 `bound_claim` is a hypothesis. Neither that theorem nor `same_terms`
