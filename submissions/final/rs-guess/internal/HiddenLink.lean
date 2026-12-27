@@ -84,7 +84,7 @@ theorem group_prod (gs : List (List Coord)) :
     simp only [groupEval,expansion,List.map_append,List.prod_append]
 
 /-- At the phase boundary the second equality weight multiplies the
-    entire partial claim, including the zero-point contribution. -/
+    entire intermediate claim, including the zero-point contribution. -/
 theorem carry (a b r c d : List E2) (G : List E2 → E2) (h : Linear G)
     (u : E2) (hc : c.length = 21) (hd : d.length = 15) :
     eqCubeSumF d 21 (integrand c d (fun t => factor a b r * G (r++t))
