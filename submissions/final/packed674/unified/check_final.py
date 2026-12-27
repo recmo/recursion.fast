@@ -61,10 +61,23 @@ def check_badge(badge, oracle, stream, loader, steps, baseline, qv):
     with tempfile.TemporaryDirectory() as tmp:
         warm = Path(tmp) / "warm.bin"
         warm.write_bytes(checks.warm_file())
-        bad = Path(tmp) / "changed.bin"
-        changed = bytearray(data)
-        changed[8+len(proof.pi)-1] ^= 1
-        bad.write_bytes(changed)
+        def flipped(offset):
+            changed = bytearray(data)
+            changed[offset] ^= 1
+            return bytes(changed)
+
+        mutations = {
+            "changed-opening": flipped(8 + len(proof.pi) - 1),
+            "changed-signature": flipped(-signed.SIG_BYTES + 8),
+            "changed-auth-path": flipped(-1),
+            "truncated-file": data[:-1],
+            "trailing-byte": data + b"\0",
+            "oversized-length": b"\xff" * 8 + data[8:],
+        }
+        if proof.trace:
+            mutations["changed-answer"] = flipped(24 + len(proof.pi) + len(proof.trace[0][0]))
+        for name, body in mutations.items():
+            (Path(tmp) / name).write_bytes(body)
         for i in range(4):
             lines = [f"{os.urandom(32).hex()} {os.urandom(32).hex()} {warm}",
                      f"{vk} {statements[-1].hex()} {path}"]
@@ -73,8 +86,8 @@ def check_badge(badge, oracle, stream, loader, steps, baseline, qv):
                 canaries = checks.canaries(statements[-1], [("first-child", statements[-2])])
                 assert len(canaries) == 2
                 lines = lines[:1] + [f"{vk} {stmt.hex()} {path}" for _, stmt in canaries]
-                lines.append(f"{vk} {statements[-1].hex()} {bad}")
-                expected = [False]*4
+                lines.extend(f"{vk} {statements[-1].hex()} {Path(tmp) / name}" for name in mutations)
+                expected = [False] * len(lines)
             results, why, startup = warmed_run(command, lines)
             print(f"process {i+1} startup through warm-up {startup:.6f} s")
             if why or [row[0] for row in results] != expected:
@@ -83,7 +96,7 @@ def check_badge(badge, oracle, stream, loader, steps, baseline, qv):
                 times.append(results[1][1])
     with (Path(__file__).resolve().parents[1] / "ratios.csv").open() as f:
         ratio = float(next(r for r in csv.DictReader(f) if r["component"] == "verifier")["recommended"])
-    print("Rejected", [name for name, _ in canaries] + ["changed-opening"])
+    print("Rejected", [name for name, _ in canaries] + list(mutations))
     print(f"sha256={hashlib.sha256(data).hexdigest()} projected_ms={statistics.median(times)*ratio/1e6:.6f}")
     print(f"local runs (ns) {times}, median {statistics.median(times)}")
 

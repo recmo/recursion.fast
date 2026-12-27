@@ -183,3 +183,30 @@ path and spill area all failed the byte comparison.
 Both have 18,856 other bytes. The local graded proof was 38,506 bytes,
 52 more than the archived 38,454 bytes. Repricing holds the paths fixed,
 while a new oracle and new header tags change the actual paths.
+
+## Local five-step replay and badge
+
+The development AVX2 terminal ran with the Nix dynamic loader and the
+existing checkpoint prefix on seed `compact-L0-ab`. All five signed files
+matched byte for byte. The service replayed 9 signatures, with 0 refusals
+and 0 mismatches. The final file was 172,382 bytes, with 1,085 queries.
+Its SHA-256 was
+`ec43309c3dcd04f8a419bcdf99e92eb07965827808e4fb3f9020d170913865eb`.
+The prefix used a fallback tier on this CPU. The 644.549 s timed and
+657.805 s secure totals are functional checks only.
+
+The digest-checked graded badge accepted the final file in all six judged
+local processes. On both cores it rejected the statement bit flip, first
+child, opening bit flip, changed signature, changed Merkle authentication
+path, changed oracle answer, truncation, trailing byte and oversized
+length. Run the existing `check_final.py` with `--steps 5` and pin each
+core separately.
+
+| CPU | Verification in run order (ms) | Median (ms) | Startup through warm-up (s) |
+| --- | --- | ---: | --- |
+| 4 | 57.291, 50.148, 51.348 | 51.348 | 9.004–9.447 |
+| 19 | 184.581, 75.450, 75.795 | 75.795 | 12.819–13.166 |
+
+The third decimal is rounded. CPU 19 exceeds the verifier limit. The
+different fixtures and run conditions preclude attributing the timing
+differences to the grading or recovery changes.
