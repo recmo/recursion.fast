@@ -634,3 +634,20 @@ writes the affected sources and a topological order in OVERLAY/order.
 Use a dedicated overlay first on LEAN_PATH with the 1841 cache behind it.
 The two terminal wire markers select their corresponding Lean packages
 in packed674/unified/package.sh.
+
+The incremental 1600/295 overlay passed all 138 affected modules,
+including PrivateSolution and CheckPrivate. All eleven axiom reports
+listed only propext, Classical.choice and Quot.sound. All 649 packaged
+sources matched the checked sources. The staged Solution.lean passed
+a separate check against the same incremental imports.
+
+Run CheckReplay and CheckDispatchSmoke with the overlay first on
+LEAN_PATH and the same signed inputs. For this fixture the arguments
+to CheckDispatchSmoke were `--signed vk.hex proof-5.bin statements 25818 8823`.
+Use the high-bit offsets from audit_paths.py for each new proof.
+CheckReplay verified the signature and matched all 274 extractor
+queries. The interpreted submission wrapper accepted 36,103 bytes and
+1,028 trace entries. It rejected a changed statement, a changed key,
+a shortened trace, empty and truncated proofs, a trailing byte, eight
+byte mutations and two noncanonical padding edits. These tests give
+no compiled startup or latency measurement.

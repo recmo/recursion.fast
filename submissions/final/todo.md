@@ -279,3 +279,20 @@ Aim for the following results.
 
 Treat these as optimization objectives. Validate each projected saving
 against the implemented and certified result.
+
+## 7. Switch to the optimized Merkle accounting split
+
+- [x] **47.** Before requesting final validation, switch the bit-packed
+      candidate from 1841/54 to 1600/295. Update the native prover, Lean
+      reader, extractor and soundness accounting together. Retrain the
+      selector using rounded multiproof costs. Use cached, incremental
+      checks to verify the 128-bit error bound at `logCap = 2^120`, test
+      signed replay and measure the savings against 1841/54 on identical
+      paths and simulated holdouts.
+
+The [1600/295 development candidate](rs-guess/internal/README.md#1600295-signed-replay)
+passed all 138 affected Lean modules and signed five-step replay.
+On the same paths it saved 30 bytes on the first fixture and 28 on
+the second. Two 50,000-sample holdouts averaged 35,828.76 bytes
+after selection, a simulated saving of 26.49 bytes. The local signed
+fixture measured 36,103 proof bytes. The packaged baseline is unchanged.
