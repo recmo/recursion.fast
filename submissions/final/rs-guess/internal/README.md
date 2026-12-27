@@ -662,10 +662,10 @@ its opt/ab directory and a fresh scratch path. The audited copy lives
 under .lake/rs14, with TREE at
 `release.qkbNKH5R/logs/cert/run.i3vELgM9/work/tree` and CACHE at `opt/ab`.
 
-The planner follows PrivateDispatch imports. It pins 189 unchanged
+The planner follows SpeedDispatch imports. It pins 189 unchanged
 source files together with their Lean and native objects. Changing
 LvmSchedule in a test invalidated 95 entries including its dependents.
-OUT/recheck orders 371 changed modules and dependents. It includes
+OUT/recheck orders 377 changed modules and dependents. It includes
 PackedBundle0323, whose archived object came from an instrumented C
 file. This object cannot be reused. In the development copy only, the
 planner marks PackedTable.keys explicitly noncomputable. This keeps
@@ -696,7 +696,7 @@ The response file references the existing organizer objects.
 TimeDispatch uses the published RFBadge.main with the private dispatch
 and the existing column submission's unused fields. In the original
 1600/295 incremental theorem workspace, compile TimeDispatch.lean
-against the unchanged PrivateDispatch imports, then check
+against the SpeedDispatch imports, then check
 CheckTimeDispatch.lean against PrivateSolution. The proof identifies
 the query bound and verifier by definitional equality, then proves
 equality of accF and RFBadge.check on all inputs. Its axiom report
