@@ -191,3 +191,9 @@ for any multilinear F and any 44-coordinate witness. The resulting
 obligations are the sponge claims, wire opening and hidden endpoint.
 This requires a proof of the wire identity linking the raw columns to
 the augmented matrix. It is a component of the security argument.
+
+HiddenWire proves the wire identity for every bounded sparse entry list
+and recovers the original restored columns on the unmodified matrix.
+TableSpec applies it to HiddenComposition. The next step is to identify
+the physical evaluator with a bounded list and derive the intended
+constraints from its three columns.

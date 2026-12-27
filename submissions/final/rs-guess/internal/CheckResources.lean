@@ -17,6 +17,7 @@ import HiddenMatrixTwin
 import HiddenJoined
 import HiddenRows
 import HiddenComposition
+import TableSpec
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -52,3 +53,5 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.joined_eq
 #print axioms Packed674.Shared.rawCube
 #print axioms Packed674.Shared.hiddenJoinedSpec
+#print axioms Packed674.Shared.base_table
+#print axioms Packed674.Shared.tableSpec
