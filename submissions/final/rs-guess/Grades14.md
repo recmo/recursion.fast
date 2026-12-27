@@ -595,3 +595,21 @@ the 1841/54 schedule at all 72 layer and depth indices, including
 the default 248 bits beyond each shorter tree. The dynamic index
 distinguishes the bit tags from the whole-byte tags when masking
 the fourth digest word. The full machine and reader checks are separate.
+
+### Shared compiled badge on the signed five-step fixture
+
+With `LEAN_NUM_THREADS=1`, run `check_final.py` as above on each pinned
+CPU with `--steps 5`. The 36,733-byte proof (163,467-byte file, 1,017
+queries) was accepted in three fresh processes on each core. A fourth
+process on each core rejected the two statement canaries and seven file
+mutations. Startup includes the warm-up check.
+
+| CPU | Verification runs (ms) | Median (ms) | Startup range (s) |
+| --- | --- | --- | --- |
+| 4 | 51.462, 49.320, 46.300 | 49.320 | 7.546–8.047 |
+| 19 | 70.773, 70.306, 69.618 | 70.306 | 11.255–11.458 |
+
+Both startups cleared 16 s. CPU 19 missed 64 ms by 6.306 ms. These
+are local i5-14500 measurements on a different signed fixture from the
+earlier graded checks. They do not isolate the effect of sharing rounds
+and do not establish the 16-step target-machine result.
