@@ -242,6 +242,11 @@ at `170c24e` passed the certificate checks and all nine rejection tests.
 Startup stayed under 16 seconds. CPU 19 exceeded 64 ms in the first
 signed batch. Keep the baseline until the target-machine run passes.
 
+- [x] Build and certify the [single-digest release archive](rs-guess/internal/Release1600.md)
+  at `c3c5ea2`. Verify the local AVX2 replay across 16 steps, all 31
+  signatures, the checkpoint, the 36,123-byte proof and mutation tests.
+  The AVX-512 target run remains open under task 42.
+
 ## Execution and acceptance criteria
 
 - Follow the repository's `AGENTS.md` and use its Nix development shell.
