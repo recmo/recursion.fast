@@ -672,9 +672,39 @@ def factorWith (r : Packed674.Compact.Result) (t : Tables.Ready)
   runTables r t lo ctx fun u v =>
     ((factoredGather top tiles u lo.tail ctx).read, (factoredGather top tiles v lo.tail ctx).read)
 
+/-- Cache the 64 lane/limb products once for the 8,192 routed pages.
+The fallback makes the identity independent of the routing table. -/
+def routedProducts (routing : Array (Option Nat)) (ls top : Pages) (vals : Array FE2) : Array FE2 :=
+  let bank := Array.ofFn fun i : Fin 64 => m2B (top (i.val % 4)) (ls (i.val / 4))
+  Array.ofFn fun j : Fin 8192 =>
+    match routing.getD (j.val / 4) none with
+    | none => 0
+    | some t =>
+      let k := 4 * lane t + j.val % 4
+      let w := if k < 64 then bank.getD k 0 else m2B (top (j.val % 4)) (ls (lane t))
+      m2B w (vals.getD (band t) 0)
+
+theorem routedProducts_eq (routing : Array (Option Nat)) (ls top : Pages) (vals : Array FE2) :
+    routedProducts routing ls top vals = routeArrayAt routing ls top vals := by
+  unfold routedProducts routeArrayAt
+  refine congrArg (fun f : Fin 8192 → FE2 => Array.ofFn f) ?_
+  funext j
+  split
+  · rfl
+  · rename_i t _
+    dsimp only
+    rw [m2B_mul]
+    split
+    · rename_i h
+      rw [Array.getD_eq_getD_getElem?, Array.getElem?_ofFn, dite_eq_left h,
+          Option.getD_some, m2B_mul]
+      simp only [show (4 * lane t + j.val % 4) % 4 = j.val % 4 by omega,
+        show (4 * lane t + j.val % 4) / 4 = lane t by omega]
+    · rw [m2B_mul]
+
 def factorTables (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ls top : Pages) (vals : Array FE2) : FE2 :=
-  factorWith r t lo ls top vals (routeArray ls top vals)
+  factorWith r t lo ls top vals (routedProducts routes ls top vals)
 
 set_option maxHeartbeats 85000
 private theorem factorWith_eq (r : Packed674.Compact.Result) (t : Tables.Ready)
@@ -702,6 +732,7 @@ theorem factorTables_eq (r : Packed674.Compact.Result) (t : Tables.Ready)
     (lo : List FE2) (ls top : Pages) (vals : Array FE2) :
     factorTables r t lo ls top vals = tablePages r t lo (routeArray ls top vals) := by
   unfold factorTables
+  rw [routedProducts_eq]
   refine factorWith_eq r t lo ls top vals (routeArray ls top vals) ?_
   exact supportAt routes ls top vals
 
