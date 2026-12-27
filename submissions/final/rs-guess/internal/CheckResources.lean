@@ -4,6 +4,8 @@ import AccumulatorAlgebra
 import ParentBinding
 import TripleBlock
 import EndpointBatch
+import TripleTwin
+import HiddenPhi
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -15,3 +17,11 @@ open Packed674.Columns14
 #print axioms Internal.parent_binding
 #print axioms Packed674.Shared.tripleSpec
 #print axioms Internal.batchSpec
+#print axioms Internal.triple_eq
+#print axioms Internal.scale_eq
+#print axioms Internal.shift_eq_spec
+#print axioms Internal.Algebra.prefix_family
+#print axioms Internal.Algebra.suffix_family
+#print axioms Internal.Algebra.switch
+#print axioms Internal.Algebra.first_claim
+#print axioms Internal.Algebra.second_claim

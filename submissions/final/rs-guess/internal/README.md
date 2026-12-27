@@ -71,7 +71,8 @@ Generate the three private extractor modules with
 `python3 extractor.py BIT_LEAN_DIR CACHE_DIR`. The inputs are the pinned
 bit-packed modules, the output directory is the incremental Lean workspace.
 Compile PrivateVerifier, PrivatePrefix, PrivateChain, PrivatePipeline and
-PrefixRead in that order. Compile the other four proof modules and run
+PrefixRead in that order. Compile AccumulatorAlgebra, ParentBinding, TripleBlock, EndpointBatch,
+TripleTwin, HiddenFamily and HiddenPhi in order, then run
 CheckResources. The generated chain and pipeline specialize the original
 declarations, so import them in place of SharedChain and SharedPipeline.
 
@@ -120,3 +121,9 @@ used 50,000 samples with physical sibling sharing and bit rounding.
 
 All simulated selections were below 37,000 bytes. These estimates give
 neither a size guarantee nor an official result.
+
+HiddenFamily proves the degree bounds and weighted-to-ordinary transition.
+HiddenPhi proves multilinear interpolation for the two public circuits,
+the equivalence of the zero initial claim to the hidden evaluation, and
+the weighted starting value of the second phase. TripleTwin connects the
+executable block and coordinate change to their verifier specifications.
