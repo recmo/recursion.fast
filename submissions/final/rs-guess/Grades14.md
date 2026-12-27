@@ -652,3 +652,15 @@ value. Adopting the omission needs a way to restore those two words on
 the machine and a proof tying them to the transcript. The current
 submission retains the field. The experiment adds no witness slots
 or circuit constraints and does not hide the 44 coordinates.
+
+### Reader and extractor integration for 1841/54
+
+`python3 -B submissions/final/rs-guess/bit_stage.py SHARED_LEAN OUT`
+generates the replacements for a freshly staged shared package. The
+staged modules passed targeted Lean checks, including path recovery,
+bit padding, mean and retroactive charging, and index semantics for
+both tag families. The dynamic lookup has size 368 and cost 7,610,
+down from 370 and 7,612. Lean checked a terminal size of 469,282,
+a total body of 1,030,017 statements (18,559 spare), and the unchanged
+fuel bound. These targeted checks used previously built dependencies.
+A clean standalone build and kernel replay remain separate checks.
