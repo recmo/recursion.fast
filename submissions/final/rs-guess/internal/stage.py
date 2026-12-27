@@ -1,11 +1,17 @@
 """Install the private accumulator experiment in a copy of the bit fixture."""
 from pathlib import Path
 import shutil
-import sys
+import argparse
 
 source = Path(__file__).parent
-dest = Path(sys.argv[2])
-shutil.copytree(Path(sys.argv[1]) / 'src', dest / 'src')
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('fixture', type=Path)
+parser.add_argument('dest', type=Path)
+parser.add_argument('--split', choices=(1841, 1600), type=int, default=1841,
+                    help='mean charge bank out of 1895, default 1841')
+args = parser.parse_args()
+dest = args.dest
+shutil.copytree(args.fixture / 'src', dest / 'src')
 root = dest / 'src/terminal'
 shutil.copyfile(source / 'acc.rs', root / 'acc.rs')
 
@@ -136,3 +142,8 @@ patch('mod.rs', [
 patch('mod.rs', [
     ('Transcript::start(oracle, &header)', 'Transcript::start(oracle, &header[..56])'),
 ])
+
+# Preserve the original staging workflow without a NumPy dependency.
+if args.split != 1841:
+    from holdout import install
+    install(root, args.split)

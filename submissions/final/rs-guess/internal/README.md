@@ -539,3 +539,27 @@ the row recovery facts. The same terminal machine can therefore decode a
 witness on the shorter input. Neither branch needs the verification key
 as an extractor input. PrivateOutsideUnique independently proves that
 the recovered first message is unique.
+
+## 1600/295 selector trial
+
+Use `stage.py FIXTURE NEW_DIRECTORY --split 1600` with NumPy and SciPy
+available. The default 1841/54 mode needs neither package. The 1600 mode
+first verifies the existing 1841/54 tables and Rust indexing, then changes
+the widths, retrains the three policies and checks the packed tables
+against the new indices. Run `holdout.py NEW_DIRECTORY/src/terminal --split 1600`
+to repeat the simulation. Both schedules use the same 35,814-byte
+bonus threshold, 48 windows and price of six bytes per window.
+
+| Bank and retroactive charge | Seed | First ticket, bytes | Selected, bytes | Mean trials |
+| --- | ---: | ---: | ---: | ---: |
+| 1841/54 | 769071 | 36342.62 | 35855.37 | 43991520 |
+| 1600/295 | 769071 | 36314.12 | 35828.08 | 43330477 |
+| 1841/54 | 2950122 | 36342.53 | 35855.14 | 43979639 |
+| 1600/295 | 2950122 | 36314.03 | 35829.45 | 43366914 |
+
+The two 50,000-sample holdouts average 28.50 bytes saved on first
+tickets and 26.49 after selection. On the existing 35,879-byte signed
+fixture, the same sibling positions cost 8,300, 6,093 and 4,632 bytes
+under the new widths. That would save 30 bytes. Changing the tree
+changes the transcript, so this calculation only compares identical
+paths. It predicts neither the new fixture's size nor a timing result.
