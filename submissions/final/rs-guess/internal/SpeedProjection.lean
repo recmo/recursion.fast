@@ -1,3 +1,4 @@
+import SpeedReuse
 import SpeedTwist
 import SpeedRows
 import SpeedBank
@@ -46,7 +47,7 @@ def together (r : Packed674.Compact.Result) (extra : Extra) (eq : Equation) : FE
   let ws := eq.alphas.toList
   let cols := lookupBank (fastRows r.sp)
   let ready := fastBuild r.sp r.wire r.μ r.state.weights cols
-  let cache := (carryRows ready).read
+  let cache := (reuse ready).read
   let sc := (ScalarRank.plan r.wire).read
   BEEP.sumFour (fun k =>
     let lo := (lowPoint ws).map (FaceTwist.applyTwist k)
@@ -63,7 +64,9 @@ theorem together_eq (r : Packed674.Compact.Result) (extra : Extra) (eq : Equatio
   have h : part extra eq = fun k => extraPart extra k
       (chunk ((lowPoint eq.alphas.toList).map (twist k)))
       (routedPages eq.alphas.toList eq.poly k) := rfl
-  simp only [together, FaceTwist.applyTwist_eq, fastRows_eq, fastBuild_eq, strideFactor_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
+  unfold together
+  simp only [reuse_eq]
+  simp only [FaceTwist.applyTwist_eq, fastRows_eq, fastBuild_eq, strideFactor_eq, sumFour_add, cachedProject, factorTables, ← part_eq, h,
     routedProducts_eq, ← fastRoutes_eq, fastRoutes_def, routeArray]
 
 end Packed674.Columns14.Internal
