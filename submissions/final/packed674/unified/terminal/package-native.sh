@@ -4,13 +4,17 @@
 set -euo pipefail
 u=submissions/final/packed674/unified
 t=$u/terminal
-stage=$(realpath "${PACKED674_STAGE:-.lake/674work/native-agent/release}")
 build=$(realpath -m "${1:?build directory}")
 matrix=$(realpath "${2:?compact terminal matrix}")
 entry=$(realpath -m "${3:?entry directory}")
 step=${5:-15}
 mkdir -p "$build"
-if [[ -n ${4:-} ]]; then
+if [[ ${REUSE_RECURSIVE:-0} == 1 ]]; then
+    [[ $step == 15 && ${UNIFIED_CPU:-v4} == v4 && -z ${4:-} ]] || {
+        echo "Reusing checked-in tiers requires step 15, v4 and the existing handoff" >&2
+        exit 2
+    }
+elif [[ -n ${4:-} ]]; then
     handoff=$(realpath "$4")
 else
     bash "$u/build.sh" "$build/checkpoint" "$step"
@@ -21,17 +25,27 @@ if [[ ${LINK_PREBUILT:-0} != 1 ]]; then
 fi
 case ${TERMINAL_COLUMNS:-11}/${TERMINAL_DRAWS:-} in
     11/) wire=fast11-compact ;;
-    14/15-12-9|14/15-12-9-graded) wire=fast14-compact-$TERMINAL_DRAWS ;;
+    14/15-12-9|14/15-12-9-graded|14/15-12-9-shared) wire=fast14-compact-$TERMINAL_DRAWS ;;
     *) echo "Unsupported terminal layout" >&2; exit 2 ;;
 esac
 tail -n1 "$build/asm-accelerated/final.s" | grep -Fx "# unified-wire=$wire"
-python3 -B "$t/assemble_final.py" "$stage/submissions/final/prover" \
-    "$handoff" "$build" "$entry/prover" --step "$step"
-python3 -B "$t/cpu_floor.py" "$entry/prover" "${UNIFIED_CPU:-v4}"
+if [[ ${REUSE_RECURSIVE:-0} == 1 ]]; then
+    mkdir -p "$entry"
+    mkdir "$entry/prover"
+    cp submissions/final/prover/{dispatch,handoff,prover-v2,prover-v4,qblob,qblob_leaf}.s "$entry/prover/"
+    tail -n4 "$build/asm-accelerated/final.s" | grep -Fx '# terminal-cpu=v4'
+    cp "$build/asm-accelerated/final.s" "$entry/prover/unified-accelerated.s"
+else
+    stage=$(realpath "${PACKED674_STAGE:-.lake/674work/native-agent/release}")
+    python3 -B "$t/assemble_final.py" "$stage/submissions/final/prover" \
+        "$handoff" "$build" "$entry/prover" --step "$step"
+    python3 -B "$t/cpu_floor.py" "$entry/prover" "${UNIFIED_CPU:-v4}"
+fi
 ps -eo pid,etime,rss,comm --sort=-rss | head
+cc=${GCC:-gcc}
 static=()
-if [[ -n ${GLIBC_STATIC_LIB:-} ]]; then static=(-L"$GLIBC_STATIC_LIB"); fi
-time gcc "${static[@]}" -static -O2 -pthread "$entry"/prover/*.s -o "$build/prover" -lm
+if [[ -n ${GLIBC_STATIC_LIB:-} ]]; then cc=gcc; static=(-L"$GLIBC_STATIC_LIB"); fi
+time "$cc" "${static[@]}" -static -O2 -pthread "$entry"/prover/*.s -o "$build/prover" -lm
 if readelf -l "$build/prover" | grep 'INTERP'; then
     echo "expected statically linked prover" >&2
     exit 1

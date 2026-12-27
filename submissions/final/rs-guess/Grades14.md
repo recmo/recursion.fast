@@ -574,3 +574,11 @@ the last passing graded package. The verifier SHA-256 is
 The claim keeps error 2⁻¹²⁸, completeness error zero, 16,384 verifier
 queries and fuel 2⁴⁸ + 8,192t. This staging result does not replace the
 checked-in submission.
+
+For step 15 on v4, the shared terminal can be linked with the six
+checked-in recursive assembly files, without an external staging tree.
+Place its generated `final.s` under `BUILD/asm-accelerated/`, then use
+`REUSE_RECURSIVE=1 LINK_PREBUILT=1 TERMINAL_COLUMNS=14 TERMINAL_DRAWS=15-12-9-shared UNIFIED_CPU=v4 bash submissions/final/packed674/unified/terminal/package-native.sh BUILD MATRIX ENTRY`
+with a fresh entry. Leave `GLIBC_STATIC_LIB` unset for the Nix shell's
+Ubuntu compiler wrapper. A clean link produced a static 41,929,856-byte
+binary and all seven assembly sources matched the certified package.
