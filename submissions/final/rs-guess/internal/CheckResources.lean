@@ -25,6 +25,7 @@ import StackSpec
 import RestoreView
 import PrivateWords
 import ParentSignature
+import PrivateEmit
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -82,3 +83,8 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.parent_input
 #print axioms Packed674.Shared.PrivateGrid.parent_node
 #print axioms Packed674.Shared.PrivateGrid.parent_signature_inputs
+#print axioms Packed674.Shared.PrivateGrid.child_cells
+#print axioms Packed674.Shared.PrivateGrid.child_outputs
+#print axioms Packed674.Shared.PrivateGrid.authenticate
+#print axioms Packed674.Shared.PrivateGrid.checked_packet
+#print axioms Packed674.Columns14.private_emit

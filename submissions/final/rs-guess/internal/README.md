@@ -99,6 +99,8 @@ StackSpec
 StackGrid
 RestoreView
 PrivateWords
+PrivatePacket
+PrivateEmit
 CheckResources
 ```
 
@@ -280,3 +282,12 @@ StackGrid uses this column in both the premise and the reduced claims.
 ParentSignature proves that rows 0 through 2500 still supply the trace
 digest and all signature inputs. The opening must enforce the modified
 column and the digest at row 2501.
+
+PrivatePacket recovers the eight checked cell equalities linking the
+signed packet to rows 2499 and 2500. It proves signature validity and
+packet replay from the restored wiring, the modified sponge and the
+accumulator relation. PrivateEmit proves that the existing machine
+finish stage produces a witness of the contract relation when the
+decoded polynomial satisfies the private grid and its row 2501 digest
+matches the statement. Deriving these hypotheses from verifier acceptance
+and proving the preceding extractor stages remain necessary.
