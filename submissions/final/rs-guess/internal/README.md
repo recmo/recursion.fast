@@ -52,9 +52,13 @@ physical siblings independently. Use the same incremental Lean dependencies
 as `check_bit_cache.py` for PrivateVerifier, SharedFixture and CheckInternal.
 
 AccumulatorAlgebra proves the coordinate and subset identities. A matching
-trace checks interoperability on that input. Certification still requires
-the connection to the terminal circuit, the composed soundness and extraction
-proofs, probability accounting and integration into the submitted entry.
+trace checks interoperability on that input. PrivateSolution proves the rendered CertificateR
+claim in the incremental Lean workspace. CheckPrivate prints the axioms
+of the submission and certificate. Both use only propext, Classical.choice
+and Quot.sound. The claim uses error 2⁻¹²⁸, completeness error zero,
+16,384 verifier queries and fuel 2⁴⁸ + 8,192t. This development check
+does not include a clean build, comparator, independent kernel replay,
+Gate or compiled badge. The packaged baseline remains separate.
 
 ## Transcript and extractor
 
@@ -65,7 +69,7 @@ verification key remains an input to the circuit. The independent verifier
 matched all 1,028 queries of the new fixture. The Lean query bound applies
 to arbitrary inputs and oracle functions. The parent binding theorem derives
 the node hash from a sponge relation and the tagged, padded child bytes.
-The proof that the batched opening enforces those premises remains open.
+PrivateRecovery connects the batched opening to those premises.
 
 Generate the private extractor modules with
 `python3 extractor.py BIT_LEAN_DIR CACHE_DIR` and
@@ -135,7 +139,7 @@ PrivateAcceptance
 PrivateAccepted
 PrivateKey PrivateLoad
 PrivateDispatch
-CheckReplay PrivateTape
+CheckDispatchSmoke CheckReplay PrivateTape
 PrivateStage
 PrivateReplay PrivateView
 PrivateHistory PrivatePath
@@ -159,6 +163,9 @@ PrivateGood PrivatePost PrivateSwitch
 PrivateCoverage PrivateRoots
 PrivatePosted
 PrivateRecovery
+PrivateSubmission
+PrivateSolution
+CheckPrivate
 ```
 
 The generated chain and pipeline specialize the original
@@ -172,8 +179,7 @@ and the polynomial tag on the statement-seeded fixture. CheckInternal
 accepted it and rejected eight mutations, a wrong statement, a wrong key
 and a shortened trace. These tests use Lean's interpreter. They provide no
 compiled badge timing. The resource argument establishes the machine's
-behavior within its fuel bound. Recovering a valid witness from every
-accepting log still requires the semantic extraction proof.
+behavior within its fuel bound. PrivateSubmission supplies the semantic extraction proof.
 
 ## Signed five-step replay
 
@@ -232,8 +238,7 @@ BlockLayout and BlockRead follow MaskProduct. The kernel evaluated the
 actual verifier table. It found all 44 singleton addresses at the prescribed
 offsets and exactly 974 other pairs in order from 245889 through 247836.
 BlockRead uses those addresses to derive the group result from the stack
-inputs and multiplication rows. It still requires a proof that the modified
-matrix enforces the rows.
+inputs and multiplication rows. StackSpec links these rows to the matrix.
 
 SingleDigest proves the exact public interface of the packed header.
 For any proof with the eight-byte prefix, unpacking inserts precisely
@@ -316,8 +321,7 @@ row bound. It derives the original wiring on redirected columns and the
 private accumulator equality from the reduced claims. The checked_rounds
 theorem connects the executable rounds to this reduction. Its hypotheses
 are the startup checks on the live layout and compiled entries.
-The remaining work includes proving that the batched opening supplies
-these claims and connecting the restored header to recursive extraction.
+PrivateRecovery and PrivateFinish supply the opening and extraction links.
 
 StackGrid proves that the six groups cover the 44 private coordinates in
 order. It specializes the reduction to the deployed pair of circuits and
@@ -346,14 +350,12 @@ packet replay from the restored wiring, the modified sponge and the
 accumulator relation. PrivateEmit proves that the existing machine
 finish stage produces a witness of the contract relation when the
 decoded polynomial satisfies the private grid and its row 2501 digest
-matches the statement. Deriving these hypotheses from verifier acceptance
-and proving the preceding extractor stages remain necessary.
+matches the statement. PrivateRecovery derives the hypotheses under the log conditions.
 
 PrivateBatch instantiates the degree-11 batching bound with the actual
 wire defect, accumulator endpoint, six group openings and four statement
 words. Its mixSpec theorem retains the two sponge claims and bit-plane
-evaluation across the draw. Connecting these residuals to the executable
-projection and the five Frobenius halvings remains open.
+evaluation across the draw. PrivateOpened connects the projection and five halvings.
 
 StackGrid carries the statement equality through both shared rounds.
 ParentValue isolates the changed bottom claim at index 2501 and proves
@@ -375,14 +377,12 @@ the five Frobenius halvings and the final scale. Its postcondition is
 the single remaining opening equation on the recovered stack, with the
 shape bounds needed to interpret it. PrivateCapture proves that the
 executable capture replays this program and returns its particular
-compact result and extra terms. Proving that the actual projected
-opening enforces that equation is a separate obligation.
+compact result and extra terms. ExtraCombined proves the projected opening equation.
 
 PrivateFlow checks the executable schedule of 120 draws and the 120-byte
 initial cursor offset. Given the fixed log tests, a clean log and the
 projected opening implication, privateFinish recovers both the grid
-predicate and the statement equality. Registering those tests in the
-global query accounting remains open.
+predicate and the statement equality. PrivateEvents assigns the tests to the global schedule.
 
 ExtraLinear represents the extra word pairs and raw limbs as a linear
 functional on the 21-bit stack. Its multilinear claim has exactly the
@@ -390,15 +390,12 @@ defect of that functional on the stack restricted to the cube. ExtraPages
 proves that the executable projection of these terms equals the 14-column
 projection of this claim for 12 challenges and at least 97 coefficients.
 Reads outside the cube vanish because each routed array has 8192 pages.
-The remaining opening argument must combine this claim with the compact
-claim and identify the generated coefficients with the front's final
-equation.
+
 
 ExtraCombined proves that the exact Boolean check in afterSeed implies
 the 14-column opening equation for one multilinear claim. Its target is
 the sum passed to trialOpening14. Its defect on every stack is the sum
-of the compact and extra defects. Identifying the latter with the terms
-generated by reduce remains a separate proof.
+of the compact and extra defects.
 
 PrivateDefect isolates the constant scalar from the degree-11 batch
 and identifies the decoded compact claim with the original weighted
@@ -453,7 +450,7 @@ Reduced and the captured opening implication. PrivateOpened uses this
 result in the 120-draw flow theorem. Given an opening on the recovered
 stack, the verifier guards, a clean log and the required fixed sample
 tests, it proves the private grid predicate and the parent digest equality.
-The global proof must still derive those log and opening hypotheses.
+
 
 PrivateUnpack identifies the extractor tag in the short proof with the
 token in the restored proof. PrivateSeed recovers the first two logged
@@ -461,9 +458,7 @@ queries and establishes the chain anchor. PrivateAcceptance and
 PrivateAccepted connect a successful verifier run to the front guards,
 the captured claim, its projection equation and the three opening traces.
 PrivateLoad derives the three draw receipts and, on a clean log, the
-tagged polynomial load including all 101 coefficients. The remaining
-soundness argument must recover the committed rows from these traces,
-prove the required sample tests and connect them to the extractor output.
+tagged polynomial load including all 101 coefficients.
 
 PrivateKey proves that the logged 56-byte prefix and the external key
 reconstruct the checked 120-byte header, including the zero digest.
@@ -473,8 +468,7 @@ compares 1,949 replay words with the decoded proof, masking the unused
 key bytes, then checks three root slices and both early high blocks.
 The forward reader is proved equal to the extractor's slot specification.
 CheckReplay passed this layout check on the 35,879-byte signed fixture.
-The query bound holds for the full dispatch. A global extraction proof
-must still work without supplying the verification key to the extractor.
+The query bound holds for the full dispatch.
 
 PrivateTape proves word-for-word equality of the live part of the machine
 tape and the forward reader, including the four words copied from the
@@ -489,10 +483,7 @@ fold and authentication records. PrivatePath, PrivateLayer, PrivateCarry
 and PrivateRun connect the recovered row conditions to the decoded stack
 in machine memory. PrivateFinish proves the terminal program emits the
 signed child witness for the private dispatch on inputs in the machine
-domain. Its Recovered hypothesis still requires the three layer facts,
-the private grid checks and the parent digest equality. This implication
-does not yet prove that every accepted proof meets those conditions or
-specify the extractor result outside the machine domain.
+domain. PrivateRecovery supplies its Recovered hypothesis.
 
 PrivateView and PrivateHistory account for the 56-byte transcript header,
 the masked header suffix, the seed and the front. PrivateRoute checks
@@ -501,8 +492,7 @@ derives a single execution from the verifier and the layout guard on a
 clean log. PrivateBytes proves accepted_inputs for that execution, tying
 all twelve challenge pairs to the three roots, both early high blocks
 and the tagged terminal polynomial. This discharges the challenge
-history in TrialFacts. Recovery of the three layer messages from their
-authenticated rows still needs the probabilistic argument.
+history in TrialFacts.
 
 ## Bit-packed root search
 

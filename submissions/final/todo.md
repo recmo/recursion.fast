@@ -230,9 +230,12 @@ opening traces and tagged coefficient load. The signed fixture passed
 the layout check and matched all 274 extractor queries. On a clean log,
 Lean now derives all twelve challenge pairs and the six opening inputs
 from acceptance. The machine emits the signed witness given the row,
-grid and parent checks. Deriving these checks, global probability
-accounting, extraction outside the machine domain and compiled timings
-are still open.
+grid and parent checks. Lean now proves recovery of the private grid and parent
+digest, including the corrected bit-packed root lookup, shifted event
+budget and extraction on oversized logs without a key. The incremental
+PrivateSolution check passed the rendered CertificateR claim with
+only standard Lean axioms. The development proof still needs compiled
+latency measurements and a decision on inclusion before final validation.
 Keep the existing certified candidate available.
 
 ## Execution and acceptance criteria
