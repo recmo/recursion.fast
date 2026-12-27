@@ -99,7 +99,7 @@ StackSpec
 StackGrid
 RestoreView
 PrivateWords
-PrivatePacket
+PrivateBatch PrivatePacket
 PrivateEmit
 CheckResources
 ```
@@ -291,3 +291,9 @@ finish stage produces a witness of the contract relation when the
 decoded polynomial satisfies the private grid and its row 2501 digest
 matches the statement. Deriving these hypotheses from verifier acceptance
 and proving the preceding extractor stages remain necessary.
+
+PrivateBatch instantiates the degree-11 batching bound with the actual
+wire defect, accumulator endpoint, six group openings and four statement
+words. Its mixSpec theorem retains the two sponge claims and bit-plane
+evaluation across the draw. Connecting these residuals to the executable
+projection and the five Frobenius halvings remains open.
