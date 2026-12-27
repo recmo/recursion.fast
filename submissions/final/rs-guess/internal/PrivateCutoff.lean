@@ -70,3 +70,35 @@ theorem trial_frozen_sub (e : TrialRoot l L root j) (eq : L = pre ++ tail)
   rw [same,sub,List.take_take,min_eq_left early]
 end
 end Packed674.Machine.Chain
+
+namespace Packed674.Machine
+open RecursionFast Lvm Lvm.FS Lvm.T Lvm.X Lvm.Bip Lvm6 Lvm6.Balanced
+open Layer Adaptive.DensePruning Finset LeanVM.Parameters Recovery PackedTable Table
+open scoped Classical
+noncomputable section
+set_option maxRecDepth 7000
+
+def TrialRootIn (pre : Log) (root : Digest) (k : Fin 3) : Prop :=
+  ∃ x y, (Columns14.Trial.pair (tree k) 1 x y,root) ∈ pre
+
+def trialRootLayer (pre : Log) (root : Digest) : Fin 3 :=
+  if h : ∃ k, TrialRootIn pre root k then h.choose else 0
+
+theorem TrialRootIn.classify {pre : Log} {root : Digest} {k : Fin 3}
+    (h : TrialRootIn pre root k) (clean : ¬FullBad pre) : trialRootLayer pre root = k := by
+  have ex : ∃ j, TrialRootIn pre root j := ⟨k,h⟩
+  rw [trialRootLayer,dite_eq_left ex]
+  obtain ⟨x,y,h₁⟩ := ex.choose_spec
+  obtain ⟨a,b,h₂⟩ := h
+  have nd : (pre.map Prod.snd).Nodup := Classical.byContradiction fun e => clean (.inr (.inl e))
+  have eq := congrArg (fun z : ByteArray × Digest => mchgHdr5Parts z.1)
+    (List.inj_on_of_nodup_map nd h₁ h₂ rfl)
+  have bound (l : Layer) : 1 < 2*Columns14.Trial.sites l := by cases l <;> decide
+  simp only [Columns14.Trial.pair,trial_index_parts _ _ (bound _),Option.some.injEq,Prod.mk.injEq] at eq
+  have idx : ∀ i : Fin 3, (tree i).idx = i.val := by intro i; fin_cases i <;> rfl
+  simp only [idx] at eq
+  apply Fin.ext
+  omega
+
+end
+end Packed674.Machine

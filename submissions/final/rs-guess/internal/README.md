@@ -68,7 +68,8 @@ the node hash from a sponge relation and the tagged, padded child bytes.
 The proof that the batched opening enforces those premises remains open.
 
 Generate the private extractor modules with
-`python3 extractor.py BIT_LEAN_DIR CACHE_DIR`. The inputs are the pinned
+`python3 extractor.py BIT_LEAN_DIR CACHE_DIR` and
+`python3 binding.py BIT_LEAN_DIR CACHE_DIR`. The inputs are the pinned
 bit-packed modules, the output directory is the incremental Lean workspace.
 Include ColumnCoverage and ColumnLayers in the bit-packed dependency
 cache. For the initial incremental build over those dependencies,
@@ -76,8 +77,8 @@ compile these modules in order. On subsequent edits rebuild only changed
 modules and their importers.
 
 ```text
-AccumulatorAlgebra EndpointBatch HiddenRows ParentBinding PrivateLayout TripleBlock
-HiddenFamily HiddenWire ParentSponge
+AccumulatorAlgebra EndpointBatch HiddenRows ParentBinding PrivateLate PrivateLayout TripleBlock
+HiddenFamily HiddenWire ParentSponge PrivatePlans
 HiddenPhi ParentSignature
 HiddenLink Tensor
 SubsetOrder TensorFamily
@@ -140,10 +141,24 @@ PrivateReplay PrivateView
 PrivateHistory PrivatePath
 PrivateLayer PrivateRoot PrivateRoute
 PrivateCarry PrivateCutoff PrivateTerminal
-PrivateRun
+PrivateRun PrivateUnified
 PrivateExecuted PrivateFinish
-PrivateBytes
-CheckResources
+PrivateBytes PrivateHidden
+CheckResources PrivatePulls
+PrivateCandidates
+PrivateFold
+PrivateRoutes
+PrivatePolicy
+PrivateExceptions
+PrivateTrail
+PrivateFreeze PrivatePayload PrivateTests
+PrivateFrontData PrivateHits
+PrivateBind PrivateEvents PrivateStart
+PrivateLater PrivateQuota PrivateVisible
+PrivateGood PrivatePost PrivateSwitch
+PrivateCoverage PrivateRoots
+PrivatePosted
+PrivateRecovery
 ```
 
 The generated chain and pipeline specialize the original
@@ -499,3 +514,17 @@ against the logged query, and PrivateCutoff identifies the prefix ending
 at that root. PrivateTerminal uses this code in the measured program
 size and the fuel proof. The private dispatch also checks the contract
 machine input bound of 8 × outCap proof bytes before unpacking.
+
+## Recovery from the private transcript
+
+The first mixing query follows 152 transcript entries. The three
+seed indices are 2, 170 and 222. The event assignment and retroactive
+charges use those same positions. TrialRootIn.classify reads the layer
+index from the bit-packed query header. PrivateQuota proves the combined
+probability law for each verification key with the 1841/54 split.
+
+PrivateRecovery proves PrivateEntry.rows. Given acceptance on a clean,
+bounded log outside the charged events, it derives all three decoded
+messages, the private grid constraints and the parent digest equality.
+The first message supplies the stack used by PrivateFinish. This proof
+uses the combined MLE of the original front and the private accumulator.

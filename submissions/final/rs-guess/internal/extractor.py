@@ -8,6 +8,16 @@ src, dst = map(Path, sys.argv[1:])
 
 # Refuse to apply offset substitutions to a different generator revision.
 expected = {
+    'SharedPlans.lean': '9bc99ef6b6ffca04fae76f9ab81144e312ac2fe3ad671feefd6d1b266486ab68',
+    'SharedUnified.lean': 'c5f0546d276d8386d0f3845ba6666127120b5b48bcebe19e9849547839ac50d0',
+    'SharedHidden.lean': 'd195ed195f1109ab337ca76752cf1d71ad5a054dc6c1c55f18213f20b3142e40',
+    'SharedPulls.lean': 'fceb78c34a22842a829701240c392162926b8a2a09ec64e37257150b51660627',
+    'SharedSeed.lean': '4ea26cc37e8cf8fed6780c873b80fccd78e1de0b1d0e9865230b77538ce943f2',
+    'SharedFold.lean': 'a3328db7ab333d2d7cc01355e1b7a1ab986d279f997446de864ff841a6c7f45d',
+    'SharedRoutes.lean': 'dc1952eec20c7449d961d0920ba59521d8ff2330e340580e8661729cdeb69a08',
+    'SharedPolicy.lean': '026652b870b7fa0bd34c98fe9461d94edd88afe3a8fe50918ed83f98ee1ff5e1',
+    'SharedExceptions.lean': '720350beef026218c771e0b19acdebcf712f4ce77ff97409f6be68f2c0650560',
+    'SharedTrail.lean': '1963219dd03331350591612c507b7eb92ad9bce19a1844e0519ce43a5983fc70',
     'SharedHistory.lean': '6e1aa8f0171e7a9289ac20d86aae2e2d94e1ab2f15f735026186e793012aff51',
     'SharedReplay.lean': '7674fce49c40db83a8f3f8c37c856953749b55511afc7c649281138081dd8a1a',
     'SharedPath.lean': '4353d48e4ca1a6ffd2ee8b1fbffbd6af6a943cc44285671dc35b1260f78f3aea',
@@ -154,3 +164,43 @@ s=s.replace('i : initialSpans.length','i : privateInitial.length')
 s=s.replace('theorem HistoryAt.captured {e', 'theorem HistoryAt.captured {stmt : Digest} {e')
 s=s.replace('SharedDense.virtual14 pi','PrivateEntry.replayPrefix stmt pi')
 emit('PrivateRoute','import PrivateHistory\nimport PrivateReplay\n\n'+shift_route(s))
+
+# Three extra draws precede every opening. Keep the existing mask law
+# and charging split, with the events assigned to the new transcript.
+def prob_name(part):
+    return 'PrivateCandidates' if part == 'Seed' else 'Private'+part
+
+probability = 'Plans Unified Hidden Pulls Seed Fold Routes Policy Exceptions Trail'.split()
+for part in probability:
+    s=(src/('Shared'+part+'.lean')).read_text()
+    for dep in probability+['Pipeline','Finish']:
+        s=s.replace('import Shared'+dep+'\n','import '+prob_name(dep)+'\n')
+    if part == 'Plans':
+        s='import PrivateLate\n'+s
+        s=s.replace('bindingCost retro','bindingCost privateRetro')
+        s=s.replace('law (budget e)', 'jointLaw _ (budget e) privateRetro privateRetro_law')
+        s=s.replace('![198,250,272]', '![201,253,275]')
+    if part == 'Unified':
+        s=s.replace('import PrivatePipeline','import PrivateTerminal')
+        a=s.index('def price (e : Events)')
+        s=s[:a]+s[a:].replace('bindingCost retro','bindingCost privateRetro').replace('retro_law','privateRetro_law')
+        s=s.replace('import SharedAcceptance','import PrivateDispatch')
+        s=s.replace('SharedReader.verify','Internal.verify')
+        s=s.replace('SharedReader.query_bound vk H c π','Internal.verify_queries vk c π H')
+    if part == 'Hidden':
+        s=s.replace('JointBinding.retro','JointBinding.privateRetro')
+        s='import PrivateUnified\n'+s
+    if part == 'Policy':
+        s=s.replace('![2,167,219]','![2,170,222]').replace('![150,202,254]','![153,205,257]')
+        s=s.replace('![149,201,253]','![152,204,256]')
+    if part == 'Trail':
+        s='import PrivateExceptions\nimport PrivateBytes\n'+s[s.index('/-! ## Trail -/'):]
+        s=change(s,{4496:3904,5568:4976,10440:9848,880:160,6232:5664,11104:10536,
+                    4592:4000,5664:5072,10536:9944,664:688})
+        s=s[:s.index('  have fit : virtualSamples')] + s[s.index('  obtain ⟨eq,size⟩ := sample_span'):]
+        s=s.replace('17888 ≤ v.size','15592 ≤ v.size').replace('obtain ⟨_,div,cap⟩ := span_valid p','obtain ⟨_,div,_⟩ := span_valid p\n  have cap := live_span p')
+    if part in ('Routes','Trail'):
+        s=s.replace('RootIn.classify','TrialRootIn.classify').replace('rootLayer pre','trialRootLayer pre')
+        s='import PrivateCutoff\n'+s.replace('RootEntry','TrialRoot').replace('(tree k).pair 1','Trial.pair (tree k) 1')
+        s=s.replace('frozen_sub','trial_frozen_sub').replace('frozen_prefix','trial_frozen_prefix')
+    emit(prob_name(part),s)
