@@ -48,7 +48,7 @@ theorem changeEval_eq (es : List EntT) (g : FE2) (p : List FE2) :
   by_cases h : p.length ≤ 41 <;> simp only [changeEval,Grid.Compact.coefficient,h,ite_true,ite_false,prepare_ok,eqAtFB_eq]
 
 def checkedData : Bool × List EntT :=
-  let a := Packed674.Compact.rows program liveLay
+  let a := liveRows
   (rowGuard a,changes a)
 
 def checkedMatrix (g : FE2) (p : List FE2) :=
