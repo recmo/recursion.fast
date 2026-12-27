@@ -199,6 +199,21 @@ with identical fixtures and oracle keys.
 Use AVX-512 on supported hardware and AVX2 as the development fallback.
 Do not use portable implementations for performance comparisons.
 
+## 6. Investigate recursive verification of the private accumulator
+
+The 44 coordinates and claimed evaluation occupy 720 header bytes.
+This is the maximum gross saving before any added proof costs.
+
+- [ ] Move the accumulator into the private witness in a prototype. Bind it
+      to the preceding recursive computation and prove `Φ_both(a) = y`.
+- [ ] Compare direct verification in the terminal circuit, sharing the
+      existing sumchecks, and discharging the claim at the penultimate step.
+- [x] Evaluate reconstructing just the 16-byte claimed value from the public
+      point as a smaller independent change.
+- [ ] Measure added constraints, witness occupancy, net serialized bytes,
+      proving time and verifier latency. Verify extractor compatibility and
+      the full Lean knowledge-soundness certificate before adoption.
+
 ## Execution and acceptance criteria
 
 - Follow the repository's `AGENTS.md` and use its Nix development shell.
