@@ -27,6 +27,7 @@ import PrivateWords
 import ParentSignature
 import PrivateEmit
 import PrivateBatch
+import PrivateRounds
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -91,3 +92,8 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.residual_sound
 #print axioms Packed674.Shared.PrivateGrid.mixSpec
 #print axioms Packed674.Columns14.private_emit
+#print axioms Packed674.Shared.PrivateGrid.top_same
+#print axioms Packed674.Shared.PrivateGrid.bottom_delta
+#print axioms Packed674.Shared.PrivateGrid.bottom_correct
+#print axioms Packed674.Shared.PrivateGrid.quadratic
+#print axioms Packed674.Shared.PrivateGrid.muSpec

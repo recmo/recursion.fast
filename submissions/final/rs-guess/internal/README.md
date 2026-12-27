@@ -100,7 +100,8 @@ StackGrid
 RestoreView
 PrivateWords
 PrivateBatch PrivatePacket
-PrivateEmit
+ParentValue PrivateEmit
+PrivateRounds
 CheckResources
 ```
 
@@ -297,3 +298,10 @@ wire defect, accumulator endpoint, six group openings and four statement
 words. Its mixSpec theorem retains the two sponge claims and bit-plane
 evaluation across the draw. Connecting these residuals to the executable
 projection and the five Frobenius halvings remains open.
+
+StackGrid carries the statement equality through both shared rounds.
+ParentValue isolates the changed bottom claim at index 2501 and proves
+that all other bottom rows and the entire top claim are unchanged.
+PrivateRounds proves the quadratic draw for the modified bottom claim,
+the top claim and the bit planes while retaining the degree-11 opening
+defect. It charges the existing two-bit grinding budget.
