@@ -484,3 +484,23 @@ The guarded dispatch accepted the signed whole-byte proof and the
 unsigned 1841/54 bit fixture in Lean. It rejected changes to the key
 and truncation to 19,637 bytes for each. The tests use the Lean runner.
 The full good-log argument and compiled badge still require integration.
+
+## Transcript and machine agreement
+
+Both clean builds of `verify_shared.sh` now include the generated history
+and replay modules. The verifier requires at least 17,888 bytes after
+decoding so the fixed scanner window fits. Acceptance with the layout
+guard on a log outside `FullBad` now yields one execution covering the
+front, rows, projection and scanner. In that execution the machine
+installs all twelve challenge pairs at the three opening layers, and
+preserves the specified memory outside its working area. Both clean
+builds reported only propext, Classical.choice and Quot.sound for
+`SharedEntry.executed`, then passed the fixture and mutation checks.
+
+The bit reader proves each opened row has a path in the log through
+`BitBinding.Linked`, whose parent queries use the bit-level projection.
+The whole-byte variant uses the existing graded `JointBinding.Linked`.
+The two experiments are built in different directories. Only the latter
+has the existing byte-based index and collision accounting available.
+The bit branch still needs its index, charging proof and final witness
+recovery. Neither experiment has a complete `CertificateR` yet.

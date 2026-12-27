@@ -1,0 +1,18 @@
+-- A scanner run on any valid initial state installs all twelve
+-- challenge pairs from the same execution used in the public check.
+open RowFold in
+def LoadedChallenges (c : Digest) (pi : Proof) (L : Log) (e : BEEP.Execution) : Prop :=
+  ∀ s : St, pi.size ≤ 8*outCap → (∀ x ∈ L, x.1.size < 2 ^ 64) →
+    (extractorInput c pi L).length ≤ 2 ^ 64 → X.Inv s.M → XB.mem6B ≤ s.M.size →
+    rd s.M pLSlot = toWord (posL pi.size) →
+    let t := semXIR (crTape c pi L) SharedChain.stage s
+    X.Inv t.M ∧ (∀ k, Challenges k (Input.blocks e k) t.M) ∧
+    ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) → (z < denseBase ∨ denseBase + 2236 ≤ z) →
+      Machine.Chain.Outside z → rd t.M z = rd s.M z
+
+theorem load_challenges {c : Digest} {pi : Proof} {L : Log} {e : BEEP.Execution}
+    (room : 19638 ≤ pi.size) (clean : ¬FullBad L)
+    (history : ∀ k, SharedChain.Captured L (SharedDense.virtual14 pi) (SharedChain.startAt k) (Input.blocks e k)) :
+    LoadedChallenges c pi L e := by
+  intro s hp hq ht hs hz slot
+  exact SharedChain.stage_sem c pi L s hp hq ht hs hz slot room clean (Input.blocks e) history

@@ -51,6 +51,13 @@ else
 fi
 python3 -B "$src/shared_accept.py" SharedAcceptance.lean "${variant[@]}"
 "${lean_cmd[@]}" -j1 -s131072 SharedAcceptance.lean -o SharedAcceptance.olean
+PYTHONPATH="$src${PYTHONPATH:+:$PYTHONPATH}" python3 -B -c \
+    'from pathlib import Path; import joint_cert; joint_cert.adaptive(Path("templates"))'
+python3 -B "$src/shared_history.py" templates SharedHistory.lean
+python3 -B "$src/shared_replay.py" templates SharedReplay.lean "${variant[@]}"
+for m in SharedHistory SharedReplay; do
+    "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
+done
 if (( $# )); then
     cp "$src/CheckSharedDispatch.lean" .
     cp "$src/CheckSharedPrefix.lean" .

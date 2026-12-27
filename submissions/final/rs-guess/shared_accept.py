@@ -21,7 +21,7 @@ def generate(bits):
         ('Recover9.omitted', 'omitted'), ('Recover9.splice', 'spliceShared'),
         ('Compact.capture Compact.eval', 'SharedLayout.capture'),
         ('Compact.capture', 'SharedLayout.capture'),
-        ('shortFrontBytes + 16', 'SharedLayout.packedSize + 16'),
+        ('shortFrontBytes + 16', '17888'),
     ]:
         if old not in src:
             raise ValueError(f'joint template no longer contains {old}')

@@ -67,7 +67,7 @@ def trialAfterSeedWith (token : ByteArray) (live : Bool) (capture : Hdr → VF C
 def trialAfterSeed14 (token : ByteArray) := trialAfterSeedWith token Unified.Terminal.liveOk SharedLayout.capture
 
 def trialVerifyWith (token : ByteArray) (vk stmt : Digest) (pi : ByteArray) (check : Hdr → Compact.Result → Equation → Bool) : OProg Bool :=
-  if pi.size < SharedLayout.packedSize + 16 then .ret false else
+  if pi.size < 17888 then .ret false else
   match SharedLayout.expand pi with
   | some front =>
     let hdr := front.extract 0 840
