@@ -302,3 +302,15 @@ are sequential batches, with both changes together. CPU 19 still
 exceeds 64 ms. In a separate 4,771-sample profile over 100 checks,
 10 samples contained replay prefix reconstruction, 114 routed product
 construction, 1,146 lane contraction and 690 direct matrix evaluation.
+
+## Shared front proof status
+
+The independent experiment now proves `Packed674.Shared.gridSpec` for
+substituted columns, the shared rounds and five compact halvings.
+`capture_twin` connects the executable Lean capture to that specification
+under the existing guards. A clean run of `verify_shared.sh` built 17
+modules, checked the Rust fixture in Lean, and printed only propext,
+Classical.choice and Quot.sound for the grid, shift and twin. To reproduce,
+set LEAN_PATH to the packaged dependencies and pass a fresh output directory.
+This is a local component proof. The scored entry still uses separate
+sumchecks. The extractor and full certificate have not switched schedules.
