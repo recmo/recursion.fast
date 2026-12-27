@@ -221,11 +221,12 @@ five-step proof and rejected all mutations. Secure replay matched every
 file and all nine signatures. Machine size and fuel checks passed.
 Lean checked header reconstruction, parent hashing, signed child replay,
 the extractor finish stage, all five halvings and the 120-draw front.
-Lean also checked the combined executable projection, stack reads and
-all 32 conjugates on the 16 child-digest limbs. The remaining opening
-proof must connect the accumulator and digest coefficients to the batch.
-Global log and probability accounting, full extractor composition and
-compiled timings are still open.
+Lean checked the combined projection, all six accumulator groups, the
+16 child-digest limbs and the four statement words. Given a valid opening
+on the recovered stack and the required log conditions, the 120-draw
+argument now proves the private grid checks and parent digest equality.
+Deriving these hypotheses from acceptance, global probability accounting,
+full extractor composition and compiled timings are still open.
 Keep the existing certified candidate available.
 
 ## Execution and acceptance criteria

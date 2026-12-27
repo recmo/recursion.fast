@@ -39,6 +39,7 @@ import PrivateScale
 import PrivateEndpoint
 import PrivateMasks
 import PrivateGroup
+import PrivateOpened
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -163,3 +164,10 @@ open Packed674.Columns14
 #print axioms Packed674.Shared.PrivateGrid.coord_fold
 #print axioms Packed674.Shared.PrivateGrid.table_spec
 #print axioms Packed674.Shared.PrivateGrid.one_group
+#print axioms Packed674.Shared.PrivateGrid.segment
+#print axioms Packed674.Shared.PrivateGrid.both_sequential
+#print axioms Packed674.Shared.PrivateGrid.left_aligned
+#print axioms Packed674.Shared.PrivateGrid.right_aligned
+#print axioms Packed674.Shared.PrivateGrid.group_equations
+#print axioms Packed674.Shared.PrivateGrid.final_opening
+#print axioms Packed674.BEEP.Grid.privateOpened

@@ -122,6 +122,10 @@ PrivateEndpoint
 PrivateMasks
 PrivateCoords
 PrivateGroup
+PrivateSegments
+PrivateAlignment
+PrivateOpening
+PrivateOpened
 CheckResources
 ```
 
@@ -408,3 +412,13 @@ has exactly the mask-table length and order, and that each coordinate
 multiplies the correction by the required factor. PrivateGroup combines
 this with mask_dot for one block at any aligned offset. The proof uses
 the verifier's split between weighted and ordinary coordinates.
+
+PrivateSegments proves the weighted sum and the correction factor across
+a sequence of consecutive blocks. PrivateAlignment checks both actual
+offset lists and the change in weight indexing at coordinate 23.
+PrivateOpening composes all six groups and discharges GroupEquations,
+Reduced and the captured opening implication. PrivateOpened uses this
+result in the 120-draw flow theorem. Given an opening on the recovered
+stack, the verifier guards, a clean log and the required fixed sample
+tests, it proves the private grid predicate and the parent digest equality.
+The global proof must still derive those log and opening hypotheses.
