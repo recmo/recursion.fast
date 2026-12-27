@@ -160,3 +160,8 @@ the first 15+5 and second 15+6 rounds. Both use the deployed Keccak
 families, and the second accepts an arbitrary list of matrix entries.
 The first hidden family has three ordinary rounds left after the gate
 claim is removed. Compile this module after TripleBlock and HiddenLink.
+
+HiddenGate follows TripleInstances. Its stage specification removes the
+gate contribution after five ordinary rounds, then the hidden contribution
+after three further rounds, before finishing the last Keccak round. The
+result carries the 23-coordinate partial evaluation into the wire stage.

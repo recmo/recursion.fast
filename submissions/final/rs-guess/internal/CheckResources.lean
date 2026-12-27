@@ -11,6 +11,7 @@ import MaskProduct
 import BlockRead
 import SingleDigest
 import TripleInstances
+import HiddenGate
 
 open Packed674.Columns14
 #print axioms Tagged.private_program_words
@@ -39,3 +40,4 @@ open Packed674.Columns14
 #print axioms Internal.roundtrip
 #print axioms Packed674.Shared.tripleTopSpec
 #print axioms Packed674.Shared.tripleMidSpec
+#print axioms Packed674.Shared.hiddenGateStageSpec
