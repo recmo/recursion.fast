@@ -839,7 +839,7 @@ impl Tree {
     ///   rounds `13..=24` deferred in `TreeFill`.
     ///
     /// # Safety
-    /// On AVX-512 (`!derived`), the returned [`crate::witness::TreeFill`] retains a read-only raw pointer into
+    /// On AVX-512 (`!derived`) or with AVX2 fill enabled, the returned [`crate::witness::TreeFill`] retains a read-only raw pointer into
     /// `stack_lo`. The caller must keep `stack_lo`'s backing allocation pinned at the same address without
     /// mutating it, and complete `TreeFill::claim_all()` (joining any background thread running it) before
     /// dropping the backing buffer or reading any witness layer. With `prove_tree_wait`,
@@ -906,7 +906,9 @@ impl Tree {
                 }
             });
         }
-        if derived || !cfg!(all(target_arch = "x86_64", target_feature = "avx512f")) {
+        const DEFER_AVX2: bool = cfg!(all(feature = "avx2-fill", any(feature = "every", feature = "p17"), target_arch = "x86_64", target_feature = "avx2", not(target_feature = "avx512f")));
+        let fallback = derived || !cfg!(all(target_arch = "x86_64", target_feature = "avx512f"));
+        if fallback && !DEFER_AVX2 {
             parallel::map_reduce_with_state(
                 written,
                 || vec![[0u64; STATE_LANES]; crate::witness::BLOCK],
@@ -955,7 +957,8 @@ impl Tree {
                 },
                 |_, _| (),
             );
-
+        }
+        if fallback {
             let raw = &mut stack_lo[..RAW_SLOTS * n];
             parallel::chunks_mut(raw, n, |m, col| {
                 let (parents, leaves) = col.split_at_mut(half);
@@ -983,7 +986,16 @@ impl Tree {
             crate::witness::TreeFill::empty()
         };
         #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
-        let fill = crate::witness::TreeFill::empty();
+        let fill = {
+            #[cfg(all(target_arch = "x86_64", feature = "avx2-fill", target_feature = "avx2", not(target_feature = "avx512f")))]
+            if DEFER_AVX2 {
+                crate::witness::TreeFill::new_from_raw(slots, stack_lo.as_ptr().cast(), n)
+            } else {
+                crate::witness::TreeFill::empty()
+            }
+            #[cfg(not(all(target_arch = "x86_64", feature = "avx2-fill", target_feature = "avx2")))]
+            crate::witness::TreeFill::empty()
+        };
 
         // SAFETY: `TreeFill::claim_all()` populates any deferred rounds before `prove_tree`.
         let witness = unsafe { Witness::from_tree_extent(shape, extent, written, derived) };
@@ -991,7 +1003,11 @@ impl Tree {
     }
 
     /// Deferred tree witness allocating a fresh stack and returning a [`crate::witness::TreeFill`] handle.
-    pub fn witness_deferred(&self, zero_slots_end: usize) -> (Witness, Vec<F64>, crate::witness::TreeFill) {
+    ///
+    /// # Safety
+    /// Retain the witness and stack allocations, keep the raw columns immutable and finish
+    /// all fill workers before accessing the layers, reallocating or dropping either buffer.
+    pub unsafe fn witness_deferred(&self, zero_slots_end: usize) -> (Witness, Vec<F64>, crate::witness::TreeFill) {
         let n = self.shape().n();
         let mut stack: Vec<F64> = unsafe { primitives::uninit_vec(SLOTS * n) };
         #[cfg(any(feature = "every", feature = "p17"))]

@@ -30,6 +30,8 @@ r3typed = { path = "../crates/r3typed" }
 r3mb = { path = "../crates/r3mb" }
 
 [features]
+# Development-only raw-column TreeFill on AVX2.
+avx2-fill = ["keccak_gkr/avx2-fill"]
 # R8: the shipped build: `Q` embedded (`build-asm.sh --q`, which links `qblob.s`).
 embedded-q = ["r3typed/embedded-q"]
 # R9: the shape at n = 2^17 (`CONV-CROWN-24`: M=22 P17 Steps 1..15 + Shape B Step 16). Default: `P18`.

@@ -17,6 +17,8 @@ tracing.workspace = true
 verifier.workspace = true
 
 [features]
+# Development-only raw-column TreeFill on AVX2.
+avx2-fill = []
 p17 = []
 every = []
 # leanVM's standalone batch benchmark (bench_harness, isa); never enabled here.

@@ -613,3 +613,20 @@ Both startups cleared 16 s. CPU 19 missed 64 ms by 6.306 ms. These
 are local i5-14500 measurements on a different signed fixture from the
 earlier graded checks. They do not isolate the effect of sharing rounds
 and do not establish the 16-step target-machine result.
+
+### Deferred AVX2 tree witness
+
+The development feature `avx2-fill` makes P17 tree blocks available to
+the same cooperative scheduler on this AVX2 host. Each worker reads
+eight raw columns, transposes 512 rows, applies two 256-bit vectors per
+position and writes the stored rounds of the packed extent. The default
+feature set and AVX-512 round kernel are unchanged. The allocating
+deferred API now explicitly requires retaining the stack and witness
+until the workers have joined.
+
+The release test `strike2a_zero_rmfe` passed all six cases with
+`--features p17,avx2-fill` on x86-64-v3 with PCLMULQDQ and VPCLMULQDQ.
+It compared the full stack and every word of all 24 layers against
+eager generation for 4,096 blocks, checked deferred proof and transcript
+equality, and exercised a 131,072-block tree. These correctness tests
+provide no full-prover timing result.

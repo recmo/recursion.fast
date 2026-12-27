@@ -448,7 +448,7 @@ fn verify_tape_rmfe_tree_at(log_blocks: usize, full_mle_check: bool, deferred: b
             assert!(tr.outputs.is_empty());
             tr
         };
-        let (witness, stack, fill) = tr.witness_deferred(16);
+        let (witness, stack, fill) = unsafe { tr.witness_deferred(16) };
         fill.claim_all();
         (tr, witness, stack)
     } else {
@@ -622,7 +622,7 @@ fn tree_wait_matches_eager_trace() {
     let tr = Tree::new_fast_outputs(blocks);
     #[cfg(not(feature = "every"))]
     let tr = Tree::new_digests_only(blocks);
-    let (witness, stack, fill) = tr.witness_deferred(16);
+    let (witness, stack, fill) = unsafe { tr.witness_deferred(16) };
     let hdr = [0x22; 824];
     let mut deferred = ProverState::v6(fs6::Transcript::start(oracle, &hdr));
     std::thread::scope(|scope| {
@@ -642,4 +642,32 @@ fn tree_wait_matches_eager_trace() {
     let mut eager = ProverState::v6(fs6::Transcript::start(oracle, &hdr));
     tree::prove_tree_live(&mut eager, &tr, &witness, &stack, 32);
     assert_eq!(deferred.into_v6(), eager.into_v6());
+}
+
+#[cfg(all(feature = "avx2-fill", target_arch = "x86_64", target_feature = "avx2", not(target_feature = "avx512f")))]
+#[test]
+fn avx2_fill_matches_every_layer() {
+    use experimental_keccak_gkr::witness::LayerScratch;
+    let mut rng = Rng::new(0x4156_5832);
+    let blocks: Vec<_> = (0..4096).map(|_| std::array::from_fn(|_| rng.next_u64())).collect();
+    let reference = Tree::new(blocks.clone());
+    let (expected, raw) = reference.witness();
+    let tr = Tree::new_digests_only(blocks);
+    // SAFETY: the two allocations remain live and untouched until all workers finish.
+    let (actual, stack, fill) = unsafe { tr.witness_deferred(16) };
+    assert!(!fill.is_done());
+    std::thread::scope(|scope| {
+        let worker = scope.spawn(|| fill.run_until_done());
+        fill.run_until_done();
+        worker.join().unwrap();
+    });
+    assert!(fill.is_done());
+    assert_eq!(stack, raw);
+    let (mut a, mut b) = (LayerScratch::default(), LayerScratch::default());
+    for round in 1..=24 {
+        for g in 0..tr.rows() / 512 {
+            assert!(actual.layer_in(round, g, &mut a) == expected.layer_in(round, g, &mut b),
+                "round {round}, block {g}");
+        }
+    }
 }

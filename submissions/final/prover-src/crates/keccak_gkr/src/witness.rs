@@ -526,7 +526,7 @@ pub unsafe fn block(
 /// # Safety
 /// As [`block`]; with `input` false, nothing reads round 0 of `slot`, and with `odd` false, nothing reads a
 /// [`derived_round`] of it.
-#[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+#[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
 fn with_state_pair<R>(f: impl FnOnce(&mut Vec<Word>, &mut Vec<Word>) -> R) -> R {
     use std::cell::RefCell;
     thread_local! {
@@ -1000,18 +1000,87 @@ unsafe fn block_rounds_1_to_24_from_raw(raw_stack: *const u64, n: usize, row_bas
     });
 }
 
+/// AVX2 development path for both packed and full extents. Each claim owns
+/// one 512-row block. Only the eight raw columns are read from the stack.
+#[cfg(all(target_arch = "x86_64", feature = "avx2-fill", target_feature = "avx2", not(target_feature = "avx512f")))]
+unsafe fn block_rounds_1_to_24_from_raw(raw_stack: *const u64, n: usize, row_base: usize, slot: Slot) {
+    use core::arch::x86_64::*;
+    #[inline(always)]
+    fn xor8(a: Word, b: Word) -> Word {
+        // SAFETY: two 256-bit halves cover exactly eight words. AVX2 is required above.
+        unsafe {
+            let a: [__m256i; 2] = std::mem::transmute(a);
+            let b: [__m256i; 2] = std::mem::transmute(b);
+            std::mem::transmute([_mm256_xor_si256(a[0], b[0]), _mm256_xor_si256(a[1], b[1])])
+        }
+    }
+    let leaf = row_base >= n / 2;
+    let k = if leaf { 4 } else { 8 };
+    let tag = if leaf { super::tree::TAG_ITEM } else { super::tree::TAG_NODE };
+    with_state_pair(|state, u| {
+        for z in 0..8 {
+            state[z] = [0u64.wrapping_sub(u64::from((tag >> z) & 1)); BLOCK_WORDS];
+        }
+        let mut rows = [0u64; 64];
+        for c in 0..k {
+            for w in 0..BLOCK_WORDS {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(raw_stack.add(c * n + row_base + 64 * w), rows.as_mut_ptr(), 64);
+                }
+                transpose64(&mut rows);
+                for z in 0..64 {
+                    state[8 + 64 * c + z][w] = rows[z];
+                }
+            }
+        }
+        let end = 8 + 64 * k;
+        state[end..].fill([0; BLOCK_WORDS]);
+        state[end] = [!0; BLOCK_WORDS];
+        state[16 * 64 + 63] = [!0; BLOCK_WORDS];
+        for round in 1..=ROUNDS {
+            linear(state, u, xor8);
+            if let Some(idx) = slot.layout.slot_index(round) {
+                // SAFETY: the unique claim grants this block in every stored layer.
+                unsafe {
+                    std::ptr::copy_nonoverlapping(u.as_ptr().cast::<u64>(), slot.base.add(idx * slot.stride), BLOCK_LEN);
+                }
+            }
+            if round == ROUNDS {
+                break;
+            }
+            for lane in 0..STATE_LANES {
+                let a = lane * 64;
+                let b = along(a, 1);
+                let c = along(a, 2);
+                for z in 0..64 {
+                    // SAFETY: each Word has two complete, unaligned AVX2 vectors.
+                    unsafe {
+                        let read = |j: usize| std::mem::transmute::<Word, [__m256i; 2]>(u[j + z]);
+                        let (x, y, w) = (read(a), read(b), read(c));
+                        let chi = |i: usize| _mm256_xor_si256(x[i], _mm256_andnot_si256(y[i], w[i]));
+                        state[a + z] = std::mem::transmute([chi(0), chi(1)]);
+                    }
+                }
+            }
+            for z in (0..64).filter(|z| RC[round - 1] >> z & 1 == 1) {
+                state[z] = state[z].map(|w| !w);
+            }
+        }
+    });
+}
+
 /// Deferred tree witness generator that runs concurrently with `commit0` and finishes any remaining
 /// blocks cooperatively on the thread pool via [`Self::claim_all`]:
 /// - `from_raw = false`: computes rounds `13..=24` from committed midstate `stack[MID * n..]` (`D = 12, S = 2`).
 /// - `from_raw = true`: computes ALL rounds `1..=24` from raw tree inputs `stack[0 .. 8 * n]` (Strike 2B `D = 24, S = 1`).
 pub struct TreeFill {
-    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
     slots: Vec<Slot>,
-    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
     mid_stack: SendPtr<u64>,
-    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
     n: usize,
-    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
     from_raw: bool,
     written: usize,
     next: std::sync::atomic::AtomicUsize,
@@ -1020,21 +1089,22 @@ pub struct TreeFill {
 impl TreeFill {
     pub fn empty() -> Self {
         Self {
-            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
             slots: Vec::new(),
-            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
             mid_stack: SendPtr(std::ptr::null_mut()),
-            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
             n: 0,
-            #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+            #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
             from_raw: false,
             written: 0,
             next: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
-    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
     #[allow(dead_code)]
+    #[cfg(target_feature = "avx512f")]
     pub(crate) fn new(slots: Vec<Slot>, mid_stack: *const u64, n: usize) -> Self {
         let written = slots.len();
         Self {
@@ -1047,7 +1117,7 @@ impl TreeFill {
         }
     }
 
-    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
     #[allow(dead_code)]
     pub(crate) fn new_from_raw(slots: Vec<Slot>, raw_stack: *const u64, n: usize) -> Self {
         let written = slots.len();
@@ -1073,9 +1143,9 @@ impl TreeFill {
     /// Help an existing worker while the caller has no other work.
     /// Check readiness between blocks and fence once before returning.
     pub fn run_while(&self, mut idle: impl FnMut() -> bool) {
-        #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+        #[cfg(not(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2")))))]
         let _ = &mut idle;
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+        #[cfg(all(target_arch = "x86_64", any(target_feature = "avx512f", all(feature = "avx2-fill", target_feature = "avx2"))))]
         {
             let mut ran = false;
             while idle() {
@@ -1089,6 +1159,7 @@ impl TreeFill {
                     if self.from_raw {
                         block_rounds_1_to_24_from_raw(self.mid_stack.0.cast_const(), self.n, g << 9, self.slots[g]);
                     } else {
+                        #[cfg(target_feature = "avx512f")]
                         block_rounds_13_to_24(self.mid_stack.0.cast_const(), self.n, g << 9, self.slots[g]);
                     }
                 }

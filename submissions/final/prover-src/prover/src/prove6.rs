@@ -492,7 +492,7 @@ fn prove6_core(n: u64, xs: &[u8], vk: &Digest, child_in: ChildInput<'_, '_>, opt
             let zero_end = if opts.check { 64 } else if one_step { 33 } else { wsh.lanes };
             #[cfg(any(feature = "every", feature = "p17"))]
             let zero_end = if opts.check { 16 } else if one_step { 8 } else { 16 };
-            let (witness, mut stack, tree_fill) = tr.witness_deferred(zero_end);
+            let (witness, mut stack, tree_fill) = unsafe { tr.witness_deferred(zero_end) };
             let tree_fill = std::sync::Arc::new(tree_fill);
             let (fill_guard, sp_w, ty_w, mb_w, prev_data) = {
                 let (_, stack_hi) = stack.split_at_mut(UPPER_BASE);
