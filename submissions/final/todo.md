@@ -29,6 +29,7 @@ items refer to the specific result named on each line.
 - [x] Pass Gate and compile the graded badge with the original error and resource bounds (`d2e2932`).
 - [ ] Verify signed replay, compiled acceptance, latency and mutations on the graded candidate.
 - [x] Check minimum widths and packed integer round trips for three bit schedules (`968df4a`).
+- [x] Prove exact byte encoding, canonical decoding and projection of the retained high bits in `BitWire.lean`.
 - [x] Implement the experimental Rust bit stream, test padding and evaluate rounded selector costs (`9e394ae`).
 - [ ] Connect bit-level authentication to the Lean reader and extractor, certify and time the badge.
 - [x] Vectorize the checkpoint position kernel and benchmark it against the baseline (`08376b9`).
