@@ -1,0 +1,167 @@
+# 14-column grading experiments
+
+The certified starting point is commit `7059e2f`. Its archive, signed
+fixture and verifier digests are recorded in [Opening14.md](Opening14.md).
+Keep `TERMINAL_DRAWS=15-12-9` for the conservative widths. The new
+candidate uses `TERMINAL_COLUMNS=14 TERMINAL_DRAWS=15-12-9-graded` with
+the same release and matrix inputs. Its assembly marker selects the
+matching package generator. Neither experiment changes the default entry.
+
+## Verifier baseline
+
+The archived compiled badge and five-step fixture matched their recorded
+digests. On the i5-14500 the same check gave the following local times.
+`check_final.py` selected the highest permitted CPU in each run. Both
+batches rejected a one-bit statement change, the first child statement
+and a last-byte opening mutation.
+
+| CPU | Verification (ms) | Median (ms) | Startup through warm-up (s) |
+| --- | --- | ---: | --- |
+| 19 (efficiency) | 75.316, 77.206, 77.454 | 77.206 | 11.419–12.074 |
+| 4 (performance) | 49.697, 50.978, 51.777 | 50.978 | 7.618–7.769 |
+
+A separate CPU-time profile sampled the executable at 1 ms intervals.
+Of 5,108 samples over 100 repeated valid requests, 742 were in
+`dotGFArrUGo`, 241 in `FK.mul`, 193 in `buildLoValsUGo`, 184 in the
+`factoredGather` closure and 182 in `evalGroup2LUGo`. At startup through
+the first valid request, 839 of 7,402 samples were in the small-object
+allocator and 467 in list reversal. These are exclusive instruction
+samples. Inlining and shared callees prevent assigning them directly to
+protocol phases. Repeated requests do not count as judged timings.
+
+The [shared-round entry](https://github.com/Layr-Labs/recursion.fast/pull/1183)
+has an identical `Lvm6VPhiE8.lean`. Its additional two-level odd-twin
+plans do not apply to the plain gathered block in `UnifiedDotDirect`.
+The original C emitted a call to `terminalPad` inside the recovery row
+loop. The updated loop takes a precomputed padded array. The two Lean
+definitions are definitionally equal. No latency saving is assumed.
+
+## Whole bytes
+
+`grades.py` uses each layer's actual draw count, allowance and ticket.
+For remaining depth r it finds the first width b satisfying both
+
+```
+1895 * 2^238 * ((a + 2^r)^q - a^q) <= bank * 2^b * a^q
+(33 * 2^51 * ticket + 4440) * 2^139 <= (1895 - bank) * 2^b
+```
+
+The existing top-band proof takes over at 248 bits. The root stays
+256 bits. At bank 1841, rounding up to bytes gives the following exclusive
+upper bounds on r.
+
+| Layer | 29 bytes | 30 bytes |
+| --- | ---: | ---: |
+| 0 | 7 | 14 |
+| 1 | 4 | 11 |
+| 2 | 1 | 8 |
+
+The reader, header, pair hashing, log lookup and selector use the same
+grade at a given node. The exact mean first-ticket saving is 380.614
+bytes under independent uniform 40-bit words. The calculation counts a
+sibling once per live path frontier, including ragged shallow leaves.
+The tags change actual challenges. Savings on a single fixture can differ.
+
+## Simulated holdouts
+
+All columns below give mean proof sizes in bytes. Training used 100,000
+samples with seed 401 and the original 48-window horizon. Each holdout
+used 50,000 samples. The per-layer bit streams round up independently.
+For each target the estimated saving shifts the original 38,388-byte
+bonus threshold. Modeled trials include mandatory draws and optional
+windows. They are not prover timings.
+
+| Format | Target | First, seed 769071 | Selected | First, seed 2950122 | Selected |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Whole bytes | 38007 | 38536.66 | 38048.55 | 38536.57 | 38047.95 |
+| Bits, 1841/54 | 37846 | 38374.62 | 37887.37 | 38374.53 | 37887.14 |
+| Bits, 1583/312 | 37819 | 38348.03 | 37860.71 | 38347.94 | 37860.44 |
+| Bits, 1600/295 | 37817 | 38346.12 | 37859.90 | 38346.03 | 37859.70 |
+
+Run in the Nix shell with NumPy and SciPy on the Python path.
+
+```bash
+r=submissions/final/rs-guess
+python3 -B "$r/test_joint.py"
+python3 -B "$r/grades.py"
+python3 -B "$r/stopping.py" --graded --recover --target 38007
+for b in 1841 1583 1600; do python3 -B "$r/bit_trial.py" --bank "$b"; done
+rustc --edition 2024 --test "$r/bit_labels.rs" -o .lake/test_bits
+.lake/test_bits
+lean "$r/BitLabels.lean"
+```
+
+## Experiments outside the scored package
+
+The [bit-label entry](https://github.com/Layr-Labs/recursion.fast/pull/1161)
+keeps the first 192 bits and clears low bits of the final 64-bit word.
+The Rust experiment does this before hashing a parent. An opening emits
+the retained bits in increasing order and pads only the end of each
+layer. The reader rejects nonzero padding. `bit_trial.py --stage DIR`
+takes a fresh short terminal after `stage_opening.py --terminal`. It
+does not generate an assembly marker. `BitLabels.lean` checks the
+per-depth inequalities and proves round trips for bounded packed
+integers. It does not yet link the Rust byte layout to the authenticated
+reader or to the extractor.
+
+Scanning all positive integer splits of 1,895 gives an unrounded saving
+of 572.056 bytes at 1600/295, compared with 570.221 at 1583/312 and
+543.290 at 1841/54. This optimizes expected first-ticket bits, before
+byte rounding or selection. The two more aggressive splits differ by
+less than a byte on average after selection in these holdouts.
+
+`SharedLayout.lean` checks the two shared blocks against the shape of the
+message schedule, retaining the five one-element Frobenius halvings.
+The hypothetical front has 222 field elements after its 816-byte header,
+91 nonces and 659 used nonce bits. Six nonce bytes fit inside the initial
+eight bytes. Rounding the rest to 64-bit words gives 80 trailing bytes,
+so the total is 4,456 bytes. The fixed saving would be 1,344 bytes.
+The replay would use 271 spans instead of 325. This is a layout proof.
+It does not prove the joint reduction or implement the coordinate change
+on the compact public matrix. Those changes must precede any dispatch.
+To check the layout, build `BitLabels.olean` next to the experiment in a
+scratch directory and include that directory and the baseline submission
+dependencies on `LEAN_PATH`.
+
+## Native kernel comparison
+
+[PR 1180](https://github.com/Layr-Labs/recursion.fast/pull/1180) and
+[PR 1184](https://github.com/Layr-Labs/recursion.fast/pull/1184) target
+the recursive prover. The 14-column terminal stages a pinned snapshot and
+the package copies prebuilt recursive tiers. Editing `prover-src` alone
+does not rebuild those tiers. The local terminal crate does not call
+`prove_four_core` or depend on `r3sponge`. Its unified tree path calls
+`fill.claim_all()` before `prove_tree_live`. The deferred worker in this
+pin is AVX-512 only, so the AVX2 checkpoint cannot provide meaningful
+measurements for the proposed work stealing.
+
+Run `taskset -c 4 bash submissions/final/rs-guess/bench_positions.sh .lake/position-run`
+with a fresh directory on this host. The benchmark uses the same
+PCLMULQDQ and VPCLMULQDQ field backend, inputs, weights and challenges
+for both versions. It compares all nine rounds and both folded tables
+for two, four, six and eight halves. It then alternates order for 16
+pairs of 512 iterations with six halves. There are no oracle calls in
+this kernel. The baseline uses the code at `7059e2f`. The new code
+accumulates three unreduced weighted products at zero, one and infinity.
+In characteristic two their sum gives the linear coefficient.
+
+An isolated AVX2 run on CPU 4 had medians of 58.896 μs before and
+31.626 μs after, with a median paired reduction of 46.39%. The executable
+contained VPCLMULQDQ instructions. This is a microbenchmark only.
+
+## Whole-byte certificate at d2e2932
+
+The complete local `rf-cert final` run returned `ok` with no rejection or
+provisional reasons. The clean build took 1,010.4 s, the comparator and
+default Lean kernel 436.6 s, Gate 76.7 s and badge compilation 100.4 s.
+Gate reported only `propext`, `Classical.choice` and `Quot.sound`.
+Its 18 duplicate normalized-name diagnostics also appear in the baseline
+log. All 544 archived files matched their manifest. The prover linked to
+41,912,120 bytes.
+
+- Archive SHA-256 `09c40cb7cd4914415ccc1ff3eb43cbac55e6f7db8d1a4f7fc927a66b5f6f4c9c`
+- Badge SHA-256 `dfb664079e186b900b61fdb316c95a86a2dad8c27a8a56f739a0f795f2c4987d`
+
+The proof retains the 487,841 bound on terminal IR size, the 1,048,576
+program limit, the 16,384 query limit, fuel 2^48 + 8192 t and per-query
+error 2^-128 at logCap 2^120. The run did not measure a Yukon score.
