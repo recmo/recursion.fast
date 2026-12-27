@@ -92,7 +92,9 @@ theorem private_program_words :
   rw [Unified.Machine.program_words, private_size]
 end Packed674.Columns14.Tagged
 '''
-emit('PrivatePipeline',s)
+a=s.rindex('namespace Packed674.Columns14.Tagged')
+emit('PrivateTerminal','import PrivateRoot\n\n'+s[a:].replace('prepareInputs','bitPrepare').replace('stageInputs','bitInputs'))
+emit('PrivatePipeline',s[:a])
 
 # The opening authentication and decoder use the same three layers.
 # Transcript offsets after the front are handled separately.
@@ -109,6 +111,7 @@ for part in ['Path','Layer','Carry','Run']:
         s=s.replace("simpa [targetLenMchg, sortLeaf, payloadSize, *] using h",
                     "simp [targetLenMchg, sortLeaf, payloadSize, *]")
     if part == 'Run':
+        s='import PrivateTerminal\n'+s.replace('RootEntry','TrialRoot').replace('stageInputs','bitInputs').replace('prepareInputs','bitPrepare')
         for name in ['TrialCaptured','TrialFacts']:
             s=s.replace(name+' (π : Proof)',name+' (c : Digest) (π : Proof)')
             s=s.replace(name+' π L',name+' c π L')

@@ -138,8 +138,8 @@ CheckReplay PrivateTape
 PrivateStage
 PrivateReplay PrivateView
 PrivateHistory PrivatePath
-PrivateLayer PrivateRoute
-PrivateCarry
+PrivateLayer PrivateRoot PrivateRoute
+PrivateCarry PrivateCutoff PrivateTerminal
 PrivateRun
 PrivateExecuted PrivateFinish
 PrivateBytes
@@ -488,3 +488,14 @@ all twelve challenge pairs to the three roots, both early high blocks
 and the tagged terminal polynomial. This discharges the challenge
 history in TrialFacts. Recovery of the three layer messages from their
 authenticated rows still needs the probabilistic argument.
+
+## Bit-packed root search
+
+PrivateRoot uses the verifier's bit widths, leaf positions and query
+headers for all three root lookups. The root tag is 128. The inherited
+whole-byte lookup used 240. A signed verifier replay alone cannot check
+which lookup the extractor executes. TrialRoot.search proves the lookup
+against the logged query, and PrivateCutoff identifies the prefix ending
+at that root. PrivateTerminal uses this code in the measured program
+size and the fuel proof. The private dispatch also checks the contract
+machine input bound of 8 × outCap proof bytes before unpacking.

@@ -75,6 +75,7 @@ def sameSlices (pi logical : Proof) : Bool :=
     (k == 2 || slice pi logical (JointInput.highOffset k) 64)
 
 def layout (vk c : Digest) (pi : Proof) : Bool :=
+  if 8*outCap < pi.size then false else
   if pi.size < 19638 then false else
   match Internal.unpack vk c pi with
   | none => false
@@ -83,10 +84,16 @@ def layout (vk c : Digest) (pi : Proof) : Bool :=
     | none => false
     | some front => (replayPrefix c pi == logicalPrefix logical front) && sameSlices pi logical
 
+theorem layout_upper {vk c : Digest} {pi : Proof} (ok : layout vk c pi = true) :
+    pi.size ≤ 8*outCap := by
+  by_contra! h
+  simp [layout,h] at ok
+
 theorem layout_spec {vk c : Digest} {pi logical front : Proof} (ok : layout vk c pi = true)
     (u : Internal.unpack vk c pi = some logical) (f : Internal.expand logical = some front) :
     19638 ≤ pi.size ∧ replayPrefix c pi = logicalPrefix logical front ∧ sameSlices pi logical = true := by
-  simp [layout,u,f] at ok
+  have bound := layout_upper ok
+  simp [layout,u,f,Nat.not_lt.mpr bound] at ok
   exact ok
 
 def dispatch : SProg := fun vk c pi =>

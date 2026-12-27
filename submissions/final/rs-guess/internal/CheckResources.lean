@@ -1,4 +1,5 @@
-import PrivatePipeline
+import PrivateTerminal
+import PrivateCutoff
 import PrefixRead
 import AccumulatorAlgebra
 import ParentBinding
@@ -193,6 +194,10 @@ open Packed674.Columns14
 #print axioms Packed674.Columns14.Internal.header_key
 #print axioms Packed674.Columns14.PrivatePrefix.prefix_eq
 #print axioms Packed674.Columns14.PrivateEntry.layout_spec
+#print axioms Packed674.Columns14.PrivateEntry.layout_upper
+#print axioms Packed674.Layer.TrialRoot.search
+#print axioms Packed674.Columns14.Tagged.bitInputs_sem
+#print axioms Packed674.Machine.Chain.trial_frozen_sub
 #print axioms Packed674.Columns14.PrivateEntry.query_bound
 #print axioms Packed674.Columns14.PrivateEntry.terminal_accepted
 #print axioms Packed674.Columns14.PrivatePrefix.prefix_words
