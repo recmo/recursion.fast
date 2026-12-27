@@ -37,6 +37,7 @@ items refer to the specific result named on each line.
 - [x] Prove shared scanner semantics, challenge copies, relocated tag reads and machine fuel and program bounds.
 - [x] Prove terminal acceptance implies the tagged load on good logs and check guarded dispatch and query bounds for both formats.
 - [x] Prove both shared histories and log-linked rows, including the scanner writes for all twelve challenge pairs.
+- [x] Prove graded shared extractor execution across all layers and kernel-check the full 1,030,579-statement program.
 - [ ] Integrate shared gate and wire reductions, matrix transformation and full certificate.
 - [x] Recompute whole-byte boundaries and retrain the selector for 15/12/9.
 - [x] Match the complete serialized sibling stream against both signed traces and reprice identical paths.

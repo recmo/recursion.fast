@@ -504,3 +504,12 @@ The two experiments are built in different directories. Only the latter
 has the existing byte-based index and collision accounting available.
 The bit branch still needs its index, charging proof and final witness
 recovery. Neither experiment has a complete `CertificateR` yet.
+
+### Graded shared machine
+
+The whole-byte branch of `verify_shared.sh` now builds the extractor through
+`Input.TrialFacts.run`. Lean checked the layer reads, decoding, carries and
+machine execution. Kernel reduction gives 469,844 statements for the terminal
+and 1,030,579 for the full program, leaving 17,997 below the cap. This
+saves 1,390 statements versus the graded release. These checks cover the
+machine component. The combined knowledge theorem still needs integration.

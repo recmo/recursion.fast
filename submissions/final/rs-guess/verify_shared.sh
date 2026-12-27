@@ -58,6 +58,12 @@ python3 -B "$src/shared_replay.py" templates SharedReplay.lean "${variant[@]}"
 for m in SharedHistory SharedReplay; do
     "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
 done
+if (( ! ${#variant[@]} )); then
+    python3 -B "$src/shared_pipeline.py" templates .
+    for m in Shared{Pipeline,Path,Layer,Carry,Run}; do
+        "${lean_cmd[@]}" -j1 -s131072 "$m.lean" -o "$m.olean"
+    done
+fi
 if (( $# )); then
     cp "$src/CheckSharedDispatch.lean" .
     cp "$src/CheckSharedPrefix.lean" .
