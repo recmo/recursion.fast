@@ -11,26 +11,36 @@ set_option autoImplicit false
 set_option maxHeartbeats 10000000
 set_option maxRecDepth 100000
 
-/-- Count both projection branches even though only one runs. -/
-theorem size : sizeIR decoder = 125742 ∧ sizeIR front = 49682 ∧
-    sizeIR descent = 62604 ∧ sizeIR output = 13454 := by decide +kernel
+open Lvm6.Subfield32.Static
 
-theorem affine : (Packed674.JointInner.View.limit decoder).valid = true ∧
-    (Packed674.JointInner.View.limit decoder).fixed = 242148429141830 ∧ (Packed674.JointInner.View.limit decoder).slope ≤ 2548 := by
+-- Share the decoder traversal across resource checks in the kernel.
+private theorem decoder_checks :
+    (sizeIR decoder = 125742 ∧ sizeIR front = 49682 ∧
+      sizeIR descent = 62604 ∧ sizeIR output = 13454) ∧
+    ((limit decoder).valid = true ∧ (limit decoder).fixed = 242148429141830 ∧
+      (limit decoder).slope ≤ 2548) ∧
+    (wellFormed decoder = true ∧ fixed descent = true ∧ fixed output = true) ∧
+    (hasOutF front = false ∧ hasOutF descent = false ∧ outs output 0 = 524290) := by
   decide +kernel
 
-open Lvm6.Subfield32.Static
+/-- Count both projection branches even though only one runs. -/
+theorem size : sizeIR decoder = 125742 ∧ sizeIR front = 49682 ∧
+    sizeIR descent = 62604 ∧ sizeIR output = 13454 := decoder_checks.1
+
+theorem affine : (limit decoder).valid = true ∧
+    (limit decoder).fixed = 242148429141830 ∧ (limit decoder).slope ≤ 2548 :=
+  decoder_checks.2.1
 
 theorem structural : WF decoder ∧ NoLoopT descent ∧ NoLoopT output := by
   rw [← wellFormed_iff, ← fixed_iff, ← fixed_iff]
-  decide +kernel
+  exact decoder_checks.2.2.1
 
 private theorem fixed_out (p : XIR) (t : Nat) (h : NoLoopT p) : outs p t = outs p 0 := by
   induction p <;> simp_all [outs, NoLoopT]
 
 theorem output_bound (t : Nat) : outs decoder t = 524290 ∧ outs decoder t ≤ outCap := by
   have h : hasOutF front = false ∧ hasOutF descent = false ∧ outs output 0 = 524290 := by
-    decide +kernel
+    exact decoder_checks.2.2.2
   simp only [decoder, outs, outs_zero front t h.1, outs_zero descent t h.2.1,
     fixed_out output t structural.2.2, h.2.2]
   decide
