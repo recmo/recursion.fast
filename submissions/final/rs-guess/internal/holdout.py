@@ -11,7 +11,7 @@ from grades import schedule
 
 # One horizon across all three layers. The staged 1841 input still uses
 # the historical 48-window tables and must be validated before replacing them.
-HORIZON = {1841: 48, 1600: 12}
+HORIZON = {1841: 48, 1600: 26}
 
 
 def train(split):
@@ -81,7 +81,7 @@ def compare(directory, split=1841):
         assert (optional <= HORIZON[split] * stopping.WINDOW).all()
         print(split, seed, 'first', a.mean(), 'selected', b.mean(), 'trials', d.mean(),
               'p99 trials', np.quantile(d, .99), 'max optional', optional.max(),
-              'below 36500', (b < 36500).mean(), 'below 37000', (b < 37000).mean())
+              'below 36000', (b < 36000).mean(), 'below 36500', (b < 36500).mean(), 'below 37000', (b < 37000).mean())
 
 
 if __name__ == '__main__':

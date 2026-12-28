@@ -542,7 +542,7 @@ the recovered first message is unique.
 
 ## Final request search budget
 
-The 1600/295 selector uses 12 windows shared across the three opening layers.
+The 1600/295 selector uses 26 windows shared across the three opening layers.
 Each window contains 1,048,576 trials. The initial search always runs until
 the first valid ticket at each layer. The selector counts those tickets,
 the preceding transcript probes and all completed windows when deciding
@@ -567,10 +567,26 @@ and do not predict a wall-clock deadline.
 |---|---:|---:|---:|---:|---:|
 | 769071 | 48 | 35,828.08 | 43.33 | 61.60 | 69.178% |
 | 769071 | 12 | 36,162.33 | 17.57 | 34.55 | 0.278% |
+| 769071 | 26 | 35,988.57 | 28.11 | 44.30 | 2.684% |
 | 2950122 | 48 | 35,829.45 | 43.37 | 61.75 | 69.220% |
 | 2950122 | 12 | 36,159.72 | 17.59 | 35.10 | 0.288% |
+| 2950122 | 26 | 35,988.40 | 28.12 | 44.53 | 2.796% |
 
-An incremental AVX2 test used the same signed intermediate and oracle
+The 26-window mean is 35,988.48 bytes. Of the 100,000 simulated
+proofs, 51,114 were below 36,000 bytes. Compared with 12 windows,
+this saves 172.54 bytes for about 10.53 million more trials on average.
+The optional work cap is 27,262,976 trials. Mandatory searches can take
+the total above that cap.
+
+Two incremental AVX2 comparisons used the same signed intermediate
+and a fresh service key per comparison. Each policy produced identical
+proof and trace bytes with local hashing and service hashing, including
+a reverse-order repeat through the service. In the first comparison
+both policies used 36,348 bytes. In the second the proof shrank from
+36,340 to 36,122 bytes. These terminal-only fixtures exclude the
+intermediate prover and final signing.
+
+An earlier incremental AVX2 test used the same signed intermediate and oracle
 for both selectors. The terminal prover took 13.089 s with 48 windows
 and 12.450 s with 12 windows using the local oracle key. Through the
 service, alternating the order gave 18.201 and 18.232 s with 48 windows
