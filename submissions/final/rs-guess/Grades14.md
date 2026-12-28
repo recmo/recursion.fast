@@ -813,6 +813,21 @@ call prove6::prove_leaf and prove6::prove6 respectively. The cached
 stream sources matched the upstream Git blob IDs. Neither submission
 contains a prove_inner4 source path.
 
+The [accepted #1262 entry](https://github.com/Layr-Labs/recursion.fast/tree/4485a83950b06a5b6264be515239d23ee2c87750/submissions/final)
+contains byte-identical copies of both checked-in recursive tiers.
+Its v4 assembly still calls `prove_inner4::prove_leaf4` and
+`prove_inner4::prove_pure4`. Its target run measures a single build.
+
+The complete Git trees of #1255 through #1270, excluding #1262, contained
+six entries without Rust sources under `submissions/` and nine with
+`prove6.rs`. All nine `stream.rs` files use `prove6::prove6` or
+`prove6::prove6_pending`. The latter appears in
+[#1265](https://github.com/Layr-Labs/recursion.fast/blob/3436b40745b808daa1ed5416ea0ab9128fe378ac/submissions/final/prover/prover/src/stream.rs).
+Among the original author's earlier entries, #370, #378, #385, #390,
+#397, #401 and [#414](https://github.com/Layr-Labs/recursion.fast/blob/9bc1b0c009a4255664fe944b7bd1f31033bc8649/submissions/final/prover/prover/src/stream.rs)
+also contain `prove6.rs`. #466 contains only one Rust file. None of
+these trees has a `prove_inner4.rs` or `prove_inner4/` path.
+
 Reusing the six assembly files preserves the released recursive prefix
 for functional replay. It cannot measure a source change to that prefix.
 Paired unified comparisons need matching source and an accelerated
