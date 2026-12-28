@@ -13,6 +13,8 @@ local = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'prover-src/too
 
 
 def benchmark(root, oracle, pairs, steps, threads):
+    # Only the sixteenth request invokes the Shape B kernels.
+    variants = ('positions', 'virtual') if steps == 16 else ('steal', 'defer', 'both')
     with tempfile.TemporaryDirectory() as work:
         sock = work + '/socket'
         env = dict(RF_ORACLE=sock, LVM_THREADS=str(threads), LVM6_PI='snark',
@@ -59,21 +61,26 @@ def benchmark(root, oracle, pairs, steps, threads):
                             raise ValueError(f'{name} changed signed output {i}')
                         elapsed.append(t)
                 print(name, 'secure' if secure else 'local', elapsed, flush=True)
-                return sum(elapsed)
+                return sum(elapsed), elapsed[-1]
 
             stream('base')
             stream('base', secure=True)
-            for variant in ('steal', 'defer', 'both'):
+            for variant in variants:
                 results = []
                 for i in range(pairs):
                     order = ('base', variant)[::1 if i % 2 == 0 else -1]
                     run = {name: stream(name) for name in order}
                     results.append((run['base'], run[variant]))
-                print(variant, 'median seconds', *map(statistics.median, zip(*results)),
-                      'paired delta', statistics.median(b-a for a, b in results), flush=True)
+                for index, label in enumerate(('stream', 'last request')):
+                    times = [(a[index], b[index]) for a, b in results]
+                    print(variant, label, 'median seconds', *map(statistics.median, zip(*times)),
+                          'paired delta', statistics.median(b-a for a, b in times), flush=True)
             stats = dict(x.split('=') for x in control('stats', 'stats ')[0].split()[1:])
+            # Shape B also signs the final leaf proof before the pure node.
+            signatures = 2 * steps - 1 + int(steps == 16)
             if (int(stats['mismatches']) or int(stats['refusals']) or
-                    int(stats['replays']) != int(stats['signatures']) * (1 + 6*pairs)):
+                    int(stats['signatures']) != signatures or
+                    int(stats['replays']) != signatures * (1 + 2*len(variants)*pairs)):
                 raise ValueError(stats)
             print(stats)
             service.stdin.close()
@@ -86,7 +93,8 @@ if __name__ == '__main__':
     parser.add_argument('root', type=Path)
     parser.add_argument('oracle', type=Path)
     parser.add_argument('--pairs', type=int, default=4)
-    parser.add_argument('--steps', type=int, choices=range(1, 16), default=2)
+    parser.add_argument('--steps', type=int, choices=range(1, 17), default=2,
+                        help='16 for final kernel builds, 1–15 for tree builds')
     parser.add_argument('--threads', type=int, default=8)
     args = parser.parse_args()
     if args.pairs < 2 or args.pairs % 2:

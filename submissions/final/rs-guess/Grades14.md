@@ -817,7 +817,49 @@ Reusing the six assembly files preserves the released recursive prefix
 for functional replay. It cannot measure a source change to that prefix.
 Paired unified comparisons need matching source and an accelerated
 incremental cache for the two-circuit prover. Until then the standalone
-results above are the only full P17 comparisons.
+results remain specific to Compact43.
+
+### Paired Compact43 final requests
+
+The two-step experiment stops before Shape B. Step 16 calls both
+`prove_four_core` and `virtual_y` in `prove_b.rs`. To measure each
+change independently, the final benchmark starts with the maintained
+P17 source at `d28e134`, restores just `four_checkpoint.rs` and the
+sponge's `prove.rs` from `7059e2f`, then enables one change at a time.
+Tree stealing and deferred joins stay off. All builds retain the existing
+overlap of stack initialization with signing the final leaf.
+
+Use a fresh output directory and set `ORACLE` to the release build
+of `rf-oracle` in the Nix development shell.
+
+```sh
+r=submissions/final/rs-guess
+bash "$r/build_tree_bench.sh" .lake/final-pairs final
+taskset -c 0,2,4,6,8,10,12,13 python3 -Bu "$r/bench_tree.py" \
+  .lake/final-pairs "$ORACLE" --steps 16 --pairs 4
+```
+
+Local i5-14500, eight threads, AVX2 and VPCLMULQDQ. Each pair used the
+same inputs and oracle key. Order alternated between pairs. Times cover
+go through exit. Deltas are medians of within-pair differences, with
+negative values indicating a saving.
+
+| Change | Scope | Base median (s) | Changed median (s) | Paired delta (ms) |
+| --- | --- | ---: | ---: | ---: |
+| Vectorized positions | 16 steps | 20.517 | 20.676 | +167.9 |
+| Vectorized positions | Step 16 | 9.265 | 9.307 | +44.1 |
+| Parallel virtual Y | 16 steps | 20.800 | 20.403 | −57.7 |
+| Parallel virtual Y | Step 16 | 9.350 | 9.220 | −91.0 |
+
+Vectorization won two of four streams. Parallel virtual Y won four of
+four streams and three of four final requests. With one fixture and
+four pairs, the latter is a tentative local gain. The secure control
+and 16 timed comparison streams reproduced all 16 signed files each.
+Compact43 signs an extra leaf at step 16, giving 32 signatures and
+544 replays with zero mismatches or refusals. The final signed file
+was 200,792 bytes. These kernels belong to Compact43's Shape B.
+The single-digest terminal uses a different reduction and the unified
+recursive tiers still lack matching Rust source.
 
 ### Original placement experiment for task 46
 
