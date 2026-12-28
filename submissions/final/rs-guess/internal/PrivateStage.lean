@@ -93,16 +93,17 @@ private theorem after_prefix (c : Digest) (π : Proof) (L : Log) (s : St)
     X.Inv t.M ∧ (∀ k, Challenges k (cs k) t.M) ∧
     ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) → (z < denseBase ∨ denseBase + 2236 ≤ z) →
       Machine.Chain.Outside z → rd t.M z = rd s.M z := by
-  let I := crTape c π L
-  let v := semXIR I (Machine.Chain.guardedScan replayTab) u
-  have hv : X.Inv v.M := inv_sem I (Machine.Chain.guarded_safe _ replayTab_length).wf hu
+  let v := semXIR (crTape c π L) (Machine.Chain.guardedScan replayTab) u
+  have hv : X.Inv v.M := inv_sem (crTape c π L) (Machine.Chain.guarded_safe _ replayTab_length).wf hu
   have zv : XB.mem6B ≤ v.M.size := by unfold v; rw [size_sem]; exact zu
   have pl : rd u.M pLSlot = toWord (posL π.size) :=
     (fu _ (by decide) (.inl (by decide))).trans slot
   obtain ⟨ans,fv⟩ := guarded_sem c π L u hp (by omega) hq ht
     (BipBridge.notStateHit_of_notFullBad clean) hu zu pl
   rw [Answers,eq,target_prefix] at ans
-  obtain ⟨put,fr,inv,_⟩ := cpsIR_sem I _ _ copies v hv zv copies_static.2.1 copies_static.2.2
+  obtain ⟨put,fr,inv,_⟩ := cpsIR_sem (crTape c π L) _ _ copies
+    (semXIR (crTape c π L) (Machine.Chain.guardedScan replayTab) u) hv zv
+    copies_static.2.1 copies_static.2.2
   exact ⟨inv,fun k => copied_level ans (history k) put,fun z hr hc hd ho =>
     (fr z hr (outside_copy ho)).trans ((fv z hr hc).trans (fu z hr (by omega)))⟩
 
