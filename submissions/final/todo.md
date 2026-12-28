@@ -60,6 +60,7 @@ items refer to the specific result named on each line.
 - [x] Defer the tree join behind a separate option and compare proof bytes and all oracle entries against the eager path.
 - [x] Measure tree stealing and deferred joins on [paired Compact43 requests](rs-guess/Grades14.md#paired-full-p17-request-timings).
 - [x] Rebuild Compact43 and compare positions and parallel virtual Y independently on [paired 16-step streams](rs-guess/Grades14.md#paired-compact43-final-requests).
+- [x] Trace the [unified recursive call paths](rs-guess/Grades14.md#unified-recursive-call-paths) in three timed and secure requests and compare the local tree queue with the v4 assembly.
 - [ ] Rebuild the unified recursive tiers and measure paired full-prover runs for each applicable native optimization. The [source audit](rs-guess/Grades14.md#recursive-cache-audit-for-task-41) found no matching `prove_inner4` source.
 - [x] Match the [Yukon #1249 diagnostics](rs-guess/internal/Release1600.md#yukon-certificate-timeout) to the release tree and identify the kernel replay timeout.
 - [x] [Reduce address table replay cost](rs-guess/internal/Release1600.md#local-address-table-replay-optimization), prove table equality, run the full local certificate and retest the archived signed fixture and mutations.

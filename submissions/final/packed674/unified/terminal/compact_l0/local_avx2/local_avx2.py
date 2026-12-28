@@ -203,6 +203,46 @@ def fold_body(text):
     return text[start:stop]
 
 
+def trace_inner4(text):
+    """Report the v2 queue state and sponge path on stderr, for diagnostics only."""
+    # Insert immediately before existing calls. Preserve the argument registers
+    # and the Linux write syscall's clobbers, leaving the caller's frame intact.
+    helpers = []
+    for caller, callee, name, counters in [
+        ("prove_leaf4", "spawn_tree_fill", "spawn", ("16(%rsi)", "24(%rsi)")),
+        ("prove_leaf4", "TreeFill9claim_all", "claim", ("(%rdi)", "8(%rdi)")),
+        ("prove_pure4", "prove_sponge_inner4", "sponge", None),
+        ("prove_sponge_inner4", "prove_unpacked_core", "unpacked", None),
+    ]:
+        start = text.index(caller + "_lvm_v2:\n")
+        end = text.index(".Lfunc_end", start)
+        calls = list(re.finditer(r"^\tcallq\t\S*" + callee + r"_lvm_v2$", text[start:end], re.M))
+        if len(calls) != 1:
+            raise ValueError(f"expected one {caller} call to {callee}")
+        pos = start + calls[0].start()
+        label = ".Ltrace_inner4_" + name
+        text = text[:pos] + f"\tcallq\t{label}\n" + text[pos:]
+        code = [label + ":", "pushfq", "pushq %rax", "pushq %rcx", "pushq %r11",
+                "pushq %rdi", "pushq %rsi", "pushq %rdx"]
+        message = "inner4 " + name
+        if counters:
+            # At spawn the pointer includes the two Arc reference counts.
+            # At claim_all it points directly at (written, next).
+            code += [f"movq {counters[0]}, %rax", f"orq {counters[1]}, %rax",
+                     f"leaq {label}_other(%rip), %rdx"]
+            message += " empty"
+        code += [f"leaq {label}_msg(%rip), %rsi"]
+        if counters:
+            code += ["cmovneq %rdx, %rsi"]
+        code += ["movl $1, %eax", "movl $2, %edi", f"movl ${len(message)+1}, %edx", "syscall",
+                 "popq %rdx", "popq %rsi", "popq %rdi", "popq %r11", "popq %rcx",
+                 "popq %rax", "popfq", "retq", f'{label}_msg: .ascii "{message}\\n"']
+        if counters:
+            code += [f'{label}_other: .ascii "inner4 {name} work!\\n"']
+        helpers.extend(code)
+    return text + "\n.text\n" + "\n".join(helpers) + "\n"
+
+
 def port(data, *, vector_fold=True):
     if hashlib.sha256(data).hexdigest() != PIN:
         raise ValueError("unexpected portable prover")
@@ -231,7 +271,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("--loops-only", action="store_true", help="retain the portable group fold")
+    parser.add_argument("--trace-inner4", action="store_true", help="diagnose queue state and sponge calls on stderr")
     args = parser.parse_args()
     src = Path(__file__).resolve().parents[5] / "prover/prover-v2.s"
     with args.out.open("x") as f:
-        f.write(port(src.read_bytes(), vector_fold=not args.loops_only))
+        text = port(src.read_bytes(), vector_fold=not args.loops_only)
+        f.write(trace_inner4(text) if args.trace_inner4 else text)

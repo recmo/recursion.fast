@@ -834,6 +834,55 @@ Paired unified comparisons need matching source and an accelerated
 incremental cache for the two-circuit prover. Until then the standalone
 results remain specific to Compact43.
 
+### Unified recursive call paths
+
+The two pinned tiers have different tree witness implementations.
+In [v4 Leaf4](../prover/prover-v4.s#L102955) one background worker
+starts before `commit0_4`. After `commitment4`, the pool drains the
+queue through `claim_all`, then the caller joins the worker before
+`prove_tree_with_live` (lines 103230–103252). The worker and pool
+callbacks use `run_until_done` with atomic block claims at lines
+234465 and 234483. There is no intervening upper-witness join where
+the Compact43 stealing patch helps. Moving the final join past the
+initial transcript work remains a candidate for an accelerated build.
+It must still precede the first dependent witness read.
+
+The [v2 witness builder](../prover/prover-v2.s#L245034) clears both
+queue counters. The local AVX2 adapter accelerates carry-less
+multiplications and group folds but keeps this witness builder.
+To check the actual path, run the following in the development shell
+with a v3 terminal assembly, release oracle and a fresh output directory.
+The optional diagnostic adds four calls to the local intermediate and
+reports to stderr. Leave it off for measurements.
+
+```bash
+p=submissions/final/packed674
+local_dir="$p/unified/terminal/compact_l0/local_avx2"
+ps -eo pid,etime,rss,comm --sort=-rss | head
+bash "$local_dir/link_local.sh" "$terminal" "$out" --trace-inner4
+ps -eo pid,etime,rss,comm --sort=-rss | head
+taskset -c 0,2,4,6,8,10,12,13 python3 -Bu "$p/integrated/replay.py" \
+    "$out/prover" "$ORACLE" "$out/stream" --steps 3 --timeout 240 \
+    --request-lock /tmp/rf674-native.lock --require-inner --seed compact-L0-ab
+grep '^inner4 ' "$out/stream/"{timed,secure}-{1,2,3}.log
+```
+
+In the three-step diagnostic both modes produced identical signed files.
+The service counted five signatures, five replays, zero refusals and
+zero mismatches. Every leaf reported both counters zero at spawn and
+at drain. Each node reached `prove_sponge_inner4` and then
+`prove_unpacked_core`. Removing the diagnostic calls and their helper
+bodies reproduced the previous AVX2 intermediate byte for byte.
+
+The v4 node calls the same two routines at lines 105188 and 745887.
+The [unified witness](../packed674/unified/witness/witness.rs#L169)
+stores the 25 final Y lanes after three eight-round segments.
+The [sponge](../packed674/unified/witness/sponge.rs#L152) uses 4,096
+rows. Compact43's virtual Y and eight-wide position changes target a
+different four-segment reduction. Timing either there cannot establish
+a gain for the unified node. The empty local queue also prevents a
+paired measurement of the v4 join on this host.
+
 ### Paired Compact43 final requests
 
 The two-step experiment stops before Shape B. Step 16 calls both
