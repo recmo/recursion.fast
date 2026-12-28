@@ -9,10 +9,10 @@ parser.add_argument('fixture', type=Path)
 parser.add_argument('dest', type=Path)
 parser.add_argument('--split', choices=(1841, 1600), type=int, default=1841,
                     help='mean charge bank out of 1895, default 1841')
-parser.add_argument('--horizon', type=int, default=48,
+parser.add_argument('--horizon', type=int,
                     help='search horizon in windows of 2^20 logical probes')
 args = parser.parse_args()
-if not 0 <= args.horizon <= 48:
+if args.horizon is not None and not 0 <= args.horizon <= 48:
     parser.error('search horizon must be between 0 and 48')
 dest = args.dest
 shutil.copytree(args.fixture / 'src', dest / 'src')
@@ -148,6 +148,6 @@ patch('mod.rs', [
 ])
 
 # Preserve the original staging workflow without a NumPy dependency.
-if args.split != 1841 or args.horizon != 48:
+if args.split != 1841 or args.horizon not in (None, 48):
     from holdout import install
     install(root, args.split, args.horizon)

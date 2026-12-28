@@ -205,8 +205,62 @@ theorem exactFactored_eq (l t a b v w : Nat) (pre : Bool) (ht : 3 ≤ t) :
   rfl
 
 
+/-- Keep coefficients small until the final multiplication by the common power.
+Using the Nat primitives directly also saves kernel unfolding per grid cell. -/
+def factoredNat (l t a b v w : Nat) (pre : Bool) : Nat :=
+  let den := Nat.pow grid t
+  let q := Nat.sub grid l
+  let p := Nat.pow q (Nat.sub t 3)
+  let z := Nat.pow q 3
+  let o := Nat.mul (Nat.mul t l) (Nat.pow q 2)
+  let d := Nat.mul (Nat.mul (Nat.div (Nat.mul t (Nat.sub t 1)) 2) (Nat.pow l 2)) q
+  let r := Nat.mul (triples t) (Nat.pow l 3)
+  let c := Nat.mul 5 (Nat.pow 2 47)
+  let pair := Nat.sub (Nat.mul (Nat.add v c) den)
+    (Nat.mul p (Nat.add (Nat.add (Nat.mul (Nat.add v c) (Nat.add z o)) (Nat.mul c d)) (Nat.mul scale r)))
+  let star := Nat.sub (Nat.add (Nat.mul (Nat.mul (Nat.mul a t) l) (Nat.pow grid (Nat.sub t 1)))
+    (Nat.mul p (Nat.add (Nat.mul b (Nat.add (Nat.add z o) d)) (Nat.mul v d))))
+    (Nat.add (Nat.mul b den) (Nat.mul p (Nat.mul a (Nat.add o (Nat.mul 2 d)))))
+  Nat.shiftRight (Nat.mul w (if pre then max pair star else pair)) (Nat.mul 30 t)
+
+theorem factoredNat_eq (l t a b v w : Nat) (pre : Bool) :
+    factoredNat l t a b v w pre = exactFactored l t a b v w pre := by
+  let q := grid-l
+  let p := q^(t-3)
+  let z := q^3
+  let o := t*l*q^2
+  let d := t*(t-1)/2*l^2*q
+  let r := triples t*l^3
+  let c : Nat := 5*2^47
+  let pair := (v+c)*grid^t - p*((v+c)*(z+o) + c*d + scale*r)
+  let star := a*t*l*grid^(t-1) + p*(b*(z+o+d) + v*d) - (b*grid^t + p*(a*(o+2*d)))
+  change (w * (if pre then max pair star else pair)) >>> (30*t) = _
+  have ep : pair = (v+c)*grid^t - ((v+c)*(p*q^3+t*l*(p*q^2)) +
+      c*(t*(t-1)/2*l^2*(p*q)) + scale*(triples t*l^3*p)) := by
+    unfold pair z o d r
+    congr 1
+    ring
+  have es : star = a*t*l*grid^(t-1) + b*(p*q^3+t*l*(p*q^2)+t*(t-1)/2*l^2*(p*q)) +
+      v*(t*(t-1)/2*l^2*(p*q)) -
+      (b*grid^t + a*(t*l*(p*q^2)+2*(t*(t-1)/2*l^2*(p*q)))) := by
+    unfold star z o d
+    congr 1 <;> ring
+  rw [ep,es]
+  rfl
+
 def Entry.value (E : Entry) (pre : Bool) (l : Nat) : Nat :=
-  exactFactored l E.t E.A.toNat (-E.b).toNat E.V.toNat E.w.toNat pre
+  factoredNat l E.t E.A.toNat (-E.b).toNat E.V.toNat E.w.toNat pre
+
+def scoreSum (pre : Bool) (l : Nat) (tests : List Entry) : Nat :=
+  List.rec (motive := fun _ => Nat) 0 (fun e _ acc => Nat.add (e.value pre l) acc) tests
+
+theorem scoreSum_eq (pre : Bool) (l : Nat) (tests : List Entry) :
+    scoreSum pre l tests = (tests.map fun E => E.value pre l).sum := by
+  induction tests with
+  | nil => rfl
+  | cons e tests ih =>
+    rw [List.map_cons, List.sum_cons, ← ih]
+    rfl
 
 structure RawBand where
   D : ℤ
@@ -226,9 +280,9 @@ def RawBand.mix (M : RawBand) : Mixture :=
 /-- Check each cell in natural numbers. The sign checks in RawBand.check
 justify the conversions in cell_sound. -/
 def RawBand.cell (M : RawBand) (pre : Bool) (l h : Nat) : Bool :=
-  decide ((scale + (if pre then (-M.H).toNat else 0))*h*(scale/grid) ≤
-    M.D.toNat + (if pre then M.C.toNat*scale else 0) +
-    M.B.toNat*scale*l*l/grid^2 + (M.tests.map fun E => E.value pre l).sum)
+  Nat.ble (Nat.mul (Nat.mul (Nat.add scale (if pre then (-M.H).toNat else 0)) h) (Nat.div scale grid))
+    (Nat.add (Nat.add (Nat.add M.D.toNat (if pre then Nat.mul M.C.toNat scale else 0))
+      (Nat.div (Nat.mul (Nat.mul (Nat.mul M.B.toNat scale) l) l) (Nat.pow grid 2))) (scoreSum pre l M.tests))
 
 theorem RawBand.cell_sound (M : RawBand) (pre : Bool) (l h : Nat)
     (hD : 0 ≤ M.D) (hH : M.H ≤ 0) (hC : 0 ≤ M.C) (hB : 0 ≤ M.B)
@@ -236,7 +290,12 @@ theorem RawBand.cell_sound (M : RawBand) (pre : Bool) (l h : Nat)
     cellCheck scale grid (M.D + if pre then M.C*scale else 0) M.H M.B
       ((M.tests.map fun E => E.value pre l).sum : Nat) pre l h = true := by
   unfold cell at ok
-  have cmp := Int.ofNat_le.mpr (of_decide_eq_true ok)
+  rw [scoreSum_eq] at ok
+  rw [Nat.ble_eq] at ok
+  change (scale + (if pre then (-M.H).toNat else 0))*h*(scale/grid) ≤
+    M.D.toNat + (if pre then M.C.toNat*scale else 0) +
+    M.B.toNat*scale*l*l/grid^2 + (M.tests.map fun E => E.value pre l).sum at ok
+  have cmp := Int.ofNat_le.mpr ok
   unfold cellCheck
   apply decide_eq_true
   cases pre <;> simp only [Bool.false_eq_true,ite_true,ite_false,
@@ -249,10 +308,29 @@ def RawBand.budget (M : RawBand) (L : Layer) (W : Nat) : Bool :=
   decide (((L.n:ℤ)*M.D + M.C*W*scale + M.H*(L.d+1)*scale + (M.tests.map Entry.charge).sum)*L.N +
     M.B*scale*((L.d:ℤ)*L.N + L.m - L.d) ≤ (L.m:ℤ)*scale^2*L.N)
 
+/-- Evaluate directly through the list recursor so the kernel does not need
+to construct course-of-values recursion data for all remaining endpoints. -/
+def cellGrid (lo hi : Nat) (test : Nat → Nat → Bool) (ends : List Nat) : Bool :=
+  List.rec (motive := fun _ => Nat → Bool) (fun _ => false)
+    (fun h rest next l => (Nat.ble l h && Nat.ble h grid && test l h) &&
+      (if rest.isEmpty then h == hi else next h)) ends lo
+
+theorem cellGrid_eq (lo hi : Nat) (test : Nat → Nat → Bool) (ends : List Nat) :
+    cellGrid lo hi test ends = checkGrid grid lo hi test ends := by
+  induction ends generalizing lo with
+  | nil => rfl
+  | cons h rest ih =>
+    change ((Nat.ble lo h && Nat.ble h grid && test lo h) &&
+      (if rest.isEmpty then h == hi else cellGrid h hi test rest)) = _
+    have hb : (Nat.ble lo h && Nat.ble h grid) = decide (lo ≤ h ∧ h ≤ grid) := by
+      apply Bool.eq_iff_iff.mpr
+      simp
+    rw [hb, ih, checkGrid]
+
 def RawBand.check (M : RawBand) (L : Layer) (W : Nat) : Bool :=
   decide (0 < L.N) && decide (0 < M.tests.length) && decide (M.H ≤ 0) &&
   decide (0 ≤ M.D) && decide (0 ≤ M.C) && decide (0 ≤ M.B) && M.tests.all (fun E => E.check L) && M.budget L W &&
-  checkBandGrid grid M.lo M.hi M.cell M.front M.rest
+  (cellGrid M.lo grid (M.cell true) M.front && cellGrid 0 M.hi (M.cell false) M.rest)
 
 theorem entry_sum {α : Type} [AddCommMonoid α] (tests : List Entry) (f : Entry → α) :
     (tests.map f).sum = ∑ i : Fin tests.length, f (tests.get i) := by
@@ -312,7 +390,7 @@ theorem Entry.score (ok : E.check L = true) {l : Nat} {u : ℝ}
   rw [cast _ ha,cast _ (neg_nonneg.mpr hb),cast _ hv,cast _ w.le,
     Int.cast_neg,neg_mul,neg_neg] at h
   unfold value weight
-  rw [t,a,b,v,exactFactored_eq _ _ _ _ _ _ _ ht3,div_mul_eq_mul_div,div_le_div_iff₀ (by positivity) (by positivity)]
+  rw [t,a,b,v,factoredNat_eq,exactFactored_eq _ _ _ _ _ _ _ ht3,div_mul_eq_mul_div,div_le_div_iff₀ (by positivity) (by positivity)]
   rw [mul_comm (_^2) unitLog,← mul_assoc]
   exact mul_le_mul_of_nonneg_right h (sq_nonneg _)
 
@@ -336,6 +414,9 @@ theorem RawBand.valid (M : RawBand) (L : Layer) (W : Nat) (ok : M.check L W = tr
     M.mix.Valid L.n (2^64) L.d L.m L.N W (fineLoss L) := by
   simp only [check,Bool.and_eq_true,decide_eq_true_eq,and_assoc,List.all_eq_true] at ok
   obtain ⟨pn,count,hH,hD,hC,hB,tests,budget,cells⟩ := ok
+  rw [cellGrid_eq, cellGrid_eq] at cells
+  have coverage : checkBandGrid grid M.lo M.hi M.cell M.front M.rest = true :=
+    by rw [checkBandGrid, Bool.and_eq_true]; exact cells
   have checked (i : Fin M.tests.length) := tests _ (List.get_mem M.tests i)
   have sound (i : Fin M.tests.length) := Entry.sound (checked i) pn
   have sp := scale_pos
@@ -347,7 +428,7 @@ theorem RawBand.valid (M : RawBand) (L : Layer) (W : Nat) (ok : M.check L W = tr
   · exact div_nonneg (by exact_mod_cast hB : (0:ℝ) ≤ M.B) sp.le
   · intro u h0 h1 inside low high
     obtain ⟨pre,l,h,e,lh,hg,a,b,c⟩ := band_grid_cover (by decide : 0 < grid)
-      cells h0 h1 inside low high
+      coverage h0 h1 inside low high
     rw [← propext e]
     have cellOk := M.cell_sound pre l h hD hH hC hB c
     have sc : ((((M.tests.map fun E => E.value pre l).sum : ℕ) : ℤ) : ℝ)/(scale:ℝ)^2 ≤

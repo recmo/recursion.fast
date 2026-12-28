@@ -540,15 +540,64 @@ witness on the shorter input. Neither branch needs the verification key
 as an extractor input. PrivateOutsideUnique independently proves that
 the recovered first message is unique.
 
-## 1600/295 selector trial
+## Final request search budget
+
+The 1600/295 selector uses 26 windows shared across the three opening layers.
+Each window contains 1,048,576 trials. The initial search always runs until
+the first valid ticket at each layer. The selector counts those tickets,
+the preceding transcript probes and all completed windows when deciding
+whether to spend another window. Only optional search has a hard bound.
+The decision uses logical nonce counts so both oracle modes choose the
+same proof regardless of elapsed time or service batch sizes.
 
 Use `stage.py FIXTURE NEW_DIRECTORY --split 1600` with NumPy and SciPy
 available. The default 1841/54 mode needs neither package. The 1600 mode
 first verifies the existing 1841/54 tables and Rust indexing, then changes
 the widths, retrains the three policies and checks the packed tables
 against the new indices. Run `holdout.py NEW_DIRECTORY/src/terminal --split 1600`
-to repeat the simulation. Both schedules use the same 35,814-byte
-bonus threshold, 48 windows and price of six bytes per window.
+to repeat the simulation. The bonus threshold remains 35,814 bytes and
+the work price remains six bytes per window.
+
+The following paired simulations use 50,000 samples per seed, the same
+mandatory draws and the actual per-layer bit rounding. Trial counts
+include mandatory probes in the opening model. They exclude tree hashes
+and do not predict a wall-clock deadline.
+
+| Seed | Windows | Mean proof bytes | Mean trials, millions | 99th percentile, millions | Over 40 million |
+|---|---:|---:|---:|---:|---:|
+| 769071 | 48 | 35,828.08 | 43.33 | 61.60 | 69.178% |
+| 769071 | 12 | 36,162.33 | 17.57 | 34.55 | 0.278% |
+| 769071 | 26 | 35,988.57 | 28.11 | 44.30 | 2.684% |
+| 2950122 | 48 | 35,829.45 | 43.37 | 61.75 | 69.220% |
+| 2950122 | 12 | 36,159.72 | 17.59 | 35.10 | 0.288% |
+| 2950122 | 26 | 35,988.40 | 28.12 | 44.53 | 2.796% |
+
+The 26-window mean is 35,988.48 bytes. Of the 100,000 simulated
+proofs, 51,114 were below 36,000 bytes. Compared with 12 windows,
+this saves 172.54 bytes for about 10.53 million more trials on average.
+The optional work cap is 27,262,976 trials. Mandatory searches can take
+the total above that cap.
+
+Two incremental AVX2 comparisons used the same signed intermediate
+and a fresh service key per comparison. Each policy produced identical
+proof and trace bytes with local hashing and service hashing, including
+a reverse-order repeat through the service. In the first comparison
+both policies used 36,348 bytes. In the second the proof shrank from
+36,340 to 36,122 bytes. These terminal-only fixtures exclude the
+intermediate prover and final signing.
+
+An earlier incremental AVX2 test used the same signed intermediate and oracle
+for both selectors. The terminal prover took 13.089 s with 48 windows
+and 12.450 s with 12 windows using the local oracle key. Through the
+service, alternating the order gave 18.201 and 18.232 s with 48 windows
+and 15.790 and 16.081 s with 12. Proof sizes were 35,912 and 36,368
+bytes respectively. Within each policy the complete unsigned terminal
+proof and query trace matched across modes. These timings exclude the
+intermediate prover, signing and process startup.
+
+## Historical 1600/295 selector trial
+
+The following split comparison used 48 windows for both schedules.
 
 | Bank and retroactive charge | Seed | First ticket, bytes | Selected, bytes | Mean trials |
 | --- | ---: | ---: | ---: | ---: |

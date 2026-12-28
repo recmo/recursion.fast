@@ -9,7 +9,14 @@ import stopping
 from grades import schedule
 
 
-def train(split, horizon=48):
+# One horizon across all three layers. The staged 1841 input still uses
+# the historical 48-window tables and must be validated before replacing them.
+HORIZON = {1841: 48, 1600: 26}
+
+
+def train(split, horizon=None):
+    if horizon is None:
+        horizon = HORIZON[split]
     if not 0 <= horizon <= 48:
         raise ValueError('search horizon must be between 0 and 48')
     saving = 1344 + 688
@@ -47,7 +54,7 @@ def verify(directory, split, policy):
             raise ValueError(f'wrong Rust index at layer {i}')
 
 
-def install(directory, split, horizon=48):
+def install(directory, split, horizon=None):
     """Update only the widths, selector indices and packed decision tables."""
     old, _ = train(1841)
     verify(directory, 1841, old)
@@ -65,15 +72,22 @@ def install(directory, split, horizon=48):
     verify(directory, split, policy)
 
 
-def compare(directory, split=1841, horizon=48):
+def compare(directory, split=1841, horizon=None):
+    if horizon is None:
+        horizon = HORIZON[split]
     policy, opts = train(split, horizon)
     verify(directory, split, policy)
     for seed in (769071, 2950122):
         a,b,c,d = stopping.evaluate(policy, 50000, seed, **opts)
-        assert (a >= b).all() and (c <= d).all() and (d-c <= horizon*stopping.WINDOW).all()
-        print(split, seed, 'windows', horizon, 'first', a.mean(), 'selected', b.mean(),
-              'trials', d.mean(), 'p95/p99 trials', np.quantile(d, [.95, .99]),
-              'below 36500', (b < 36500).mean(), 'below 37000', (b < 37000).mean())
+        # Starting a window charges a full window even if its first nonce
+        # improves the proof. Mandatory searches are never cut short.
+        optional = d - c
+        assert (a >= b).all() and (optional >= 0).all()
+        assert (optional % stopping.WINDOW == 0).all()
+        assert (optional <= horizon * stopping.WINDOW).all()
+        print(split, seed, 'windows', horizon, 'first', a.mean(), 'selected', b.mean(), 'trials', d.mean(),
+              'p95/p99 trials', np.quantile(d, [.95, .99]), 'max optional', optional.max(),
+              'below 36000', (b < 36000).mean(), 'below 36500', (b < 36500).mean(), 'below 37000', (b < 37000).mean())
 
 
 if __name__ == '__main__':
@@ -81,6 +95,6 @@ if __name__ == '__main__':
     parser.add_argument('directory', type=Path)
     parser.add_argument('--split', choices=(1841, 1600), type=int, default=1841,
                         help='mean charge bank out of 1895, default 1841')
-    parser.add_argument('--horizon', type=int, default=48)
+    parser.add_argument('--horizon', type=int)
     args = parser.parse_args()
     compare(args.directory, args.split, args.horizon)

@@ -14,9 +14,9 @@ theorem tile_coords (l t : Nat) (hl : l < 16) (ht : t < 128) :
 
 theorem coords_tile (j : Nat) (hj : j < 2048) :
     lane j < 16 ∧ band j < 128 ∧ tile (lane j) (band j) = j := by
-  have table : ∀ i : Fin 2048, lane i.val < 16 ∧ band i.val < 128 ∧
-      tile (lane i.val) (band i.val) = i.val := by decide +kernel
-  exact table ⟨j,hj⟩
+  have table : (List.range 2048).all (fun i =>
+      decide (lane i < 16 ∧ band i < 128 ∧ tile (lane i) (band i) = i)) = true := by decide +kernel
+  exact of_decide_eq_true (List.all_eq_true.mp table j (List.mem_range.mpr hj))
 
 /-- Address of limb a in the coefficient at row r of column l. -/
 def addr (l r a : Nat) := a + 4*(r%256) + 1024*tile l (r/256)

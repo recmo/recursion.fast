@@ -51,12 +51,74 @@ private def prepareTriple (row : Pages) : Triple :=
    b.re, b.im, b.mix, b.reversedRe, b.reversedIm, b.reversedMix,
    c.re, c.im, c.mix, c.reversedRe, c.reversedIm, c.reversedMix⟩
 
+-- Only the four residue classes of the sum are required. Delay the
+-- masks until all three products in a lane have been accumulated.
+@[inline] private def merge (a b c d : UInt64) : UInt64 :=
+  ((a &&& 0x1111111111111111) ||| (b &&& 0x2222222222222222) |||
+   (c &&& 0x4444444444444444) ||| (d &&& 0x8888888888888888))
+
+private theorem merge_add (a b c d e f g h : UInt64) :
+    merge (a ^^^ e) (b ^^^ f) (c ^^^ g) (d ^^^ h) =
+      merge a b c d ^^^ merge e f g h := by
+  apply UInt64.toBitVec_inj.mp
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  let m := fun (x : UInt64) (n : Nat) => x.toBitVec.getLsbD n
+  have one : ∀ j : Fin 64,
+    (m 0x2222222222222222 j.val = false ∧ m 0x4444444444444444 j.val = false ∧ m 0x8888888888888888 j.val = false) ∨
+    (m 0x1111111111111111 j.val = false ∧ m 0x4444444444444444 j.val = false ∧ m 0x8888888888888888 j.val = false) ∨
+    (m 0x1111111111111111 j.val = false ∧ m 0x2222222222222222 j.val = false ∧ m 0x8888888888888888 j.val = false) ∨
+    (m 0x1111111111111111 j.val = false ∧ m 0x2222222222222222 j.val = false ∧ m 0x4444444444444444 j.val = false) := by decide +kernel
+  simp only [merge,UInt64.toBitVec_and,UInt64.toBitVec_or,UInt64.toBitVec_xor,
+    BitVec.getLsbD_or,BitVec.getLsbD_and,BitVec.getLsbD_xor]
+  specialize one ⟨i,hi⟩
+  dsimp only [m] at one
+  rcases one with ⟨h₁,h₂,h₃⟩|⟨h₁,h₂,h₃⟩|⟨h₁,h₂,h₃⟩|⟨h₁,h₂,h₃⟩ <;>
+    simp only [h₁,h₂,h₃,Bool.and_false,Bool.or_false,Bool.false_or] <;>
+    grind
+
+@[inline] private def residue0 (x y : UInt64) :=
+  ((x &&& 0x1111111111111111) * (y &&& 0x1111111111111111)) ^^^
+  ((x &&& 0x2222222222222222) * (y &&& 0x8888888888888888)) ^^^
+  ((x &&& 0x4444444444444444) * (y &&& 0x4444444444444444)) ^^^
+  ((x &&& 0x8888888888888888) * (y &&& 0x2222222222222222))
+
+@[inline] private def residue1 (x y : UInt64) :=
+  ((x &&& 0x1111111111111111) * (y &&& 0x2222222222222222)) ^^^
+  ((x &&& 0x2222222222222222) * (y &&& 0x1111111111111111)) ^^^
+  ((x &&& 0x4444444444444444) * (y &&& 0x8888888888888888)) ^^^
+  ((x &&& 0x8888888888888888) * (y &&& 0x4444444444444444))
+
+@[inline] private def residue2 (x y : UInt64) :=
+  ((x &&& 0x1111111111111111) * (y &&& 0x4444444444444444)) ^^^
+  ((x &&& 0x2222222222222222) * (y &&& 0x2222222222222222)) ^^^
+  ((x &&& 0x4444444444444444) * (y &&& 0x1111111111111111)) ^^^
+  ((x &&& 0x8888888888888888) * (y &&& 0x8888888888888888))
+
+@[inline] private def residue3 (x y : UInt64) :=
+  ((x &&& 0x1111111111111111) * (y &&& 0x8888888888888888)) ^^^
+  ((x &&& 0x2222222222222222) * (y &&& 0x4444444444444444)) ^^^
+  ((x &&& 0x4444444444444444) * (y &&& 0x2222222222222222)) ^^^
+  ((x &&& 0x8888888888888888) * (y &&& 0x1111111111111111))
+
+@[inline] private def groupedMul (a b c d e f : UInt64) :=
+  merge
+    (residue0 a b ^^^ residue0 c d ^^^ residue0 e f)
+    (residue1 a b ^^^ residue1 c d ^^^ residue1 e f)
+    (residue2 a b ^^^ residue2 c d ^^^ residue2 e f)
+    (residue3 a b ^^^ residue3 c d ^^^ residue3 e f)
+
 private def tripleDot (x y : @& Triple) : FE2 :=
-  ((multiplyGatherFactors x.a y.a).add (multiplyGatherFactors x.b y.b) |>.add
-    (multiplyGatherFactors x.c y.c)).fin
+  U6.fin ⟨groupedMul x.are y.are x.bre y.bre x.cre y.cre,
+    groupedMul x.aim y.aim x.bim y.bim x.cim y.cim,
+    groupedMul x.amix y.amix x.bmix y.bmix x.cmix y.cmix,
+    groupedMul x.areversedRe y.areversedRe x.breversedRe y.breversedRe x.creversedRe y.creversedRe,
+    groupedMul x.areversedIm y.areversedIm x.breversedIm y.breversedIm x.creversedIm y.creversedIm,
+    groupedMul x.areversedMix y.areversedMix x.breversedMix y.breversedMix x.creversedMix y.creversedMix⟩
 
 private theorem tripleDot_eq (x y : Pages) :
     tripleDot (prepareTriple x) (prepareTriple y) = ∑ i ∈ range 3, x i * y i := by
+  simp only [tripleDot,groupedMul,merge_add]
   change ((multiplyGatherFactors (prepareGatherFactor (x 0)) (prepareGatherFactor (y 0))).add
     (multiplyGatherFactors (prepareGatherFactor (x 1)) (prepareGatherFactor (y 1))) |>.add
     (multiplyGatherFactors (prepareGatherFactor (x 2)) (prepareGatherFactor (y 2)))).fin = _

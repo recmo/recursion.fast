@@ -8,6 +8,9 @@ out=$(realpath -m "${1:?driver build directory}")
 matrix=$(realpath "${2:?compact terminal matrix}")
 columns=${TERMINAL_COLUMNS:-11}
 wire=fast$columns-compact
+if [[ ${TERMINAL_DRAWS:-} == 15-12-9-private-1600 ]]; then
+    : "${TERMINAL_HORIZON:=26}"
+fi
 if [[ ${TERMINAL_HORIZON:-48} != 48 ]] &&
    [[ ! ${TERMINAL_DRAWS:-} =~ ^15-12-9-private-(1841|1600)$ || ! $TERMINAL_HORIZON =~ ^([0-9]|[1-3][0-9]|4[0-7])$ ]]; then
     echo "TERMINAL_HORIZON must be 0..48 and requires a private terminal" >&2

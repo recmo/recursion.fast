@@ -10,7 +10,7 @@ theorem physical_layout :
     blocks.toList.map Block.offset = [0,8,16,23,30,37] ∧
     (∀ b ∈ blocks.toList, correct b = true) ∧
     blocks.toList.flatMap allocated = (List.range 974).map (fun i => accStart+90+2*i) := by
-  simpa only [layout,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,and_assoc]
+  simpa only [layout,funext sequential_eq,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,and_assoc]
     using layout_checked
 
 def readCell (w : Nat → E2) (b : Block) (m : Nat) :=

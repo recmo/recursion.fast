@@ -10,6 +10,11 @@ import holdout
 
 
 class SearchHorizon(unittest.TestCase):
+    def test_schedule_defaults(self):
+        for split, expected in ((1600, 26), (1841, 48)):
+            policy, _ = holdout.train(split)
+            self.assertEqual([len(flags) - 1 for _, _, flags in policy], [expected] * 3)
+
     def test_bounds(self):
         for horizon in (-1, 49):
             with self.assertRaises(ValueError):

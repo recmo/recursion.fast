@@ -219,7 +219,8 @@ unverified. There is no score.
 ## Shorter optional searches
 
 The private terminal accepts `TERMINAL_HORIZON` from 0 to 48. The default
-of 48 reproduces the release policy. The budget counts windows of
+is 26 for 1600/295 and 48 for 1841/54. Set it to 48 to reproduce
+the original 1600/295 policy. The budget counts windows of
 1,048,576 logical probes across the three layers. Mandatory draws count
 toward that budget and always finish, so it cannot impose a deadline.
 After the budget is spent the selector retains the best result already

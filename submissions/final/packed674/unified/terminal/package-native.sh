@@ -8,6 +8,9 @@ build=$(realpath -m "${1:?build directory}")
 matrix=$(realpath "${2:?compact terminal matrix}")
 entry=$(realpath -m "${3:?entry directory}")
 step=${5:-15}
+if [[ ${TERMINAL_DRAWS:-} == 15-12-9-private-1600 ]]; then
+    export TERMINAL_HORIZON=${TERMINAL_HORIZON:-26}
+fi
 mkdir -p "$build"
 if [[ ${REUSE_RECURSIVE:-0} == 1 ]]; then
     [[ $step == 15 && ${UNIFIED_CPU:-v4} == v4 && -z ${4:-} ]] || {
