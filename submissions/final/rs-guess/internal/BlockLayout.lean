@@ -20,6 +20,25 @@ def layout : Bool :=
   blocks.toList.all correct &&
   blocks.toList.flatMap allocated == (List.range 974).map (fun i => accStart+90+2*i)
 
-theorem layout_checked : layout = true := by decide +kernel
+-- A kernel array lookup walks a list. Traverse the address list once
+-- instead of indexing it for every non-coordinate mask.
+private def productsAt (b : Block) : List Nat :=
+  (b.addr.toList.zipIdx.filter (fun p => Algebra.rest p.2 != 0)).map Prod.fst
+
+private theorem allocated_eq (b : Block) : allocated b = productsAt b := by
+  have h : b.addr.toList.zipIdx =
+      (List.range b.addr.size).map (fun i => (b.addr.getD i 0, i)) := by
+    apply List.ext_getElem (by simp)
+    intro i hi _
+    have lt : i < b.addr.size := by simpa using hi
+    simp [List.getElem_zipIdx, Array.getD_eq_getD_getElem?, lt]
+  unfold productsAt
+  rw [h, List.filter_map, List.map_map]
+  rfl
+
+theorem layout_checked : layout = true := by
+  unfold layout
+  rw [show allocated = productsAt from funext allocated_eq]
+  decide +kernel
 
 end Packed674.Columns14.Internal

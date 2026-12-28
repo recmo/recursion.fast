@@ -14,21 +14,18 @@ structure Block where
   width : Nat
   addr : Array Nat
 
-def blocks : Array Block := Id.run do
-  let mut out := #[]
-  let mut off := 0
-  let mut next := accStart+90
-  for width in widths do
-    let mut addr := #[0]
-    for mask in [1:2^width] do
-      let bit := (mask &&& (mask ^^^ (mask-1))).log2
-      if mask == 2^bit then
-        addr := addr.push (accStart+2*(off+bit))
-      else
-        addr := addr.push next
-        next := next+2
-    out := out.push ⟨off,width,addr⟩
-    off := off+width
-  return out
+-- A nonzero mask is either a coordinate or a product. For a product m
+-- there are m - 1 smaller nonzero masks, of which log2 m + 1 are
+-- coordinates. Indexing directly avoids repeated array pushes in replay.
+private def blockAt (off width start : Nat) : Block :=
+  let addr := (List.range (2^width)).map fun m =>
+    if m == 0 then 0
+    else if m &&& (m-1) == 0 then accStart + 2*(off + m.log2)
+    else accStart + 90 + 2*(start + (m - 2 - m.log2))
+  ⟨off, width, ⟨addr⟩⟩
+
+def blocks : Array Block :=
+  ⟨[blockAt 0 8 0, blockAt 8 8 247, blockAt 16 7 494,
+    blockAt 23 7 614, blockAt 30 7 734, blockAt 37 7 854]⟩
 
 end Packed674.Columns14.Internal

@@ -87,6 +87,68 @@ The elapsed time includes termination and gives no upper bound on the
 time needed to finish. There is no official prover time, proof size,
 verification latency or score from this attempt.
 
+## Local address table replay optimization
+
+The revised candidate changes three Lean files relative to `c3c5ea2`.
+`PrivateLayout` computes a product's address by counting smaller
+nonzero masks and subtracting the number of powers of two among them.
+[CheckIndex.lean](CheckIndex.lean) checks all six offsets, widths and
+1,024 addresses against the old loop. It is a standalone regression
+test outside the submission import closure. Lean reported only
+`propext` and `Quot.sound` for the equality.
+
+`BlockLayout` proves that a single traversal with indices gives the
+same allocated addresses as the original lookups. `PhysicalRows`
+derives the count of 974 rows from that allocation and proves all
+three indices in each row refer to checked, nonzero mask positions.
+
+The table gives seconds spent checking the affected declarations on
+CPU 4 of the local i5-14500 with Lean 4.36.0, in execution order.
+The profile includes the three changed modules and the mask bound
+in PrivateOpening. The totals exclude import, export and other modules.
+
+| Version | BlockLayout | PhysicalRows | Mask bound | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 11.432 | 21.190 | 4.104 | 36.726 |
+| Revised | 0.556 | 0.275 | 0.101 | 0.932 |
+| Revised | 0.485 | 0.202 | 0.152 | 0.839 |
+| Original | 8.682 | 14.481 | 3.044 | 26.207 |
+
+Both pairs favor the revised proofs. The independent clean builds
+do not establish an end-to-end speedup. The revised local `rf-cert final`
+returned `ok` with 1,078.4 s for the build, 484.6 s for the comparator
+and default kernel, 91.9 s for Gate and 117.1 s for badge compilation.
+The earlier comparator time was 439.0 s. Gate reported only
+`propext`, `Classical.choice` and `Quot.sound`.
+
+The archive audit checked 644 files totaling 182,984,988 bytes.
+The archive SHA-256 is `2a1fda30a034547210e715a20ffa0c729d2134b87a9f9a3048684b223a8b9cfa`.
+The new badge SHA-256 is `72a8b91997c1b88656ec45c20c39e24d42bdf8025c025e04a62b47c36b2be032`.
+The linked AVX-512 prover matched the previous binary byte for byte.
+The new badge checked the archived AVX2 stream fixture above. It
+accepted both children and the checkpoint, rejected the wrong statement
+and changed child, accepted all six final checks and rejected all nine
+negative cases on each core. The fresh-process medians were 46.163 ms
+on CPU 4 and 67.147 ms on CPU 19. Startup through warm-up peaked at
+13.805 s. CPU 19 exceeded the verifier cap. No new target run is
+included in these measurements.
+
+To reproduce, use the Nix shell and a fresh directory for `lean`.
+Set `packed` to the cached bit-packed sources and `cert` to the
+corresponding local certificate run. For each profile use that tree's
+Lean search path, including the organizer and its dependencies.
+
+```bash
+f=submissions/final
+python3 -B "$f/rs-guess/internal/package.py" --packed "$packed" --split 1600 "$lean"
+diff -qr "$lean" "$cert/work/tree/submission"
+ps -eo pid,etime,rss,comm --sort=-rss | head
+lean -j1 -s131072 "$f/rs-guess/internal/CheckIndex.lean"
+RF_SOURCE="$cert/work/tree/submission" LEAN_NUM_THREADS=1 \
+  taskset -c 4 lean -j1 -s131072 --run "$f/packed674/Profile674.lean" \
+  BlockLayout PhysicalRows PrivateLayout mask_bounds._proof_1_1
+```
+
 ## Remaining release check
 
 Exporting `c3c5ea24d7f52ccdab4455dc5cb6305a1fb19115` reproduced the
@@ -98,7 +160,7 @@ Keep master at the baseline pending that check.
 For a private target check, use a fresh candidate directory, a clean
 harness with the archive extracted into the empty final slot, and the
 Nix development shell. From the development checkout the archive and
-manifest can be reproduced with the following commands. Set `candidate`
+manifest for the original timed-out version can be reproduced with the following commands. Set `candidate`
 to a new absolute directory before running them.
 
 ```bash

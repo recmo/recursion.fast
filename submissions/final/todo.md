@@ -62,6 +62,7 @@ items refer to the specific result named on each line.
 - [x] Rebuild Compact43 and compare positions and parallel virtual Y independently on [paired 16-step streams](rs-guess/Grades14.md#paired-compact43-final-requests).
 - [ ] Rebuild the unified recursive tiers and measure paired full-prover runs for each applicable native optimization. The [source audit](rs-guess/Grades14.md#recursive-cache-audit-for-task-41) found no matching `prove_inner4` source.
 - [x] Match the [Yukon #1249 diagnostics](rs-guess/internal/Release1600.md#yukon-certificate-timeout) to the release tree and identify the kernel replay timeout.
+- [x] [Reduce address table replay cost](rs-guess/internal/Release1600.md#local-address-table-replay-optimization), prove table equality, run the full local certificate and retest the archived signed fixture and mutations.
 - [ ] Reduce certificate replay time and pass the 600-second kernel limit on the target machine.
 - [ ] Complete the 16-step target-machine checks before replacing the baseline.
 
