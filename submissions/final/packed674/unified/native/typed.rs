@@ -185,6 +185,10 @@ fn accumulate(
     new.extend_from_slice(&ry[..21]);
     let eq = eq_table(&new[1..3]);
     let mut h = vec![E::ZERO; 45];
+    // Each circuit is used for one line per process. Group consecutive
+    // entries with the same row and output across eight points at a time.
+    // The final single-point check can scan the entries directly, avoiding
+    // reconstruction of the second circuit's uncached two-level plan.
     for copy in 0..2 {
         let yb = (0..4).fold(E::ZERO, |s, i| s + eq[i] * vals[copy][i]);
         let a = &old[1..44];
@@ -196,7 +200,7 @@ fn accumulate(
             .chain(&xs[2..])
             .map(|&t| a.iter().zip(b).map(|(&x, &y)| x + t * (x + y)).collect())
             .collect();
-        let mut ys = q[copy].phi_q_many_2l(&points, 7);
+        let mut ys = q[copy].phi_q_many_runs(&points);
         ys.insert(1, yb);
         let coeff = interpolate(&xs, &ys);
         let start = if copy == 0 { E::ONE + old[0] } else { old[0] };
@@ -214,8 +218,8 @@ fn accumulate(
         .zip(&new)
         .map(|(&x, &y)| x + t * (x + y))
         .collect();
-    let expected = (E::ONE + point[0]) * q[0].phi_q_2l(&point[1..], 7)
-        + point[0] * q[1].phi_q_2l(&point[1..], 7);
+    let expected = (E::ONE + point[0]) * q[0].phi_q_legacy(&point[1..])
+        + point[0] * q[1].phi_q_legacy(&point[1..]);
     assert_eq!(h.iter().rev().fold(E::ZERO, |a, &b| a * t + b), expected);
 }
 
