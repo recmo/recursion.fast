@@ -191,6 +191,31 @@ median was 42.980 ms on CPU 4 and 63.504 ms on CPU 19. One CPU 19 run
 took 74.258 ms and the preceding batch exceeded the 64 ms median cap.
 Target performance remains unverified.
 
+## Yukon secure step timeout
+
+[Yukon #1254](https://github.com/Layr-Labs/recursion.fast/actions/runs/52207370896)
+tested commit `91b2c14154cc55e3443634ba3b4055d172d32fed`. Its
+`submissions` tree `4c5f717fa6b9f2fa46df26363586059a3201eae0` matches
+the staged release at `70ee2c6`. Relative to #1249, eleven Lean files
+changed and the prover and claim stayed identical. This is a separate
+release from the local extractor experiment above.
+
+The [diagnostic ZIP](https://github.com/Layr-Labs/recursion.fast/actions/runs/52207370896/artifacts/18017600086)
+has SHA-256 `58931c06a0914178680832741f02cb5e27b533277d88eb7d929afb63f93abb1d`.
+In `evaluation.json.cert.json` the certificate status is `ok`. The
+build took 697.1 s, the default kernel and comparator 523.8 s of 600 s,
+Gate 88.7 s and badge compilation 134.0 s.
+
+`evaluation.json` records `REJECT` during secure replay. All 16 timed
+steps completed in 30.161 s total, with 31 signatures and a 35,925-byte
+final proof in a 162,461-byte file. Timed step 16 took 11.855 s.
+Secure steps 1–15 completed. Step 16 exceeded 20 s. The last reported
+search and opening times were 0.650 s at L0 and 1.344 s at L1. L2
+reported 0.924 s for CRT and leaves, with no search completion in the
+log. The tail does not identify which operation was running at timeout.
+Full replay equality, final acceptance and verifier latency remain
+unverified. There is no score.
+
 ## Remaining release check
 
 Exporting `c3c5ea24d7f52ccdab4455dc5cb6305a1fb19115` reproduced the
