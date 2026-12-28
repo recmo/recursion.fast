@@ -63,6 +63,7 @@ items refer to the specific result named on each line.
 - [ ] Rebuild the unified recursive tiers and measure paired full-prover runs for each applicable native optimization. The [source audit](rs-guess/Grades14.md#recursive-cache-audit-for-task-41) found no matching `prove_inner4` source.
 - [x] Match the [Yukon #1249 diagnostics](rs-guess/internal/Release1600.md#yukon-certificate-timeout) to the release tree and identify the kernel replay timeout.
 - [x] [Reduce address table replay cost](rs-guess/internal/Release1600.md#local-address-table-replay-optimization), prove table equality, run the full local certificate and retest the archived signed fixture and mutations.
+- [x] [Reuse extractor stage bounds](rs-guess/internal/Release1600.md#extractor-resource-proof-replay), compare paired kernel profiles, run the local certificate and verify unchanged binaries and signed fixture checks.
 - [ ] Reduce certificate replay time and pass the 600-second kernel limit on the target machine.
 - [ ] Complete the 16-step target-machine checks before replacing the baseline.
 

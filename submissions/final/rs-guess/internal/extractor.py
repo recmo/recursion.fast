@@ -92,18 +92,8 @@ s=s.replace('SharedDense.plan14.code','PrivatePrefix.code').replace('SharedDense
 s=s.replace('2020 * 8','1949 * 8').replace('271','274').replace('0 => 150 | 1 => 202 | 2 => 254','0 => 153 | 1 => 205 | 2 => 257').replace('startAt k ≤ 254','startAt k ≤ 257')
 emit('PrivateChain',s)
 s=(src/'SharedPipeline.lean').read_text().replace('import SharedChain','import PrivateChain')
-s=s[:s.index('theorem trial_terminal_size')] + '''theorem private_size : sizeIR trial_terminal = 466350 := by decide +kernel
-
-theorem private_program_size : (Unified.Machine.machine trial_terminal).body.size ≤ progCap :=
-  Unified.Machine.program_size trial_terminal (by rw [private_size]; decide)
-
-theorem private_program_words :
-    (Unified.Machine.machine trial_terminal).body.size = 1027085 := by
-  rw [Unified.Machine.program_words, private_size]
-end Packed674.Columns14.Tagged
-'''
+# The private resource proofs live in PrivateTerminal.lean.
 a=s.rindex('namespace Packed674.Columns14.Tagged')
-emit('PrivateTerminal','import PrivateRoot\n\n'+s[a:].replace('prepareInputs','bitPrepare').replace('stageInputs','bitInputs'))
 emit('PrivatePipeline',s[:a])
 
 # The opening authentication and decoder use the same three layers.

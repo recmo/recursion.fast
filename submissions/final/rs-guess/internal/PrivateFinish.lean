@@ -46,8 +46,16 @@ theorem terminal_eq (I : Array Word) (s : St) :
 
 set_option maxHeartbeats 5000000 in
 set_option maxRecDepth 100000 in
-theorem prefix_quiet : hasOut Input.TrialBeforeEmit = false := by decide +kernel
-
+theorem prefix_quiet : hasOut Input.TrialBeforeEmit = false := by
+  let setup := Input.stagedSetup (Tagged.bitPrepare (.seq setLimits SharedChain.stage))
+  have quiet (i : Fin 3) :
+      hasOut (trial_level i (indexedIngest (trial_ingest setup) i)) = false := by
+    have h := (trial_ingest_static setup i (Tagged.private_setup i).1 (Tagged.private_setup i).2).2.1
+    unfold trial_level indexedIngest
+    split <;> simp only [hasOut, (JointScan.scan_static i.val).2.1, (Decoder.columns_static i).2.2.1,
+      (index_static 0).2.1, h, Bool.or_self]
+  unfold setup at quiet
+  simp only [Input.TrialBeforeEmit, hasOut, quiet, Bool.or_self]
 
 open Packed674.Shared.PrivateGrid (good checked_packet)
 open Internal

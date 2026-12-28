@@ -149,6 +149,48 @@ RF_SOURCE="$cert/work/tree/submission" LEAN_NUM_THREADS=1 \
   BlockLayout PhysicalRows PrivateLayout mask_bounds._proof_1_1
 ```
 
+## Extractor resource proof replay
+
+Relative to `6ab3add`, only `PrivateTerminal` and `PrivateFinish` changed
+in the package. The generator now takes [PrivateTerminal.lean](PrivateTerminal.lean)
+from the maintained sources. The size and fuel proofs share a bound on
+the three setup stages. The size calculation reuses the normalization
+and emission sizes, and the proof that the prefix emits nothing combines
+the stage proofs. Lean checked the same terminal size of 466,350 and
+program size of 1,027,085 statements with the same fuel bound.
+
+Use the packaging and profiling commands above with the last line of
+the profiler invocation changed to `PrivateTerminal PrivateFinish`.
+The table gives local CPU 4 declaration checking times in seconds in
+execution order, with a fresh process for each row.
+
+| Version | PrivateTerminal | PrivateFinish | Total |
+| --- | ---: | ---: | ---: |
+| 6ab3add | 5.383 | 1.861 | 7.244 |
+| Revised | 2.891 | 0.012 | 2.903 |
+| Revised | 2.878 | 0.012 | 2.890 |
+| 6ab3add | 5.342 | 1.693 | 7.035 |
+
+An independent experiment rewrote lane offsets before checking four
+geometry proofs. It increased their total from 10.785 to 15.146 seconds,
+so the package retains the original geometry proofs.
+
+The local `rf-cert final` passed. The build took 1,028.1 s, comparator
+and default kernel 430.0 s, Gate 93.3 s and badge compilation 109.7 s.
+The paired profiles support a saving of about four seconds. The larger
+difference between independent certification runs includes other variation.
+The audited archive contains 644 files totaling 182,986,641 bytes and has
+SHA-256 `95d1fba997fc1db15991838129ccd9610ed217f1cf9be5ca2d997408fd172416`.
+Both the verifier and the AVX-512 prover matched the previous binaries
+byte for byte.
+
+On the archived AVX2 fixture the badge accepted both children and the
+checkpoint, and rejected the wrong statement and changed child. All six
+final checks passed. Each core rejected all nine negative cases. The
+median was 42.980 ms on CPU 4 and 63.504 ms on CPU 19. One CPU 19 run
+took 74.258 ms and the preceding batch exceeded the 64 ms median cap.
+Target performance remains unverified.
+
 ## Remaining release check
 
 Exporting `c3c5ea24d7f52ccdab4455dc5cb6305a1fb19115` reproduced the
