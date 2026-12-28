@@ -9,12 +9,17 @@ import stopping
 from grades import schedule
 
 
+# One horizon across all three layers. The staged 1841 input still uses
+# the historical 48-window tables and must be validated before replacing them.
+HORIZON = {1841: 48, 1600: 12}
+
+
 def train(split):
     saving = 1344 + 688
     opts = dict(recover=True, grades=schedule(split), fixed_saving=saving)
     assert stopping.FIXED - stopping.RECOVERED - saving == 16824
     # Keep the same bonus threshold and work price for both schedules.
-    return stopping.train(100000, 401, 48, 6, 37846-saving, 400, **opts), opts
+    return stopping.train(100000, 401, HORIZON[split], 6, 37846-saving, 400, **opts), opts
 
 
 def grade_table(split):
@@ -68,8 +73,14 @@ def compare(directory, split=1841):
     verify(directory, split, policy)
     for seed in (769071, 2950122):
         a,b,c,d = stopping.evaluate(policy, 50000, seed, **opts)
-        assert (a >= b).all() and (c <= d).all() and (d-c <= 48*stopping.WINDOW).all()
+        # Starting a window charges a full window even if its first nonce
+        # improves the proof. Mandatory searches are never cut short.
+        optional = d - c
+        assert (a >= b).all() and (optional >= 0).all()
+        assert (optional % stopping.WINDOW == 0).all()
+        assert (optional <= HORIZON[split] * stopping.WINDOW).all()
         print(split, seed, 'first', a.mean(), 'selected', b.mean(), 'trials', d.mean(),
+              'p99 trials', np.quantile(d, .99), 'max optional', optional.max(),
               'below 36500', (b < 36500).mean(), 'below 37000', (b < 37000).mean())
 
 
