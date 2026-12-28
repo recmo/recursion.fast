@@ -69,5 +69,7 @@ def valid (i : Nat) : Prop :=
 
 instance (i : Nat) : Decidable (valid i) := by unfold valid; infer_instance
 
-theorem valid_all : ∀ i : Fin 2048, valid i.val := by decide +kernel
+theorem valid_all : ∀ i : Fin 2048, valid i.val := by
+  have ok : (List.range 2048).all (fun i => decide (valid i)) = true := by decide +kernel
+  exact fun i => of_decide_eq_true (List.all_eq_true.mp ok _ (List.mem_range.mpr i.isLt))
 end Packed674.Columns14
