@@ -8,6 +8,11 @@ out=$(realpath -m "${1:?driver build directory}")
 matrix=$(realpath "${2:?compact terminal matrix}")
 columns=${TERMINAL_COLUMNS:-11}
 wire=fast$columns-compact
+if [[ ${TERMINAL_HORIZON:-48} != 48 ]] &&
+   [[ ! ${TERMINAL_DRAWS:-} =~ ^15-12-9-private-(1841|1600)$ || ! $TERMINAL_HORIZON =~ ^([0-9]|[1-3][0-9]|4[0-7])$ ]]; then
+    echo "TERMINAL_HORIZON must be 0..48 and requires a private terminal" >&2
+    exit 2
+fi
 if [[ -n ${TERMINAL_DRAWS:-} ]]; then
     if [[ $columns != 14 || ! $TERMINAL_DRAWS =~ ^15-12-9(-graded|-shared|-bits|-private-(1841|1600))?$ ]]; then
         echo "TERMINAL_DRAWS=15-12-9 requires TERMINAL_COLUMNS=14" >&2
@@ -71,7 +76,7 @@ if [[ ${TERMINAL_DRAWS:-} == 15-12-9-private-* ]]; then
     mkdir "$out/bit-reference"
     mv "$out/src" "$out/bit-reference/src"
     python3 -B submissions/final/rs-guess/internal/stage.py "$out/bit-reference" "$out" \
-        --split "${TERMINAL_DRAWS##*-}"
+        --split "${TERMINAL_DRAWS##*-}" --horizon "${TERMINAL_HORIZON:-48}"
 fi
 if [[ ${3:-} == --stage-only ]]; then
     exit 0
@@ -90,6 +95,9 @@ if [[ -n ${FINAL_ASM:-} ]]; then
         --emit=asm -C linker-plugin-lto=no
     python3 -B "$stage/src/tools/asm-compat.py" "$out"/target/release/deps/unified_final-*.s "$out/final.tmp"
     python3 -B "$stage/src/tools/suffix-asm.py" "unified$FINAL_ASM" "$out/final.tmp" "$out/final.s"
+    if [[ ${TERMINAL_HORIZON:-48} != 48 ]]; then
+        printf '\n# terminal-horizon=%s\n' "$TERMINAL_HORIZON" >> "$out/final.s"
+    fi
     printf '\n# terminal-cpu=%s\n\n# unified-wire=%s\n' "${UNIFIED_CPU:-v4}" "$wire" >> "$out/final.s"
     exit
 fi

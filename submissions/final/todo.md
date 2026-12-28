@@ -65,6 +65,7 @@ items refer to the specific result named on each line.
 - [x] [Reduce address table replay cost](rs-guess/internal/Release1600.md#local-address-table-replay-optimization), prove table equality, run the full local certificate and retest the archived signed fixture and mutations.
 - [x] [Reuse extractor stage bounds](rs-guess/internal/Release1600.md#extractor-resource-proof-replay), compare paired kernel profiles, run the local certificate and verify unchanged binaries and signed fixture checks.
 - [x] Reduce certificate replay time and pass the 600-second kernel limit on the target machine. [Yukon #1254](rs-guess/internal/Release1600.md#yukon-secure-step-timeout) passed in 523.8 s for release `70ee2c6`.
+- [x] [Compare shorter terminal searches](rs-guess/internal/Release1600.md#shorter-optional-searches), build both CPU versions and verify the eight-window policy on a complete local signed stream with mutation tests.
 - [ ] Complete the 16-step target-machine checks before replacing the baseline. Secure step 16 exceeded the 20 s request cap in #1254.
 
 ## 1. Profile and fix verifier performance

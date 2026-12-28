@@ -9,12 +9,14 @@ import stopping
 from grades import schedule
 
 
-def train(split):
+def train(split, horizon=48):
+    if not 0 <= horizon <= 48:
+        raise ValueError('search horizon must be between 0 and 48')
     saving = 1344 + 688
     opts = dict(recover=True, grades=schedule(split), fixed_saving=saving)
     assert stopping.FIXED - stopping.RECOVERED - saving == 16824
     # Keep the same bonus threshold and work price for both schedules.
-    return stopping.train(100000, 401, 48, 6, 37846-saving, 400, **opts), opts
+    return stopping.train(100000, 401, horizon, 6, 37846-saving, 400, **opts), opts
 
 
 def grade_table(split):
@@ -45,11 +47,11 @@ def verify(directory, split, policy):
             raise ValueError(f'wrong Rust index at layer {i}')
 
 
-def install(directory, split):
+def install(directory, split, horizon=48):
     """Update only the widths, selector indices and packed decision tables."""
     old, _ = train(1841)
     verify(directory, 1841, old)
-    policy, _ = train(split)
+    policy, _ = train(split, horizon)
     shared = directory / 'tree_shared.rs'
     shared.write_text(shared.read_text().replace(grade_table(1841), grade_table(split)))
     path = directory / 'tree.rs'
@@ -63,13 +65,14 @@ def install(directory, split):
     verify(directory, split, policy)
 
 
-def compare(directory, split=1841):
-    policy, opts = train(split)
+def compare(directory, split=1841, horizon=48):
+    policy, opts = train(split, horizon)
     verify(directory, split, policy)
     for seed in (769071, 2950122):
         a,b,c,d = stopping.evaluate(policy, 50000, seed, **opts)
-        assert (a >= b).all() and (c <= d).all() and (d-c <= 48*stopping.WINDOW).all()
-        print(split, seed, 'first', a.mean(), 'selected', b.mean(), 'trials', d.mean(),
+        assert (a >= b).all() and (c <= d).all() and (d-c <= horizon*stopping.WINDOW).all()
+        print(split, seed, 'windows', horizon, 'first', a.mean(), 'selected', b.mean(),
+              'trials', d.mean(), 'p95/p99 trials', np.quantile(d, [.95, .99]),
               'below 36500', (b < 36500).mean(), 'below 37000', (b < 37000).mean())
 
 
@@ -78,5 +81,6 @@ if __name__ == '__main__':
     parser.add_argument('directory', type=Path)
     parser.add_argument('--split', choices=(1841, 1600), type=int, default=1841,
                         help='mean charge bank out of 1895, default 1841')
+    parser.add_argument('--horizon', type=int, default=48)
     args = parser.parse_args()
-    compare(args.directory, args.split)
+    compare(args.directory, args.split, args.horizon)

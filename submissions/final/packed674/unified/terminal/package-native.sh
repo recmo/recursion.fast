@@ -29,6 +29,12 @@ case ${TERMINAL_COLUMNS:-11}/${TERMINAL_DRAWS:-} in
     *) echo "Unsupported terminal layout" >&2; exit 2 ;;
 esac
 tail -n1 "$build/asm-accelerated/final.s" | grep -Fx "# unified-wire=$wire"
+# Older assemblies use the original 48-window policy without a marker.
+horizon=$(tail -n6 "$build/asm-accelerated/final.s" | sed -n 's/^# terminal-horizon=//p')
+if [[ ${horizon:-48} != "${TERMINAL_HORIZON:-48}" ]]; then
+    echo "Terminal search horizon mismatch (built ${horizon:-48}, requested ${TERMINAL_HORIZON:-48})" >&2
+    exit 2
+fi
 if [[ ${REUSE_RECURSIVE:-0} == 1 ]]; then
     mkdir -p "$entry"
     mkdir "$entry/prover"

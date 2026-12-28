@@ -216,6 +216,83 @@ log. The tail does not identify which operation was running at timeout.
 Full replay equality, final acceptance and verifier latency remain
 unverified. There is no score.
 
+## Shorter optional searches
+
+The private terminal accepts `TERMINAL_HORIZON` from 0 to 48. The default
+of 48 reproduces the release policy. The budget counts windows of
+1,048,576 logical probes across the three layers. Mandatory draws count
+toward that budget and always finish, so it cannot impose a deadline.
+After the budget is spent the selector retains the best result already
+found and skips optional work. Both execution modes use the same policy.
+The verifier, error accounting and proof format are unchanged.
+
+The table combines two 50,000-sample simulations using the same seeds
+and mandatory draws. The last column gives the separate 99th percentiles
+of total logical trials, including mandatory draws, in millions.
+
+| Windows | Mean proof bytes | Mean trials in millions | p99 by seed in millions |
+| ---: | ---: | ---: | ---: |
+| 48 | 35,828.76 | 43.35 | 61.60 / 61.75 |
+| 16 | 36,105.41 | 20.50 | 37.08 / 37.39 |
+| 8 | 36,222.43 | 14.87 | 32.50 / 32.83 |
+| 0 | 36,314.08 | 11.42 | 30.92 / 31.30 |
+
+Eight windows retained about 92 bytes of mean savings over the first
+valid draws and reduced mean trial count by 65.7% relative to 48.
+The local AVX2 build used eight windows, the same leaf seed as above
+and fresh oracle keys. All 16 secure outputs matched the timed files,
+with 31 signatures, 31 replays, zero refusals and zero mismatches.
+Step 16 took 16.403 s timed and **20.800 s secure** under a local 240 s
+timeout. Its secure search and opening times totaled 0.841 s. The local
+request exceeded the target cap and the different keys preclude a
+paired timing claim.
+
+The signed file had 165,381 bytes, 1,043 queries and SHA-256
+`42484339d5a19e6f257800873d2a6d2ab003e8226b59c9aa70caee6bce9a9d19`.
+The path audit recovered 8,583 + 6,306 + 4,843 bytes, giving 36,556
+proof bytes with the fixed part. The local badge built from the exact
+Lean sources of `70ee2c6` accepted the checkpoint and both children,
+rejected the wrong statement and changed child, accepted six final
+checks and rejected all nine mutations on both cores. Median latency
+was 48.292 ms on CPU 4 and 61.136 ms on CPU 19. Startup through warm-up
+peaked at 11.691 s for the final checks.
+
+The AVX-512 build linked locally. The AVX2 and AVX-512 builds used
+identical terminal source directories. Of the 644 packaged files only
+`prover/unified-accelerated.s` changed from `70ee2c6`. The archive SHA-256
+is `2e33afd06dcbe29eb4578e615eed8d0d21fa81e40f8e2aab1abea1d067f0bc2c`.
+The earlier certificate covers the unchanged Lean sources. This new
+archive still needs a fresh harness run on the target.
+
+For reproduction set `fixture` to the 1841 bit-reference directory,
+`PACKED674_STAGE` to the pinned release and `matrix` to the original
+matrix above. Use fresh output directories and the release linker.
+
+```bash
+set -euo pipefail
+src=submissions/final/rs-guess/internal
+t=submissions/final/packed674/unified/terminal
+export OPENBLAS_NUM_THREADS=1
+python3 -B "$src/test_horizon.py"
+for h in 48 16 8 0; do
+    python3 -B "$src/stage.py" "$fixture" "$out/h$h" --split 1600 --horizon "$h"
+    python3 -B "$src/holdout.py" "$out/h$h/src/terminal" --split 1600 --horizon "$h"
+done
+export TERMINAL_COLUMNS=14 TERMINAL_DRAWS=15-12-9-private-1600 TERMINAL_HORIZON=8
+ps -eo pid,etime,rss,comm --sort=-rss | head
+FINAL_ASM=accelerated UNIFIED_CPU=v3 bash "$t/build-final.sh" "$out/v3" "$matrix"
+bash "$t/compact_l0/local_avx2/link_local.sh" "$out/v3/final.s" "$out/local"
+mkdir -p "$out/entry"
+git archive 70ee2c6 submissions/final/lean submissions/final/claim.json |
+    tar -xf - -C "$out/entry"
+ps -eo pid,etime,rss,comm --sort=-rss | head
+REUSE_RECURSIVE=1 UNIFIED_CPU=v4 bash "$t/package-native.sh" "$out/v4" "$matrix" "$out/entry/submissions/final"
+diff -qr "$out/v3/src/terminal" "$out/v4/asm-accelerated/src/terminal"
+```
+
+Use the replay and audit commands below with `$out/local/prover` for
+the local stream and the matching certificate directory for the badge.
+
 ## Remaining release check
 
 Exporting `c3c5ea24d7f52ccdab4455dc5cb6305a1fb19115` reproduced the
