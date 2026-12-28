@@ -113,17 +113,24 @@ private theorem transfer (p : XIR) (r : Bool)
   rw [lift_limit p r,lift_size p r]
   exact h
 
+-- Check both sizes against the same underlying program in one reduction.
+private theorem inner_checks :
+    sizeIR decInner4 = 137522 ∧
+    (let q := lift true decInner4
+     (limit q).valid = true ∧ (limit q).fixed ≤ 2^47 ∧
+       (limit q).slope ≤ 6000 ∧ sizeIR q = 143282) := by decide +kernel
+
 theorem resources (r : Bool) :
     let p := lift r decInner4
     (limit p).valid = true ∧ (limit p).fixed ≤ 2^47 ∧
     (limit p).slope ≤ 6000 ∧ sizeIR p = 143282 := by
-  exact transfer decInner4 r (by decide +kernel)
+  exact transfer decInner4 r inner_checks.2
 
 theorem upper (r : Bool) (t : Nat) :
     Lvm.X.cost (lift r decInner4) t ≤ 2^47 + 6000*t :=
   (limit_ok _ (resources r).1 t).trans
     (Nat.add_le_add (resources r).2.1 (Nat.mul_le_mul_right _ (resources r).2.2.1))
 
-theorem inner_size : sizeIR decInner4 = 137522 := by decide +kernel
+theorem inner_size : sizeIR decInner4 = 137522 := inner_checks.1
 
 end Packed674.JointInner.View
