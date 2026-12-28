@@ -66,6 +66,27 @@ and every negative case was rejected. CPU 19 has 2.14 ms of median
 margin on this fixture. The earlier five-step measurement also showed
 a batch over the limit.
 
+## Yukon certificate timeout
+
+[Validation #1249](https://github.com/Layr-Labs/recursion.fast/pull/1249)
+ran commit `324f97ab161a0f5d6baf3141c29cdd25621bfb9a` with the exact
+release tree `d3175e9fe6065a9a5220d6cc2c2cb6a4ada0b95e`. The
+[job](https://github.com/Layr-Labs/recursion.fast/actions/runs/52195719922)
+stopped at certification. Its [diagnostic ZIP](https://github.com/Layr-Labs/recursion.fast/actions/runs/52195719922/artifacts/18011503652)
+contains `evaluation.json.cert.json` and no stream evaluation.
+
+| Phase | Recorded seconds | Cap in seconds |
+| --- | ---: | ---: |
+| Lean build | 708.4 | 1,200 |
+| Comparator and default kernel | 602.0 (timeout) | 600 |
+| Gate | 88.4 | 120 |
+| Badge build | 134.1 | 180 |
+
+Gate passed. The kernel timeout left the certificate provisional.
+The elapsed time includes termination and gives no upper bound on the
+time needed to finish. There is no official prover time, proof size,
+verification latency or score from this attempt.
+
 ## Remaining release check
 
 Exporting `c3c5ea24d7f52ccdab4455dc5cb6305a1fb19115` reproduced the
