@@ -66,7 +66,7 @@ items refer to the specific result named on each line.
 - [x] [Reuse extractor stage bounds](rs-guess/internal/Release1600.md#extractor-resource-proof-replay), compare paired kernel profiles, run the local certificate and verify unchanged binaries and signed fixture checks.
 - [x] Reduce certificate replay time and pass the 600-second kernel limit on the target machine. [Yukon #1254](rs-guess/internal/Release1600.md#yukon-secure-step-timeout) passed in 523.8 s for release `70ee2c6`.
 - [x] [Compare shorter terminal searches](rs-guess/internal/Release1600.md#shorter-optional-searches), build both CPU versions and verify the eight-window policy on a complete local signed stream with mutation tests.
-- [ ] Complete the 16-step target-machine checks before replacing the baseline. Secure step 16 exceeded the 20 s request cap in #1254.
+- [x] Complete the 16-step target-machine checks before replacing the baseline. [Yukon #1262](rs-guess/internal/Release1600.md#accepted-12-window-release) accepted the 12-window release. The eight-window experiment has only local replay results.
 
 ## 1. Profile and fix verifier performance
 
@@ -252,7 +252,7 @@ signed batch. Keep the baseline until the target-machine run passes.
 - [x] Build and certify the [single-digest release archive](rs-guess/internal/Release1600.md)
   at `c3c5ea2`. Verify the local AVX2 replay across 16 steps, all 31
   signatures, the checkpoint, the 36,123-byte proof and mutation tests.
-  The AVX-512 target run remains open under task 42.
+  The subsequent 12-window AVX-512 release passed task 42 in #1262.
 
 ## Execution and acceptance criteria
 

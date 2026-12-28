@@ -293,13 +293,51 @@ diff -qr "$out/v3/src/terminal" "$out/v4/asm-accelerated/src/terminal"
 Use the replay and audit commands below with `$out/local/prover` for
 the local stream and the matching certificate directory for the badge.
 
-## Remaining release check
+## Accepted 12-window release
+
+[Yukon #1262](https://github.com/Layr-Labs/recursion.fast/actions/runs/52227425875)
+accepted the 12-window candidate on the final-proof-size track. Its
+development source is `871aa9574beec2ed0df4891c6e2c4f621cea1bee`.
+The evaluated [entry](https://github.com/Layr-Labs/recursion.fast/tree/4485a83950b06a5b6264be515239d23ee2c87750/submissions/final)
+has Git tree `1fde3d4a90f915f1cabd77b6e1e9f484daad4bae`. The 644 files
+from the local archive reproduced that tree exactly. All seven assembly
+hashes matched the evaluation. The archive SHA-256 is
+`29fb048578fe63416826b0d7aa4931cacb0d4bb5b14e467fc790aba47aae6018`.
+The eight-window build above has different Lean and assembly trees.
+
+The [diagnostic ZIP](https://github.com/Layr-Labs/recursion.fast/actions/runs/52227425875/artifacts/18026135998)
+has SHA-256 `11bef3d5c09386a0ca702fa995264215b535522218fdb3a17946cf338dfbd446`.
+The certificate returned `ok`. Build, comparator and default kernel,
+Gate and badge compilation took 697.5, 521.1, 88.6 and 133.4 seconds
+respectively. The job used group 29 with label `recursion-amd-zen4-r7a`
+and AMD EPYC 9R14 on both machines. The runner name started with
+`recursion-r7a-02`, whereas the local rulebook names `recursion-r7a-01`.
+The pinned adapter at `e321d110` checks the group label and hardware.
+The evaluation reports `ACCEPT`, comparable and nonprovisional.
+
+| Official measurement | Result |
+| --- | ---: |
+| Timed steps 1–16 | 29.581574 s |
+| Secure steps 1–16 | 87.254440 s |
+| Step 16 timed / secure | 11.222994 / 17.978683 s |
+| Proof / signed file | 36,251 / 163,986 bytes |
+| Final verifier runs | 62.190, 62.139, 62.109 ms |
+| Product score | 1,072,361.626 |
+
+All 16 outputs matched byte for byte under the harness replay check.
+The service recorded 31 signatures and 31 replays with zero mismatches
+or refusals. The proof met the 36,500-byte stretch goal. Proving exceeded
+the 29-second objective by 0.582 s. The median verifier margin was only
+1.861 ms and the slowest secure request had 2.021 s to spare.
+The final track passed. Intermediate checks exceeded the every-track cap.
+
+## Reproducing the original release
 
 Exporting `c3c5ea24d7f52ccdab4455dc5cb6305a1fb19115` reproduced the
 archive hash above. The AVX-512 executable refused setup on this host
 as its CPU guard requires x86-64-v4, PCLMULQDQ, VBMI, GFNI and VPCLMULQDQ.
-Task 42 remains open until the release binary passes on target hardware.
-Keep master at the baseline pending that check.
+The target result above applies to the later 12-window entry. The
+development checkout retains the original certified baseline.
 
 For a private target check, use a fresh candidate directory, a clean
 harness with the archive extracted into the empty final slot, and the
