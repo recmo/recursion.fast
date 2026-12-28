@@ -23,7 +23,12 @@ fn build_width(o: &dyn Oracle, i: usize, f: &[E], bytes_per_leaf: usize) -> Tree
     let t = Instant::now();
     let n = N[i];
     let k = 1 << LEVELS[i].log_k;
-    let (prep, pts) = prepare(o, i, f);
+    let secure = o.wide_conns().is_some();
+    let (prep, mut pts) = if secure {
+        (prepare_columns(i, f), vec![F64::ZERO; n])
+    } else {
+        prepare(o, i, f)
+    };
     // The full and ragged domains consist of aligned subtrees. In the
     // ragged case the shallow leaves occupy the end of the penultimate
     // level, adjacent to the parents of the deep leaves.
@@ -51,49 +56,78 @@ fn build_width(o: &dyn Oracle, i: usize, f: &[E], bytes_per_leaf: usize) -> Tree
 
     let mut nodes = vec![[0; 32]; 2 * n];
     let deep = 2 * n - (1 << LEVELS[i].height);
-    let secure = o.wide_conns().is_some();
     let ranges = [0..deep, deep..n];
     let now = Instant::now();
     if secure {
-        // The calling thread drives the CRT pool. A single independent
-        // dispatcher overlaps the service pool with later CRT blocks.
-        // Transfer owned buffers, never pointers into CRT worker scratch.
-        let pool = std::sync::Mutex::new(Vec::<Vec<F64>>::new());
+        // A service worker owns a complete batch of leaves and its first
+        // three parent levels. All four ranges are disjoint, even in a
+        // ragged tree: level j covers [n >> j, 2*n >> j). Splitting once
+        // avoids a barrier across all sockets at each level of each batch.
+        use std::sync::Mutex;
+        let batch = k.max(1 << 14);
+        assert_eq!(n % batch, 0);
+        let (upper, leaves) = nodes.split_at_mut(n);
+        let (upper, pairs) = upper.split_at_mut(n >> 1);
+        let (upper, fours) = upper.split_at_mut(n >> 2);
+        let (_, eights) = upper.split_at_mut(n >> 3);
+        let outputs: Vec<_> = leaves.chunks_exact_mut(batch)
+            .zip(pairs.chunks_exact_mut(batch >> 1))
+            .zip(fours.chunks_exact_mut(batch >> 2))
+            .zip(eights.chunks_exact_mut(batch >> 3))
+            .map(|(((a, b), c), d)| Some([a, b, c, d]))
+            .collect();
+        let pool = Mutex::new(Vec::<Vec<F64>>::new());
         let (tx, rx) = std::sync::mpsc::sync_channel::<(usize, Vec<F64>)>(8);
-        let target = &mut nodes;
         let recycle = &pool;
         std::thread::scope(|scope| {
             let hash = scope.spawn(move || {
-                for (first, rows) in rx {
+                let jobs = Mutex::new((rx, outputs));
+                let consume = |_| loop {
+                    let (first, rows, layers) = {
+                        let mut jobs = jobs.lock().unwrap();
+                        let Ok((first, rows)) = jobs.0.recv() else { break };
+                        let layers = jobs.1[(first - n) / batch].take().unwrap();
+                        (first, rows, layers)
+                    };
                     let bytes = row_data(&rows);
-                    let count = rows.len() / 32;
-                    oracle::batch(o, &mut target[first..first + count], &|j, buf| {
+                    let [leaves, pairs, fours, eights] = layers;
+                    o.ask_many_here(leaves, &|j, buf| {
                         buf.extend_from_slice(&bytes[ROW * j..ROW * j + bytes_per_leaf]);
                         header(buf, i, first + j);
                     });
                     recycle.lock().unwrap().push(rows);
-                    // Each tile is aligned to 8. Its bottom three levels
-                    // depend only on this tile, even for the short leaves.
-                    for shift in 1..=3 {
-                        parents(o, i, target, first >> shift, count >> shift);
+                    // Use the reader's pair encoder, including child trimming.
+                    // ask_many_here stays on this worker and its connection.
+                    let mut children = leaves;
+                    for (shift, parents) in [pairs, fours, eights].into_iter().enumerate() {
+                        let start = first >> (shift + 1);
+                        o.ask_many_here(parents, &|j, buf| {
+                            pair(buf, i, start + j, &children[2 * j], &children[2 * j + 1]);
+                        });
+                        children = parents;
                     }
+                };
+                if !o.run_wide(o.wide_conns().unwrap(), &consume) {
+                    consume(0);
                 }
             });
             for range in ranges {
                 let tile = (8 * k).max(1 << 16);
                 assert_eq!(range.len() % tile, 0);
-                parallel::for_each(range.len() / tile, |j| {
+                parallel::chunks_mut(&mut pts[range.clone()], tile, |j, points| {
                     let base = range.start + j * tile;
+                    // The absolute query index fixes each point. Fill only
+                    // this tile so the first CRT needn't wait for all N[i].
+                    domain::fill(o, i, base, points).unwrap();
                     let first = leaf(i, base);
                     assert_eq!(first % tile, 0);
                     let get = || pool.lock().unwrap().pop().unwrap_or_default();
                     let mut rows = get();
                     // Emit each large L0 block as soon as the CRT has it.
-                    // Combine small L1/L2 blocks to amortize service barriers.
-                    let batch = tile.min(1 << 16);
+                    // Combine small L1/L2 blocks into aligned batches.
                     rows.clear();
                     for offset in (0..tile).step_by(8 * k) {
-                        prep.blocks8(&pts[base + offset..base + offset + 8 * k], |b, block| {
+                        prep.blocks8(&points[offset..offset + 8 * k], |b, block| {
                             let end = offset + (b + 1) * k;
                             rows.extend_from_slice(block);
                             if end % batch == 0 {

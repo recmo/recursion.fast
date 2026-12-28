@@ -43,7 +43,7 @@ private structure Triple where
 @[inline] private def Triple.c (x : Triple) : GatherFactor :=
   ⟨x.cre, x.cim, x.cmix, x.creversedRe, x.creversedIm, x.creversedMix⟩
 
-private def prepareTriple (row : Pages) : Triple :=
+@[inline] private def prepareTriple (row : Pages) : Triple :=
   let a := prepareGatherFactor (row 0)
   let b := prepareGatherFactor (row 1)
   let c := prepareGatherFactor (row 2)
@@ -182,12 +182,37 @@ private theorem tinyKernel_eq (p : List FE2) : tinyKernel p = eqKernelAFB p := b
 private def smallTable (p : List FE2) : Built Pages :=
   if p.length ≤ 7 then
     let a := tinyKernel p
-    let n := 2^p.length
+    let n := 1 <<< p.length
     ⟨fun i => a.getD (i%n) 0⟩
   else ⟨eqAtFB p⟩
 
 private theorem smallTable_eq (p : List FE2) : smallTable p = eqTable p := by
-  simp only [smallTable,tinyKernel_eq,eqTable]
+  simp only [smallTable,tinyKernel_eq,eqTable,Nat.one_shiftLeft]
+
+-- Adjacent parity classes reuse the same five inputs. Keep each product
+-- in a local binding rather than calling the weight function twice.
+@[inline] private def weightPair (w : Pages) (f : FE2) : Triple × Triple :=
+  let a := w 0
+  let b := w 1
+  let c := w 2
+  let d := w 3
+  let e := w 4
+  let blend := fun x y => y + m2B (x-y) f
+  let even := prepareTriple (fun i => if i = 0 then blend a b else if i = 1 then blend c d else e)
+  let odd := prepareTriple (fun i => if i = 0 then blend b c else if i = 1 then blend d e else a)
+  (even,odd)
+
+private theorem weightPair_eq (w : Pages) (f : FE2) :
+    weightPair w f = (w3 w f 0, w3 w f 1) := by
+  unfold weightPair w3 prepareTriple
+  rfl
+
+-- Keep the compiled block table outside the closure called for each
+-- weight. Otherwise the compiler recomputes the whole table five times.
+@[noinline] private def blockWeights (v : Pages) (common last f : FE2) :=
+  weightPair (fun j =>
+    let z := m2B common (v j)
+    if j = 4 then z + last else z) f
 
 private def groupedGather (f : FE2) (top : Pages) (tiles : Array Triple)
     (r lo : List FE2) (ctx : DotContext) : Built Pages :=
@@ -198,13 +223,9 @@ private def groupedGather (f : FE2) (top : Pages) (tiles : Array Triple)
     let common := m2B (digitPair 7 r lo) (sumRangeFE2 4 fun j => m2B (u j) (top j))
     let rep := Packed674.Columns14.pairedTailWeight u v
     let last := m2B (m2B rep (ctx.low 127)) (top 3)
-    let w := fun j =>
-      let z := m2B common (v j)
-      if j = 4 then z + last else z
-    let even := w3 w f 0
-    let odd := w3 w f 1
+    let weights := blockWeights v common last f
     ⟨fun l => if h : l < tiles.size then
-      tripleDot (if l%2 = 0 then even else odd) tiles[l]
+      tripleDot (if l%2 = 0 then weights.1 else weights.2) tiles[l]
       else stateRuns r lo ctx l⟩
   else gather14 r lo ctx (prepareGather 3000 ctx.page)
 
@@ -212,7 +233,7 @@ private theorem groupedGather_eq (f : FE2) (top tile : Pages) (r lo : List FE2) 
     groupedGather f top (rows3 tile) r lo ctx =
       Packed674.Columns14.pairedGather f top (Packed674.Columns14.compactTiles tile) r lo ctx := by
   unfold groupedGather Packed674.Columns14.pairedGather
-  simp only [smallTable_eq]
+  simp only [smallTable_eq,blockWeights,weightPair_eq]
   split
   · refine congrArg (fun q : Pages => (⟨q⟩ : Built Pages)) ?_
     funext l

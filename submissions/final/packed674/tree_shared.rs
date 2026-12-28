@@ -6,8 +6,7 @@ pub struct Tree {
     coefficients: Vec<E>,
     points: Vec<F64>,
 }
-fn prepare(o: &dyn Oracle, i: usize, f: &[E]) -> (b::crt::Prepared, Vec<F64>) {
-    let n = N[i];
+fn prepare_columns(i: usize, f: &[E]) -> b::crt::Prepared {
     let k = 1 << LEVELS[i].log_k;
     assert_eq!(f.len(), 16 * k);
     let cols: Vec<Vec<F64>> = (0..32)
@@ -17,8 +16,12 @@ fn prepare(o: &dyn Oracle, i: usize, f: &[E]) -> (b::crt::Prepared, Vec<F64>) {
                 .collect()
         })
         .collect();
-    let prep = b::crt::Prepared::new(&cols);
-    let mut pts = vec![F64::ZERO; n];
+    b::crt::Prepared::new(&cols)
+}
+
+fn prepare(o: &dyn Oracle, i: usize, f: &[E]) -> (b::crt::Prepared, Vec<F64>) {
+    let prep = prepare_columns(i, f);
+    let mut pts = vec![F64::ZERO; N[i]];
     domain::fill(o, i, 0, &mut pts).unwrap();
     (prep, pts)
 }

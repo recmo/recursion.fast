@@ -103,6 +103,38 @@ pub fn scale(weights:&[F])->F {
     weights.iter().fold(O,|s,&b|s*b*(O+b))
 }
 
+// Equality weights split as low[row % stride] * high[row / stride].
+// The low table stays hot across rows. The longest suffix used to
+// materialize 2^22 field elements before each pair of dot products.
+fn weighted_pair(data: &[F], point: &[F]) -> [F; 2] {
+    let (inner, outer) = point.split_at(point.len().min(10));
+    let low = eq(inner);
+    let dot = |row: &[F]| {
+        let mut left = Z;
+        let mut right = Z;
+        for (&x, p) in low.iter().zip(row.chunks_exact(2)) {
+            left += x * p[0];
+            right += x * p[1];
+        }
+        [left, right]
+    };
+    if outer.is_empty() {
+        return dot(data);
+    }
+    let high = eq(outer);
+    let stride = 2 * low.len();
+    assert_eq!(data.len(), stride * high.len());
+    parallel::map_reduce(
+        high.len(),
+        || [Z; 2],
+        |i| {
+            let [l, r] = dot(&data[i * stride..(i + 1) * stride]);
+            [high[i] * l, high[i] * r]
+        },
+        |[l, r], [x, y]| [l + x, r + y],
+    )
+}
+
 // Stage one contracts the 21 private column coordinates. Stage two
 // contracts the 23 already sampled row, output and selector coordinates.
 pub struct Fold {
@@ -129,12 +161,7 @@ impl Fold {
     }
     pub fn message(&self)->[F;3] {
         let i=self.index;
-        let suffix=eq(&self.point[i+1..]);
-        let mut left=Z;
-        let mut right=Z;
-        for (&x,p) in suffix.iter().zip(self.data.chunks_exact(2)) {
-            left+=x*p[0];right+=x*p[1];
-        }
+        let [left,right]=weighted_pair(&self.data,&self.point[i+1..]);
         let rest=scale(self.weights.get(i+1..).unwrap_or_default());
         let w=self.weights.get(i).copied();
         let b=w.unwrap_or(O);

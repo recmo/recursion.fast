@@ -43,7 +43,14 @@ pub fn fill(o: &dyn Oracle, level: usize, start: usize, out: &mut [F64]) -> Opti
     let mut digests = vec![[0; 32]; GROUPS.min(out.len() / 4)];
     for (i, chunk) in out.chunks_mut(4 * GROUPS).enumerate() {
         let ds = &mut digests[..chunk.len() / 4];
-        oracle::batch_nonces(o, &p, (start / 4 + i * GROUPS) as u64, ds);
+        let first = (start / 4 + i * GROUPS) as u64;
+        if o.wide_conns().is_some() {
+            // Secure CRT workers fill separate tiles concurrently. The
+            // service pool may already be processing the preceding leaves.
+            o.ask_nonces_here(&p, first, ds);
+        } else {
+            oracle::batch_nonces(o, &p, first, ds);
+        }
         for (row, d) in chunk.chunks_exact_mut(4).zip(ds) {
             for (j, x) in row.iter_mut().enumerate() {
                 *x = lane(d, j);

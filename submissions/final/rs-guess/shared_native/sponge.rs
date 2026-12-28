@@ -143,7 +143,6 @@ fn columns<const INV: bool>(a: &Row, b: &Row, w: &Row, v: &Row, p: &mut Poly) {
 // A state contributes 320 rows. The last 192 rows are zero until the
 // sumcheck reaches the within-state coordinates.
 const ROWS: usize = 320;
-const WORKERS: usize = 8;
 
 // Each worker owns a disjoint chunk of the destination. The caller combines
 // partial field sums in order, independently of thread scheduling.
@@ -154,17 +153,13 @@ fn chunks_mut<T: Send>(xs: &mut [T], batch: usize, f: impl Fn(usize, &mut [T]) +
         f(0, xs);
         return;
     }
-    let piece = n.div_ceil(WORKERS);
-    let work = &f;
-    std::thread::scope(|s| {
-        for (i, dst) in xs.chunks_mut(piece * batch).enumerate() {
-            s.spawn(move || work(i * piece, dst));
-        }
-    });
+    let piece = n.div_ceil(64);
+    parallel::chunks_mut(xs, piece * batch, |i, dst| f(i * piece, dst));
 }
 
 struct Table {
     raw: Vec<State>,
+    first_values: [F; 4],
     data: Vec<Row>,
     weights: Vec<Row>,
 }
@@ -172,6 +167,7 @@ impl Table {
     fn new(weights: Vec<Row>) -> Self {
         Self {
             raw: vec![[0u64; 25]; N],
+            first_values: [Z; 4],
             data: Vec::new(),
             weights,
         }
@@ -235,10 +231,43 @@ impl Table {
         if j == 0 {
             return self.first::<INV>(suffix, p);
         }
+        if j == 1 {
+            // After one bind every field element is selected by two bits
+            // of raw input. Decode them where they are consumed instead
+            // of writing and rereading a 400 MiB table per direction.
+            let mut partial = vec![EMPTY; suffix.len()];
+            chunks_mut(&mut partial, 1, |start, dst| {
+                for (offset, sums) in dst.iter_mut().enumerate() {
+                    let n = 4 * (start + offset);
+                    if !active(n) {
+                        continue;
+                    }
+                    for y in 0..5 {
+                        for z in 0..64 {
+                            let row = |r: usize| -> Row {
+                                std::array::from_fn(|x| {
+                                    let i = 5 * y + x;
+                                    let lo = self.raw[r][i] >> z & 1;
+                                    let hi = self.raw[r + 1][i] >> z & 1;
+                                    self.first_values[(lo + 2 * hi) as usize]
+                                })
+                            };
+                            let weight = &w[y * 64 + z];
+                            columns::<INV>(&row(n), &row(n + 2), weight, weight, sums);
+                        }
+                    }
+                }
+            });
+            return Self::accumulate(&partial, suffix, p);
+        }
         if j < 15 {
             let mut partial = vec![EMPTY; suffix.len()];
             chunks_mut(&mut partial, 1, |start, dst| {
                 for (offset, sums) in dst.iter_mut().enumerate() {
+                    // The active runs are aligned to 128 states.
+                    if j < 7 && !active((start + offset) << (j + 1)) {
+                        continue;
+                    }
                     let a = (start + offset) * 2 * ROWS;
                     let pair = &v[a..a + 2 * ROWS];
                     for k in 0..ROWS {
@@ -255,39 +284,36 @@ impl Table {
     }
     fn bind(&mut self, j: usize, t: F) {
         if j == 0 {
-            let vals = [Z, O + t, t, O];
-            let mut data = vec![EMPTY; ROWS * N / 2];
-            chunks_mut(&mut data, ROWS, |start, dst| {
-                for (n, rows) in dst.chunks_exact_mut(ROWS).enumerate() {
-                    let off = 2 * (start + n);
-                    if !active(off) {
-                        continue;
-                    }
-                    for y in 0..5 {
-                        for z in 0..64 {
-                            rows[y * 64 + z] = std::array::from_fn(|x| {
-                                let i = 5 * y + x;
-                                let lo = self.raw[off][i] >> z & 1;
-                                let hi = self.raw[off + 1][i] >> z & 1;
-                                vals[(lo + 2 * hi) as usize]
-                            });
-                        }
-                    }
-                }
+            self.first_values = [Z, O + t, t, O];
+        } else if j == 1 {
+            let vals: [F; 16] = std::array::from_fn(|i| {
+                mix(self.first_values[i & 3], self.first_values[i >> 2], t)
             });
+            self.data = parallel::map_collect(5 * N / 4, |lane| -> [Row; 64] {
+                let off = 4 * (lane / 5);
+                if !active(off) {
+                    return [EMPTY; 64];
+                }
+                std::array::from_fn(|z| std::array::from_fn(|x| {
+                    let i = 5 * (lane % 5) + x;
+                    let bit = |k: usize| (self.raw[off + k][i] >> z & 1) as usize;
+                    vals[bit(0) + 2 * bit(1) + 4 * bit(2) + 8 * bit(3)]
+                }))
+            }).into_flattened();
             self.raw = Vec::new();
-            self.data = data;
         } else if j < 15 {
-            let mut data = vec![EMPTY; self.data.len() / 2];
-            chunks_mut(&mut data, ROWS, |start, dst| {
-                let mut src = self.data[2 * start * ROWS..].chunks_exact(2 * ROWS);
-                for rows in dst.chunks_exact_mut(ROWS) {
-                    let pair = src.next().unwrap();
-                    for i in 0..ROWS {
-                        rows[i] = std::array::from_fn(|x| mix(pair[i][x], pair[ROWS + i][x], t));
-                    }
+            let mut data = parallel::map_collect(self.data.len() / 128, |lane| -> [Row; 64] {
+                let n = lane / 5;
+                if j < 7 && !active(n << (j + 1)) {
+                    return [EMPTY; 64];
                 }
-            });
+                let start = 2 * n * ROWS + (lane % 5) * 64;
+                std::array::from_fn(|z| {
+                    let a = &self.data[start + z];
+                    let b = &self.data[start + ROWS + z];
+                    std::array::from_fn(|x| mix(a[x], b[x], t))
+                })
+            }).into_flattened();
             if j == 14 {
                 data.resize(512, EMPTY);
             }
