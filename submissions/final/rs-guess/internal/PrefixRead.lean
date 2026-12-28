@@ -24,6 +24,18 @@ theorem statement_copy (I : Array Word) (s : St) (hs : X.Inv s.M)
     simp only [Function.comp_apply] at h
     omega
 
+private theorem statement_select (I : Array Word) (u : St) (hu : Inv u.M)
+    (hz : denseBase + 1949 ≤ u.M.size) (j : Nat) (x y : Word)
+    (hx : 3 ≤ j ∧ j < 7 → I.getD (j-3) 0 = x)
+    (hy : rd u.M (denseBase+j) = y) :
+    rd (semXIR I (cpsIR statementCopies) u).M (denseBase+j) =
+      if 3 ≤ j ∧ j < 7 then x else y := by
+  obtain ⟨_,get,frame⟩ := statement_copy I u hu hz
+  split
+  · rename_i h
+    rw [show denseBase+j = denseBase+3+(j-3) by omega,get _ (by omega),hx h]
+  · exact (frame _ (denseRegion_high _) (by omega)).trans hy
+
 /-- Only the four statement words come from the contract input. Each
     other word is a constant or is reconstructed from the proof. -/
 theorem code_read (c : Digest) (π : Proof) (L : Log) (s : St)
@@ -33,19 +45,17 @@ theorem code_read (c : Digest) (π : Proof) (L : Log) (s : St)
     rd v.M (denseBase+j) =
       if 3 ≤ j ∧ j < 7 then (packBytes c.toList).getD (j-3) 0
       else toWord (ofLE (plan14.read π (fields[j]'(by rw [fields_length]; exact hj))).data.toList) := by
-  let I := (extractorInput c π L).toArray
-  let u := semXIR I plan14.code s
-  have hu : Inv u.M := inv_sem I resources.1 hs
-  obtain ⟨_,get,frame⟩ := statement_copy I u hu (by unfold u; rw [size_sem]; exact hz)
-  dsimp only [code,semXIR_seq]
-  split
-  · rename_i h
-    have len : (packBytes c.toList).length = 4 := by
-      rw [packBytes_length,Vector.length_toList]
-    rw [show denseBase+j = denseBase+3+(j-3) by omega,get _ (by omega)]
-    simp only [I,extractorInput,Array.getD_eq_getD_getElem?,List.getElem?_toArray,
-      List.getD_eq_getElem?_getD,List.append_assoc,List.getElem?_append_left (show j-3 <
-        (packBytes c.toList).length by omega)]
-  · exact (frame _ (denseRegion_high _) (by omega)).trans (read_word c π L s hp hs hz hj)
+  dsimp only
+  rw [code,semXIR_seq]
+  refine statement_select (extractorInput c π L).toArray
+    (semXIR (extractorInput c π L).toArray plan14.code s)
+    (inv_sem _ resources.1 hs) (by rw [size_sem]; exact hz)
+    j _ _ ?_ (read_word c π L s hp hs hz hj)
+  intro h
+  have len : (packBytes c.toList).length = 4 := by
+    rw [packBytes_length,Vector.length_toList]
+  simp only [extractorInput,Array.getD_eq_getD_getElem?,List.getElem?_toArray,
+    List.getD_eq_getElem?_getD,List.append_assoc,List.getElem?_append_left (show j-3 <
+      (packBytes c.toList).length by omega)]
 
 end Packed674.Columns14.PrivatePrefix

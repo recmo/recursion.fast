@@ -12,9 +12,9 @@ attribute [local irreducible] fields
 
 theorem virtual_prefix (c : Digest) (p : Proof) (L : Log) (s : St)
     (hp : shortFrontBytes + 16 ≤ p.size) (hs : Inv s.M) (hz : denseBase + 1949 ≤ s.M.size) :
-    let v := semXIR (extractorInput c p L).toArray code s
+    let v := semXIR (crTape c p L) code s
     ∃ b : ByteArray, Dense.virtualOf p v = PrivateEntry.replayPrefix c p ++ b := by
-  let v := semXIR (extractorInput c p L).toArray code s
+  let v := semXIR (crTape c p L) code s
   let r := PrivateEntry.replayPrefix c p
   have he : (Dense.prefixWords v).take 1949 = packBytes r.data.toList :=
     prefix_words c p L s hp hs hz
@@ -79,6 +79,33 @@ theorem target_prefix (c : Digest) (p b : Proof) :
 
 attribute [local irreducible] plan14 copies replayTab semXIR
 
+private theorem after_prefix (c : Digest) (π : Proof) (L : Log) (s : St)
+    (hp : π.size ≤ 8*outCap) (hq : ∀ x ∈ L, x.1.size < 2 ^ 64)
+    (ht : (extractorInput c π L).length ≤ 2 ^ 64)
+    (slot : rd s.M pLSlot = toWord (posL π.size)) (len : 19638 ≤ π.size)
+    (clean : ¬ FullBad L) (cs : Fin 3 → Array (FE2 × FE2))
+    (history : ∀ k, Captured L (PrivateEntry.replayPrefix c π) (startAt k) (cs k))
+    (u : St) (hu : X.Inv u.M) (zu : XB.mem6B ≤ u.M.size)
+    (fu : ∀ z, regs ≤ z → (z < denseBase ∨ denseBase + 1949 ≤ z) → rd u.M z = rd s.M z)
+    (b : Proof) (eq : Dense.virtualOf π u = PrivateEntry.replayPrefix c π ++ b) :
+    let v := semXIR (crTape c π L) (Machine.Chain.guardedScan replayTab) u
+    let t := semXIR (crTape c π L) (cpsIR copies) v
+    X.Inv t.M ∧ (∀ k, Challenges k (cs k) t.M) ∧
+    ∀ z, regs ≤ z → (z < chB ∨ chEnd ≤ z) → (z < denseBase ∨ denseBase + 2236 ≤ z) →
+      Machine.Chain.Outside z → rd t.M z = rd s.M z := by
+  let I := crTape c π L
+  let v := semXIR I (Machine.Chain.guardedScan replayTab) u
+  have hv : X.Inv v.M := inv_sem I (Machine.Chain.guarded_safe _ replayTab_length).wf hu
+  have zv : XB.mem6B ≤ v.M.size := by unfold v; rw [size_sem]; exact zu
+  have pl : rd u.M pLSlot = toWord (posL π.size) :=
+    (fu _ (by decide) (.inl (by decide))).trans slot
+  obtain ⟨ans,fv⟩ := guarded_sem c π L u hp (by omega) hq ht
+    (BipBridge.notStateHit_of_notFullBad clean) hu zu pl
+  rw [Answers,eq,target_prefix] at ans
+  obtain ⟨put,fr,inv,_⟩ := cpsIR_sem I _ _ copies v hv zv copies_static.2.1 copies_static.2.2
+  exact ⟨inv,fun k => copied_level ans (history k) put,fun z hr hc hd ho =>
+    (fr z hr (outside_copy ho)).trans ((fv z hr hc).trans (fu z hr (by omega)))⟩
+
 theorem stage_sem (c : Digest) (π : Proof) (L : Log) (s : St)
     (hp : π.size ≤ 8*outCap) (hq : ∀ x ∈ L, x.1.size < 2 ^ 64)
     (ht : (extractorInput c π L).length ≤ 2 ^ 64) (hs : X.Inv s.M) (hz : XB.mem6B ≤ s.M.size)
@@ -91,24 +118,12 @@ theorem stage_sem (c : Digest) (π : Proof) (L : Log) (s : St)
       Machine.Chain.Outside z → rd t.M z = rd s.M z := by
   let I := crTape c π L
   let u := semXIR I PrivatePrefix.code s
-  let v := semXIR I (Machine.Chain.guardedScan replayTab) u
   have hu : X.Inv u.M := inv_sem I code_static.1 hs
-  have hv : X.Inv v.M := inv_sem I (Machine.Chain.guarded_safe _ replayTab_length).wf hu
   have zu : XB.mem6B ≤ u.M.size := by unfold u; rw [size_sem]; exact hz
-  have zv : XB.mem6B ≤ v.M.size := by unfold v; rw [size_sem]; exact zu
   have fu := code_frame I s hs (le_trans (by decide) hz)
   obtain ⟨b,eq⟩ := virtual_prefix c π L s len hs (le_trans (by decide) hz)
-  have pl : rd u.M pLSlot = toWord (posL π.size) :=
-    (fu _ (by decide) (.inl (by decide))).trans slot
-  obtain ⟨ans,fv⟩ := guarded_sem c π L u hp (by omega) hq ht
-    (BipBridge.notStateHit_of_notFullBad clean) hu zu pl
-  change Dense.virtualOf π u = PrivateEntry.replayPrefix c π ++ b at eq
-  rw [Answers,eq,target_prefix] at ans
-  obtain ⟨put,fr,_⟩ := cpsIR_sem I _ _ copies v hv zv copies_static.2.1 copies_static.2.2
-  have inv := inv_sem I stage_static.1.wf hs
   dsimp only
-  rw [stage,semXIR_seq,semXIR_seq] at inv ⊢
-  exact ⟨inv,fun k => copied_level ans (history k) put,fun z hr hc hd ho =>
-    (fr z hr (outside_copy ho)).trans ((fv z hr hc).trans (fu z hr (by omega)))⟩
+  rw [stage,semXIR_seq,semXIR_seq]
+  exact after_prefix c π L s hp hq ht slot len clean cs history u hu zu fu b eq
 
 end Packed674.Columns14.SharedChain
