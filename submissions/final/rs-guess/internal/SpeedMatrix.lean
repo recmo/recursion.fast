@@ -16,61 +16,162 @@ Build that pair once per point and reuse it across all matching patterns. -/
 def pairs (w : Array FE2) := Array.ofFn fun i : Fin 8192 =>
   w.getD i.val 0 + KT.mX (w.getD (i.val+1) 0)
 
-def paired (p : LoPat2L) : Bool :=
-  p.coeffGrps.size == 1 && p.unitIdx.all (· < 8192) &&
-    decide (p.coeffGrps = #[(⟨0,1⟩,p.unitIdx.map (· + 1))])
+/-- Cancel a matching unit tap against the extra term in each pair.
+Without a match we keep the extra unit tap to cancel it at evaluation. -/
+private def combine (xs : List Nat) : List Nat → List Nat
+  | [] => xs.map (· + 8192)
+  | j :: js =>
+    let k := j-1
+    if k ∈ xs then k :: combine (xs.erase k) js
+    else k :: (k+8192) :: combine xs js
 
-theorem pair_sum (w : Array FE2) (p : LoPat2L) (h : paired p = true) :
-    sumXorIdx (pairs w) p.unitIdx 0 0 0 = evalLoPat w p := by
-  simp only [paired,Bool.and_eq_true,decide_eq_true_eq,Array.all_eq_true] at h
-  have hg : p.coeffGrps.toList = [(⟨0,1⟩,p.unitIdx.map (· + 1))] := by rw [h.2]
-  rw [sumXorIdx_eq,evalLoPat_eq,LoPat2L.ents,hg]
-  simp only [Array.toList_map,List.map_append,List.map_map,List.flatMap_cons,
-    List.flatMap_nil,List.append_nil,List.sum_append]
-  rw [← List.sum_map_add]
-  refine congrArg List.sum (List.map_congr_left fun j hj => ?_)
-  have lt : j < 8192 := by
-    obtain ⟨i,hi,e⟩ := List.mem_iff_getElem.mp hj
-    rw [← e,Array.getElem_toList]
-    exact h.1.2 i (by simpa using hi)
-  simp [pairs,Array.getD_eq_getD_getElem?,lt,KT.mX_eq]
+private def flatten (p : LoPat2L) : LoPat2L :=
+  let ys := (p.coeffGrps.getD 0 (0,#[])).2
+  if p.coeffGrps.size == 1 && decide (p.coeffGrps = #[(⟨0,1⟩,ys)]) &&
+      ys.all (fun j => 0 < j && j ≤ 8192) then
+    ⟨(combine p.unitIdx.toList ys.toList).toArray,#[]⟩
+  else ⟨p.unitIdx.map (· + 8192),p.coeffGrps.map fun g => (g.1,g.2.map (· + 8192))⟩
 
-/-- Rebuild the static index arrays in evaluation order for cache locality. -/
-def copyIdx (is : Array Nat) := is.map (fun x => x)
+/-- Validate low indices once when constructing the static plan. -/
+private inductive Pattern where
+  | unit (is : Array Nat) (ok : is.size < 1073741824 ∧ ∀ i (h : i < is.size), is[i] < 16384)
+  | full (p : LoPat2L)
 
-def flatten (p : LoPat2L) : Bool × LoPat2L :=
-  let hit := paired p
-  let ks := if hit then #[] else p.coeffGrps.map (fun g => (g.1,copyIdx g.2))
-  (hit,⟨copyIdx p.unitIdx,ks⟩)
+private def compilePattern (p : LoPat2L) : Pattern :=
+  if h : p.coeffGrps.size = 0 ∧ p.unitIdx.size < 1073741824 ∧ p.unitIdx.all (· < 16384) = true then
+    .unit p.unitIdx ⟨h.2.1,fun i hi => of_decide_eq_true (Array.all_eq_true.mp h.2.2 i hi)⟩
+  else .full p
 
-def flags (ps : Array LoPat2L) := ps.map flatten
+private def xorLoop (w : @& Array FE2) (hw : 16384 ≤ w.size)
+    (is : @& Array Nat) (ok : ∀ i (h : i < is.size), is[i] < 16384)
+    (i : USize) (hi : i.toNat ≤ is.size) (r im : UInt64) : GatherFactor :=
+  if h : i = 0 then prepareGatherFactor ⟨⟨r⟩,⟨im⟩⟩
+  else
+    have pos : 1 ≤ i.toNat := Nat.pos_of_ne_zero (by
+      intro hx; exact h (USize.toNat_inj.mp (by simpa using hx)))
+    have eq := usize_toNat_sub_one i pos
+    let j := is.uget (i-1) (by omega)
+    let x := w[j]'(Nat.lt_of_lt_of_le (ok _ _) hw)
+    xorLoop w hw is ok (i-1) (by omega) (r ^^^ x.re.val) (im ^^^ x.im.val)
+termination_by i.toNat
 
-def fastLow (w : Array FE2) (ps : Array (Bool × LoPat2L)) :=
-  let v := pairs w
-  ps.map fun (hit,p) => evalLoPatGF (if hit then v else w) p
+private theorem loop_eq (w : Array FE2) (hw : 16384 ≤ w.size)
+    (is : Array Nat) (ok : ∀ i (h : i < is.size), is[i] < 16384)
+    (i : USize) (hi : i.toNat ≤ is.size) (r im : UInt64) :
+    xorLoop w hw is ok i hi r im = prepareGatherFactor
+      (⟨⟨r⟩,⟨im⟩⟩ + ((is.toList.take i.toNat).map fun j => w.getD j 0).sum) := by
+  rw [xorLoop]
+  split
+  · subst i; simp
+  · rename_i h
+    have pos : 1 ≤ i.toNat := Nat.pos_of_ne_zero (by
+      intro hx; exact h (USize.toNat_inj.mp (by simpa using hx)))
+    have eq := usize_toNat_sub_one i pos
+    dsimp only
+    rw [loop_eq]
+    have ht : is.toList.take i.toNat =
+        is.toList.take (i-1).toNat ++ [is[(i-1).toNat]] := by
+      conv_lhs => rw [show i.toNat = (i-1).toNat + 1 by omega]
+      rw [List.take_succ_eq_append_getElem (by simp; omega),Array.getElem_toList]
+    rw [ht,List.map_append,List.sum_append,List.map_singleton,List.sum_singleton]
+    have lt := Nat.lt_of_lt_of_le (ok (i-1).toNat (by omega)) hw
+    rw [show w.getD is[(i-1).toNat] 0 = w[is[(i-1).toNat]] by
+      simp [Array.getD_eq_getD_getElem?,lt],add_comm _ w[is[(i-1).toNat]],← add_assoc]
+    rfl
+termination_by i.toNat
 
-theorem fastLow_eq (w : Array FE2) (ps : Array LoPat2L) : fastLow w (flags ps) = buildLoVals w ps := by
-  rw [buildLoVals_eq]
-  unfold fastLow flags
-  dsimp only
-  rw [Array.map_map]
-  apply Array.ext (by simp)
-  intro i hi hj
-  rw [Array.getElem_map,Array.getElem_ofFn]
-  simp only [Function.comp_apply,flatten,copyIdx,evalLoPatGF_eq]
+private def execute (w : @& Array FE2) (hw : 16384 ≤ w.size) (p : @& Pattern) : GatherFactor :=
+  match p with
+  | .unit is ok =>
+    xorLoop w hw is ok.2 (USize.ofNat is.size) (by rw [usize_toNat_ofNat_lt _ (by have := ok.1; omega)]) 0 0
+  | .full a => evalLoPatGF w a
+
+private theorem execute_eq (w : Array FE2) (hw : 16384 ≤ w.size) (p : LoPat2L) :
+    execute w hw (compilePattern p) = prepareGatherFactor (evalLoPat w p) := by
+  unfold compilePattern
   split
   · rename_i h
-    simp only [h,↓reduceIte]
-    rw [← pair_sum _ _ h]
-    simp [evalLoPat]
+    simp only [execute,loop_eq,usize_toNat_ofNat_lt _ (by have := h.2.1; omega : p.unitIdx.size < 4294967296),
+      evalLoPat,h.1,↓reduceIte,sumXorIdx_eq]
+    simp [show (⟨⟨0⟩,⟨0⟩⟩ : FE2) = 0 from rfl]
+    rw [List.take_of_length_le (by simp)]
+  · exact evalLoPatGF_eq _ _
+
+private def flags (ps : Array LoPat2L) := ps.map (compilePattern ∘ flatten)
+private def fastLow (w : Array FE2) (ps : Array Pattern) (orig : Array LoPat2L) :=
+  let t := pairs w ++ w
+  if h : 16384 ≤ t.size then ps.map (execute t h)
+  else buildLoVals w orig
+
+private theorem shifted (w : Array FE2) (i : Nat) :
+    (pairs w ++ w).getD (i+8192) 0 = w.getD i 0 := by
+  have sz : (pairs w).size = 8192 := by simp [pairs]
+  rw [Array.getD_eq_getD_getElem?, Array.getElem?_append_right (by omega),sz]
+  simp [Array.getD_eq_getD_getElem?]
+
+private theorem combine_eq (w : Array FE2) (xs ys : List Nat)
+    (hy : ∀ j ∈ ys, 0 < j ∧ j ≤ 8192) :
+    ((combine xs ys).map fun i => (pairs w ++ w).getD i 0).sum =
+      (xs.map fun i => w.getD i 0).sum +
+      (ys.map fun i => (⟨0,1⟩ : FE2) * w.getD i 0).sum := by
+  induction ys generalizing xs with
+  | nil => simp only [combine,List.map_map,Function.comp_def,shifted,List.map_nil,List.sum_nil,add_zero]
+  | cons j js ih =>
+    have hj := hy j (by simp)
+    have hjs := fun i (h : i ∈ js) => hy i (by simp [h])
+    have hp : (pairs w ++ w).getD (j-1) 0 =
+        w.getD (j-1) 0 + (⟨0,1⟩ : FE2) * w.getD j 0 := by
+      rw [Array.getD_eq_getD_getElem?,Array.getElem?_append_left (by simp [pairs]; omega)]
+      simp [pairs,Array.getD_eq_getD_getElem?,show j-1 < 8192 by omega,
+        show j-1+1=j by omega,KT.mX_eq]
+    rw [combine]
+    split
+    · rename_i h
+      have es := ((List.perm_cons_erase h).map (fun i => w.getD i 0)).sum_eq
+      simp only [List.map_cons,List.sum_cons,ih _ hjs,hp,es]
+      rw [add_assoc,add_assoc,add_left_comm ((⟨0,1⟩ : FE2) * w.getD j 0)]
+    · simp only [List.map_cons,List.sum_cons,ih _ hjs,hp,shifted]
+      rw [add_comm (w.getD (j-1) 0),add_assoc,← add_assoc (w.getD (j-1) 0),
+        CharTwo.add_self_eq_zero,zero_add]
+      ac_rfl
+
+private theorem flatten_eq (w : Array FE2) (p : LoPat2L) :
+    evalLoPat (pairs w ++ w) (flatten p) = evalLoPat w p := by
+  unfold flatten
+  dsimp only
+  split
   · rename_i h
-    simp [h]
+    simp only [Bool.and_eq_true,decide_eq_true_eq,Array.all_eq_true] at h
+    rw [evalLoPat_eq,evalLoPat_eq]
+    unfold LoPat2L.ents
+    rw [h.1.2]
+    simp only [List.flatMap_nil,
+      List.append_nil,List.flatMap_cons,List.map_append,List.map_map,
+      List.sum_append,Function.comp_def,one_mul]
+    apply combine_eq
+    intro j hj
+    obtain ⟨i,hi,e⟩ := List.mem_iff_getElem.mp hj
+    rw [← e,Array.getElem_toList]
+    exact h.2 i (by simpa using hi)
+  · simp only [evalLoPat_eq,LoPat2L.ents,Array.toList_map,List.map_append,List.map_flatMap,List.flatMap_map,List.map_map,Function.comp_def,shifted]
+
+private theorem fastLow_eq (w : Array FE2) (ps : Array LoPat2L) :
+    fastLow w (flags ps) ps = buildLoVals w ps := by
+  unfold fastLow flags
+  dsimp only
+  split
+  · rw [Array.map_map,buildLoVals_eq]
+    apply Array.ext (by simp)
+    intro i hi hj
+    rw [Array.getElem_map,Array.getElem_ofFn]
+    simp only [Function.comp_apply,execute_eq,flatten_eq]
+  · rfl
 
 private def high (r : List FE2) :=
   let p := r.drop 11
   (p, eqKernelAFB p)
 
-def lowFlags := flags Grid.localCache.plan.loPats
+private def lowFlags := flags Grid.localCache.plan.loPats
 
 def direct (f : Nat → FE2) (m b : List FE2) :=
   let x := m.take 11
@@ -82,7 +183,7 @@ def direct (f : Nat → FE2) (m b : List FE2) :=
   let bys := high b
   let cache := Grid.localCache
   Products.evaluate (cache.plain.gk.getD 0 default) cache.plan Grid.productBank f
-    (cubeAt mx.1 mx.2) (cubeAt bys.1 bys.2) mid (fastLow lo lowFlags)
+    (cubeAt mx.1 mx.2) (cubeAt bys.1 bys.2) mid (fastLow lo lowFlags Grid.localCache.plan.loPats)
 
 def base (g : FE2) (p : List FE2) :=
   if p.length = 41 ∧ Grid.localCache.plainOnly = true then
