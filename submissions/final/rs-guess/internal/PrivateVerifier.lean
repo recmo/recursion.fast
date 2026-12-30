@@ -19,6 +19,37 @@ def slots : List (Nat × Nat) :=
   List.replicate 15 (2,7) ++ List.replicate 9 (3,7) ++
   [(4,8),(1,9),(0,7)] ++ List.replicate 5 (1,7) ++ [(0,20)]
 
+/-- Preserve the split field and all data offsets. The 85 ordinary fields
+between it and the final 20-bit field use two fewer bits when they fit. -/
+def compactWidths : List (Nat × Nat) → Nat → List (Nat × Nat)
+  | [], _ => []
+  | (n,w)::xs, i =>
+    (n, if 8 ≤ i ∧ i < 93 then w-2 else w) ::
+    compactWidths xs (if w = 0 then i else i+1)
+
+def compactSlots := compactWidths slots 0
+
+theorem compact_widths :
+    (compactSlots.map Prod.snd).sum = 510 ∧
+    compactSlots.map Prod.fst = slots.map Prod.fst ∧
+    compactSlots.map (fun s => s.2 == 0) = slots.map (fun s => s.2 == 0) := by
+  decide +kernel
+
+/-- The same 85 ordinary slots can use three fewer bits when all fit. -/
+def tripleWidths : List (Nat × Nat) → Nat → List (Nat × Nat)
+  | [], _ => []
+  | (n,w)::xs, i =>
+    (n, if 8 ≤ i ∧ i < 93 then w-3 else w) ::
+    tripleWidths xs (if w = 0 then i else i+1)
+
+def tripleSlots := tripleWidths slots 0
+
+theorem triple_widths :
+    (tripleSlots.map Prod.snd).sum = 425 ∧
+    tripleSlots.map Prod.fst = slots.map Prod.fst ∧
+    tripleSlots.map (fun s => s.2 == 0) = slots.map (fun s => s.2 == 0) := by
+  decide +kernel
+
 def schedule : List Lvm6.V.Item :=
   [.G 6, .D 26] ++ V.rep 7 [.G 1] ++
   V.rep 15 (rnd 3 2) ++ V.rep 5 (rnd 4 3) ++ [.E 3] ++
@@ -245,24 +276,32 @@ def capture (stmt : Digest) : VF (Packed674.Compact.Result × Extra) :=
   let result : Packed674.Compact.Result := ⟨r.sp,o,μ,a⟩
   VF.pure (result,reduce result stmt r.link ρ)
 
+def slotsFor (pi : ByteArray) :=
+  if pi[packedSize-1]! == 0x40 then tripleSlots
+  else if pi[packedSize-1]! == 0x80 then compactSlots else slots
+
 def expand (pi : ByteArray) : Option ByteArray := do
   guard (pi.size ≥ packedSize)
+  let narrow := pi[packedSize-1]! == 0x80
+  let triple := pi[packedSize-1]! == 0x40
   guard (pi[0]! == 0x53 && pi[7]! == 3)
   let stream := pi.extract 1 7 ++ pi.extract dataEnd packedSize
-  guard (extractBitsU64 stream 680 8 == 0)
+  guard ((if triple then extractBitsU64 stream 425 7
+          else if narrow then extractBitsU64 stream 510 2 else extractBitsU64 stream 680 8) == 0)
   let mut out := ByteArray.mk Cert.magicB.toArray
   out := pushU64LE (pushU64LE out 1) 131072
   out := out ++ pi.extract 8 104
   let mut off := 104
   let mut bit := 0
-  for (n,w) in slots do
+  for (n,w) in slotsFor pi do
     if n != 0 then
       out := out ++ pi.extract off (off+16*n)
       off := off+16*n
     if w != 0 then
       out := pushU64LE out (extractBitsU64 stream bit w)
       bit := bit+w
-  guard (off = dataEnd ∧ bit = 680 ∧ out.size = logicalSize)
+  guard (off = dataEnd ∧ bit = (if triple then 425 else if narrow then 510 else 680) ∧
+    out.size = logicalSize)
   return out
 
 end Packed674.Columns14.Internal
@@ -278,8 +317,47 @@ local instance : Monad OProg where
 
 def omitted := Recover9.omitted - (Front.packedSize - packedSize)
 
+/-- Keep the two outer format markers. In compact mode, the final path
+byte straddles the field stream and the marker. The preceding 21 or 31
+bytes sit between them. In triple mode, five reserved bits must be zero. -/
+def restorePathTail (wire : ByteArray) : ByteArray :=
+  if h : packedSize - 1 < wire.size then
+    let marker := wire[packedSize-1]
+    let triple := (marker &&& 0xc0) == 0x40
+    if marker == 0 then wire
+    else if triple || (marker &&& 0xc0) == 0x80 then
+      let len := if triple then 31 else 21
+      let pos := packedSize - (len + 2)
+      let boundary := wire[pos]!
+      if triple && (boundary &&& 0x3e) != 0 then ByteArray.empty else
+      let last := (boundary &&& 0xc0) ||| (marker &&& 0x3f)
+      let suffix := (wire.extract (pos+1) (packedSize-1)).push last
+      let clean := ((wire.extract 0 pos).push (boundary &&& 0x3f) ++
+        ByteArray.mk (Array.replicate len 0)).push (marker &&& 0xc0)
+      clean ++ wire.extract packedSize wire.size ++ suffix
+    else ByteArray.empty
+  else ByteArray.empty
+
+/-- The outer 96-byte header has already been reinserted. Both 11 and
+01 displace 16 bytes into the first high block. Convert 11 to 10 and
+keep 01 intact so the next stage uses the correct path displacement. -/
+def restoreLiteral (pi : ByteArray) : ByteArray :=
+  if h : packedSize - 1 < pi.size then
+    let marker := pi[packedSize-1]
+    let triple := (marker &&& 0xc0) == 0x40
+    if triple || (marker &&& 0xc0) == 0xc0 then
+      if pi.size < 19638 + 96 || (if triple then 1048528 else 1048538) + 96 < pi.size ||
+          pi[0]! != 0x53 || pi[7]! != 3 then ByteArray.empty else
+      let suffix := pi.extract 4920 4936
+      let tagged := if triple then pi else pi.set! (packedSize-1) (marker &&& 0xbf)
+      let zeros := ByteArray.mk (Array.replicate 16 0)
+      zeros.copySlice 0 tagged 4920 16 ++ suffix
+    else pi
+  else pi
+
 def spliceShared (pi bytes : ByteArray) (n : Nat) :=
-  pi.extract 0 omitted ++ bytes ++ pi.extract (omitted+n) pi.size
+  let pi := restoreLiteral pi
+  restorePathTail (pi.extract 0 omitted ++ bytes ++ pi.extract (omitted+n) pi.size)
 
 def trialLast (token : ByteArray) (base : Nat) (lambda : FE2) (s : PartialOpening) : Read Equation := do
   let (cs,ss,y) ← trialFolds .last s.next.2 s.target

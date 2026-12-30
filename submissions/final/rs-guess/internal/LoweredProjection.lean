@@ -82,6 +82,66 @@ def contract (scalar : FE2) (cache : Fin 32 → CarryRow) (r : Packed674.Compact
     else factorWith r t lo ls top vals (routedProducts routes ls top vals)
   else fastFactorWith2 r t lo ls top vals (routedProducts routes ls top vals)
 
+open private Packed674.Columns14.LaneState Packed674.Columns14.stagedRead
+  Packed674.Columns14.stagedRead_eq Packed674.Columns14.stagedGather
+  Packed674.Columns14.stagedLanes Packed674.Columns14.stagedLanes_eq from SpeedLanes4
+
+private def renderLanes (make : List FE2 → List FE2 → Packed674.Columns14.LaneState × Packed674.Columns14.LaneState)
+    : List FE2 → List FE2 → Pages × Pages := fun u v =>
+  let p := make u v
+  (Packed674.Columns14.stagedRead p.1,Packed674.Columns14.stagedRead p.2)
+
+private theorem renderLanes_eq (make : List FE2 → List FE2 → Packed674.Columns14.LaneState × Packed674.Columns14.LaneState) :
+    renderLanes make = fun u v => (Packed674.Columns14.stagedRead (make u v).1,Packed674.Columns14.stagedRead (make u v).2) := by
+  rfl
+
+open StrideRank in
+private def stagedJoint (scalar : FE2) (cache : Fin 32 → CarryRow) (top : Pages) (r : Packed674.Compact.Result) (t : Tables.Ready)
+    (lo : List FE2) (ctx : DotContext) (make : List FE2 → List FE2 → Packed674.Columns14.LaneState × Packed674.Columns14.LaneState) : FE2 :=
+  if !compatible ctx top then Packed674.Columns14.runCarryTables r t lo ctx (renderLanes make) else
+  let factor := cols ctx
+  let pads := (padRows ctx).read
+  let d := Carry.shared ctx
+  let plan := carryPlan d lo.tail
+  let g := Tables.compact ctx
+  let pages := Packed674.Columns14.preparedPages g pads
+  (∑ k : Fin 32,
+    let term := t.rows[k.val]'(by rw [t.size]; exact k.isLt)
+    let x := term.2
+    let plane := m2B (m2B (digitPair 8 x.planePoint lo) x.fixed)
+      (dotGFArr x.weights d.plane 0 0 64)
+    let states := make x.bottom.point x.top.point
+    term.1 * (Packed674.Columns14.stagedLanes x.cols.1 lo states.1 (some (read ctx pads pages factor top (fastCarry plan (cache k) ctx g.digits)).read) +
+      x.a * Packed674.Columns14.stagedLanes x.cols.2 lo states.2 none + x.c * plane)) +
+    scalar
+
+private theorem stagedJoint_eq (scalar : FE2) (cache : Fin 32 → CarryRow) (top : Pages)
+    (r : Packed674.Compact.Result) (t : Tables.Ready) (lo : List FE2) (ctx : DotContext)
+    (make : List FE2 → List FE2 → Packed674.Columns14.LaneState × Packed674.Columns14.LaneState) :
+    stagedJoint scalar cache top r t lo ctx make =
+      jointWith scalar cache top r t lo ctx (renderLanes make) := by
+  simp only [stagedJoint,jointWith,renderLanes,Packed674.Columns14.stagedLanes_eq,endpointPrepared,↓reduceIte]
+
+private def stagedContract (scalar : FE2) (cache : Fin 32 → CarryRow) (r : Packed674.Compact.Result) (t : Tables.Ready)
+    (lo : List FE2) (ls top : Pages) (vals : Array FE2) (read : Pages) : FE2 :=
+  let tile := (Packed674.Columns14.tileCache (tileAt ls vals)).read
+  let f := sumRangeFE2 8 (fun j => ls (2*j))
+  if Packed674.Columns14.pairsOK tile f then
+    let ctx : DotContext := ⟨(eqTable lo.tail).read,read⟩
+    if (List.range 150).all (fun l => ctx.page (20*l+19) == m2B (top 3) (tile (5*l+4))) then
+      let tiles := Packed674.Columns14.rows3 tile
+      stagedJoint scalar cache top r t lo ctx fun u v =>
+        (Packed674.Columns14.stagedGather f top tiles u lo.tail ctx, Packed674.Columns14.stagedGather f top tiles v lo.tail ctx)
+    else factorWith r t lo ls top vals (routedProducts routes ls top vals)
+  else fastFactorWith2 r t lo ls top vals (routedProducts routes ls top vals)
+
+private theorem stagedContract_eq (scalar : FE2) (cache : Fin 32 → CarryRow)
+    (r : Packed674.Compact.Result) (t : Tables.Ready) (lo : List FE2)
+    (ls top : Pages) (vals : Array FE2) (read : Pages) :
+    stagedContract scalar cache r t lo ls top vals read =
+      contract scalar cache r t lo ls top vals read := by
+  simp only [stagedContract,contract,stagedJoint_eq,renderLanes_eq,Packed674.Columns14.stagedRead_eq]
+
 def face (low : Chunk) (pages : Pages) (bank : Array FE2) : Nat → FE2 :=
   fun a =>
     if low.radix = 256 ∧ a%128 < 127 then
@@ -121,7 +181,7 @@ def evaluate (r : Packed674.Compact.Result) (extra : Extra) (eq : Equation) : FE
     let pages := (schedule (code routes) ls top vals).read
     let scalar := wire (windows4 sc (r.wire.ry.drop 7) ls top vals pages).read
       r.wire ⟨(eqTable lo.tail).read,pages⟩ lo
-    FaceTwist.applyTwist ((4-k)%4) (contract scalar cache r ready lo ls top vals pages) +
+    FaceTwist.applyTwist ((4-k)%4) (stagedContract scalar cache r ready lo ls top vals pages) +
       boundedLink extra k (chunk lo) pages)
     eq.lambda dualCoordinates.2.2
 
@@ -167,6 +227,7 @@ private theorem form (cache : Fin 32 → CarryRow)
 theorem evaluate_eq (r : Packed674.Compact.Result) (extra : Extra) (eq : Equation) :
     evaluate r extra eq = together r extra eq := by
   unfold evaluate together
+  simp only [stagedContract_eq]
   refine congrArg (fun f => BEEP.sumFour f eq.lambda dualCoordinates.2.2) ?_
   funext k
   exact form _ _ _ _ _ _ _ _ _ _ (schedule_eq routes _ _ _)

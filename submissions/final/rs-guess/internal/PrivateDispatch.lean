@@ -13,10 +13,10 @@ def appendSlot (pi : Proof) (acc : ByteArray) (s : Slot) : ByteArray :=
     pushU64LE acc (getLE64U64 pi (8 * (s.1 / 64)))
   else if s.2 < 64 ∧ s ≠ (55,1) then
     pushU64LE acc (extractBitsU64 pi s.1 s.2)
-  else acc ++ plan14.read pi s
+  else acc ++ (chosen pi).read pi s
 
 theorem appendSlot_eq (pi : Proof) :
-    appendSlot pi = fun acc s => acc ++ plan14.read pi s := by
+    appendSlot pi = fun acc s => acc ++ (chosen pi).read pi s := by
   funext acc s
   unfold appendSlot
   split
@@ -34,11 +34,11 @@ theorem appendSlot_eq (pi : Proof) :
 
 /-- Build the same prefix as the extractor in one forward pass. -/
 def replayPrefix (pi : Proof) : ByteArray :=
-  fields.foldl (appendSlot pi) ByteArray.empty
+  (decodedFields pi).foldl (appendSlot pi) ByteArray.empty
 
 private theorem append_slots (pi : Proof) (xs : List Slot) (acc : ByteArray) :
-    xs.foldl (fun a slot => a ++ plan14.read pi slot) acc =
-    acc ++ concatBytes (xs.map (plan14.read pi)) := by
+    xs.foldl (fun a slot => a ++ (chosen pi).read pi slot) acc =
+    acc ++ concatBytes (xs.map ((chosen pi).read pi)) := by
   induction xs generalizing acc with
   | nil => simp [concatBytes]
   | cons h t ih =>
@@ -69,10 +69,18 @@ def logicalPrefix (logical front : Proof) :=
 def slice (pi logical : Proof) (off n : Nat) : Bool :=
   pi.extract off (off+n) == logical.extract (off+96) (off+96+n)
 
+/-- Compare all 64 bytes of the recovered first block, including the
+two zero words. Ordinary forms retain their physical block. -/
+def highSlice (pi : Proof) (k : Fin 3) : Proof :=
+  let off := JointInput.highOffset k
+  if k = 0 ∧ PrivatePrefix.literalFlag pi ≠ 0 then
+    pi.extract off (off+48) ++ ByteArray.mk (Array.replicate 16 0)
+  else pi.extract off (off+64)
+
 def sameSlices (pi logical : Proof) : Bool :=
   (List.finRange 3).all fun k =>
     slice pi logical (JointInput.rootOffset k) 32 &&
-    (k == 2 || slice pi logical (JointInput.highOffset k) 64)
+    (k == 2 || highSlice pi k == logical.extract (JointInput.highOffset k+96) (JointInput.highOffset k+96+64))
 
 def layout (vk c : Digest) (pi : Proof) : Bool :=
   if 8*outCap < pi.size then false else

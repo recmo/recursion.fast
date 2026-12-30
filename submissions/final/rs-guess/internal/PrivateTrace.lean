@@ -14,8 +14,14 @@ theorem expand_size {pi front : ByteArray} (h : expand pi = some front) :
   cases he
   unfold guard at guarded
   split at guarded
-  next ok => exact ok.2.2
-  next => cases guarded
+  · split at guarded
+    next _ ok => exact ok.2.2
+    next => cases guarded
+  · split at guarded <;> split at guarded
+    next _ ok => exact ok.2.2
+    next => cases guarded
+    next _ ok => exact ok.2.2
+    next => cases guarded
 
 theorem simple_schedule : schedule.all Front.simple := by decide +kernel
 end Packed674.Columns14.Internal

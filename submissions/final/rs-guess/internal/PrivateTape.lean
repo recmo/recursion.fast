@@ -7,22 +7,22 @@ open Machine Machine.Chain Machine.Chain.Private
 set_option autoImplicit false
 set_option maxHeartbeats 850000
 set_option maxRecDepth 10000
-theorem read_size (p : Proof) (s : Slot) : (plan14.read p s).size = 8 := by
+theorem read_size (p : Proof) (s : Slot) : ((chosen p).read p s).size = 8 := by
   unfold SharedPlan.read
   split
   · rfl
   · apply inflateWord_size
 
 theorem tape_size (p : Proof) : (tape p).size = 15592 := by
-  have n (xs : List Slot) : (concatBytes (xs.map (plan14.read p))).size = 8 * xs.length := by
+  have n (xs : List Slot) : (concatBytes (xs.map ((chosen p).read p))).size = 8 * xs.length := by
     induction xs with
     | nil => rfl
     | cons x xs ih =>
-      change (plan14.read p x ++ concatBytes (xs.map (plan14.read p))).size = _
+      change ((chosen p).read p x ++ concatBytes (xs.map ((chosen p).read p))).size = _
       rw [ByteArray.size_append,read_size,ih,List.length_cons]; omega
-  rw [tape,n,fields_length]
+  rw [tape,n,decoded_length]
 
-attribute [local irreducible] fields
+attribute [local irreducible] fields narrowFields chosen plan14 narrowPlan restoreCode code semXIR
 
 theorem replay_size (c : Digest) (p : Proof) : (PrivateEntry.replayPrefix c p).size = 15592 := by
   simp only [PrivateEntry.replayPrefix,prefix_eq,ByteArray.size_append,ByteArray.size_extract,
@@ -60,6 +60,14 @@ private theorem splice_word (a : Proof) (c : Digest) (n : a.size = 15592)
         hxy,ByteArray.extract_extract,Nat.min_eq_left (by omega),
         show 56+(8*j-56) = 8*j by omega,show 56+(8*j+8-56) = 8*j+8 by omega]
 
+private theorem tape_word (p : Proof) {j : Nat} (hj : j < 1949) :
+    (tape p).extract (8*j) (8*j+8) =
+      (chosen p).read p ((decodedFields p)[j]'(by rw [decoded_length]; exact hj)) :=
+  extract_slots _ (read_size p) (decodedFields p) (j := j) (by rw [decoded_length]; exact hj)
+
+attribute [local irreducible] decodedFields tape
+
+set_option maxHeartbeats 1800000 in
 theorem prefix_words (c : Digest) (p : Proof) (L : Log) (s : St)
     (hp : shortFrontBytes + 16 ≤ p.size) (hs : Inv s.M) (hz : denseBase + 1949 ≤ s.M.size) :
     let v := semXIR (extractorInput c p L).toArray code s
@@ -71,8 +79,7 @@ theorem prefix_words (c : Digest) (p : Proof) (L : Log) (s : St)
   rw [List.length_take,Dense.prefixWords_length] at hj
   have hj' : j < 1949 := by omega
   rw [List.getElem_take,← List.getD_eq_getElem _ 0 hk,PrivateEntry.replayPrefix,prefix_eq,
-    splice_word _ _ (tape_size p) hj',alignedWord _ (by rw [tape_size]; omega),tape,
-    extract_slots _ (read_size p) _ (by rw [fields_length]; exact hj')]
+    splice_word _ _ (tape_size p) hj',alignedWord _ (by rw [tape_size]; omega), tape_word p hj']
   simp only [Dense.prefixWords,List.getElem_map,List.getElem_range]
   exact code_read c p L s hp hs hz hj'
 

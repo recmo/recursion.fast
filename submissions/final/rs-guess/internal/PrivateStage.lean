@@ -8,7 +8,7 @@ open Machine Machine.Chain Machine.Chain.Private
 set_option autoImplicit false
 set_option maxHeartbeats 850000
 set_option maxRecDepth 10000
-attribute [local irreducible] fields
+attribute [local irreducible] fields narrowFields chosen semXIR
 
 theorem virtual_prefix (c : Digest) (p : Proof) (L : Log) (s : St)
     (hp : shortFrontBytes + 16 ≤ p.size) (hs : Inv s.M) (hz : denseBase + 1949 ≤ s.M.size) :
@@ -28,27 +28,54 @@ theorem virtual_prefix (c : Digest) (p : Proof) (L : Log) (s : St)
   simp only [List.replicate_zero,List.append_nil,bArr,List.toList_toArray,
     ByteArray.data_append,Array.toList_append,List.append_assoc]
 
+private theorem plan_frame (q : SharedPlan) (hq : q.count = 1949) (I : Array Word) (s : St)
+    (hs : Inv s.M) (hz : denseBase + 1949 ≤ s.M.size)
+    (z : Nat) (hr : regs ≤ z) (hn : z < denseBase ∨ denseBase + 1949 ≤ z) :
+    rd (semXIR I q.code s).M z = rd s.M z := by
+  rw [SharedPlan.code,semXIR_seq]
+  let t := semXIR I (recoverList q.fields.zipIdx) s
+  have ht : Inv t.M := inv_sem I (prefix_fold_wf _) hs
+  have fit : sharedAddr < t.M.size := by unfold t; rw [size_sem]; unfold sharedAddr; omega
+  have bound : q.word + 6 < 2^64 := by
+    have h := q.bound
+    unfold shortFrontBytes at h
+    omega
+  refine ((patchShared_sem q.word bound I t ht fit).2 z hr (by unfold sharedAddr; omega)).trans ?_
+  apply recoverList_other I q.fields.zipIdx s hs (q.fits _ (by rw [hq]; exact hz)) z hr
+  intro e he
+  rw [List.mem_zipIdx_iff_getElem?] at he
+  have hi := (List.getElem?_eq_some_iff.mp he).1
+  rw [q.len,hq] at hi
+  omega
+
 theorem code_frame (I : Array Word) (s : St)
     (hs : Inv s.M) (hz : denseBase + 1949 ≤ s.M.size)
     (z : Nat) (hr : regs ≤ z) (hn : z < denseBase ∨ denseBase + 1949 ≤ z) :
     rd (semXIR I code s).M z = rd s.M z := by
-  let u := semXIR I plan14.code s
-  have hu : Inv u.M := inv_sem I resources.1 hs
+  let u := semXIR I decodedCode s
+  have hu : Inv u.M := inv_sem I decoded_resources.1 hs
   obtain ⟨_,_,frame⟩ := statement_copy I u hu (by unfold u; rw [size_sem]; exact hz)
   rw [code,semXIR_seq]
   refine (frame z hr (by omega)).trans ?_
+  let v := semXIR I selectCode s
+  have hv : Inv v.M := inv_sem I select_static.1 hs
+  have zv : denseBase + 1949 ≤ v.M.size := by unfold v; rw [size_sem]; exact hz
+  have fv := hframeK I selectCode s (recoverWord_lo 30143 1) z hr
+
   unfold u
-  rw [SharedPlan.code,semXIR_seq]
-  let t := semXIR I (recoverList fields.zipIdx) s
-  have ht : Inv t.M := inv_sem I (prefix_fold_wf _) hs
-  have fit : sharedAddr < t.M.size := by unfold t; rw [size_sem]; unfold sharedAddr; omega
-  refine ((patchShared_sem 461 (by decide) I t ht fit).2 z hr (by unfold sharedAddr; omega)).trans ?_
-  apply recoverList_other I fields.zipIdx s hs (plan14.fits _ hz) z hr
-  intro e he
-  rw [List.mem_zipIdx_iff_getElem?] at he
-  have hi := (List.getElem?_eq_some_iff.mp he).1
-  rw [fields_length] at hi
-  omega
+  rw [decodedCode,semXIR_seq,repair_heap I _ _ (inv_sem I resources.1 hs)
+    (by rw [size_sem]; omega) (by decide) _ hr,ite_eq_right (by omega)]
+  rw [restore_eq,semXIR_seq,semXIR_ite]
+  split
+  · let w := semXIR I secondCode v
+    have hw : Inv w.M := inv_sem I second_static.1 hv
+    have zw : denseBase + 1949 ≤ w.M.size := by unfold w; rw [size_sem]; exact zv
+    have fw := (hframeK I secondCode v (recoverWord_lo 30142 1) z hr).trans fv
+    rw [semXIR_seq,semXIR_ite]
+    split
+    · exact (plan_frame plan14 rfl I w hw zw z hr hn).trans fw
+    · exact (plan_frame triplePlan rfl I w hw zw z hr hn).trans fw
+  · exact (plan_frame narrowPlan rfl I v hv zv z hr hn).trans fv
 
 end Packed674.Columns14.PrivatePrefix
 

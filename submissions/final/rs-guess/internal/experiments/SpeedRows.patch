@@ -1,0 +1,90 @@
+--- a/SpeedRows.lean
++++ b/SpeedRows.lean
+@@ -180,11 +180,76 @@
+
+ -- Recover the right column by adding beta times the first combination.
+ -- Adding scale times that result recovers the left column.
++-- Both Horner sums traverse the same tail. Check its bounds once and
++-- reuse each loaded element in the two different coefficient recurrences.
++private def tailsU (w : @& Array FE2) (i rem : USize)
++    (hi : i.toNat + rem.toNat ≤ w.size) (hw : w.size < 1073741824)
++    (a b c d : UInt64) : FE2 × FE2 :=
++  if hz : rem == 0 then (⟨⟨a⟩,⟨b⟩⟩,⟨⟨c⟩,⟨d⟩⟩)
++  else
++    have pos : 1 ≤ rem.toNat := by
++      by_contra hn
++      exact hz (beq_iff_eq.mpr (USize.toNat_inj.mp (by rw [USize.toNat_zero]; omega)))
++    have ei := usize_toNat_add_one i (by omega)
++    have en := usize_toNat_sub_one rem pos
++    let x := w.uget i (by omega)
++    tailsU w (i+1) (rem-1) (by omega) hw
++      (KT.mulXw a ^^^ x.re.val) (KT.mulXw b ^^^ x.im.val)
++      (timesAlpha c ^^^ x.re.val) (timesAlpha d ^^^ x.im.val)
++termination_by rem.toNat
++decreasing_by omega
++
++private theorem tailsU_eq (w : Array FE2) (base : Nat) (hw : w.size < 1073741824) :
++    ∀ (n : Nat) (i rem : USize) (hi : i.toNat + rem.toNat ≤ w.size)
++      (_ : i.toNat = base + (64 - rem.toNat) ∧ rem.toNat ≤ 60) (_ : rem.toNat = n) (a b c d : UInt64),
++      tailsU w i rem hi hw a b c d = (loop w base n a b, second_loop w base n c d) := by
++  intro n
++  induction n with
++  | zero =>
++    intro i rem hi hx hn a b c d
++    have hz : (rem == 0) = true := beq_iff_eq.mpr
++      (USize.toNat_inj.mp (by rw [USize.toNat_zero]; exact hn))
++    rw [tailsU, dite_eq_left hz, loop, second_loop]
++  | succ n ih =>
++    intro i rem hi hx hn a b c d
++    have hz : ¬ (rem == 0) = true := by
++      intro he
++      rw [beq_iff_eq.mp he, USize.toNat_zero] at hn
++      omega
++    have ei := usize_toNat_add_one i (by omega)
++    have en := usize_toNat_sub_one rem (by omega)
++    have l : i.toNat < w.size := by omega
++    have lx : w.getD (base + (64 - (n+1))) 0 = w[i.toNat] := by
++      rw [show base + (64 - (n+1)) = i.toNat by omega]
++      simp [Array.getD_eq_getD_getElem?,l]
++    rw [tailsU, dite_eq_right hz, loop, second_loop]
++    dsimp only [Array.uget]
++    rw [lx]
++    exact ih (i+1) (rem-1) (by omega) (by omega) (by omega) _ _ _ _
++
++private def tails (w : @& Array FE2) (base : Nat) :=
++  if hw : base + 64 ≤ w.size ∧ w.size < 1073741824 then
++    have hi := usize_toNat_ofNat_lt (base+4) (by omega)
++    have hr := usize_toNat_ofNat_lt 60 (by decide)
++    tailsU w (USize.ofNat (base+4)) (USize.ofNat 60) (by omega) hw.2 0 0 0 0
++  else (loop w base 60 0 0, second_loop w base 60 0 0)
++
++private theorem tails_eq (w : Array FE2) (base : Nat) :
++    tails w base = (loop w base 60 0 0, second_loop w base 60 0 0) := by
++  unfold tails
++  split
++  · rename_i hw
++    have hi := usize_toNat_ofNat_lt (base+4) (by omega)
++    have hr := usize_toNat_ofNat_lt 60 (by decide)
++    exact tailsU_eq w base hw.2 60 _ _ _ (by omega) hr 0 0 0 0
++  · rfl
++
+ def lane (w : Array FE2) (base : Nat) :=
+   let head := sumRangeFE2 4 fun z => mulE (headScale.getD z 0) (w.getD (base+z) 0)
+   let h2 := sumRangeFE2 4 fun z => mulE (second_headScale.getD z 0) (w.getD (base+z) 0)
+-  let left := head + mulE tailScale (loop w base 60 0 0)
+-  let right := h2 + mulE second_tailScale (second_loop w base 60 0 0) + mulE (FE2.ofK beta) left
++  let pair := tails w base
++  let left := head + mulE tailScale pair.1
++  let right := h2 + mulE second_tailScale pair.2 + mulE (FE2.ofK beta) left
+   (left + mulE (FE2.ofK scale) right, right)
+
+ theorem lane_eq (w : Array FE2) (base : Nat) :
+@@ -214,7 +279,7 @@
+     change FE2.ofKRingHom (sigma32FK 1 z + beta * coeff z) * v z +
+       FE2.ofKRingHom beta * (FE2.ofKRingHom (coeff z) * v z) = FE2.ofKRingHom (sigma32FK 1 z) * v z
+     rw [map_add,map_mul,add_mul,mul_assoc,add_assoc,CharTwo.add_self_eq_zero,add_zero]
+-  simp only [lane,loop_eq,second_loop_eq,mulE_eq,Packed674.Unified.Terminal.Grid.sum64,mul,sumRangeFE2_eq,hw,hh,hw2,hh2,← merge,← merge2,show 4+60=64 by decide,combine]
++  simp only [lane,tails_eq,loop_eq,second_loop_eq,mulE_eq,Packed674.Unified.Terminal.Grid.sum64,mul,sumRangeFE2_eq,hw,hh,hw2,hh2,← merge,← merge2,show 4+60=64 by decide,combine]
+   apply Prod.ext
+   case snd => rfl
+   dsimp only

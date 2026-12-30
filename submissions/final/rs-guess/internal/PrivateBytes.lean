@@ -44,25 +44,48 @@ def Slices (pi logical : Proof) := 19638 ≤ pi.size ∧ PrivateEntry.sameSlices
 
 theorem Slices.eq (h : Slices pi logical) (k : Fin 3) :
     pi.extract (rootOffset k) (rootOffset k+32) = logical.extract (rootOffset k+96) (rootOffset k+96+32) ∧
-    (k = 2 ∨ pi.extract (highOffset k) (highOffset k+64) = logical.extract (highOffset k+96) (highOffset k+96+64)) := by
+    (k = 2 ∨ PrivateEntry.highSlice pi k = logical.extract (highOffset k+96) (highOffset k+96+64)) := by
   have ok := h.2
   simp only [PrivateEntry.sameSlices,PrivateEntry.slice,List.all_eq_true,Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq] at ok
   exact ok k (List.mem_finRange k)
-theorem high_bytes (l : Fin 3) (pi : Proof) (a n : Nat)
-    (len : a+16*n ≤ pi.size) (offset : a = highOffset l) (count : n = highCount l) :
-    HighBytes l pi (Array.ofFn fun i : Fin n => readE (pi.extract a (a+16*n)) (16*i.val)) := by
-  subst a n
-  refine ⟨len,?_⟩
-  intro i hi
-  unfold highE
-  rw [getElem!_pos _ i (by rw [Array.size_ofFn]; exact hi),Array.getElem_ofFn]
-  simp only [readE_slice pi (highOffset l) _ (16*i) len (by omega)]
-
+theorem high_view (k : Fin 3) (i : Nat) (hi : i < 4) (hp : 19638 ≤ pi.size) :
+    readE (PrivateEntry.highSlice pi k) (16*i) = highDatum pi k i := by
+  have len : highOffset k + 64 ≤ pi.size := le_trans (by fin_cases k <;> decide) hp
+  unfold PrivateEntry.highSlice highDatum
+  dsimp only
+  by_cases mode : k = 0 ∧ PrivatePrefix.literalFlag pi ≠ 0
+  · rw [ite_eq_left mode]
+    let first := pi.extract (highOffset k) (highOffset k+48)
+    let last := ByteArray.mk (Array.replicate 16 0)
+    have n : first.size = 48 := by unfold first; rw [ByteArray.size_extract]; omega
+    have m : last.size = 16 := rfl
+    have t : (first ++ last).size = 64 := by rw [ByteArray.size_append,n,m]
+    by_cases endWord : i = 3
+    · subst i
+      rw [ite_eq_left ⟨mode.1,mode.2,rfl⟩]
+      have tail := readE_slice (first ++ last) 48 64 0 t.ge (by decide)
+      rw [Lvm6.CompactB.ByteArray.extract_append_right_exact _ _ _ _ (by omega),n] at tail
+      change readE (last.extract 0 16) 0 = readE (first ++ last) 48 at tail
+      rw [← m,ByteArray.extract_zero_size] at tail
+      exact tail.symm.trans (show readE last 0 = 0 by decide +kernel)
+    · rw [ite_eq_right (fun h => endWord h.2.2)]
+      have start := readE_slice (first ++ last) 0 48 (16*i) (by omega) (by omega)
+      rw [Lvm6.CompactB.ByteArray.extract_append_left_exact _ _ _ _ n.ge,Nat.zero_add] at start
+      have initialSlice : first.extract 0 48 = first := by rw [← n,ByteArray.extract_zero_size]
+      rw [initialSlice] at start
+      exact start.symm.trans (readE_slice pi (highOffset k) (highOffset k+48)
+        (16*i) (by omega) (by omega))
+  · rw [ite_eq_right mode,ite_eq_right (fun h => mode ⟨h.1,h.2.1⟩)]
+    exact readE_slice pi (highOffset k) _ _ len (by omega)
 
 theorem restored_high (h : Slices pi logical) (k : Fin 3) (early : k ≠ 2) :
     HighBytes k pi (BEEP.highFour (logical.extract (highOffset k+96) (highOffset k+96+64))) := by
   rw [← (h.eq k).2.resolve_left early]
-  exact high_bytes k pi (highOffset k) 4 (le_trans (by fin_cases k <;> decide) h.1) rfl (ite_eq_right early).symm
+  refine ⟨le_trans (by fin_cases k <;> decide) h.1,h.1,?_⟩
+  intro i hi
+  rw [highCount,ite_eq_right early] at hi
+  unfold highE BEEP.highFour
+  rw [getElem!_pos _ i (by rw [Array.size_ofFn]; exact hi),Array.getElem_ofFn,high_view k i hi h.1]
 
 theorem restored_root (h : Slices pi logical) (u : Cursor)
     (hu : u.pi = logical) (off : u.k = rootOffset k+96) :
