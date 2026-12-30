@@ -1,0 +1,36 @@
+namespace RadiusWitness@L@
+open RadiusHistory RadiusHistory.Band RadiusCollect RadiusCover
+noncomputable section
+
+def pick (i : ℕ) :=
+  let bs := bands.flatMap (fun b => (ordered b.root).map (fun a => (b,a)))
+  (bs[i]?).getD (⟨0,0,.leaf [] []⟩,⟨[],[],[]⟩)
+
+def verify (i l h : ℕ) :=
+  let (b,a) := pick i
+  let low := (a.cuts.head?.map Cut.low).getD false
+  let cs := (⟨0,@CUT@,low⟩ : Cut)::a.cuts.tail
+  Scalar.passed (toTask b a).plan a.dual (1000*@B@/@A@) cs degree @M@ sites l h
+    (@T@*10^7) @STEP@ b.lo b.hi
+
+def quick (i l h : ℕ) :=
+  let (b,a) := pick i
+  let low := (a.cuts.head?.map Cut.low).getD false
+  let cs := (⟨0,@CUT@,low⟩ : Cut)::a.cuts.tail
+  Fast.passed (toTask b a).plan a.dual (1000*@B@/@A@) cs degree @M@ sites l h
+    (@T@*10^7) @STEP@ b.lo b.hi
+
+theorem quick_sound (i : ℕ)
+    (eq : tasks[i]? = some (toTask (pick i).1 (pick i).2))
+    (l h : ℕ) (test : quick i l h = true) : integerTest l h i := by
+  let b := (pick i).1
+  let a := (pick i).2
+  let low := (a.cuts.head?.map Cut.low).getD false
+  let cs := (⟨0,@CUT@,low⟩ : Cut)::a.cuts.tail
+  exact ⟨b,a,_,_,_,_,eq,Scalar.sound (toTask b a).plan a.dual (1000*@B@/@A@)
+    cs degree @M@ sites l h (@T@*10^7) @STEP@ b.lo b.hi
+    (Fast.sound _ _ _ _ _ _ _ _ _ _ _ _ _ test)⟩
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.quick_sound

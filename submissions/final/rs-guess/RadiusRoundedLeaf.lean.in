@@ -1,0 +1,41 @@
+namespace RadiusWitness@L@
+open RadiusShorten RadiusHistory RadiusHistory.Band RadiusChordTables
+open scoped Classical
+noncomputable section
+
+def roundedValue (d : Grouped.Data) (low : Bool) (t : Trial) :=
+  RadiusCollect.score Group.bid Group.one Group.two params@L@ rows@L@ (100*t.weight)
+    t.fieldLog t.inverseRankLog d sites t.length t.emptyLog
+    (if low then @LOW@ else @HIGH@) t.limits t.groups
+
+def roundedLeaf (b : Band) (low : Bool) (cs : List Cut) (dual : List ℕ)
+    (ts : List Trial) (y : ℝ) :=
+  let d := scalarData b low cs y
+  100*Grouped.Data.dualValue (dual.zip d.inputs) + (ts.map (roundedValue d low)).sum
+
+def RoundedPositive :=
+  ∀ (b : Band) (low : Bool) (cs : List Cut) (dual : List ℕ) (ts : List Trial),
+    b ∈ bands → Walk b.root (⟨0,@CUT@,low⟩::cs) dual ts →
+    ∀ y : ℝ, 0 < y → y ≤ 1 → 0 < roundedLeaf b low cs dual ts y
+
+theorem scalar_of_rounded (test : RoundedPositive) : ScalarPositive := by
+  intro b low cs dual ts hb path y hy cap
+  let d := scalarData b low cs y
+  have ok : RadiusCollect.Admissible d :=
+    ⟨hy.le,cap,show (0:ℝ) ≤ @B@/@A@ by norm_num⟩
+  refine RadiusCollect.sum_scores ts (roundedValue d low) (scalarValue d low)
+    _ ?_ (test b low cs dual ts hb path y hy cap)
+  intro t ht
+  have len := (catalog_checked t (path.member hb ht)).len
+  have h := RadiusCollect.score_le Group.bid Group.one Group.two params@L@ rows@L@
+    (100*t.weight) t.fieldLog t.inverseRankLog d ok (by decide) (by decide)
+    (by positivity) sites t.length t.emptyLog (if low then @LOW@ else @HIGH@)
+    t.limits t.groups (by omega) (by split <;> decide)
+  unfold roundedValue scalarValue
+  rw [← mul_assoc]
+  push_cast at h
+  cases low <;> exact h
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.scalar_of_rounded

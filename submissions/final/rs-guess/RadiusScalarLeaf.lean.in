@@ -1,0 +1,53 @@
+namespace RadiusWitness@L@
+open RadiusShorten RadiusHistory RadiusHistory.Band RadiusChordTables
+open scoped Classical
+noncomputable section
+
+def scalarData (b : Band) (low : Bool) (cs : List Cut) (y : ℝ) :=
+  Grouped.Data.make degree @M@ @A@ @B@ @T@ (@M@/@N@)
+    (b.lo*(@STEP@/100:ℝ)) (b.hi*(@STEP@/100:ℝ)) (⟨0,@CUT@,low⟩::cs) y
+
+def scalarValue (d : Grouped.Data) (low : Bool) (t : Trial) :=
+  t.weight * d.trial Group.bid Group.one Group.two params@L@ rows@L@ sites
+    t.fieldLog t.inverseRankLog t.length t.emptyLog t.limits
+    (if low then 1/@LOW@ else 1/@HIGH@) t.groups
+
+def scalarLeaf (b : Band) (low : Bool) (cs : List Cut) (dual : List ℕ)
+    (ts : List Trial) (y : ℝ) :=
+  let d := scalarData b low cs y
+  Grouped.Data.dualValue (dual.zip d.inputs) + (ts.map (scalarValue d low)).sum
+
+def ScalarPositive :=
+  ∀ (b : Band) (low : Bool) (cs : List Cut) (dual : List ℕ) (ts : List Trial),
+    b ∈ bands → Walk b.root (⟨0,@CUT@,low⟩::cs) dual ts →
+    ∀ y : ℝ, 0 < y → y ≤ 1 → 0 < scalarLeaf b low cs dual ts y
+
+variable {α ι : Type} [Fintype α] [Fintype ι] {s : α → Finset ι}
+
+theorem pointwise_of_scalar (ns : Fintype.card ι = sites) (test : ScalarPositive) :
+    Pointwise s := by
+  intro P b low cs dual ts hb path _ j hj
+  have cap : P.y j ≤ 1 := by
+    rw [← P.main_y]
+    exact (AuxDebit.frequency_bounds P.main.polynomial.law j).2
+  have h := test b low cs dual ts hb path (P.y j) hj cap
+  let C := inputs P b low cs
+  have dataEq : scalarData b low cs (P.y j) = Grouped.Data.atSite P.main C j :=
+    Grouped.Data.make_eq P degree @T@ _ _ _ _ j
+  have one (t : Trial) (ht : t ∈ ts) :
+      scalarValue (Grouped.Data.atSite P.main C j) low t = siteValue P low C t j := by
+    have chk := catalog_checked t (path.member hb ht)
+    rw [siteValue,dite_eq_left chk,scalarValue,← ns]
+    exact congrArg (fun z : ℝ => (t.weight:ℝ)*z)
+      (Grouped.Data.trial_eq P.main C j Group.bid Group.one Group.two params@L@ rows@L@
+        (design chk) t.groups _ rfl rfl)
+  unfold scalarLeaf at h
+  dsimp only at h
+  rw [dataEq,List.map_congr_left one] at h
+  change 0 < Grouped.Data.dualValue (dual.zip (C.map (fun x => x j))) + _ at h
+  rw [Grouped.Data.dual_eq] at h
+  exact h
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.pointwise_of_scalar

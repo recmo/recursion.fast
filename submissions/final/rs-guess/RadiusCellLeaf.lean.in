@@ -1,0 +1,42 @@
+namespace RadiusWitness@L@
+open RadiusShorten RadiusHistory RadiusHistory.Band RadiusChordTables
+noncomputable section
+
+def trialPlan (low : Bool) (t : Trial) :=
+  RadiusCollect.plan Group.bid Group.one Group.two params@L@ rows@L@ (100*t.weight)
+    t.fieldLog t.inverseRankLog sites t.length t.emptyLog
+    (if low then @LOW@ else @HIGH@) t.limits t.groups
+
+def CellsCertified :=
+  ∀ (b : Band) (low : Bool) (cs : List Cut) (dual : List ℕ) (ts : List Trial),
+    b ∈ bands → Walk b.root (⟨0,@CUT@,low⟩::cs) dual ts →
+    ∀ y : ℝ, 0 < y → y ≤ 1 → ∃ c : RadiusCollect.Cell, c.l ≤ y ∧ y ≤ c.h ∧
+      c.Valid (RadiusCollect.combine (ts.map (trialPlan low))) dual
+        (scalarData b low cs) (@B@/@A@)
+
+theorem trial_signs (low : Bool) (t : Trial) (h : Checked t) :
+    ∀ x ∈ (trialPlan low t).rows, RadiusCollect.Correct x := by
+  have length : 0 < t.length-1 := Nat.sub_pos_of_lt
+    (lt_of_lt_of_le (by decide : 1 < 3) h.len)
+  have k : 0 < params@L@.k := by decide
+  have unit : 0 < U := by decide
+  exact RadiusCollect.blocks_ok Group.bid Group.one Group.two params@L@ rows@L@
+    (100*t.weight) (↑U*↑(t.length-1:ℕ)*params@L@.k) t.fieldLog t.inverseRankLog
+    (by decide) (by decide) (by positivity) (by positivity) 1 t.groups t.limits
+    (Grouped.checkLimits_sound h.caps)
+
+theorem rounded_of_cells (test : CellsCertified) : RoundedPositive := by
+  intro b low cs dual ts hb path y hy cap
+  have proof : RadiusCollect.Certified (RadiusCollect.combine (ts.map (trialPlan low)))
+      dual (scalarData b low cs) (@B@/@A@) := by
+    refine ⟨RadiusCollect.signs_plans _ ?_,test b low cs dual ts hb path⟩
+    intro p hp
+    obtain ⟨t,ht,rfl⟩ := List.mem_map.mp hp
+    exact trial_signs low t (catalog_checked t (path.member hb ht))
+  have h := proof.positive (by intro; rfl) y hy cap
+  rw [RadiusCollect.combine_eval,List.map_map] at h
+  exact h
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.rounded_of_cells

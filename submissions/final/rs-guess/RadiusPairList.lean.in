@@ -1,0 +1,54 @@
+namespace RadiusWitness@L@
+open RadiusShorten Finset
+open scoped Classical
+noncomputable section
+
+variable {ι F V : Type} [Fintype ι] [Field F] [Fintype F]
+    [AddCommGroup V] [Module F V]
+
+def matchingSites (x : ι → F) (D : Finset ι) (table : ι → V) (f : Fin degree → V) :=
+  D.filter fun j => vectorEval f (x j) = table j
+
+def candidates (pool : Finset (Fin degree → V)) (x : ι → F) (D : Finset ι) (table : ι → V) :=
+  pool.filter fun f => degree+excess ≤ (matchingSites x D table f).card
+
+/-- The domain and the received word can be chosen after seeing all the sites. -/
+theorem list_size (ns : Fintype.card ι = sites) (field : Fintype.card F = 2^64)
+    {x : ι → F} (safe : x ∉ Protocol.exceptions ι F allProtocols)
+    (pool : Finset (Fin degree → V)) (D : Finset ι) (distinct : Set.InjOn x (D : Set ι)) (table : ι → V) :
+    (candidates pool x D table).card ≤ 2^@BITS@ := by
+  let L := candidates pool x D table
+  have enough (u : L) : degree+excess ≤ (matchingSites x D table u.val).card :=
+    (mem_filter.mp u.property).2
+  choose s sub size using fun u : L => exists_subset_card_eq (enough u)
+  have mark (u : L) (j : ι) (hj : j ∈ s u) :=
+    mem_filter.mp (sub u hj)
+  have good : Agrees x s (fun u : L => u.val) := by
+    refine ⟨Subtype.val_injective,distinct.mono ?_,?_⟩
+    · rintro j ⟨u,hj⟩
+      exact (mark u j hj).1
+    · intro a u j ha hu
+      exact (mark a j ha).2.trans (mark u j hu).2.symm
+  have h := main_bound ns field safe good size
+  rwa [Fintype.card_coe] at h
+
+variable [Fintype V]
+
+variable (V) in
+def failures (ι F : Type) [Fintype ι] [Field F] [Fintype F] [Module F V] :=
+  Finset.univ.filter fun x : ι → F =>
+    ∃ (D : Finset ι) (table : ι → V), Set.InjOn x (D : Set ι) ∧
+      2^@BITS@ < (candidates Finset.univ x D table).card
+
+theorem list_probability (ns : Fintype.card ι = sites) (field : Fintype.card F = 2^64) :
+    ((failures V ι F).card : ℝ) * 2^280 ≤ @COUNT@ * (Fintype.card (ι → F):ℝ) := by
+  have sub : failures V ι F ⊆ Protocol.exceptions ι F allProtocols := by
+    intro x hx
+    obtain ⟨D,t,distinct,h⟩ := (mem_filter.mp hx).2
+    exact Classical.byContradiction fun safe => h.not_ge (list_size ns field safe Finset.univ D distinct t)
+  exact (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (card_le_card sub))
+    (by positivity)).trans (all_rare field)
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.list_probability

@@ -82,23 +82,25 @@ def ticket(n, draws, agreement, slack):
     return min(MAX_TICKET, (1895 << (64+40*draws-139))//mass**draws)
 
 
-def reserve(k, bits, g, cuts):
+def reserve(k, bits, g, cuts, extra=0):
     """Ratio of four-probe charge to reserve. Values above one fail."""
+    assert extra >= 0 and len(cuts) == 4
     b = 1 << bits
     v = F(1,Q**2)
     for j,c in enumerate(cuts):
         t = (c+2)*Q
-        v += F(Q**2*(Q**2-1)*(Q**2-2)*b**3*(k+3-j)**(6+j),
-               t*(t-1)*(t-2*Q)*Q**(6+j))*F(Q,g)**j
+        v += F(Q**2*(Q**2-1)*(Q**2-2)*b**3*(k+3-j)**(6+extra+j),
+               t*(t-1)*(t-2*Q)*Q**(6+extra+j))*F(Q,g)**j
     return v*Q/g
 
 
 @cache
-def probes(k, bits):
+def probes(k, bits, extra=0):
+    assert extra >= 0
     # Approximate continuous optimum for each seed. The exact inequality
     # decides feasibility, including the small-cut rounding corrections.
     def at(g):
-        a = [(2.**(3*bits)*(k+3-j)**(6+j)/(Q**2*g**(j+1)))**.25
+        a = [(2.**(3*bits)*(k+3-j)**(6+extra+j)/(Q**(2+extra)*g**(j+1)))**.25
              for j in range(4)]
         return 4*g + sum(a)**(4/3), a
 
@@ -117,10 +119,10 @@ def probes(k, bits):
         _,a = at(g)
         cuts = [max(1,round(z*sum(a)**(1/3))-2) for z in a]
         def adjacent(direction):
-            return [(reserve(k,bits,g,c),c) for j in range(4)
+            return [(reserve(k,bits,g,c,extra),c) for j in range(4)
                     if cuts[j]+direction > 0
                     for c in [cuts[:j]+[cuts[j]+direction]+cuts[j+1:]]]
-        while reserve(k,bits,g,cuts)>1:
+        while reserve(k,bits,g,cuts,extra)>1:
             _, cuts = min(adjacent(1))
         while True:
             charge, other = min(adjacent(-1), default=(2,[]))
@@ -141,13 +143,13 @@ class Layer(NamedTuple):
     seed: int
     cuts: tuple
 
-    def thresholds(self, i):
+    def thresholds(self, i, extra=0):
         g = self.seed
         prices = [g] + [c+2+(g if j<3 else 0) for j,c in enumerate(self.cuts)]
         if i == 0:
             prices.insert(1,4)
         if i < 2:
-            prices.append(9+self.draws)
+            prices.append(9+extra+self.draws)
         return [UNIT//p for p in prices]+[ticket(self.n,self.draws,self.agreement,self.slack)]
 
 
@@ -156,8 +158,8 @@ BASE = (Layer(1<<23,16,100068,65,658,6889,(1395,2955,6261,13265)),
         Layer(12<<18,9,1000,70,21,11,(2,4,10,28)))
 
 
-def wire_thresholds(layers):
-    ts = [t for i,l in enumerate(layers) for t in l.thresholds(i)]
+def wire_thresholds(layers, extras=(0, 0, 0)):
+    ts = [t for i,l in enumerate(layers) for t in l.thresholds(i, extras[i])]
     # The next root and its seed precede the current ticket. The switch
     # challenge follows the opened rows, at the start of the next block.
     ts[6], ts[8] = ts[8], ts[6]
@@ -165,11 +167,13 @@ def wire_thresholds(layers):
     return ts
 
 
-def allocate(ts):
+def allocate(ts, *, swaps=()):
     # Keep every nonce in one of the two L0 suffixes. Field 14 trades
     # places with field 4 in the extractor's stream order.
     order = list(range(21))
     order[4],order[14] = order[14],order[4]
+    for a,b in swaps:
+        order[a],order[b] = order[b],order[a]
     bits = [1]*21
     for indices,budget in [(order[:13],256),(order[13:],128)]:
         for _ in range(budget-len(indices)):

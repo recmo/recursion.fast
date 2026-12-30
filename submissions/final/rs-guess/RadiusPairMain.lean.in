@@ -1,0 +1,34 @@
+namespace RadiusWitness@L@
+open RadiusShorten
+open scoped Classical
+noncomputable section
+
+def allProtocols := RadiusPairProof@L@.protocols ++ protocols
+
+variable {ι F : Type} [Fintype ι] [Field F] [Fintype F]
+
+theorem all_rare (field : Fintype.card F = 2^64) :
+    ((Protocol.exceptions ι F allProtocols).card : ℝ) * 2^280 ≤
+      @COUNT@ * (Fintype.card (ι → F):ℝ) := by
+  have h := Protocol.union_bound (ι:=ι) allProtocols field
+  rw [allProtocols,List.length_append,RadiusPairProof@L@.count,protocol_count] at h
+  norm_num only [Nat.cast_add,Nat.cast_ofNat] at h
+  exact h
+
+theorem main_bound {α V : Type} [Fintype α] [AddCommGroup V] [Module F V]
+    {x : ι → F} {s : α → Finset ι} {f : α → Fin degree → V}
+    (ns : Fintype.card ι = sites) (field : Fintype.card F = 2^64)
+    (safe : x ∉ Protocol.exceptions ι F allProtocols)
+    (ok : Agrees x s f) (size : ∀ u, (s u).card = degree+excess) (test : @TEST@) :
+    Fintype.card α ≤ 2^@BITS@ := by
+  obtain ⟨aux,main⟩ := RadiusHistory.AuxDebit.PairCheck.separate
+    RadiusPairProof@L@.protocols protocols safe
+  have cells : CellsCertified := @CELLS@
+  have pos := scalar_of_rounded (rounded_of_cells cells)
+  exact list_bound ns field main (RadiusPairProof@L@.auxiliary ns field x aux) ok size
+    (positive_of_site (pointwise_of_scalar ns pos))
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.all_rare
+#print axioms RadiusWitness@L@.main_bound

@@ -65,6 +65,18 @@ class ModelTests(unittest.TestCase):
         self.assertEqual([ts[k] for k in (7,14,20)],
                          [j.ticket(*l[:3],l.slack) for l in j.BASE])
 
+    def test_extra_initial_samples(self):
+        for k,b,gain in zip(j.K,(77,77,76),(37,39,40),strict=True):
+            seed,cuts = j.probes(k,b)
+            old = j.reserve(k,b,seed,cuts)
+            self.assertLessEqual(old,1)
+            self.assertLessEqual(j.reserve(k,b+gain,seed,cuts,1),old)
+            self.assertGreater(j.reserve(k,b+gain+1,seed,cuts,1),1)
+        ts = j.wire_thresholds(j.BASE,(1,1,1))
+        self.assertEqual((ts[8],ts[15]),(j.UNIT//26,j.UNIT//21))
+        original = j.wire_thresholds(j.BASE)
+        self.assertEqual([i for i in range(21) if ts[i]!=original[i]], [8,15])
+
     def test_candidate(self):
         covers = [dict(layer=i,n=n,m=m,bits=b) for i,(n,m,b) in enumerate(
             [(15204352,112000,77),(3801088,8100,77),(2752512,750,76)])]

@@ -1,0 +1,48 @@
+namespace RadiusWitness@L@
+open RadiusShorten RadiusHistory RadiusHistory.Band RadiusChordTables
+open scoped Classical
+noncomputable section
+
+variable {α ι : Type} [Fintype α] [Fintype ι] {s : α → Finset ι}
+    (P : Peak s @M@ @A@ @B@ Set.univ)
+
+def siteValue (low : Bool) (C : List (ι → ℝ)) (t : Trial) (j : ι) :=
+  if h : Checked t then
+    t.weight * Grouped.trialSite P.main Group.bid (fun g => Grouped.adjust C g.one)
+      (fun g => Grouped.adjust C g.two) params@L@ rows@L@ (design h) t.groups
+      (if low then 1/@LOW@ else 1/@HIGH@) j
+  else 0
+
+theorem site_mean (low : Bool) (C : List (ι → ℝ)) (t : Trial)
+    (hc : ∀ c ∈ C, avg P.main.p c ≤ 0) :
+    avg P.main.p (siteValue P low C t) ≤ value P low t := by
+  change avg P.main.p (fun j => siteValue P low C t j) ≤ _
+  by_cases h : Checked t
+  · simp only [siteValue,value,dite_eq_left h,Law.avg_mul]
+    apply mul_le_mul_of_nonneg_left _ (Nat.cast_nonneg _)
+    exact Grouped.trial_lower P.main Group.bid (fun g => Grouped.adjust C g.one)
+      (fun g => Grouped.adjust C g.two) params@L@ rows@L@ (design h)
+      (layer@L@ P.main P.global rfl rfl) rfl
+      (fun g => ⟨Grouped.adjust_ok P.main hc g.one,Grouped.adjust_ok P.main hc g.two⟩)
+      t.groups (design_ok h) rfl rfl _
+  · simp [avg,siteValue,value,h]
+
+def Pointwise (s : α → Finset ι) :=
+  ∀ (P : Peak s @M@ @A@ @B@ Set.univ) (b : Band) (low : Bool)
+    (cs : List Cut) (dual : List ℕ) (ts : List Trial),
+    b ∈ bands → Walk b.root (⟨0,@CUT@,low⟩::cs) dual ts →
+    (∀ c ∈ cs, 0 < c.index) →
+    ∀ j, 0 < P.y j →
+      0 < Grouped.leaf (siteValue P low (inputs P b low cs))
+        (combine (dual.zip (inputs P b low cs))) ts j
+
+theorem positive_of_site (test : Pointwise s) : Positive s := by
+  intro Q b low cs dual ts hb path indices nonpos
+  apply Grouped.leaf_positive Q.main (siteValue Q low (inputs Q b low cs))
+  · exact fun t _ => site_mean Q low _ t nonpos
+  · rw [Q.main_y]
+    exact test Q b low cs dual ts hb path indices
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.positive_of_site

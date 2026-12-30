@@ -1,0 +1,91 @@
+namespace RadiusWitness@L@
+open RadiusHistory RadiusHistory.Band RadiusCollect RadiusCover
+noncomputable section
+
+structure Leaf where
+  cuts : List Cut
+  dual : List ℕ
+  ts : List Trial
+
+def extend (c : Cut) (a : Leaf) : Leaf := {a with cuts := c::a.cuts}
+
+def ordered : Node → List Leaf
+  | .leaf d ts => [⟨[],d,ts⟩]
+  | .split i z l r =>
+    (ordered l).map (extend ⟨i,z,true⟩) ++ (ordered r).map (extend ⟨i,z,false⟩)
+
+theorem ordered_len (n : Node) : (ordered n).length = leafCount n := by
+  induction n with
+  | leaf => rfl
+  | split _ _ _ _ l r => simp [ordered,leafCount,l,r]
+
+theorem Walk.ordered_mem {n cs dual ts} (w : Walk n cs dual ts) :
+    (⟨cs,dual,ts⟩ : Leaf) ∈ ordered n := by
+  induction w with
+  | done => exact List.mem_cons_self ..
+  | left _ ih =>
+    rw [ordered]
+    exact List.mem_append_left _ (List.mem_map.mpr ⟨_,ih,rfl⟩)
+  | right _ ih =>
+    rw [ordered]
+    exact List.mem_append_right _ (List.mem_map.mpr ⟨_,ih,rfl⟩)
+
+def toTask (b : Band) (a : Leaf) : RadiusCollect.Task :=
+  let low := (a.cuts.head?.map Cut.low).getD false
+  ⟨RadiusCollect.combine (a.ts.map (trialPlan low)),a.dual,
+    scalarData b low a.cuts.tail,@B@/@A@⟩
+
+def tasks := bands.flatMap (fun b => (ordered b.root).map (toTask b))
+
+def endpointTest (l h i : ℕ) :=
+  ∃ (b : Band) (a : Leaf) (tails : ℕ → Bracket) (x y : Range → Column),
+    tasks[i]? = some (toTask b a) ∧ l < h ∧ h ≤ TiltFloor.Y ∧
+    let low := (a.cuts.head?.map Cut.low).getD false
+    let cs := (⟨0,@CUT@,low⟩ : Cut)::a.cuts.tail
+    let ls := lines degree @M@ sites l h (@T@*10^7)
+      (b.lo*(@STEP@/100:ℝ)) (b.hi*(@STEP@/100:ℝ)) cs tails
+    EndpointProof (toTask b a).plan a.dual (@B@/@A@) cs l h tails ls x y
+
+theorem assignment (l h i : ℕ) (test : endpointTest l h i) :
+    ∀ q : RadiusCollect.Task, tasks[i]? = some q → q.localCell l h := by
+  obtain ⟨b,a,tails,x,y,eq,lh,fit,proof⟩ := test
+  intro q hq
+  rw [eq] at hq
+  cases hq
+  let low := (a.cuts.head?.map Cut.low).getD false
+  let cs := (⟨0,@CUT@,low⟩ : Cut)::a.cuts.tail
+  have peak : TiltFloor.coord (@T@*10^7) = (@T@:ℝ)/1000 := by
+    norm_num [TiltFloor.coord,TiltFloor.Y]
+  exact endpoint_sound (k:=degree) (m:=@M@) (n:=sites) (by decide) (by decide)
+    (by decide) (by decide) (by decide) lh fit (by decide : @T@*10^7 ≤ TiltFloor.Y)
+    @A@ @B@ @T@ peak (b.lo*(@STEP@/100:ℝ)) (b.hi*(@STEP@/100:ℝ)) cs
+    (toTask b a).plan a.dual tails x y proof
+
+def EndpointTests (tree : Tree) := localProofs endpointTest tree 0 (10^10)
+
+theorem masks_of_endpoints (tree : Tree) (test : EndpointTests tree) : localCells tasks tree :=
+  strengthen endpointTest _ assignment tree _ _ test
+
+
+theorem tasks_len : tasks.length = total leafCount bands := by
+  have count (bs : List Band) (n : ℕ) :
+      bs.foldl (fun s b => s + leafCount b.root) n =
+        n + (bs.flatMap (fun b => (ordered b.root).map (toTask b))).length := by
+    induction bs generalizing n with
+    | nil => simp
+    | cons b bs ih =>
+      rw [List.foldl_cons,ih,List.flatMap_cons,List.length_append,List.length_map,ordered_len,add_assoc]
+  simpa only [tasks,total,zero_add] using (count bands 0).symm
+
+theorem cells_of_masks (tree : Tree) (mask : covered tree = 2^tasks.length-1)
+    (test : localCells tasks tree) : CellsCertified := by
+  intro b low cs dual ts hb path y hy cap
+  let a : Leaf := ⟨⟨0,@CUT@,low⟩::cs,dual,ts⟩
+  have mem : toTask b a ∈ tasks :=
+    List.mem_flatMap.mpr ⟨b,hb,List.mem_map.mpr ⟨a,path.ordered_mem,rfl⟩⟩
+  exact covered_task tasks tree mask test _ mem y (by simpa [coord,RadiusHistory.TiltFloor.coord,RadiusHistory.TiltFloor.Y] using hy.le)
+    (by norm_num [coord,RadiusHistory.TiltFloor.coord,RadiusHistory.TiltFloor.Y]; exact cap)
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.cells_of_masks

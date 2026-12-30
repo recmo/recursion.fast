@@ -1,0 +1,39 @@
+namespace RadiusWitness@L@
+open RadiusHistory RadiusHistory.Band RadiusCollect RadiusCover
+noncomputable section
+
+def compiled (i : ℕ) :=
+  let (b,a) := pick i
+  let low := (a.cuts.head?.map Cut.low).getD false
+  let cs := (⟨0,@CUT@,low⟩ : Cut)::a.cuts.tail
+  Literal.input (toTask b a).plan a.dual cs b.lo b.hi
+
+structure ChurchData where
+  rows : Literal.Church.Ro
+  base : ℤ
+  dual : List ℕ
+  cuts : List Cut
+  lo : ℕ
+  hi : ℕ
+
+def ChurchData.raw (d : ChurchData) : Literal.Data :=
+  ⟨d.rows.raw,d.base,d.dual,d.cuts,d.lo,d.hi⟩
+
+def litTest (d : ChurchData) (l h : ℕ) :=
+  Literal.Church.passedC d.base d.rows d.dual (1000*@B@/@A@) d.cuts degree @M@ sites l h
+    (@T@*10^7) @STEP@ d.lo d.hi
+
+theorem lit_sound (i : ℕ) {d : ChurchData} (ok : compiled i = d.raw)
+    (eq : tasks[i]? = some (toTask (pick i).1 (pick i).2))
+    (l h : ℕ) (test : litTest d l h = true) : integerTest l h i := by
+  apply quick_sound i eq l h
+  unfold litTest at test
+  rw [Literal.Church.passedC_eq] at test
+  change Literal.passed d.raw.base d.raw.rows d.raw.dual _ d.raw.cuts _ _ _ l h _ _
+    d.raw.lo d.raw.hi = true at test
+  rw [← ok] at test
+  simp only [compiled,Literal.input,Literal.passed_rows] at test
+  exact test
+
+end
+end RadiusWitness@L@

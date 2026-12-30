@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 FINAL = HERE.parent
 
 
-def split_last_layer(modules):
+def split_last_layer(modules, stops=(0, 19, 25)):
     """Bound peak memory by compiling the largest region in batches."""
     path = modules / 'ShortLayer2.lean'
     text = path.read_text()
@@ -23,7 +23,7 @@ def split_last_layer(modules):
     start = text.index('namespace ' + namespace)
     header = text[start:text.index('def test', start)] + 'namespace R2\n'
     footer = f'end R2\nend\nend {namespace}\n'
-    for i, stop in enumerate((0, 19, 25)):
+    for i, stop in enumerate(stops):
         cut = text.index(f'def band{stop} :', text.index('namespace R2'))
         name = f'ShortLayer2Part{i}'
         (modules / f'{name}.lean').write_text(text[:cut] + footer)

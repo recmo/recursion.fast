@@ -1,0 +1,85 @@
+namespace RadiusWitness@L@
+open RadiusHistory RadiusHistory.Band
+open scoped Classical
+noncomputable section
+
+def tails : Node → Bool
+  | .leaf _ _ => true
+  | .split i _ l r => decide (0 < i) && tails l && tails r
+
+def rootOK : Node → Bool
+  | .split 0 @CUT@ l r => tails l && tails r
+  | _ => false
+
+theorem layout : chain Band.lo Band.hi @STOP@ 0 bands = true ∧
+    bands.all (fun b => rootOK b.root) = true := by decide +kernel
+
+inductive Walk : Node → List Cut → List ℕ → List Trial → Prop where
+  | done {dual ts} : Walk (.leaf dual ts) [] dual ts
+  | left {i c l r cs dual ts} : Walk l cs dual ts →
+      Walk (.split i c l r) (⟨i,c,true⟩::cs) dual ts
+  | right {i c l r cs dual ts} : Walk r cs dual ts →
+      Walk (.split i c l r) (⟨i,c,false⟩::cs) dual ts
+
+theorem walk (f : ℕ → ℝ) (n : Node) (ok : tails n = true) :
+    ∃ cs dual ts, Walk n cs dual ts ∧ ∀ c ∈ cs, 0 < c.index ∧ c.fits f := by
+  induction n with
+  | leaf d ts => exact ⟨[],d,ts,.done,by simp⟩
+  | split i c l r il ir =>
+    simp only [tails,Bool.and_eq_true,decide_eq_true_eq] at ok
+    rcases le_total (f i) (c/(10^7:ℝ)) with e|e
+    · obtain ⟨cs,d,ts,path,valid⟩ := il ok.1.2
+      exact ⟨_,_,_,path.left,List.forall_mem_cons.mpr ⟨⟨ok.1.1,e⟩,valid⟩⟩
+    · obtain ⟨cs,d,ts,path,valid⟩ := ir ok.2
+      exact ⟨_,_,_,path.right,List.forall_mem_cons.mpr ⟨⟨ok.1.1,e⟩,valid⟩⟩
+
+theorem root_shape (n : Node) (ok : rootOK n = true) :
+    ∃ l r, n = .split 0 @CUT@ l r ∧ tails l = true ∧ tails r = true := by
+  unfold rootOK at ok
+  split at ok
+  · exact ⟨_,_,rfl,by simpa only [Bool.and_eq_true] using ok⟩
+  · contradiction
+
+variable {α ι : Type} [Fintype α] [Fintype ι] {s : α → Finset ι}
+
+theorem select (ns : Fintype.card ι = @N@) (many : 2^@BITS@ < Fintype.card α)
+    (size : ∀ u, (s u).card = @M@)
+    (pairs : ∀ u v, v ≠ u → (s u ∩ s v).card < @K@) :
+    ∃ (P : Peak s @M@ @A@ @B@ Set.univ) (b : Band) (low : Bool) (cs : List Cut) (dual : List ℕ) (ts : List Trial),
+      b ∈ bands ∧
+      (∀ u, P.w u < 1/@HIGH@) ∧
+      b.lo * (@STEP@/100:ℝ) ≤ expected P @K@ ∧
+      expected P @K@ ≤ b.hi * (@STEP@/100:ℝ) ∧
+      collisions P ≤ (if low then 1/@LOW@ else 1/@HIGH@) ∧
+      Walk b.root (⟨0,@CUT@,low⟩::cs) dual ts ∧
+      (Cut.fits ⟨0,@CUT@,low⟩ (tests P @T@)) ∧
+      (∀ c ∈ cs, 0 < c.index ∧ c.fits (tests P @T@)) := by
+  obtain ⟨P,atom,high,small⟩ := RadiusHistory.layer@L@ ns many size (fun u v h => (pairs u v h).le)
+  have w : ∀ u, P.w u < 1/@HIGH@ := by simpa using atom
+  obtain ⟨bottom,top⟩ := range@L@ P ns pairs w
+  obtain ⟨b,hb,lo,hi⟩ := cover (x := expected P @K@) (step := @STEP@/100)
+    layout.1 (by simpa using bottom) (by simpa using top) (by norm_num) (by decide)
+  obtain ⟨l,r,eq,tl,tr⟩ := root_shape b.root (List.all_eq_true.mp layout.2 b hb)
+  let f := tests P @T@
+  rcases le_total (f 0) (@CUT@/(10^7:ℝ)) with e|e
+  · obtain ⟨cs,d,ts,path,valid⟩ := walk f l tl
+    have low : collisions P ≤ 1/@LOW@ := by
+      unfold f tests at e
+      norm_num at e small
+      exact small e
+    refine ⟨P,b,true,cs,d,ts,hb,w,lo,hi,low,?_,e,valid⟩
+    rw [eq]
+    exact .left path
+  · obtain ⟨cs,d,ts,path,valid⟩ := walk f r tr
+    refine ⟨P,b,false,cs,d,ts,hb,w,lo,hi,?_,?_,e,valid⟩
+    · simpa [collisions] using high
+    · rw [eq]
+      exact .right path
+
+def inputs (P : Peak s @M@ @A@ @B@ Set.univ) (b : Band) (low : Bool) (cs : List Cut) :=
+  constraints P @K@ @T@ (@M@/@N@) (b.lo*(@STEP@/100:ℝ)) (b.hi*(@STEP@/100:ℝ))
+    (⟨0,@CUT@,low⟩::cs)
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.select

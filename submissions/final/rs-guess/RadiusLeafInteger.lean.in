@@ -1,0 +1,57 @@
+namespace RadiusWitness@L@
+open RadiusHistory RadiusHistory.Band RadiusCollect RadiusCover
+noncomputable section
+
+theorem ordered_trials (n : Node) {a : Leaf} (h : a ∈ ordered n) :
+    ∀ t ∈ a.ts, t ∈ trials n := by
+  induction n generalizing a with
+  | leaf d ts =>
+    simp only [ordered,List.mem_singleton] at h
+    subst a
+    exact fun _ ht => ht
+  | split i z l r il ir =>
+    rw [ordered] at h
+    rw [trials]
+    rcases List.mem_append.mp h with left|right
+    · obtain ⟨b,hb,rfl⟩ := List.mem_map.mp left
+      exact fun t ht => List.mem_append_left _ (il hb t ht)
+    · obtain ⟨b,hb,rfl⟩ := List.mem_map.mp right
+      exact fun t ht => List.mem_append_right _ (ir hb t ht)
+
+theorem task_signs (i : ℕ) (q : RadiusCollect.Task) (eq : tasks[i]? = some q) :
+    ∀ x ∈ merge q.plan.rows, Signs x := by
+  obtain ⟨b,hb,h⟩ := List.mem_flatMap.mp (List.mem_of_getElem? eq)
+  obtain ⟨a,ha,rfl⟩ := List.mem_map.mp h
+  let low := (a.cuts.head?.map Cut.low).getD false
+  apply signs_plans (a.ts.map (trialPlan low))
+  intro p hp
+  obtain ⟨t,ht,rfl⟩ := List.mem_map.mp hp
+  exact trial_signs low t (catalog_checked t (List.mem_flatMap.mpr
+    ⟨b,hb,ordered_trials b.root ha t ht⟩))
+
+def integerTest (l h i : ℕ) :=
+  ∃ (b : Band) (a : Leaf) (u v : ℕ → CutTicks) (x y : Range → RangeData.EndTicks),
+    tasks[i]? = some (toTask b a) ∧ l < h ∧ h ≤ TiltFloor.Y ∧
+    let low := (a.cuts.head?.map Cut.low).getD false
+    let cs := (⟨0,@CUT@,low⟩ : Cut)::a.cuts.tail
+    let vs := vector degree @M@ sites l h (@T@*10^7) @STEP@ b.lo b.hi cs u v
+    IntegerProof (toTask b a).plan a.dual (1000*@B@/@A@) cs l h u v vs x y
+
+theorem endpoint_of_integer (l h i : ℕ) (ok : integerTest l h i) : endpointTest l h i := by
+  obtain ⟨b,a,u,v,x,y,eq,lh,fit,proof⟩ := ok
+  let low := (a.cuts.head?.map Cut.low).getD false
+  let cs := (⟨0,@CUT@,low⟩ : Cut)::a.cuts.tail
+  have p := integer_sound (toTask b a).plan a.dual (1000*@B@/@A@) cs degree @M@ sites l h
+    (@T@*10^7) @STEP@ b.lo b.hi lh.le fit u v x y (task_signs _ _ eq) proof
+  have eta : (↑(1000*@B@/@A@:ℕ):ℝ)/1000 = @B@/@A@ := by norm_num
+  rw [eta] at p
+  exact ⟨b,a,_,_,_,eq,lh,fit,p⟩
+
+theorem paid_of_integer (tree : Tree) (ids : List ℕ)
+    (test : Remaining integerTest tree ids) : Remaining endpointTest tree ids :=
+  strengthen (fun l h j => j ∉ ids → integerTest l h j) _
+    (fun l h i h₁ h₂ => endpoint_of_integer l h i (h₁ h₂)) tree _ _ test
+
+end
+end RadiusWitness@L@
+#print axioms RadiusWitness@L@.endpoint_of_integer

@@ -1,0 +1,81 @@
+
+namespace RadiusWitness@L@
+open RadiusShorten
+
+def PathTrial (t : Trial) : Prop :=
+  ∀ g ∈ t.groups, ∀ x ≤ excess,
+  ∀ {F A W ι : Type} [Field F] [AddCommGroup W] [Module F W]
+    [AddCommGroup A] [Module F A] [Fintype W] [Fintype F] [Fintype A]
+    [FiniteDimensional F W] [FiniteDimensional F A]
+    (e : Evaluation F A W ι degree) (H E : Finset ι) [Fintype (solutions e.eqn H)],
+    H ⊆ E → E.card ≤ sites → Set.InjOn e.x E → Fintype.card F = 2^64 →
+    H.card = degree+x →
+    (∀ row ∈ auxiliary, AuxBound e.x E row.j row.gap row.bits) →
+    let d := 100000000-g.lateMass
+    (2:ℝ)^(g.beta*x)*(mask ((g.lateMass:ℝ)/d) degree E.card)^U ≤
+      (128*e.mass H E auxiliary t.tilt d g.lateMass t.width)^U * 2^(g.loss*U)
+
+theorem budget : 1+2*auxiliary.length ≤ 64 :=
+  mixture_budget auxiliary (by decide)
+
+theorem path_trial (t : Trial) (h : GoodTrial t) : PathTrial t := by
+  intro g hg x hx F A W ι _ _ _ _ _ _ _ _ _ _ e H E _ sub small distinct fieldSize size aux
+  obtain ⟨hw,ht,rank,groups⟩ := h
+  obtain ⟨hr,hd,_,_,cert⟩ := groups g hg
+  have n : sites ≤ 12582912 := by decide
+  apply e.mixture_bound
+  exact e.rule sub (small.trans n) distinct fieldSize rfl size ht hr
+    (Nat.sub_pos_of_lt hd) hw rank (cert x hx) aux
+
+def PathTree : Node → Prop
+  | .leaf _ terms => ∀ t ∈ terms, PathTrial t
+  | .split _ _ l r => PathTree l ∧ PathTree r
+
+theorem path_tree (n : Node) (ok : GoodTree n) : PathTree n := by
+  induction n with
+  | leaf dual terms =>
+    rw [GoodTree] at ok
+    rw [PathTree]
+    exact fun t ht => path_trial t (ok t ht)
+  | split i c l r il ir =>
+    rw [GoodTree] at ok
+    rw [PathTree]
+    exact ⟨il ok.1,ir ok.2⟩
+
+theorem all_path : ∀ b ∈ bands, PathTree b.root :=
+  fun b hb => path_tree b.root (all_good b hb)
+
+#print axioms all_path
+def SlotTrial (t : Trial) : Prop :=
+  ∀ g ∈ t.groups,
+    SlotUpper params budget t.tilt (100000000-g.lateMass) g.lateMass t.width ∧
+    SlotLower params budget excess t.tilt (100000000-g.lateMass) g.lateMass
+      t.width g.beta g.loss
+
+theorem slot_trial (t : Trial) (h : GoodTrial t) : SlotTrial t := by
+  intro g hg
+  obtain ⟨hw,ht,rank,groups⟩ := h
+  obtain ⟨hr,hd,_,_,cert⟩ := groups g hg
+  exact ⟨certified_upper budget hw rank,
+    certified_lower budget ht hr (Nat.sub_pos_of_lt hd) hw rank cert⟩
+
+def SlotTree : Node → Prop
+  | .leaf _ terms => ∀ t ∈ terms, SlotTrial t
+  | .split _ _ l r => SlotTree l ∧ SlotTree r
+
+theorem slot_tree (n : Node) (ok : GoodTree n) : SlotTree n := by
+  induction n with
+  | leaf dual terms =>
+    rw [GoodTree] at ok
+    rw [SlotTree]
+    exact fun t ht => slot_trial t (ok t ht)
+  | split i c l r il ir =>
+    rw [GoodTree] at ok
+    rw [SlotTree]
+    exact ⟨il ok.1,ir ok.2⟩
+
+theorem all_slot : ∀ b ∈ bands, SlotTree b.root :=
+  fun b hb => slot_tree b.root (all_good b hb)
+
+#print axioms all_slot
+end RadiusWitness@L@
