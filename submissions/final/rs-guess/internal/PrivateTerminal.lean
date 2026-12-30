@@ -72,7 +72,7 @@ theorem trial_computes (outside : Digest → Proof → Log → Option Wit) :
 -- Reuse the checked normalization and emission sizes across the three layers.
 set_option maxHeartbeats 6000000 in
 set_option maxRecDepth 100000 in
-theorem private_size : sizeIR trial_terminal = 466350 := by
+theorem private_size : sizeIR trial_terminal = 483856 := by
   have norm (k : Fin 3) : sizeIR (normalization k) = 69120 :=
     (normalization_static k 0).2.2.2.1
   have seq (a b : XIR) : sizeIR (.seq a b) = sizeIR a + sizeIR b + 1 := rfl
@@ -86,6 +86,6 @@ theorem private_program_size : (Unified.Machine.machine trial_terminal).body.siz
   Unified.Machine.program_size trial_terminal (by rw [private_size]; decide)
 
 theorem private_program_words :
-    (Unified.Machine.machine trial_terminal).body.size = 1027085 := by
+    (Unified.Machine.machine trial_terminal).body.size = 1044591 := by
   rw [Unified.Machine.program_words, private_size]
 end Packed674.Columns14.Tagged

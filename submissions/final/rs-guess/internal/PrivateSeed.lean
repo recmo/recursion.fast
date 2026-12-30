@@ -16,8 +16,8 @@ theorem expand_prefix {pi front : Proof} (h : expand pi = some front) :
   obtain ⟨_,_,_,_,_,_,v,loop,_,_,he⟩ := h
   change some v.1 = some front at he
   cases he
-  rw [← show slots.toArray.toList = slots from List.toList_toArray, Array.forIn_toList] at loop
-  refine Front.loop_prefix (xs := slots.toArray) (last := v) (init := (frontHeader pi,104,0)) loop ?_
+  rw [← show (slotsFor pi).toArray.toList = slotsFor pi from List.toList_toArray, Array.forIn_toList] at loop
+  refine Front.loop_prefix (xs := (slotsFor pi).toArray) (last := v) (init := (frontHeader pi,104,0)) loop ?_
   rintro ⟨n,w⟩ ⟨out,off,bit⟩ z hz
   dsimp only at hz
   split at hz <;> split at hz <;> cases hz

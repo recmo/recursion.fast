@@ -108,7 +108,7 @@ private theorem merge_add (a b c d e f g h : UInt64) :
     (residue2 a b ^^^ residue2 c d ^^^ residue2 e f)
     (residue3 a b ^^^ residue3 c d ^^^ residue3 e f)
 
-private def tripleDot (x y : @& Triple) : FE2 :=
+@[inline] private def tripleDot (x y : @& Triple) : FE2 :=
   U6.fin ⟨groupedMul x.are y.are x.bre y.bre x.cre y.cre,
     groupedMul x.aim y.aim x.bim y.bim x.cim y.cim,
     groupedMul x.amix y.amix x.bmix y.bmix x.cmix y.cmix,
@@ -228,6 +228,190 @@ private def groupedGather (f : FE2) (top : Pages) (tiles : Array Triple)
       tripleDot (if l%2 = 0 then weights.1 else weights.2) tiles[l]
       else stateRuns r lo ctx l⟩
   else gather14 r lo ctx (prepareGather 3000 ctx.page)
+
+open private Packed674.Unified.Terminal.Grid.Tables.blend
+  Packed674.Unified.Terminal.Grid.Tables.laneContract from SparsePack023
+
+/-- Keep the two parity weights and table as data until the consumer reads
+a lane. The general evaluator is retained for all exceptional positions. -/
+private inductive LaneState where
+  | plain (read : Pages)
+  | rows (tiles : Array Triple) (even odd : Triple) (rest : Pages)
+
+private def stagedRead (s : LaneState) (i : Nat) : FE2 :=
+  match s with
+  | .plain read => read i
+  | .rows tiles even odd rest =>
+    if h : i < tiles.size then
+      tripleDot (if i%2 = 0 then even else odd) tiles[i]
+    else rest i
+
+private def stagedGather (f : FE2) (top : Pages) (tiles : Array Triple)
+    (r lo : List FE2) (ctx : DotContext) : LaneState :=
+  let p := r.drop 7
+  if 2 ≤ p.length then
+    let u := (smallTable (p.take 2)).read
+    let v := (smallTable (p.drop 2)).read
+    let common := m2B (digitPair 7 r lo) (sumRangeFE2 4 fun j => m2B (u j) (top j))
+    let rep := Packed674.Columns14.pairedTailWeight u v
+    let last := m2B (m2B rep (ctx.low 127)) (top 3)
+    let weights := blockWeights v common last f
+    .rows tiles weights.1 weights.2 (stateRuns r lo ctx)
+  else .plain (gather14 r lo ctx (prepareGather 3000 ctx.page)).read
+
+private theorem stagedRead_eq (f : FE2) (top : Pages) (tiles : Array Triple)
+    (r lo : List FE2) (ctx : DotContext) :
+    stagedRead (stagedGather f top tiles r lo ctx) = (groupedGather f top tiles r lo ctx).read := by
+  unfold stagedGather groupedGather
+  dsimp only
+  split <;> rfl
+
+private def segmentTerm (s : LaneState) (first : Option Pages) (w : Array GatherFactor)
+    (base : Nat) : Nat → U6 := fun j =>
+  let eval := match first with
+    | none => stagedRead s
+    | some bottom => fun l => if l < 25 then bottom l else stagedRead s (l-25)
+  multiplyGatherFactors (w.getD j gf0) (prepareGatherFactor (eval (j+base)))
+
+/-- With both ranges validated, consume the stored pair and its triple in
+the same loop. Keep all six original unreduced accumulators in registers. -/
+private def rowLoop (w : @& Array GatherFactor) (ts : @& Array Triple) (even odd : @& Triple)
+    (i j n : USize) (hw : i.toNat+n.toNat ≤ w.size) (ht : j.toNat+n.toNat ≤ ts.size)
+    (lw : w.size < 1073741824) (lt : ts.size < 1073741824)
+    (l0 l1 lm h0 h1 hm : UInt64) : FE2 :=
+  if hz : n == 0 then U6.fin ⟨l0,l1,lm,h0,h1,hm⟩
+  else
+    have hn : 1 ≤ n.toNat := by
+      by_contra hn; exact hz (beq_iff_eq.mpr (USize.toNat_inj.mp (by rw [USize.toNat_zero]; omega)))
+    have hi : (i+1).toNat = i.toNat+1 := usize_toNat_add_one i (by omega)
+    have hj : (j+1).toNat = j.toNat+1 := usize_toNat_add_one j (by omega)
+    have hr : (n-1).toNat = n.toNat-1 := usize_toNat_sub_one n hn
+    let a := w.uget i (by omega)
+    let t := ts.uget j (by omega)
+    let z := tripleDot (if j % (USize.ofNat 2) == 0 then even else odd) t
+    let u := multiplyGatherFactors a (prepareGatherFactor z)
+    rowLoop w ts even odd (i+1) (j+1) (n-1) (by omega) (by omega) lw lt
+      (l0 ^^^ u.l0) (l1 ^^^ u.l1) (lm ^^^ u.lm) (h0 ^^^ u.h0) (h1 ^^^ u.h1) (hm ^^^ u.hm)
+termination_by n.toNat
+
+private theorem rowLoop_eq (w : Array GatherFactor) (ts : Array Triple) (even odd : Triple)
+    (lw : w.size < 1073741824) (lt : ts.size < 1073741824)
+    (f : Nat → U6) (stop : Nat) :
+    ∀ (d : Nat) (i j n : USize)
+      (hw : i.toNat+n.toNat ≤ w.size) (ht : j.toNat+n.toNat ≤ ts.size)
+      (hs : i.toNat+n.toNat = stop)
+      (_valid : ∀ e (_he : e < n.toNat), f (i.toNat+e) =
+        multiplyGatherFactors (w[i.toNat+e]'(by omega)) (prepareGatherFactor
+          (tripleDot (if (j.toNat+e)%2 = 0 then even else odd) (ts[j.toNat+e]'(by omega)))))
+      (l0 l1 lm h0 h1 hm : UInt64), n.toNat = d →
+      rowLoop w ts even odd i j n hw ht lw lt l0 l1 lm h0 h1 hm =
+        (goSumU f i.toNat stop l0 l1 lm h0 h1 hm).fin := by
+  intro d
+  induction d with
+  | zero =>
+    intro i j n hw ht hs _ l0 l1 lm h0 h1 hm hd
+    have hz : (n == 0) = true := beq_iff_eq.mpr (USize.toNat_inj.mp (by rw [USize.toNat_zero,hd]))
+    rw [rowLoop, dite_eq_left hz, goSumU, ite_eq_right (by omega)]
+  | succ d ih =>
+    intro i j n hw ht hs valid l0 l1 lm h0 h1 hm hd
+    have hz : ¬(n == 0) = true := by
+      intro h
+      have he := USize.toNat_inj.mpr (beq_iff_eq.mp h)
+      rw [USize.toNat_zero] at he
+      omega
+    have hi : (i+1).toNat = i.toNat+1 := usize_toNat_add_one i (by omega)
+    have hj : (j+1).toNat = j.toNat+1 := usize_toNat_add_one j (by omega)
+    have hr : (n-1).toNat = n.toNat-1 := usize_toNat_sub_one n (by omega)
+    have hp : (j % (USize.ofNat 2) == 0) = true ↔ j.toNat%2 = 0 := by
+      rw [beq_iff_eq,← USize.toNat_inj,USize.toNat_mod,USize.toNat_zero,
+        usize_toNat_ofNat_lt 2 (by decide)]
+    have now := valid 0 (by omega)
+    simp only [Nat.add_zero] at now
+    rw [rowLoop,dite_eq_right hz,goSumU,ite_eq_left (show i.toNat < stop by omega)]
+    dsimp only [Array.uget]
+    simp only [hp,now]
+    rw [ih (i+1) (j+1) (n-1) (by omega) (by omega) (by omega) (by
+      intro e he
+      simpa only [hi,hj,Nat.add_assoc] using valid (1+e) (by omega)) _ _ _ _ _ _ (by omega), hi]
+
+private def rowStart (w : @& Array GatherFactor) (ts : @& Array Triple) (even odd : @& Triple)
+    (off : Nat) (hw : 25 ≤ w.size) (ht : off+25 ≤ ts.size)
+    (lw : w.size < 1073741824) (lt : ts.size < 1073741824) : FE2 :=
+  let j := USize.ofNat off
+  let n := USize.ofNat 25
+  have hj : j.toNat = off := usize_toNat_ofNat_lt off (by omega)
+  have hn : n.toNat = 25 := usize_toNat_ofNat_lt 25 (by decide)
+  rowLoop w ts even odd 0 j n (by rw [USize.toNat_zero]; omega) (by omega) lw lt 0 0 0 0 0 0
+
+private theorem rowStart_eq (w : Array GatherFactor) (ts : Array Triple) (even odd : Triple)
+    (off : Nat) (hw : 25 ≤ w.size) (ht : off+25 ≤ ts.size)
+    (lw : w.size < 1073741824) (lt : ts.size < 1073741824) (f : Nat → U6)
+    (valid : ∀ e (_he : e < 25), f e =
+      multiplyGatherFactors (w[e]'(by omega)) (prepareGatherFactor
+        (tripleDot (if (off+e)%2 = 0 then even else odd) (ts[off+e]'(by omega))))) :
+    rowStart w ts even odd off hw ht lw lt = sumU f 0 25 := by
+  have hj : (USize.ofNat off).toNat = off := usize_toNat_ofNat_lt off (by omega)
+  have hn : (USize.ofNat 25).toNat = 25 := usize_toNat_ofNat_lt 25 (by decide)
+  unfold rowStart sumU
+  dsimp only
+  rw [rowLoop_eq w ts even odd lw lt f 25 25 0 (USize.ofNat off) (USize.ofNat 25)
+    (by rw [USize.toNat_zero,hn]; omega) (by omega) (by rw [USize.toNat_zero,hn])
+    (by intro e he; simpa only [USize.toNat_zero,Nat.zero_add,hj] using valid e (by omega))
+    0 0 0 0 0 0 hn,USize.toNat_zero]
+
+private def segment (state : @& LaneState) (first : @& Option Pages) (w : @& Array GatherFactor)
+    (base : Nat) : FE2 :=
+  match state with
+  | .plain _ => sumU (segmentTerm state first w base) 0 25
+  | .rows ts even odd _ =>
+    let off := if first.isSome then base-25 else base
+    if h : (first.isSome = false ∨ 25 ≤ base) ∧ 25 ≤ w.size ∧ off+25 ≤ ts.size ∧
+        w.size < 1073741824 ∧ ts.size < 1073741824 then
+      rowStart w ts even odd off h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2
+    else sumU (segmentTerm state first w base) 0 25
+
+private theorem segment_eq (state : LaneState) (first : Option Pages) (w : Array GatherFactor)
+    (base : Nat) : segment state first w base = sumU (segmentTerm state first w base) 0 25 := by
+  cases state with
+  | plain => rfl
+  | rows ts even odd rest =>
+    cases first with
+    | none =>
+      simp only [segment,Option.isSome_none,Bool.false_eq_true,↓reduceIte]
+      split
+      · rename_i h
+        apply rowStart_eq
+        intro e he
+        have hw : e < w.size := by omega
+        have read : w.getD e gf0 = w[e] := by simp [Array.getD_eq_getD_getElem?,hw]
+        simp only [segmentTerm,read,stagedRead,show e+base = base+e by omega,
+          dite_eq_left (show base+e < ts.size by omega)]
+      · rfl
+    | some bottom =>
+      simp only [segment,Option.isSome_some,Bool.true_eq_false,false_or,↓reduceIte]
+      split
+      · rename_i h
+        apply rowStart_eq
+        intro e he
+        have hw : e < w.size := by omega
+        have read : w.getD e gf0 = w[e] := by simp [Array.getD_eq_getD_getElem?,hw]
+        simp only [segmentTerm,read,ite_eq_right (show ¬e+base < 25 by omega),stagedRead,
+          show e+base-25 = base-25+e by omega,dite_eq_left (show base-25+e < ts.size by omega)]
+      · rfl
+
+private def stagedLanes (col : LaneRow) (lo : List FE2) (state : LaneState)
+    (first : Option Pages) : FE2 :=
+  let a := eqAtFB (lo.take 1) 0
+  let b := eqAtFB (lo.take 1) 1
+  let complement := decide (a = 1+b)
+  let w := prepareGather 25 fun l => Packed674.Unified.Terminal.Grid.Tables.blend complement a b (col.left.getD l 0) (col.right.getD l 0)
+  sumRangeFE2 6 fun seg => m2B (col.seg.getD seg 0)
+    (segment state first w (25*seg))
+
+private theorem stagedLanes_eq (col : LaneRow) (lo : List FE2) (state : LaneState)
+    (first : Option Pages) :
+    stagedLanes col lo state first = Tables.lanes col lo (stagedRead state) first := by
+  cases first <;> simp only [stagedLanes,segment_eq] <;> rfl
 
 private theorem groupedGather_eq (f : FE2) (top tile : Pages) (r lo : List FE2) (ctx : DotContext) :
     groupedGather f top (rows3 tile) r lo ctx =

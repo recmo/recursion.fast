@@ -32,14 +32,112 @@ private def flatten (p : LoPat2L) : LoPat2L :=
     ⟨(combine p.unitIdx.toList ys.toList).toArray,#[]⟩
   else ⟨p.unitIdx.map (· + 8192),p.coeffGrps.map fun g => (g.1,g.2.map (· + 8192))⟩
 
+open private Lvm6.V.sumMulGrpsGF Lvm6.V.sumMulGrpsGFU Lvm6.V.sumMulGrpsGFU_eq
+  Lvm6.V.sumPow2GrpsGF Lvm6.V.sumPow2GrpsGF_go Lvm6.V.ctz64 Lvm6.V.prepGF2 from Lvm6VPhi2L
+
+private abbrev Groups := Array (FE2 × Array Nat)
+
+/-- The original checked general loop at the first non-shift coefficient. -/
+private def suffix (w : @& Array FE2) (gs : @& Groups) (i : Nat) (a b : UInt64) :=
+  if h : i ≤ gs.size ∧ gs.size < 1073741824 ∧ w.size < 1073741824 then
+    have bounds : (USize.ofNat i).toNat + (USize.ofNat (gs.size-i)).toNat ≤ gs.size := by
+      rw [usize_toNat_ofNat_lt _ (by omega),usize_toNat_ofNat_lt _ (by omega)]
+      omega
+    Lvm6.V.sumMulGrpsGFU w gs (USize.ofNat i) (USize.ofNat (gs.size-i)) bounds h.2.1 h.2.2 a b 0 0 0 0 0 0
+  else Lvm6.V.sumMulGrpsGF w gs i a b 0 0 0 0 0 0
+
+private theorem suffix_eq (w : Array FE2) (gs : Groups) (i : Nat) (a b : UInt64) :
+    suffix w gs i a b = Lvm6.V.sumMulGrpsGF w gs i a b 0 0 0 0 0 0 := by
+  unfold suffix
+  split
+  · rename_i h
+    have hi : (USize.ofNat i).toNat = i := usize_toNat_ofNat_lt _ (by omega)
+    have hs : (USize.ofNat i).toNat + (USize.ofNat (gs.size-i)).toNat = gs.size := by
+      rw [hi,usize_toNat_ofNat_lt _ (by omega)]
+      omega
+    rw [Lvm6.V.sumMulGrpsGFU_eq w gs h.2.1 h.2.2 _ _ _ hs a b 0 0 0 0 0 0 rfl,hi]
+  · rfl
+
+/-- Compact the constant coefficient prefix at plan construction. All coefficient-group
+reads, XORs, word shifts and final reductions retain their original order. -/
+private inductive Taps where
+  | done
+  | unit (j : Nat) (next : Taps)
+  | shifted (j : Nat) (k : UInt64) (next : Taps)
+  | units (js : Array Nat) (next : Taps)
+  | shifts (js : Array Nat) (k : UInt64) (next : Taps)
+  | rest (gs : Groups) (i : Nat)
+
+private def taps (gs : Groups) (i : Nat) : Taps :=
+  if h : i < gs.size then
+    let cg := gs[i]
+    let c := cg.1
+    if (c.im.val == 0) && (c.re.val != 0) && ((c.re.val &&& (c.re.val - 1)) == 0) then
+      let next := taps gs (i+1)
+      if h1 : cg.2.size = 1 then
+        let j := cg.2[0]'(by omega)
+        if c.re.val == 1 then .unit j next else .shifted j (Lvm6.V.ctz64 c.re.val) next
+      else if c.re.val == 1 then .units cg.2 next else .shifts cg.2 (Lvm6.V.ctz64 c.re.val) next
+    else .rest gs i
+  else .done
+termination_by gs.size - i
+
+private def consume (w : @& Array FE2) (code : @& Taps) (a b x y : UInt64) : GatherFactor :=
+  match code with
+  | .done => Lvm6.V.prepGF2 (FK.reduce a x) (FK.reduce b y)
+  | .unit j next =>
+    if h : j < w.size then
+      let s := w[j]
+      consume w next (a ^^^ s.re.val) (b ^^^ s.im.val) x y
+    else consume w next a b x y
+  | .shifted j k next =>
+    if h : j < w.size then
+      let s := w[j]
+      consume w next (a ^^^ (s.re.val <<< k)) (b ^^^ (s.im.val <<< k))
+        (x ^^^ (s.re.val >>> (64-k))) (y ^^^ (s.im.val >>> (64-k)))
+    else consume w next a b x y
+  | .units js next =>
+    let s := sumXorIdx w js 0 0 0
+    consume w next (a ^^^ s.re.val) (b ^^^ s.im.val) x y
+  | .shifts js k next =>
+    let s := sumXorIdx w js 0 0 0
+    consume w next (a ^^^ (s.re.val <<< k)) (b ^^^ (s.im.val <<< k))
+      (x ^^^ (s.re.val >>> (64-k))) (y ^^^ (s.im.val >>> (64-k)))
+  | .rest gs i => suffix w gs i (FK.reduce a x) (FK.reduce b y)
+
+private theorem consume_eq (w : Array FE2) (gs : Groups) (i : Nat) (a b x y : UInt64) :
+    consume w (taps gs i) a b x y = Lvm6.V.sumPow2GrpsGF w gs i a b x y := by
+  rw [taps,Lvm6.V.sumPow2GrpsGF]
+  split
+  · rename_i hi
+    have step : ∀ a b x y, consume w (taps gs (i+1)) a b x y =
+        Lvm6.V.sumPow2GrpsGF w gs (i+1) a b x y :=
+      fun a b x y => consume_eq w gs (i+1) a b x y
+    dsimp only
+    split
+    · split
+      · rename_i h1
+        by_cases hc : (gs[i].1.re.val == 1) = true <;>
+          simp only [hc,Bool.false_eq_true,↓reduceIte,consume,step]
+      · by_cases hc : (gs[i].1.re.val == 1) = true <;>
+          simp only [hc,Bool.false_eq_true,↓reduceIte,consume,step]
+    · exact suffix_eq w gs i _ _
+  · rfl
+termination_by gs.size - i
+
 /-- Validate low indices once when constructing the static plan. -/
 private inductive Pattern where
   | unit (is : Array Nat) (ok : is.size < 1073741824 ∧ ∀ i (h : i < is.size), is[i] < 16384)
+  | planned (is : Array Nat) (code : Taps)
+      (ok : is.size < 1073741824 ∧ ∀ i (h : i < is.size), is[i] < 16384)
   | full (p : LoPat2L)
 
 private def compilePattern (p : LoPat2L) : Pattern :=
   if h : p.coeffGrps.size = 0 ∧ p.unitIdx.size < 1073741824 ∧ p.unitIdx.all (· < 16384) = true then
     .unit p.unitIdx ⟨h.2.1,fun i hi => of_decide_eq_true (Array.all_eq_true.mp h.2.2 i hi)⟩
+  else if b : p.coeffGrps.size ≠ 0 ∧ p.unitIdx.size < 1073741824 ∧ p.unitIdx.all (· < 16384) = true then
+    .planned p.unitIdx (taps p.coeffGrps 0)
+      ⟨b.2.1,fun i hi => of_decide_eq_true (Array.all_eq_true.mp b.2.2 i hi)⟩
   else .full p
 
 private def xorLoop (w : @& Array FE2) (hw : 16384 ≤ w.size)
@@ -80,11 +178,81 @@ private theorem loop_eq (w : Array FE2) (hw : 16384 ≤ w.size)
     rfl
 termination_by i.toNat
 
+private def readUnits (code : @& Taps) (w : @& Array FE2) (hw : 16384 ≤ w.size)
+    (is : @& Array Nat) (ok : ∀ i (h : i < is.size), is[i] < 16384)
+    (i : USize) (hi : i.toNat ≤ is.size) (r im : UInt64) : GatherFactor :=
+  if h : i = 0 then consume w code r im 0 0
+  else
+    have pos : 1 ≤ i.toNat := Nat.pos_of_ne_zero (by
+      intro hx; exact h (USize.toNat_inj.mp (by simpa using hx)))
+    have eq := usize_toNat_sub_one i pos
+    let j := is.uget (i-1) (by omega)
+    let x := w[j]'(Nat.lt_of_lt_of_le (ok _ _) hw)
+    readUnits code w hw is ok (i-1) (by omega) (r ^^^ x.re.val) (im ^^^ x.im.val)
+termination_by i.toNat
+
+private theorem readUnits_eq (code : Taps) (w : Array FE2) (hw : 16384 ≤ w.size)
+    (is : Array Nat) (ok : ∀ i (h : i < is.size), is[i] < 16384)
+    (i : USize) (hi : i.toNat ≤ is.size) (r im : UInt64) :
+    readUnits code w hw is ok i hi r im =
+      let v : FE2 := ⟨⟨r⟩,⟨im⟩⟩ + ((is.toList.take i.toNat).map fun j => w.getD j 0).sum
+      consume w code v.re.val v.im.val 0 0 := by
+  rw [readUnits]
+  split
+  · subst i; simp
+  · rename_i h
+    have pos : 1 ≤ i.toNat := Nat.pos_of_ne_zero (by
+      intro hx; exact h (USize.toNat_inj.mp (by simpa using hx)))
+    have eq := usize_toNat_sub_one i pos
+    dsimp only
+    rw [readUnits_eq]
+    have ht : is.toList.take i.toNat =
+        is.toList.take (i-1).toNat ++ [is[(i-1).toNat]] := by
+      conv_lhs => rw [show i.toNat = (i-1).toNat + 1 by omega]
+      rw [List.take_succ_eq_append_getElem (by simp; omega),Array.getElem_toList]
+    rw [ht,List.map_append,List.sum_append,List.map_singleton,List.sum_singleton]
+    have lt := Nat.lt_of_lt_of_le (ok (i-1).toNat (by omega)) hw
+    rw [show w.getD is[(i-1).toNat] 0 = w[is[(i-1).toNat]] by
+      simp [Array.getD_eq_getD_getElem?,lt],add_comm _ w[is[(i-1).toNat]],← add_assoc]
+    rfl
+termination_by i.toNat
+
 private def execute (w : @& Array FE2) (hw : 16384 ≤ w.size) (p : @& Pattern) : GatherFactor :=
   match p with
   | .unit is ok =>
     xorLoop w hw is ok.2 (USize.ofNat is.size) (by rw [usize_toNat_ofNat_lt _ (by have := ok.1; omega)]) 0 0
+  | .planned is code ok =>
+    readUnits code w hw is ok.2 (USize.ofNat is.size) (by rw [usize_toNat_ofNat_lt _ (by have := ok.1; omega)]) 0 0
   | .full a => evalLoPatGF w a
+
+private theorem consumePattern (w : Array FE2) (p : LoPat2L) (hn : p.coeffGrps.size ≠ 0) :
+    let v := sumXorIdx w p.unitIdx 0 0 0
+    consume w (taps p.coeffGrps 0) v.re.val v.im.val 0 0 = prepareGatherFactor (evalLoPat w p) := by
+  have heval : sumXorIdx w p.unitIdx 0 0 0 +
+      (if p.coeffGrps.size = 0 then (0 : FE2)
+       else (p.coeffGrps.toList.map fun cg => cg.1 * sumXorIdx w cg.2 0 0 0).sum) =
+      evalLoPat w p := by
+    unfold evalLoPat; dsimp only
+    by_cases hg : p.coeffGrps.size = 0
+    · simp [hg]
+    · rw [ite_eq_right hg, ite_eq_right hg, sumArrU_eq]
+      congr 1
+      refine congrArg List.sum (List.map_congr_left fun cg _ => ?_)
+      obtain ⟨⟨r, im⟩, idxs⟩ := cg
+      obtain ⟨rv⟩ := r; obtain ⟨iv⟩ := im
+      dsimp only
+      split
+      · rename_i hi; subst hi
+        split
+        · rename_i hr; subst hr; rw [fin_ofE]; exact one_mul _
+        · exact (fin_m2UK_eq rv _).symm
+      · split
+        · rename_i hx; obtain ⟨rfl, rfl⟩ := hx; rw [fin_ofE]; exact (KT.mX_eq _).symm
+        · exact (fin_m2U_eq _ _).symm
+  rw [ite_eq_right hn] at heval
+  dsimp only
+  rw [consume_eq, Lvm6.V.sumPow2GrpsGF_go w p.coeffGrps _ 0 _ _ _ _ rfl, List.drop_zero, reduce_lo, reduce_lo]
+  exact congrArg prepareGatherFactor heval
 
 private theorem execute_eq (w : Array FE2) (hw : 16384 ≤ w.size) (p : LoPat2L) :
     execute w hw (compilePattern p) = prepareGatherFactor (evalLoPat w p) := by
@@ -95,7 +263,14 @@ private theorem execute_eq (w : Array FE2) (hw : 16384 ≤ w.size) (p : LoPat2L)
       evalLoPat,h.1,↓reduceIte,sumXorIdx_eq]
     simp [show (⟨⟨0⟩,⟨0⟩⟩ : FE2) = 0 from rfl]
     rw [List.take_of_length_le (by simp)]
-  · exact evalLoPatGF_eq _ _
+  · split
+    · rename_i b
+      have he := consumePattern w p b.1
+      simp only [execute,readUnits_eq,usize_toNat_ofNat_lt _ (by have := b.2.1; omega : p.unitIdx.size < 4294967296)]
+      rw [List.take_of_length_le (by simp),show (⟨⟨0⟩,⟨0⟩⟩ : FE2) = 0 from rfl,zero_add]
+      rw [sumXorIdx_eq] at he
+      exact he
+    · exact evalLoPatGF_eq _ _
 
 private def flags (ps : Array LoPat2L) := ps.map (compilePattern ∘ flatten)
 private def fastLow (w : Array FE2) (ps : Array Pattern) (orig : Array LoPat2L) :=

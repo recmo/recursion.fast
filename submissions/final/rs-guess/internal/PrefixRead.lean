@@ -44,13 +44,13 @@ theorem code_read (c : Digest) (π : Proof) (L : Log) (s : St)
     let v := semXIR (extractorInput c π L).toArray code s
     rd v.M (denseBase+j) =
       if 3 ≤ j ∧ j < 7 then (packBytes c.toList).getD (j-3) 0
-      else toWord (ofLE (plan14.read π (fields[j]'(by rw [fields_length]; exact hj))).data.toList) := by
+      else toWord (ofLE ((chosen π).read π ((decodedFields π)[j]'(by rw [decoded_length]; exact hj))).data.toList) := by
   dsimp only
   rw [code,semXIR_seq]
   refine statement_select (extractorInput c π L).toArray
-    (semXIR (extractorInput c π L).toArray plan14.code s)
-    (inv_sem _ resources.1 hs) (by rw [size_sem]; exact hz)
-    j _ _ ?_ (read_word c π L s hp hs hz hj)
+    (semXIR (extractorInput c π L).toArray decodedCode s)
+    (inv_sem _ decoded_resources.1 hs) (by rw [size_sem]; exact hz)
+    j _ _ ?_ (decoded_read c π L s hp hs hz hj)
   intro h
   have len : (packBytes c.toList).length = 4 := by
     rw [packBytes_length,Vector.length_toList]

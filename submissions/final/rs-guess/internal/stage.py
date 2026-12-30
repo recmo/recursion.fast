@@ -133,12 +133,15 @@ patch('sponge.rs', [
     }
     for (l, bits) in weights.chunks_exact(64).enumerate() {'''),
 ])
+shutil.copyfile(source / "packing.rs", root / "packing.rs")
 patch('mod.rs', [
+    ('mod front;', 'mod front;\nmod packing;'),
     ('    (recover9::encode(transport, &trace).expect("polynomial tag"), trace)', '''    let mut encoded=recover9::encode(transport, &trace).expect("polynomial tag");
     assert_eq!(&encoded[8..40], &statement);
     assert_eq!(&encoded[40..72], &[0;32]);
     assert_eq!(&encoded[72..104], &vk);
     encoded.drain(8..104);
+    packing::pack(&mut encoded);
     (encoded, trace)'''),
 ])
 # The extractor receives the statement on its input tape. The external
