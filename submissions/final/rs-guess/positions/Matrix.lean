@@ -1,5 +1,6 @@
 import SparsePack001
 import Lvm6VMulB
+import Lvm6VHdr
 import RecursionFast.Library.Oracle
 import RecursionFast.Library.KeccakFast
 
@@ -151,9 +152,9 @@ def privateFP (sc : List C2) (ps : List Cell) (g : Cell) : BM (List C2) := do
 
 def publicCols (ps : Array Nat) (z one lam : C2) (y : List C2) (pw acc : C2) : BM C2 := do
   let r ← ps.toList.foldlM (fun (u,v) i => do
-    let ws := factors i
+    let ws := V.nwF (kOf i)
     let w ← g2Mul u lam z
-    let c ← prodFG z one (fun j x => g2Lin (1+ws[j]!) 0 one x) 15 y
+    let c ← prodFG z one (fun j x => g2Lin (1+ws.getD j 0) 0 one x) 15 y
     let t ← g2Mul w c v
     pure (w,t)) (pw,acc)
   pure r.2
@@ -277,18 +278,30 @@ def route (plan : List PE6) (o : Open4Q) (ds : Array Nat) : BM Unit := do
     forN 4 fun l => assertEq (kc (first+21*o.path4-4+l)) (kc (root+l)) gateC
   pure ()
 
+def publicLinks (plan : List PE6) (a b : Open4Q) (da db : Array Nat) : BM Unit := do
+  let _ ← directTable plan layout
+  route plan a da
+  route plan b db
+  seedChk plan layout
+
 def push (b : ByteArray) (x : UInt64) := (List.range 8).foldl
   (fun a i => a.push (x >>> (8*i).toUInt64).toUInt8) b
+
+-- Use the checked verifier's basis in the reference generator. The Rust
+-- template can be compared against this definition independently.
+def coefficients (x d n : Nat) : List FK :=
+  let w := V.nwF (kOf x)
+  let low := if d == 15 then [] else (List.range (2^d)).map fun j => V.novN w j d
+  let high := if d == 15 then n else n - 2^d
+  low ++ (List.range high).map fun j =>
+    fastMul (w.getD d 0) (V.novN w j (if d == 15 then 3 else d))
 
 -- Expand both E2 coordinates with the same base-field coefficients.
 def expand (cfg : Config) (es : Array (FE2 × Nat)) (ly : Lay) (geo : Geo4) (pa pb : Array Nat) := Id.run do
   let mut forms : Std.HashMap Nat (Nat × Array FK) := {}
   for (ps,slot,start,d,n) in [(pa,200,iopen+21,15,7),(pb,400,iopen+21+8+3*cfg.r,cfg.low,cfg.nf)] do
     for i in [0:ps.size] do
-      let ws := factors ps[i]!
-      let bs := basis ws (if d == 15 then 3 else d)
-      let coeff := (Array.range n).map fun j =>
-        if d == 15 || j >= 2^d then fastMul ws[d]! bs[j%2^d]! else bs[j]!
+      let coeff := (coefficients ps[i]! d n).toArray
       for l in [0:2] do forms := forms.insert (ly.wordK (pbC+slot+2*i+l)) (geo.laneAt start+l,coeff)
   let mut out := #[]
   let mut hits := 0
@@ -369,15 +382,13 @@ def run (path : String) (c : Config) (baseline : Bool) : IO Unit := do
       unless bytes 32 d == atDigest i do throw <| IO.userError "inconsistent chain"
   let pa := positions a da
   let pb := positions b db
-  let links : BM Unit := do
-    let _ ← directTable plan layout
-    if c.specialize then
-      route plan a da
-      route plan b db
-    else
+  let links : BM Unit :=
+    if c.specialize then publicLinks plan a b da db
+    else do
+      let _ ← directTable plan layout
       discard <| forN os.length fun i => openingLoops4 (eLane6 plan) layout
         (bitBase4 os layout i) (os.getD i default)
-    seedChk plan layout
+      seedChk plan layout
   let pre : BM (TreeOutC × PureOutE × SigOut) := do
     let (t,o) ← reduce
     links

@@ -1,0 +1,124 @@
+import ListPrice76
+import RadiusPairList
+import RadiusL2Final
+
+namespace Packed674.Opening76Domain
+open LeanVM.Parameters Trial.Entry.Opening.Trace.Domain
+open scoped Classical
+set_option autoImplicit false
+set_option maxHeartbeats 600000
+set_option maxRecDepth 8192
+set_option exponentiation.threshold 2048
+
+private theorem to_radius {n d m b p : Nat}
+    (h : ((exceptions n d m b).card : ℝ) * 2^280 ≤
+      (p : ℝ) * Fintype.card (Fin n → K)) : radius n d m b p := by
+  unfold radius
+  exact_mod_cast h
+
+private theorem filter_eq {α : Type} {s : Finset α} {p q : α → Prop}
+    {dp : DecidablePred p} {dq : DecidablePred q} (h : ∀ a, p a ↔ q a) :
+    @Finset.filter α p dp s = @Finset.filter α q dq s := by
+  ext a
+  rw [Finset.mem_filter,Finset.mem_filter,h]
+
+private theorem univ_eq {α : Type} {i j : Fintype α} {p q : α → Prop}
+    {dp : DecidablePred p} {dq : DecidablePred q} (h : ∀ a, p a ↔ q a) :
+    @Finset.filter α p dp (@Finset.univ α i) = @Finset.filter α q dq (@Finset.univ α j) := by
+  have eq : i = j := Subsingleton.elim _ _
+  subst j
+  exact filter_eq h
+
+private theorem price527 (n : Nat) (hn : n = 12582912) : radius n 24837 69000 80 527 := by
+  apply to_radius
+  have eq : exceptions n 24837 69000 80 = RadiusWitness0.failures Vector76 (Fin n) K := by
+    unfold exceptions over count evaluate RadiusWitness0.failures RadiusWitness0.candidates
+      RadiusWitness0.matchingSites RadiusShorten.vectorEval
+    apply univ_eq
+    intro w
+    apply exists_congr
+    intro D
+    apply exists_congr
+    intro table
+    apply and_congr_right
+    intro _
+    apply iff_of_eq
+    apply congrArg (fun q : Nat => 2^80 < q)
+    apply congrArg Finset.card
+    apply univ_eq
+    intro f
+    apply iff_of_eq
+    apply congrArg (fun q : Nat => 69000 ≤ q)
+    apply congrArg Finset.card
+    apply filter_eq
+    intro a
+    rfl
+  rw [eq,show ((527 : Nat) : ℝ) = 527 by norm_num]
+  convert RadiusWitness0.list_probability (V := Vector76) (ι := Fin n)
+    (F := K) (by rw [Fintype.card_fin,hn]; rfl) field_card using 1
+  congr! 4
+
+private theorem price294 (n : Nat) (hn : n = 6029312) : radius n 1555 6000 77 294 := by
+  apply to_radius
+  have eq : exceptions n 1555 6000 77 = RadiusWitness1.failures Vector76 (Fin n) K := by
+    unfold exceptions over count evaluate RadiusWitness1.failures RadiusWitness1.candidates
+      RadiusWitness1.matchingSites RadiusShorten.vectorEval
+    apply univ_eq
+    intro w
+    apply exists_congr
+    intro D
+    apply exists_congr
+    intro table
+    apply and_congr_right
+    intro _
+    apply iff_of_eq
+    apply congrArg (fun q : Nat => 2^77 < q)
+    apply congrArg Finset.card
+    apply univ_eq
+    intro f
+    apply iff_of_eq
+    apply congrArg (fun q : Nat => 6000 ≤ q)
+    apply congrArg Finset.card
+    apply filter_eq
+    intro a
+    rfl
+  rw [eq,show ((294 : Nat) : ℝ) = 294 by norm_num]
+  convert RadiusWitness1.list_probability (V := Vector76) (ι := Fin n)
+    (F := K) (by rw [Fintype.card_fin,hn]; rfl) field_card using 1
+  congr! 4
+
+private theorem price326 (n : Nat) (hn : n = 2490368) : radius n 100 590 76 326 := by
+  apply to_radius
+  have eq : exceptions n 100 590 76 = RadiusL2.failures Vector76 (Fin n) K := by
+    unfold exceptions over count evaluate RadiusL2.failures RadiusL2.candidates
+      RadiusL2.matching RadiusShorten.vectorEval
+    apply univ_eq
+    intro w
+    apply exists_congr
+    intro D
+    apply exists_congr
+    intro table
+    apply and_congr_right
+    intro _
+    apply iff_of_eq
+    apply congrArg (fun q : Nat => 2^76 < q)
+    apply congrArg Finset.card
+    apply univ_eq
+    intro f
+    apply iff_of_eq
+    apply congrArg (fun q : Nat => 590 ≤ q)
+    apply congrArg Finset.card
+    apply filter_eq
+    intro a
+    rfl
+  rw [eq,show ((326 : Nat) : ℝ) = 326 by norm_num]
+  convert RadiusL2.list_probability_590 (V := Vector76) (ι := Fin n)
+    (F := K) (by rw [Fintype.card_fin,hn]; decide) field_card using 1
+  congr! 4
+
+theorem refitted : ListPrice :=
+  list_price (price527 _ rfl) (price294 _ rfl) (price326 _ rfl)
+
+end Packed674.Opening76Domain
+
+#print axioms Packed674.Opening76Domain.refitted

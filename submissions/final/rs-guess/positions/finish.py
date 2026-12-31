@@ -26,6 +26,9 @@ edit("typed.rs", ("decode_terms(bytes, 2104722)", "decode_terms(bytes, word(&byt
       '        assert!(bits.is_empty() || bits.iter().map(|b| b.len).sum::<usize>()==208353);\n'),
      ("166408","161872"))
 edit("placement.rs", ('include_bytes!("keep.bin");','std::fs::read("../../public.keep").unwrap();\n    assert!(keep.len() % 4 == 0 && keep.len()/4 <= 152555);'),
+     ('super::wire::FRONT, 5800', 'super::wire::FRONT, 3864'),
+     ('super::wire::FIXED - super::compact_wire::SAVE, 18968', 'super::wire::FIXED - super::compact_wire::SAVE, 16552'),
+     ('    super::bridge::supported();', '    assert_eq!(super::bridge::supported().iter().filter(|&&b| b).count(), 294842);'),
      ('Matrix::decode_terms(include_bytes!("reduced.bin"), 1988475)', 'Matrix::decode(&std::fs::read("../../public.bin").unwrap())'))
 s=(term/"acc.rs").read_text()
 a=s.index("    for term in &mut m.terms")

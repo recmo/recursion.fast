@@ -1,0 +1,17 @@
+# Public 7/6 child replay
+
+[Child76End](Child76End.lean) exposes `Trial.Entry.Child76.rel_stack_of_cells`. Its conclusion is the contract relation for the node witness reconstructed from `Sponge.stackPacket (Bridge.unpack z)`. Both signed children use the same packet. The two statement digests come from byte offsets 8 and 40. The packet must parse and pass the combined node and leaf verifier on its signed trace.
+
+## Proof structure
+
+* [Guard](Child76Guard.lean), [Header](Child76Header.lean) and [Facts](Child76Facts.lean) derive circuit assertions, Keccak signature inputs, header words, public Merkle routing and authentication of both public position arrays. The checks bind all seven and four position digests, including the upper halves unused for sampling.
+* [Spec](Child76Spec.lean), [Packet](Child76Packet.lean), [Parse](Child76Parse.lean) and [Replay](Child76Replay.lean) specialize the trace reconstruction and walk the two initial challenges. The trace has 1,624 queries, each at most 8,320 bytes. The child proof has 161,872 bytes. These lengths concern the signed intermediate packet.
+* [Arithmetic](Child76Arithmetic.lean) and [Opening](Child76Opening.lean) prove the low-level verifier executes the abstract program with a 97-lane commitment, 7/6 opening and 31/20 queries. The program uses the Cantor-domain [ladder](Cantor.lean). [Segments](Child76Segments.lean) and [Phases](Child76Phases.lean) separate the event stream and replay the tree, sponge, link and typed phases. [Inputs](Child76Inputs.lean), [Reduce](Child76Reduce.lean), [Ring](Child76Ring.lean) and [Tail](Child76Tail.lean) discharge the reduction and batching constraints from circuit assertions.
+* [Match](Child76Match.lean) establishes that public positions match every signed opening event. [Cols](Child76Cols.lean) and [Glue](Child76Glue.lean) interpret the public column terms. [At](Child76At.lean) and [After](Child76After.lean) identify the point weight and the exact opening suffix of the generated code. [Events](Child76Events.lean) and [Sound](Child76Sound.lean) combine these with the [public folds](Sponge76Folds.lean), the two sets of linear evaluation equations and the sumcheck to prove `Refine.arithmetic_sound`.
+* [Relation](Child76Relation.lean) and [Stack](Child76Stack.lean) use [Sponge76Packet](Sponge76Packet.lean) to carry the signature proof and replay through to the extractor's stack.
+
+## Remaining inputs at this interface
+
+The theorem assumes the public program's submission equations, static guards and dimensions, the actual typed wiring and one-cell value, the mode flag, Keccak validity and memory aliases, and the verification key and statement cells. It also consumes `Refine.Own` for the public typed accumulator and `Refine.Patched` for the 31 high and 20 final evaluations. [Sponge76Patched](Sponge76Patched.lean) derives the latter from the actual lifted layout and slot checks. The [matrix proof](DynamicMatrix76.md) addresses recovery of typed wiring from the installed outer constraints.
+
+Local kernel replay checked all 30 Child76 modules plus Ladder, Cantor and Sponge76Folds in three groups. The group replay times were 5,764 ms, 15,538 ms and 3 ms, excluding import and elaboration time. The only axioms listed for `rel_stack_of_cells` were `propext`, `Classical.choice` and `Quot.sound`. This is a local component check. The complete submission theorem must also discharge all inputs and the outer verifier, extractor and fallback obligations.

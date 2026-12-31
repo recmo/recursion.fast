@@ -31,6 +31,8 @@ def request(binary,work,env,inputs,vk,i):
     return data,statements[i-1].hex(),dict(step=i,seconds=elapsed,bytes=len(data))
 
 dest, setup = map(lambda x:Path(x).resolve(),sys.argv[1:3])
+joined = os.getenv('JOINED76') == '1'
+prefix = dest/'control26/linked' if joined else dest/'avx2'
 root = dest/'stream'
 root.mkdir(mode=0o700)
 sock = root/'oracle.sock'
@@ -56,11 +58,47 @@ with subprocess.Popen([dest/'service/release/rf-oracle','--socket',sock,'--io-ti
         if i>1:
             inputs.update({'prev.bin':proof, 'prev.stmt':(stmt+'\n').encode()})
         work=root/f'timed{i}'
-        proof,stmt,rec=request(dest/'avx2',work,env,inputs,vk,i)
+        proof,stmt,rec=request(prefix,work,env,inputs,vk,i)
         control(svc,'drop','dropped')
         print(rec,flush=True)
         stats.append(rec)
         (root/'baseline.json').write_text(json.dumps(stats,indent=2))
+    if joined:
+        # Compare actual linked provers on the same checkpoint. Each makes
+        # its own pair of signatures. Replay in precisely the same order.
+        finals = ('control26', 'public14', 'public15')
+        def finish_joined(mode, previous):
+            for name in finals:
+                work = root/f'{mode}16-{name}'
+                files = {'leaf.json': b'{"n":131072}', 'leaf.bin': paths[15].read_bytes(),
+                         'prev.bin': previous, 'prev.stmt': (stmt+'\n').encode()}
+                if mode == 'timed':
+                    files['oracle.key'] = (key+'\n').encode()
+                env16 = dict(env, RF_SETUP=str(dest/name/'setup'))
+                packet, _, rec = request(dest/name/'linked', work, env16, files, vk, 16)
+                control(svc,'drop','dropped')
+                if mode == 'secure' and packet != (root/f'timed16-{name}'/'proof.bin').read_bytes():
+                    raise RuntimeError(f'replay differs for {name}')
+                (work/'statement').write_text(statements[15].hex())
+                print(mode, name, rec, 'proof', int.from_bytes(packet[:8],'little'), flush=True)
+        finish_joined('timed',proof)
+        control(svc,'replay','replay ready')
+        for i in range(1,16):
+            files={'leaf.json':b'{"n":131072}', 'leaf.bin':paths[i-1].read_bytes()}
+            if i>1:
+                files.update({'prev.bin':proof, 'prev.stmt':(statements[i-2].hex()+'\n').encode()})
+            proof,_,rec=request(prefix,root/f'secure{i}',env,files,vk,i)
+            control(svc,'drop','dropped')
+            if proof != (root/f'timed{i}'/'proof.bin').read_bytes():
+                raise RuntimeError(f'replay differs at step {i}')
+            print('secure',rec,flush=True)
+        finish_joined('secure', proof)
+        line=control(svc,'stats','stats')[0]
+        print(line,flush=True)
+        counts={k:int(v) for k,v in (f.split('=') for f in line.split()[1:])}
+        assert counts['signatures']==counts['replays']==35
+        assert not counts['refusals'] and not counts['mismatches']
+        sys.exit(0)
     work=root/'timed16'
     work.mkdir()
     for name,value in [('prev.bin', proof), ('prev.stmt',(stmt+'\n').encode()),
@@ -87,9 +125,14 @@ with subprocess.Popen([dest/'service/release/rf-oracle','--socket',sock,'--io-ti
     # The matrix job has no need for the oracle key.
     if script := os.getenv("POSITION_MATRIX"):
         subprocess.run([sys.executable,"-B",script,root/"child.bin"],cwd=dest,check=True)
-    trial=child(True,'finish')
-    (root/'trial.bin').write_bytes(trial)
-    print('trial proof',int.from_bytes(trial[:8],'little'),flush=True)
+    drivers = ['finish14','finish15'] if os.getenv('DRAWS') == 'recovered' else ['finish']
+    finals = []
+    for driver in drivers:
+        trial=child(True,driver)
+        name='trial'+driver[6:]
+        (root/(name+'.bin')).write_bytes(trial)
+        print(name,'proof',int.from_bytes(trial[:8],'little'),flush=True)
+        finals.append((driver,trial))
     control(svc,'replay','replay ready')
     for i in range(1,16):
         timed=root/f'timed{i}'
@@ -107,7 +150,7 @@ with subprocess.Popen([dest/'service/release/rf-oracle','--socket',sock,'--io-ti
     work.mkdir()
     for name in ['prev.bin','prev.stmt','vk.hex','leaf.bin']:
         (work/name).write_bytes((root/'timed16'/name).read_bytes())
-    for name,expected in [('master16',baseline),('child',signed),('finish',trial)]:
+    for name,expected in [('master16',baseline),('child',signed),*finals]:
         if child(False,name)!=expected:
             raise RuntimeError(f'replay differs for {name}')
     line=control(svc,'stats','stats')[0]

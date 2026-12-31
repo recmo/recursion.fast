@@ -1,6 +1,10 @@
 # Public positions for intermediate plain FFT RS WHIR
 
-See [native AVX2 results and keyless replay](Native.md), [the earlier offline comparison](Signed.md) and [the work list](todo.md).
+See [the 14/11/9 opening, shared arithmetic and parity benchmarks](Opening76.md) for the current verifier work.
+
+See [the AVX2 package and validation instructions](Release76.md) for the private entry and the two separate experimental provers.
+
+See [current Lean proof status](Proof76.md), [native AVX2 results and keyless replay](Native.md), [the earlier offline comparison](Signed.md) and [the work list](todo.md).
 
 See [the five-checkpoint paired trial](Paired.md) for measured sponge and opening sizes.
 
