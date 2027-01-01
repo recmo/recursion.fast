@@ -13,8 +13,13 @@ noncomputable def declared : Declared where
   qV := 16384
   fuel t := 281474976710656 + 10240 * t
 
+-- Only the validated template is needed after startup. Keep the decoded
+-- plans and layout local to this call so they can be released together.
+@[noinline] def fromData (data : String × String × String × String) : Submission :=
+  Trial.Entry.Public.entry (Trial.Entry.Public.preparePlan (Trial.Entry.DynamicMatrix.staticSetup data))
+
 def submission : Submission :=
-  Trial.Entry.Public.entry (Trial.Entry.Public.preparePlan Trial.Entry.DynamicMatrix.staticSetup)
+  fromData Trial.Entry.DynamicMatrix.staticInput
 
 theorem certified : CertificateR declared submission :=
   Trial.Entry.Public.certify _ Packed674.Opening76Domain.refitted

@@ -46,7 +46,7 @@ def push (t : Term) (f : Form) :=
     else t :: f
 
 def check (p m : Form) : Bool :=
-  (((p ++ m).mergeSort le).foldr push []).isEmpty
+  decide (p = m) || (((p ++ m).mergeSort le).foldr push []).isEmpty
 
 theorem push_ok (v : Values) (z : Sparse.Memory) (t : Term) (f : Form) :
     total v z (push t f) = value v z t + total v z f := by
@@ -71,6 +71,9 @@ theorem push_ok (v : Values) (z : Sparse.Memory) (t : Term) (f : Form) :
 
 theorem check_ok (v : Values) (z : Sparse.Memory) (p m : Form) (h : check p m = true) :
     Sparse.eval (lower v p) z = Sparse.eval (lower v m) z := by
+  rw [check,Bool.or_eq_true,decide_eq_true_eq] at h
+  rcases h with rfl | h
+  · rfl
   have fold (l : Form) : total v z (l.foldr push []) = total v z l := by
     induction l with
     | nil => rfl
@@ -164,14 +167,44 @@ theorem verify_ok (v : Values) (p m : Rows) (a b c : Plan)
 def bounded (n : Nat) (r : Rows) : Rows :=
   fun i k => if i < n then r i k else []
 
+-- Stream each symbolic term through all three plans before visiting the
+-- next one. Intermediate images need no temporary lists of terms.
+@[inline] def through {α : Type} (s : Plan) (next : α → Term → α)
+    (acc : α) (t : Term) : α :=
+  (image s t.1.1).foldl (fun u x => next u (substTerm t x)) acc
+
+theorem through_eq {α : Type} (s : Plan) (next : α → Term → α)
+    (f : Form) (acc : α) :
+    f.foldl (through s next) acc = (expand s f).foldl next acc := by
+  induction f generalizing acc with
+  | nil => rfl
+  | cons t ts ih =>
+    rw [List.foldl_cons,ih]
+    simp only [expand,List.flatMap_cons,List.foldl_append,List.foldl_map,through]
+
+def fused (a b c : Plan) (m : Rows) : Rows := fun i k =>
+  ((m i k).foldl (through a (through b (through c (fun (ts : Form) t => t :: ts)))) []).reverse
+
+theorem fused_eq (a b c : Plan) (m : Rows) :
+    fused a b c m = pass c (pass b (pass a m)) := by
+  funext i k
+  rw [fused,through_eq,through_eq,through_eq]
+  have rev (ts acc : Form) : ts.foldl (fun l t => t :: l) acc = ts.reverse ++ acc := by
+    induction ts generalizing acc with
+    | nil => rfl
+    | cons t ts ih => simp only [List.foldl_cons,ih,List.reverse_cons,List.append_assoc,List.singleton_append]
+  rw [rev,List.append_nil,List.reverse_reverse]
+  rfl
+
 def checkFinite (n : Nat) (p m : Rows) (a b c : Plan) : Bool :=
-  (List.range n).all (verify p (pass c (pass b (pass a m))))
+  (List.range n).all (verify p (fused a b c m))
 
 theorem finite_ok (v : Values) (n : Nat) (p m : Rows) (a b c : Plan)
     (ok : checkFinite n p m a b c = true) :
     Sparse.Matches (rows v (bounded n p))
       (Sparse.pass (inv v c) (Sparse.pass (inv v b)
         (Sparse.pass (inv v a) (rows v (bounded n m))))) := by
+  rw [checkFinite,fused_eq] at ok
   apply verify_ok
   intro i
   by_cases h : i < n

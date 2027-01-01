@@ -95,19 +95,24 @@ def pos (base : ℤ) (xs : Ro) (e : ℕ) (dual : List ℕ) (v : V) (a : A) :=
   let b := base + 100*dualFrom dual v 0*10^19
   Nat.ble (Nat.succ (Fast.neg b +ₙ xs.l v a e)) (b.toNat +ₙ xs.g a)
 
+-- Every interval for this leaf uses the same range keys.
+def validRows (xs : Ro) := xs.raw.all (fun x => validRange x.key)
+
 def passedC (base : ℤ) (xs : Ro) (dual : List ℕ) (e : ℕ) (cs : List Cut)
     (k m n l h c step lo hi : ℕ) :=
   let vs := FastVec.vector k m n l h c step lo hi cs (FastVec.cuts l h l) (FastVec.cuts l h h)
   decide (l < h) && decide (h ≤ TiltFloor.Y) &&
-    xs.raw.all (fun x => validRange x.key) &&
     pos base xs e dual (leftInt vs) (Scalar.fastPair l h l) &&
     pos base xs e dual (rightInt vs) (Scalar.fastPair l h h)
 
-theorem passedC_eq (base : ℤ) (xs : Ro) (dual : List ℕ) (e : ℕ) (cs : List Cut)
+theorem passedC_eq {xs : Ro} (valid : validRows xs = true)
+    (base : ℤ) (dual : List ℕ) (e : ℕ) (cs : List Cut)
     (k m n l h c step lo hi : ℕ) :
     passedC base xs dual e cs k m n l h c step lo hi =
       Literal.passed base xs.raw dual e cs k m n l h c step lo hi := by
-  simp only [passedC,Literal.passed,FastVec.vector_eq,FastVec.cuts_eq,pos,positive,dual_eq,xs.eg,xs.el]
+  unfold validRows at valid
+  simp only [passedC,Literal.passed,valid,Bool.and_true,FastVec.vector_eq,FastVec.cuts_eq,
+    pos,positive,dual_eq,xs.eg,xs.el]
 
 end
 end RadiusCollect.Literal.Church

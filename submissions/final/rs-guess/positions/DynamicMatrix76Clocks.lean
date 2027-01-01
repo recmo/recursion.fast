@@ -10,9 +10,22 @@ set_option maxRecDepth 8192
 namespace Shape
 namespace Cached
 
+def templateRev (b jf : Nat) (j : List Nat) : Nat → Nat → Nat → List Tag → List Step → List Step
+  | _,_,_,[],acc => acc.reverse
+  | t,k,e,r::rs,acc =>
+      templateRev b jf j (t+1) (k+(read blank r).w .K) (e+(read blank r).w .E) rs
+        (⟨b,jf,j,t,r,k,e⟩ :: acc)
+
+theorem templateRev_eq (b jf : Nat) (j : List Nat) (t k e : Nat) (rs : List Tag) (acc : List Step) :
+    templateRev b jf j t k e rs acc = acc.reverse ++ template b jf j t k e rs := by
+  induction rs generalizing t k e acc with
+  | nil => simp only [templateRev,template,List.append_nil]
+  | cons r rs ih =>
+    simp only [templateRev,ih,List.reverse_cons,List.append_assoc,List.singleton_append,template]
+
 @[noinline] def many (B : Batch) (b k e ck ce : Nat) :=
   (List.range (block blank B).size).flatMap fun jf =>
-    template b jf (unflat B.1 jf) 0 (k+ck*jf) (e+ce*jf) B.2
+    templateRev b jf (unflat B.1 jf) 0 (k+ck*jf) (e+ce*jf) B.2 []
 
 @[noinline] def assembleSteps (f : K.FL) (bs : List Batch) : List Step :=
   (List.range bs.length).flatMap fun b =>
@@ -28,7 +41,7 @@ theorem steps_eq (nK nE : Nat) (bs : List Batch) (ly : Lay) :
   intro b hb
   have fit : b ≤ (program blank nK nE bs).blocks.length := by
     simpa [program] using (List.mem_range.mp hb).le
-  simp only [K.fl_stK _ _ _ fit,K.fl_stE _ _ _ fit,many]
+  simp only [K.fl_stK _ _ _ fit,K.fl_stE _ _ _ fit,many,templateRev_eq,List.reverse_nil,List.nil_append]
 
 def aux (f : K.FL) (ly : Lay) : List Ent :=
   (List.range ly.aux.length).flatMap fun k =>

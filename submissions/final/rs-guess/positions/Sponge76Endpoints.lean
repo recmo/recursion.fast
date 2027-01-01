@@ -26,14 +26,14 @@ theorem point_eq (r : Result) (top : Bool) (k : Fin 32)
       eqAtFB (coeffRow (choose r top) k) i := by
   have h : (coeffRow (choose r top) k).length = 12 := by simp [coeffRow,len]
   cases top <;>
-    simp only [side,endpoints,Array.getElem_ofFn,choose,↓reduceIte,Bool.false_eq_true,
+    simp only [side,endpoints,endpointsWith,Array.getElem_ofFn,choose,↓reduceIte,Bool.false_eq_true,
       Nat.mod_eq_of_lt k.isLt,powerRows_eq,Array.toList_map,
       coeffRow,List.map_take] at * <;> exact src_eq _ _ h _
 
 theorem scalars (r : Result) (k : Fin 32) :
     ((endpoints r).read k.val).mu = invFrobFE2 k.val r.core.μ ∧
     ((endpoints r).read k.val).scale = r.core.state.weights k := by
-  simp only [endpoints,Array.getElem_ofFn,Nat.mod_eq_of_lt k.isLt,powerRows_eq]
+  simp only [endpoints,endpointsWith,Array.getElem_ofFn,Nat.mod_eq_of_lt k.isLt,powerRows_eq]
   simp [Array.getD_eq_getD_getElem?]
 
 theorem columns (r : Result) (top : Bool) (k : Fin 32) :
@@ -42,7 +42,7 @@ theorem columns (r : Result) (top : Bool) (k : Fin 32) :
   rw [Grid.bank_eq] at h
   simp only [laneView] at h
   cases top <;>
-    simp only [side,endpoints,Array.getElem_ofFn,choose,↓reduceIte,Bool.false_eq_true,
+    simp only [side,endpoints,endpointsWith,Array.getElem_ofFn,choose,↓reduceIte,Bool.false_eq_true,
       Nat.mod_eq_of_lt k.isLt,row,fastRows_eq]
   · exact congrArg Prod.fst h
   · exact congrArg Prod.snd h
@@ -66,7 +66,7 @@ theorem parent_lane (r : Result) (k : Fin 32) (j : Nat) (hj : j < 8) :
   have eq (s : FK) (x : FE2) : (m2UK s.val x).fin = FE2.mulK x s := by
     rw [fin_m2UK_eq,fe2MulK_eq,mul_comm]
     rfl
-  simp only [endpoints,Array.getElem_ofFn,Nat.mod_eq_of_lt k.isLt,
+  simp only [endpoints,endpointsWith,Array.getElem_ofFn,Nat.mod_eq_of_lt k.isLt,
     Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,dite_eq_left hj,
     Option.getD_some,RowSpeed.lane_eq,Packed674.Unified.Terminal.Grid.sum64,eq,sumRangeFE2_eq,laneCoeff,
     Packed674.Shared.PrivateGrid.fold_add]

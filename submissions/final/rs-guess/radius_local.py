@@ -175,7 +175,8 @@ def build(work, lake, tilt_cells=None, replay=False, aux_powers=False, aux_score
             return (f"open Literal.Church in\ndef d{i} : ChurchData := {radius_literal.data(layer,i,wide)}\n"
                     f"theorem ok{i} : compiled {i} = d{i}.raw := by rfl")
         for name,code in radius_greedy.modules(wide,incidence,module="RadiusBridge",
-                checker=lambda layer,i:f"litTest d{i}",sound=lambda layer,i:f"lit_sound {i} (d := d{i}) ok{i}",
+                checker=lambda layer,i:f"litTest d{i}",
+                sound=lambda layer,i:f"lit_sound {i} (d := d{i}) ok{i} (by decide +kernel)",
                 prelude=record):
             compile_module(name,code)
     elif incidence:

@@ -1,4 +1,10 @@
-"""Development stream with independent baseline and signed 7/6 child at step 16."""
+"""Run a signed development stream.
+
+MATCHED76=1 shares steps 1–15 between AVX2 master and the 14/11/9 build.
+Set REFERENCE1053=1 as well to include the historical 17/11/9 terminal
+from ref1053/linked. All builds must share intermediate assembly and setup tables.
+Each terminal makes its own signatures, so replay uses the same fixed order.
+"""
 from pathlib import Path
 import runpy
 import subprocess
@@ -31,8 +37,18 @@ def request(binary,work,env,inputs,vk,i):
     return data,statements[i-1].hex(),dict(step=i,seconds=elapsed,bytes=len(data))
 
 dest, setup = map(lambda x:Path(x).resolve(),sys.argv[1:3])
-joined = os.getenv('JOINED76') == '1'
-prefix = dest/'control26/linked' if joined else dest/'avx2'
+matched = os.getenv('MATCHED76') == '1'
+if matched:
+    prefix = dest/'avx76/linked'
+    finals = ('master', 'avx76')
+    if os.getenv('REFERENCE1053') == '1':
+        finals += ('ref1053',)
+elif os.getenv('JOINED76') == '1':
+    prefix = dest/'control26/linked'
+    finals = ('control26', 'public14', 'public15')
+else:
+    prefix = dest/'avx2'
+    finals = ()
 root = dest/'stream'
 root.mkdir(mode=0o700)
 sock = root/'oracle.sock'
@@ -63,10 +79,9 @@ with subprocess.Popen([dest/'service/release/rf-oracle','--socket',sock,'--io-ti
         print(rec,flush=True)
         stats.append(rec)
         (root/'baseline.json').write_text(json.dumps(stats,indent=2))
-    if joined:
+    if finals:
         # Compare actual linked provers on the same checkpoint. Each makes
         # its own pair of signatures. Replay in precisely the same order.
-        finals = ('control26', 'public14', 'public15')
         def finish_joined(mode, previous):
             for name in finals:
                 work = root/f'{mode}16-{name}'
@@ -96,7 +111,7 @@ with subprocess.Popen([dest/'service/release/rf-oracle','--socket',sock,'--io-ti
         line=control(svc,'stats','stats')[0]
         print(line,flush=True)
         counts={k:int(v) for k,v in (f.split('=') for f in line.split()[1:])}
-        assert counts['signatures']==counts['replays']==35
+        assert counts['signatures']==counts['replays']==29+2*len(finals)
         assert not counts['refusals'] and not counts['mismatches']
         sys.exit(0)
     work=root/'timed16'

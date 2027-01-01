@@ -47,7 +47,8 @@ private def template (s : ByteArray) : Option Template := do
     let e : EntT := ⟨v%4,v/4%2^20,v/2^22%2^21,⟨kOf (v/2^43%2),0⟩⟩
     patches := patches.push ⟨e,v/2^44%4,v/2^46⟩
     cursor := cursor+10
-  return ⟨patterns,groups,patches⟩
+  return ⟨patterns,groups,patches,scanPlan patterns,rfl,patchBatches patches,rfl,
+    splitGroups groups.toList #[] #[],rfl⟩
 
 private def plan (s : ByteArray) (n : Nat) (gap : Bool) : Option Plan := do
   let count := word s 0 2

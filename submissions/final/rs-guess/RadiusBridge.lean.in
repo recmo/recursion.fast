@@ -24,11 +24,12 @@ def litTest (d : ChurchData) (l h : ℕ) :=
     (@T@*10^7) @STEP@ d.lo d.hi
 
 theorem lit_sound (i : ℕ) {d : ChurchData} (ok : compiled i = d.raw)
+    (valid : Literal.Church.validRows d.rows = true)
     (eq : tasks[i]? = some (toTask (pick i).1 (pick i).2))
     (l h : ℕ) (test : litTest d l h = true) : integerTest l h i := by
   apply quick_sound i eq l h
   unfold litTest at test
-  rw [Literal.Church.passedC_eq] at test
+  rw [Literal.Church.passedC_eq valid] at test
   change Literal.passed d.raw.base d.raw.rows d.raw.dual _ d.raw.cuts _ _ _ l h _ _
     d.raw.lo d.raw.hi = true at test
   rw [← ok] at test

@@ -105,7 +105,7 @@ theorem parent_factor (r : Result) (k : Fin 32) (len : r.core.sp.1.point.length 
       eqAtFB (coeffRow r.core.sp.1 k) 2487 := point_eq r false k len _
   have hs : ((endpoints r).read k.val).bottom.col.seg.getD 0 0 =
       eqAtFB ((r.core.sp.1.point.drop 12).map (invFrobFE2 k.val)) 0 := by
-    simp only [endpoints,Array.getElem_ofFn,Nat.mod_eq_of_lt k.isLt,row,
+    simp only [endpoints,endpointsWith,Array.getElem_ofFn,Nat.mod_eq_of_lt k.isLt,row,
       fastRows_eq,lookupBank,materializeBank,Packed674.Unified.Terminal.Grid.row_eq,
       Packed674.Unified.Terminal.Grid.makeRow]
     rw [Array.getD_eq_getD_getElem?,Array.getElem?_ofFn,dite_eq_left (by decide),Option.getD_some]

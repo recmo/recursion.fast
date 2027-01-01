@@ -30,6 +30,38 @@ def StackRecovery (vk c : Digest) (pi : Proof) (L : Log) : Prop :=
         let I := (extractorInput c pi L).toArray
         Stores (semXIR I descent (semXIR I ExtractChild76.front s)) q)
 
+-- Keep the two subprograms abstract while composing their semantics.
+-- This avoids reducing the entire concrete descent in the kernel.
+theorem decode_stack76 (f d prog : XIR)
+    (hp : prog = .seq f (.seq d (.seq (splitCols 256) Unified.Machine.output)))
+    (wf : WF f) (wd : WF d)
+    (nf : hasOutF f = false) (nd : hasOutF d = false)
+    (h : Unified.Header) (q : Stack)
+    (read : Unified.parse pi = some h) (sz : pi.size = 161872)
+    (member : c = h.A ∨ c = h.B)
+    (s : X.St) (inv : Inv s.M) (empty : s.o = #[])
+    (mem : XB.mem6B + mpwX * (extractorInput c pi L).length ≤ s.M.size)
+    (stored : let I := (extractorInput c pi L).toArray
+              Stores (semXIR I d (semXIR I f s)) q) :
+    let w := Unified.witnessOf (Unified.nodeHeader h) q
+    decodeWit (semXIR (extractorInput c pi L).toArray prog s).o.toList =
+      Joint.project h.A h.B c w.toChildren.wit (.leaf w.xs) := by
+  let I := (extractorInput c pi L).toArray
+  let u := semXIR I f s
+  let t := semXIR I d u
+  have hi : Inv t.M := inv_sem I wd (inv_sem I wf inv)
+  have he : t.o = #[] := (sem_oF I d u nd).trans
+    ((sem_oF I f s nf).trans empty)
+  have space : 2^36 ≤ t.M.size := by
+    have e : t.M.size = s.M.size := (size_sem ..).trans (size_sem ..)
+    rw [e]; exact (Nat.le_add_right XB.mem6B _).trans mem
+  obtain ⟨vi,vo,vz,cols⟩ := split_stores I t q hi space stored
+  simp only [hp,semXIR_seq]
+  have answer := Unified.Machine.output_sem76 c pi L h read sz member _ q vi (vo.trans he)
+    (by rw [vz]; exact space) cols
+  dsimp only [t,u,I] at answer
+  exact answer
+
 theorem child_stack (hs : isS pi = true) (hb : Cert.isB pi = false)
     (tag : Unified.tag pi = true)
     (ok : (Unified.verify Trial.Replay.replay76 vk c pi).runLog L = some true)
@@ -51,21 +83,8 @@ theorem child_stack (hs : isS pi = true) (hb : Cert.isB pi = false)
   rw [eq] at rel
   refine child_branch hs hb tag ok ⟨w,rel⟩ ?_
   intro hd s inv empty mem
-  let I := (extractorInput c pi L).toArray
-  let u := semXIR I ExtractChild76.front s
-  let t := semXIR I descent u
-  have hi : Inv t.M := inv_sem I structural.1.2.1 (inv_sem I structural.1.1 inv)
-  have he : t.o = #[] := (sem_oF I descent u no_out.2.1).trans
-    ((sem_oF I ExtractChild76.front s no_out.1).trans empty)
-  have space : 2^36 ≤ t.M.size := by
-    have e : t.M.size = s.M.size := (size_sem ..).trans (size_sem ..)
-    rw [e]; exact (Nat.le_add_right XB.mem6B _).trans mem
-  obtain ⟨vi,vo,vz,cols⟩ := split_stores I t q hi space (stored hd s inv empty mem)
-  refine ⟨w,?_,rel⟩
-  simp only [decoder,semXIR_seq]
-  have answer := Unified.Machine.output_sem76 c pi L h read sz member _ q vi (vo.trans he)
-    (by rw [vz]; exact space) cols
-  dsimp only [t,u,I] at answer
-  exact Eq.trans answer select
+  exact ⟨w,(decode_stack76 (L := L) ExtractChild76.front descent decoder rfl
+    structural.1.1 structural.1.2.1 no_out.1 no_out.2.1 h q read sz member s inv empty mem
+    (stored hd s inv empty mem)).trans select,rel⟩
 
 end Trial.Entry.Public

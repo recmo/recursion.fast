@@ -1,5 +1,8 @@
 import Opening76
 import SpeedFront
+import Batteries.Tactic.OpenPrivate
+open private Packed674.Columns14.Internal.batchFast
+  Packed674.Columns14.Internal.batchFast_eq from SpeedFront
 
 namespace Trial.Entry.Capture
 open RecursionFast Lvm Lvm.T Lvm6 Lvm6.V Lvm6.CompactB Lvm6.Balanced
@@ -50,13 +53,21 @@ structure Result where
   link : Link
   rho : FE2
 
+-- Reuse the precomputed powers of each batch challenge for all rows.
+def fastBatch (c : FE2) := Packed674.Columns14.Internal.batchFast 5 ⟨fun _ => 1,c⟩
+
+theorem fastBatch_eq : fastBatch = Packed674.Compact.Batch.verify := by
+  funext c
+  rw [fastBatch,Packed674.Columns14.Internal.batchFast_eq]
+  rfl
+
 def shared (matrix : MatrixEval) : VF Result :=
   VF.bind (rounds matrix) fun r =>
   let o : Packed674.Unified.Terminal.Wire.FastResult := ⟨r.ry,r.wEval,1,r.full⟩
   VF.bind (fE2Sample 4) fun rho =>
   VF.bind (fE2Sample 2) fun mu =>
   let c := r.sp.1.value + padding r.sp.1 + mu*r.sp.2.value + (mu*mu)*o.wEval
-  VF.bind (Packed674.Compact.Batch.verify c) fun a =>
+  VF.bind (fastBatch c) fun a =>
   VF.pure ⟨⟨r.sp,o,mu,a⟩,r.link,rho⟩
 
 def target (stmt : Digest) (f : ByteArray) (r : Result) :=

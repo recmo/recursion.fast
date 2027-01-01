@@ -48,6 +48,7 @@ def loadTemplate (data : ByteArray) : Option Template := do
       e.y+279 < 2^21)
     patches := patches.push ⟨e,field,idx⟩
     cursor := cursor+32
-  return ⟨patterns,groups,patches⟩
+  return ⟨patterns,groups,patches,scanPlan patterns,rfl,patchBatches patches,rfl,
+    splitGroups groups.toList #[] #[],rfl⟩
 
 end Trial.Entry.DynamicMatrix

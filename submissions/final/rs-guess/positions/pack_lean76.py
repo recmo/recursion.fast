@@ -16,16 +16,21 @@ def compressed_source(path, library):
     parts = re.findall(r'"([A-Za-z0-9_-]+)"', path.read_text())
     keys = ('packed', 'release', 'first', 'second')
     lines = ['import CompactData76', 'namespace Trial.Entry.DynamicMatrix',
-             'def staticSetup : Option Child.Shape.Setup := do']
-    for name, value in zip(keys, parts, strict=True):
+             'def staticSetup (data : String × String × String × String) : Option Child.Shape.Setup := do']
+    encoded = []
+    fields = ('1', '2.1', '2.2.1', '2.2.2')
+    for name, field, value in zip(keys, fields, parts, strict=True):
         data = value.encode()
         buf = ctypes.create_string_buffer(lib.LZ4_compressBound(len(data)))
         size = lib.LZ4_compress_HC(data, buf, len(data), len(buf), 12)
         if size <= 0:
             raise ValueError(f'compression failed for {name}')
         enc = base64.urlsafe_b64encode(buf.raw[:size]).decode().rstrip('=')
-        lines.append(f'  let {name} ← Compact.unpackData "{enc}" {len(data)}')
+        encoded.append(f'"{enc}"')
+        lines.append(f'  let {name} ← Compact.unpackData data.{field} {len(data)}')
     lines.extend(['  Compact.setup packed release first second',
+                  'def staticInput : String × String × String × String :=',
+                  '  (' + ', '.join(encoded) + ')',
                   'end Trial.Entry.DynamicMatrix', ''])
     return '\n'.join(lines)
 
@@ -70,7 +75,8 @@ def strip_comments(source):
 
 def pack_lean(base, radius, static, output, lz4):
     paths = {f.stem: f for f in base.glob('*.lean')}
-    for name in ('SparsePhi', 'SpeedMatrix', 'SpeedLanes4', 'LoweredProjection'):
+    for name in ('SparsePhi', 'SpeedMatrix', 'SpeedLanes4', 'LoweredProjection',
+                 'SpeedRows', 'SpeedFront'):
         paths[name] = HERE.parent / 'internal' / f'{name}.lean'
     paths['BitLabels'] = HERE.parent / 'BitLabels.lean'
     paths.update({f.stem: f for f in HERE.glob('*.lean')
@@ -123,7 +129,7 @@ def pack_lean(base, radius, static, output, lz4):
             prev = group[-1]
             if (family(name) == family(prev) and len(group) < 8 and
                     (prev in deps[name] or name[:7] == prev[:7]) and
-                    sum(len(text[n].encode()) for n in group+[name]) < 60000):
+                    sum(len(text[n].encode()) for n in group+[name]) < (82000 if group[0] == "Sponge76Route" else 60000)):
                 group.append(name)
                 continue
         groups.append([name])

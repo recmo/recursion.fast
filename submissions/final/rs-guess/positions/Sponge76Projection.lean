@@ -43,12 +43,13 @@ theorem layer_eq (eq : Equation) (t : Nat) (p : List FE2) (c : LaneRow) (top : B
     rw [aggregate_times,state_terms_eq _ _ _ _ _ _ _ (by omega) len,m2B_mul]
     ac_rfl
   have nil : aggregate (Bridge.bank eq t).read [] = 0 := rfl
-  dsimp only [layer,layerTerms]
+  rw [layer_spec]
+  simp only [laneSum,layerTerms,laneCoefficient_eq]
   rw [aggregate_many,sumRangeFE2_eq]
   refine sum_congr rfl fun l hl => ?_
   have h := mem_range.mp hl
   unfold r v start at st
-  rw [aggregate_append,st l h,m2B_mul,mul_add]
+  rw [aggregate_append,st l h,laneState_eq _ _ _ _ _ h,m2B_mul,mul_add]
   cases top
   · simp only [Bool.false_eq_true,↓reduceIte,aggregate_times,aggregate_append,
       prev_terms_eq _ _ _ _ _ _ _ h len,m2B_mul,mix]
@@ -76,7 +77,7 @@ theorem part_eq (eq : Equation) (t : Nat) (e : EndpointPair)
 theorem endpoints_rows (r : Result) (k : Nat) :
     let e := (endpoints r).read k
     (∃ p c, e.bottom = row p c) ∧ (∃ p c, e.top = row p c) := by
-  simp only [endpoints,Array.getElem_ofFn]
+  simp only [endpoints,endpointsWith,Array.getElem_ofFn]
   exact ⟨⟨_,_,rfl⟩,⟨_,_,rfl⟩⟩
 
 end Sponge

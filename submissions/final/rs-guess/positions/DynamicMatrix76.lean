@@ -111,10 +111,141 @@ structure Group where
   y : Nat
   pat : Nat
 
+-- Most taps select a low weight or its second-basis multiple. Cache
+-- these two cases as immediate indices. A general tap refers back to
+-- its original position, so arbitrary coefficients remain supported.
+def tapCode (i : Nat) (t : Tap) :=
+  if t.1 < 8192 ∧ t.2 = 1 then t.1 else
+  if t.1 < 8192 ∧ t.2 = (⟨0,1⟩ : FE2) then 8192+t.1 else 16384+i
+
+abbrev PackedPattern := Array Nat × Array Tap
+
+def rawPattern (ts : Array Tap) : PackedPattern :=
+  (Array.ofFn (fun i : Fin ts.size => tapCode i.val ts[i]),ts)
+
+-- A unit tap and a basis tap in the next Y row often occur together.
+-- Codes 16384..24447 name those sums. Move general taps above them.
+def singleCode (i : Nat) := if i < 16384 then i else i+8064
+
+def pairCodes : List Nat → List Nat
+  | [] => []
+  | [i] => [singleCode i]
+  | i::j::is => if i < 8064 ∧ j = i+8320 then (16384+i)::pairCodes is
+                else singleCode i :: pairCodes (j::is)
+
+def packPattern (ts : Array Tap) : PackedPattern :=
+  ((pairCodes (rawPattern ts).1.toList).toArray,ts)
+
+-- Only non-routing patches have fixed coordinates. Adjacent real and
+-- imaginary terms may share both the public coefficient and the row.
+inductive PatchOp where
+  | one (p : Patch)
+  | two (o x y idx lo hi : Nat)
+
+def patchY (p : Patch) := relocate p.base.y + p.base.x/1048576
+def patchLow (p : Patch) := p.base.x%128 + 128*(patchY p%64)
+
+def compatible (p q : Patch) : Prop :=
+  p.field = 1 ∧ p.base.c.im = 0 ∧ q.field = 2 ∧ q.base.c.re = 0 ∧
+  q.idx = p.idx ∧ q.base.o = p.base.o ∧ q.base.x/128 = p.base.x/128 ∧
+  patchY q/64 = patchY p/64
+
+instance (p q : Patch) : Decidable (compatible p q) := by
+  unfold compatible
+  infer_instance
+
+def packPatches : List Patch → Array PatchOp → Array PatchOp
+  | [], a => a
+  | [p], a => a.push (.one p)
+  | p::q::ps, a =>
+    if compatible p q then
+      packPatches ps (a.push (.two p.base.o (p.base.x/128) (patchY p/64) p.idx (patchLow p) (patchLow q)))
+    else packPatches (q::ps) (a.push (.one p))
+
+-- Each strip fixes the seven low X bits and varies only Y.
+abbrev Strips := List Tap × List Tap × List Tap
+
+def stripAt (x : Nat) (ts : List Tap) : List Tap :=
+  (ts.filter fun t => t.1%128 == x).map fun t => (t.1/128,t.2)
+
+def strips (ps : Array (Array Tap)) (index : Nat) : Strips :=
+  let ts := (ps.getD index #[]).toList
+  let x := (ts.headD (0,0)).1%128
+  (stripAt x ts,stripAt (x+1) ts,stripAt (x+2) ts)
+
+def atX (x : Nat) (ts : List Tap) : List Tap :=
+  ts.map fun t => (x+128*t.1,t.2)
+
+def expandStrips (s : Strips) (x : Nat) :=
+  atX x s.1 ++ atX (x+1) s.2.1 ++ atX (x+2) s.2.2
+
+inductive ScanPlan where
+  | plain (pat : PackedPattern)
+  | shared (second : Bool) (x : Nat)
+
+def planPattern (u v : Strips) (ts : Array Tap) : ScanPlan :=
+  let x := (ts.getD 0 (0,0)).1%128
+  if ts.size = 128 ∧ x+2 < 128 then
+    if ts.toList = expandStrips u x then .shared false x
+    else if ts.toList = expandStrips v x then .shared true x
+    else .plain (packPattern ts)
+  else .plain (packPattern ts)
+
+-- These indices are hints only. Every use checks the full ordered pattern.
+def scanPlan (ps : Array (Array Tap)) :=
+  ps.map (planPattern (strips ps 15847) (strips ps 16300))
+
+-- Partition once at setup. A triple has all three selectors and
+-- identical coordinates and pattern. Preserve every other group.
+def triple (a b c : Group) : Prop :=
+  a.o = 0 ∧ b.o = 1 ∧ c.o = 2 ∧ b.x = a.x ∧ c.x = a.x ∧
+  b.y = a.y ∧ c.y = a.y ∧ b.pat = a.pat ∧ c.pat = a.pat
+
+instance (a b c : Group) : Decidable (triple a b c) := by
+  unfold triple
+  infer_instance
+
+abbrev GroupPlan := Array Group × Array Group
+
+def splitGroups : List Group → Array Group → Array Group → GroupPlan
+  | [], u, v => (u,v)
+  | [a], u, v => (u.push a,v)
+  | [a,b], u, v => ((u.push a).push b,v)
+  | a::b::c::gs, u, v =>
+    if triple a b c then splitGroups gs u (v.push a)
+    else splitGroups (b::c::gs) (u.push a) v
+
+-- Fixed coordinates permit one row update for a whole run of pairs.
+-- Keep unpaired patches separate, including all oracle-dependent offsets.
+structure PatchTap where
+  idx : Nat
+  lo : Nat
+  hi : Nat
+
+inductive PatchBatch where
+  | one (p : Patch)
+  | row (o i j : Nat) (head : PatchTap) (tail : List PatchTap)
+
+def prependPatch : PatchOp → List PatchBatch → List PatchBatch
+  | .one p, rest => .one p :: rest
+  | .two o i j idx lo hi, .row q u v h ts :: rest =>
+    if o = q ∧ i = u ∧ j = v then .row o i j ⟨idx,lo,hi⟩ (h::ts) :: rest
+    else .row o i j ⟨idx,lo,hi⟩ [] :: .row q u v h ts :: rest
+  | .two o i j idx lo hi, rest => .row o i j ⟨idx,lo,hi⟩ [] :: rest
+
+def patchBatches (ps : Array Patch) :=
+  (packPatches ps.toList #[]).toList.foldr prependPatch []
+
 structure Template where
   patterns : Array (Array Tap)
   groups : Array Group
   patches : Array Patch
+  encoded : Array ScanPlan
+  encoded_eq : encoded = scanPlan patterns
+  batches : List PatchBatch
+  batches_eq : batches = patchBatches patches
+  plan : GroupPlan
+  plan_eq : plan = splitGroups groups.toList #[] #[]
 
 def combine (h : Group) (t : Tap) : EntT :=
   ⟨h.o,t.1%128 + 128*(h.x%8192),t.1/128%64 + 64*h.y,t.2⟩

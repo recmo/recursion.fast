@@ -31,6 +31,7 @@ def captured (_ : ByteArray) (result : Result) (e : PrivateGrid.EndClaim) : Prop
 theorem twin {es : List EntT} {m : MatrixEval} (ok : Grid.Compact.CoefficientOk es m) :
     Twin captured (front es) (shared m) := by
   unfold front shared
+  rw [fastBatch_eq]
   refine tw_bindG (joined_eq (es := es) (fn := m) ok) fun r => ?_
   refine tw_bindG (tw_e2Sample 4) fun rho => ?_
   refine tw_bindG (tw_e2Sample 2) fun mu => ?_

@@ -78,17 +78,30 @@ def terminal (fourteen : Bool) (read : Reader) : SProg := fun vk c pi =>
       .query (digestBytes d ++ boundSeed fourteen c wire a b) fun st =>
         budget (Recovered.traceBound fourteen - 11) (read vk c (pi.extract 0 endAt) a b st)
 
+-- The outer branch has already handled every B proof. Re-entering
+-- sparseV here would also bring the old terminal matrix into startup.
 def dispatch (fourteen : Bool) (read : Reader) : SProg := fun vk c pi =>
   if Cert.isB pi then terminal fourteen read vk c pi
   else if Unified.tag pi then Unified.verify replay76 vk c pi
-  else JointInner.dispatch vk c pi
+  else if JointInner.tag pi then JointInner.verify vk c pi
+  else VInner4Fast (guardGate4 Node.FInner4Concrete) vk c pi
+
+theorem dispatch_eq (fourteen : Bool) (read : Reader) (vk c : Digest) (pi : Proof) :
+    dispatch fourteen read vk c pi =
+      if Cert.isB pi then terminal fourteen read vk c pi
+      else if Unified.tag pi then Unified.verify replay76 vk c pi
+      else JointInner.dispatch vk c pi := by
+  cases h : Cert.isB pi with
+  | true => simp only [dispatch,h,ite_true]
+  | false =>
+    rw [dispatch,h,JointInner.dispatch,sparse_unchanged vk c pi h,CombinedWire.VScFinal_notB vk c pi h]
 
 theorem queries (b : Bool) (r : Reader) (vk : Digest) (H : ByteArray → Digest)
     (c : Digest) (pi : Proof) :
     ((Vwith (dispatch b r) vk c pi).queries H).length ≤ qVlvm := by
   refine V_queries_le _ H ?_ vk c pi
   intro k d p hs
-  unfold dispatch
+  rw [dispatch_eq]
   split
   · apply Auth.disclosed_queries
     intro a z

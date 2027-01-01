@@ -4,7 +4,9 @@ open private Packed674.Unified.Terminal.Grid.bankRows Packed674.Unified.Terminal
   Packed674.Unified.Terminal.Grid.makeRow Packed674.Unified.Terminal.Grid.makeRow_eq
   Packed674.Unified.Terminal.Grid.bankLanes Packed674.Unified.Terminal.Grid.sum64
   Packed674.Unified.Terminal.Grid.fastSquare Packed674.Unified.Terminal.Grid.firstPower
-  Packed674.Unified.Terminal.Grid.checkedRows
+  Packed674.Unified.Terminal.Grid.checkedRows Packed674.Unified.Terminal.Grid.row_eq
+  Packed674.Unified.Terminal.Grid.fastSquare_eq Packed674.Unified.Terminal.Grid.firstPower_eq
+  Packed674.Unified.Terminal.Grid.bankSquare
   Packed674.Unified.Terminal.Grid.sliceW Packed674.Unified.Terminal.Grid.joinW from SparseBank
 
 namespace Packed674.Columns14.Internal
@@ -180,12 +182,162 @@ theorem second_loop_eq (w : Array FE2) (base : Nat) : second_loop w base 60 0 0 
 
 -- Recover the right column by adding beta times the first combination.
 -- Adding scale times that result recovers the left column.
-def lane (w : Array FE2) (base : Nat) :=
+private def separateLane (w : Array FE2) (base : Nat) :=
   let head := sumRangeFE2 4 fun z => mulE (headScale.getD z 0) (w.getD (base+z) 0)
   let h2 := sumRangeFE2 4 fun z => mulE (second_headScale.getD z 0) (w.getD (base+z) 0)
   let left := head + mulE tailScale (loop w base 60 0 0)
   let right := h2 + mulE second_tailScale (second_loop w base 60 0 0) + mulE (FE2.ofK beta) left
   (left + mulE (FE2.ofK scale) right, right)
+
+-- Both Horner recurrences consume the same sixty weights in order.
+-- Keep four word accumulators and issue a single array load per step.
+private def pairedLoop (w : @& Array FE2) (hw : w.size < 4294967296)
+    (n : Nat) (i : USize) (bound : i.toNat + n ≤ w.size)
+    (a b c d : UInt64) : FE2 × FE2 :=
+  match n with
+  | 0 => (⟨⟨a⟩,⟨b⟩⟩,⟨⟨c⟩,⟨d⟩⟩)
+  | j+1 =>
+    have inc := usize_toNat_add_one i (by omega)
+    let x := w.uget i (by omega)
+    pairedLoop w hw j (i+1) (by omega)
+      (KT.mulXw a ^^^ x.re.val) (KT.mulXw b ^^^ x.im.val)
+      (timesAlpha c ^^^ x.re.val) (timesAlpha d ^^^ x.im.val)
+
+private theorem pairedLoop_eq (w : Array FE2) (hw : w.size < 4294967296)
+    (base n : Nat) (hn : n ≤ 60) (i : USize) (bound : i.toNat+n ≤ w.size)
+    (pos : i.toNat = base+(64-n)) (a b c d : UInt64) :
+    pairedLoop w hw n i bound a b c d =
+      (loop w base n a b,second_loop w base n c d) := by
+  induction n generalizing i a b c d with
+  | zero => rfl
+  | succ n ih =>
+    have inc := usize_toNat_add_one i (by omega)
+    have read : w.uget i (by omega) = w.getD (base+(64-(n+1))) 0 := by
+      rw [← pos]
+      simp [Array.getD_eq_getD_getElem?,show i.toNat < w.size by omega]
+    rw [pairedLoop,loop,second_loop,read,ih (by omega) _ _ (by omega)]
+
+-- The first four coefficients have the same shift recurrence as the
+-- tail, with an extra copy of the last coefficient at 0, 2 and 3.
+-- Feed their Horner value to the loop and add the correction at the end.
+private def headLaw (c : Nat → FK) (x : FK) : Prop :=
+  c 0 = x * c 1 + c 63 ∧ c 1 = x * c 2 ∧
+  c 2 = x * c 3 + c 63 ∧ c 3 = x * c 4 + c 63
+
+private theorem firstLaw : headLaw coeff FK.x := by
+  unfold headLaw
+  decide +kernel
+
+private theorem secondLaw : headLaw second_coeff alpha := by
+  unfold headLaw
+  decide +kernel
+
+private theorem tailPower (c : Nat → FK) (x : FK)
+    (hs : ∀ i : Fin 59, c (4+i.val) = x * c (4+i.val+1)) :
+    FE2.ofK (c 4) = FE2.ofK (c 63) * FE2.ofK x ^ 59 := by
+  have aux (n : Nat) (hn : n ≤ 59) :
+      FE2.ofK (c (63-n)) = FE2.ofK (c 63) * FE2.ofK x ^ n := by
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      have h := hs ⟨58-n,by omega⟩
+      dsimp only at h
+      rw [show 4+(58-n)=63-(n+1) by omega,show 63-(n+1)+1=63-n by omega] at h
+      rw [h,show FE2.ofK (x * c (63-n)) = FE2.ofK x * FE2.ofK (c (63-n)) from
+        map_mul FE2.ofKRingHom _ _,ih (by omega),pow_succ]
+      ac_rfl
+  exact aux 59 (by decide)
+
+private theorem seededLoop (w : Array FE2) (base n : Nat) (a b : FE2) :
+    loop w base n (a+b).re.val (a+b).im.val =
+      loop w base n a.re.val a.im.val + FE2.ofK FK.x ^ n * b := by
+  induction n generalizing a b with
+  | zero => rw [pow_zero,one_mul]; rfl
+  | succ n ih =>
+    let z := w.getD (base+(64-(n+1))) 0
+    rw [loop,loop]
+    change loop w base n (shift (a+b) + z).re.val (shift (a+b) + z).im.val =
+      loop w base n (shift a + z).re.val (shift a + z).im.val + _
+    rw [shift_eq (a+b),mul_add,← shift_eq a,add_right_comm,ih,pow_succ,mul_assoc]
+
+private theorem seededSecond (w : Array FE2) (base n : Nat) (a b : FE2) :
+    second_loop w base n (a+b).re.val (a+b).im.val =
+      second_loop w base n a.re.val a.im.val + FE2.ofK alpha ^ n * b := by
+  induction n generalizing a b with
+  | zero => rw [pow_zero,one_mul]; rfl
+  | succ n ih =>
+    let z := w.getD (base+(64-(n+1))) 0
+    rw [second_loop,second_loop]
+    change second_loop w base n (second_shift (a+b) + z).re.val (second_shift (a+b) + z).im.val =
+      second_loop w base n (second_shift a + z).re.val (second_shift a + z).im.val + _
+    rw [second_shift_eq (a+b),mul_add,← second_shift_eq a,add_right_comm,ih,pow_succ,mul_assoc]
+
+@[inline] private def seed (f : FE2 → FE2) (a b c d : FE2) :=
+  let u := f (f a + b) + c
+  let v := f u + d
+  (v,v+u+a)
+
+private theorem seed_eq (c : Nat → FK) (x : FK) (f : FE2 → FE2)
+    (hf : ∀ z, f z = FE2.ofK x * z) (hl : headLaw c x)
+    (hs : ∀ i : Fin 59, c (4+i.val) = x * c (4+i.val+1))
+    (w : Array FE2) (base : Nat) (tail : FE2) :
+    let t := seed f (w.getD (base+0) 0) (w.getD (base+1) 0)
+      (w.getD (base+2) 0) (w.getD (base+3) 0)
+    FE2.ofK (c 63) * (tail + FE2.ofK x ^ 60 * t.1 + t.2) =
+      (sumRangeFE2 4 fun z => (Array.ofFn fun i : Fin 4 => FE2.ofK (c i.val)).getD z 0 *
+        w.getD (base+z) 0) + FE2.ofK (c 63) * tail := by
+  have mul (u v : FK) : FE2.ofK (u*v) = FE2.ofK u * FE2.ofK v := map_mul FE2.ofKRingHom _ _
+  have add (u v : FK) : FE2.ofK (u+v) = FE2.ofK u + FE2.ofK v := map_add FE2.ofKRingHom _ _
+  obtain ⟨h0,h1,h2,h3⟩ := hl
+  simp only [seed,hf,sumRangeFE2_eq,sum_range_succ,range_zero,sum_empty]
+  simp [Array.getD_eq_getD_getElem?,h0,h1,h2,h3,add,mul,tailPower c x hs]
+  ring
+
+private def tails (w : Array FE2) (base : Nat) (u v : FE2) :=
+  if h : base+64 ≤ w.size ∧ w.size < 4294967296 then
+    have pos := usize_toNat_ofNat_lt (base+4) (by omega)
+    pairedLoop w h.2 60 (USize.ofNat (base+4)) (by omega) u.re.val u.im.val v.re.val v.im.val
+  else (loop w base 60 u.re.val u.im.val,second_loop w base 60 v.re.val v.im.val)
+
+private theorem tails_eq (w : Array FE2) (base : Nat) (u v : FE2) :
+    tails w base u v = (loop w base 60 u.re.val u.im.val,second_loop w base 60 v.re.val v.im.val) := by
+  unfold tails
+  split
+  · exact pairedLoop_eq w _ base 60 (by decide) _ _ (usize_toNat_ofNat_lt _ (by omega)) _ _ _ _
+  · rfl
+
+@[inline] private def realMul (a : FE2) (x : FE2) := (m2UK a.re.val x).fin
+
+private theorem realMul_ofK (a : FK) (x : FE2) :
+    realMul (FE2.ofK a) x = FE2.ofK a * x := by rw [realMul,fin_m2UK_eq]; rfl
+
+def lane (w : Array FE2) (base : Nat) :=
+  let a := w.getD (base+0) 0
+  let b := w.getD (base+1) 0
+  let c := w.getD (base+2) 0
+  let d := w.getD (base+3) 0
+  let u := seed shift a b c d
+  let v := seed second_shift a b c d
+  let t := tails w base u.1 v.1
+  let left := realMul tailScale (t.1 + u.2)
+  let right := realMul second_tailScale (t.2 + v.2) + realMul (FE2.ofK beta) left
+  (left + realMul (FE2.ofK scale) right, right)
+
+theorem paired_lane_eq (w : Array FE2) (base : Nat) : lane w base = separateLane w base := by
+  have h (z : FE2) : loop w base 60 z.re.val z.im.val =
+      loop w base 60 0 0 + FE2.ofK FK.x ^ 60 * z := by
+    have hx := seededLoop w base 60 0 z
+    rw [zero_add] at hx
+    exact hx
+  have h' (z : FE2) : second_loop w base 60 z.re.val z.im.val =
+      second_loop w base 60 0 0 + FE2.ofK alpha ^ 60 * z := by
+    have hx := seededSecond w base 60 0 z
+    rw [zero_add] at hx
+    exact hx
+  simp only [lane,separateLane,tails_eq,mulE_eq,headScale,second_headScale,tailScale,
+    second_tailScale,realMul_ofK]
+  rw [h,h',seed_eq coeff FK.x shift shift_eq firstLaw step,
+    seed_eq second_coeff alpha second_shift second_shift_eq secondLaw second_step]
 
 theorem lane_eq (w : Array FE2) (base : Nat) :
     lane w base = (sumU (fun z => m2UK (sigma32FK 0 z).val (w.getD (base+z) 0)) 0 64,
@@ -214,7 +366,7 @@ theorem lane_eq (w : Array FE2) (base : Nat) :
     change FE2.ofKRingHom (sigma32FK 1 z + beta * coeff z) * v z +
       FE2.ofKRingHom beta * (FE2.ofKRingHom (coeff z) * v z) = FE2.ofKRingHom (sigma32FK 1 z) * v z
     rw [map_add,map_mul,add_mul,mul_assoc,add_assoc,CharTwo.add_self_eq_zero,add_zero]
-  simp only [lane,loop_eq,second_loop_eq,mulE_eq,Packed674.Unified.Terminal.Grid.sum64,mul,sumRangeFE2_eq,hw,hh,hw2,hh2,← merge,← merge2,show 4+60=64 by decide,combine]
+  simp only [paired_lane_eq,separateLane,loop_eq,second_loop_eq,mulE_eq,Packed674.Unified.Terminal.Grid.sum64,mul,sumRangeFE2_eq,hw,hh,hw2,hh2,← merge,← merge2,show 4+60=64 by decide,combine]
   apply Prod.ext
   case snd => rfl
   dsimp only
@@ -252,6 +404,68 @@ def dense (claim : KClaimF) : BankRows :=
 
 theorem dense_eq (claim : KClaimF) : dense claim = Packed674.Unified.Terminal.Grid.bankRows claim := by
   simp only [dense, Packed674.Unified.Terminal.Grid.bankRows, row_eq, streamFast_eq]
+
+-- Parents use weights 8 through 519 of the same inverse Frobenius row.
+-- Consume both views before squaring the weights for the next row.
+abbrev ParentRow := LaneRow × Array (FE2 × FE2)
+
+def withParents (w : Array FE2) (p : List FE2) : ParentRow :=
+  let part := w.extract 8 520
+  (row w p, Array.ofFn fun i : Fin 8 => lane part (64*i.val))
+
+def parentStream (p : Array (Array FE2)) : Nat → Array FE2 → List ParentRow → Array ParentRow
+  | 0, _, out => out.toArray
+  | k+1, w, out =>
+    let r := withParents w (p.getD (k+1) #[]).toList
+    parentStream p k (w.map Packed674.Unified.Terminal.Grid.fastSquare) (r::out)
+
+private theorem parentStream_eq (p : Array (Array FE2)) (w : Array FE2) (n : Nat) (hn : n ≤ 31)
+    (out : List ParentRow) :
+    parentStream p n (w.map (frobFE2 (128-n))) out =
+      (((List.range n).map fun i =>
+        withParents (w.map (invFrobFE2 (i+1))) (p.getD (i+1) #[]).toList) ++ out).toArray := by
+  induction n generalizing out with
+  | zero => rfl
+  | succ n ih =>
+    rw [parentStream,Packed674.Unified.Terminal.Grid.fastSquare_eq,Array.map_map,
+      show FE2.sq ∘ frobFE2 (128-(n+1)) = frobFE2 (128-n) by
+        rw [show 128-n = 128-(n+1)+1 by omega]
+        exact funext (Packed674.Unified.Terminal.Grid.bankSquare _),
+      ih (by omega),List.range_succ,List.map_append,List.map_singleton,List.append_assoc,
+      List.singleton_append,show invFrobFE2 (n+1) = frobFE2 (128-(n+1)) by
+        unfold invFrobFE2
+        rw [show (128 - (n+1)%128)%128 = 128-(n+1) by omega]]
+
+def parentRows (claim : KClaimF) :=
+  let pt := powerRows (claim.point.drop 12).toArray
+  let row0 := withParents claim.weights (claim.point.drop 12)
+  #[row0] ++ parentStream pt 31 (claim.weights.map Packed674.Unified.Terminal.Grid.firstPower) []
+
+theorem parentRows_eq (claim : KClaimF) (k : Fin 32) :
+    (parentRows claim).getD k.val default =
+      ((dense claim).getD k.val default,
+        Array.ofFn fun i : Fin 8 =>
+          lane ((powerRows (claim.weights.extract 8 520)).getD k.val #[]) (64*i.val)) := by
+  have h : (parentRows claim).getD k.val default =
+      withParents (claim.weights.map (invFrobFE2 k.val))
+        ((claim.point.drop 12).map (invFrobFE2 k.val)) := by
+    unfold parentRows
+    dsimp only
+    rw [Packed674.Unified.Terminal.Grid.firstPower_eq,show 97 = 128-31 by rfl,parentStream_eq _ _ 31 (by decide),List.append_nil]
+    rcases k with ⟨_|k,h⟩
+    · have h : invFrobFE2 0 = id := by rfl
+      simp only [h,Array.map_id,List.map_id]
+      rw [Array.getD_eq_getD_getElem?,Array.getElem?_append_left (by simp)]
+      rfl
+    · simp only
+      rw [Array.getD_eq_getD_getElem?,Array.getElem?_append_right (by simp),Array.size_singleton,
+        Nat.add_sub_cancel,List.getElem?_toArray,List.getElem?_map,List.getElem?_range (by omega),
+        Option.map_some,Option.getD_some,powerRows_eq _ ⟨k+1,h⟩]
+      simp
+  rw [h,dense_eq,Packed674.Unified.Terminal.Grid.row_eq,withParents,row_eq]
+  simp only [powerRows_eq,Array.map_extract]
+
+def upperRows (claim : KClaimF) := Packed674.Unified.Terminal.Grid.checkedRows claim
 
 end RowSpeed
 

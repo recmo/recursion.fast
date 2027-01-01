@@ -15,6 +15,19 @@ theorem cache_eq (n : Nat) (f : Nat → FE2) : (cache n f).read = f := by
   simp only [cache]
   split <;> simp [Array.getElem_ofFn]
 
+theorem highPages_eq (f : Nat → FE2) : (highPages f).read = f := by
+  funext j
+  simp only [highPages]
+  split
+  · simp only [Array.getElem_ofFn,show 1250+(j-1250)=j by omega]
+  · rfl
+
+theorem highTable_eq (col top : Nat → FE2) (poly : Array FE2) (j : Nat) :
+    (highTable col top poly).read j =
+      m2B (col (j/194)) (m2B (top (j%2)) (poly.getD (j%194/2) 0)) := by
+  simp only [highTable,fillHigh,highPages_eq,cache_eq,m2B_mul]
+  rw [show (2*(j/194)+j%2)/2=j/194 by omega,show (2*(j/194)+j%2)%2=j%2 by omega,mul_assoc]
+
 theorem table_eq (p : List FE2) : (table p).read = eqAtFB p := by
   funext i
   rw [table]
@@ -23,6 +36,46 @@ theorem table_eq (p : List FE2) : (table p).read = eqAtFB p := by
     rw [eqKernelAFB_eq,eqKernelAF_getD,ite_eq_left (Nat.mod_lt _ (by positivity)),
       eqAtFB_eq,← eqAtF_mod]
   · rfl
+
+section
+open Finset
+theorem tableTotal (p : List FE2) :
+    ∑ i ∈ range (2 ^ p.length), eqAtF p i = 1 := by
+  simpa only [← List.sum_toFinset (eqAtF p) List.nodup_range,List.toFinset_range] using eqSum_one p
+
+theorem upperPadding_eq (x : List FE2) :
+    upperPadding x = tailWeight (table (x.take 8)).read (table (x.drop 8)).read := by
+  unfold upperPadding
+  dsimp only
+  split
+  · rename_i h
+    generalize x.take 8 = p at *
+    have hl : (p.take 7).length = 7 := by simp [h]
+    have full : ∑ i ∈ range 256, eqAtF p i = 1 := by
+      simpa only [h,show 2^8=(256:Nat) by decide] using tableTotal p
+    have half : ∑ i ∈ range 128, eqAtF p i = eqAtF (p.drop 7) 0 := by
+      have hh : ∑ i ∈ range 128, eqAtF (p.take 7) i = 1 := by
+        simpa only [hl,show 2^7=(128:Nat) by decide] using tableTotal (p.take 7)
+      calc
+        _ = ∑ i ∈ range 128, eqAtF (p.take 7) i * eqAtF (p.drop 7) 0 := by
+          refine sum_congr rfl fun i hi => ?_
+          have e := eqAtF_append (p.take 7) (p.drop 7) i
+          rw [List.take_append_drop,hl,Nat.div_eq_of_lt (by exact mem_range.mp hi)] at e
+          exact e
+        _ = _ := by rw [← sum_mul,hh,one_mul]
+    simp only [tailWeight,table_eq,sumRangeFE2_eq,eqAtFB_eq,full,half,m2B_mul,mul_one]
+  · rfl
+
+theorem upperLayer_eq (v : View) (x : List FE2) (c : LaneRow) :
+    layer v (upperRow x c) true = layer v (row x c) true := by
+  simp only [layer_spec,laneSum,laneState,stateWeightsBuilt,fillStateWeights,
+    upperRow,row,upperPadding_eq,↓reduceIte]
+
+theorem upperPart_eq (v : View) (r : Result) (k : Nat) :
+    part v ((endpointsWith upperRow r).read k) = part v ((endpoints r).read k) := by
+  simp only [part,endpoints,endpointsWith,Array.getElem_ofFn,upperLayer_eq]
+
+end
 
 -- All contributions use compact word indices rather than limb indices.
 -- These lemmas tie them to the inverse map used during extraction.
@@ -106,7 +159,7 @@ theorem limb_eq (eq : Equation) (t n b : Nat)
         (eq.poly.map (twist t)).getD (Bridge.slot (n/2)/4096) 0) := by
   have hl : (eq.alphas.toList.map (twist t)).length = 12 := by simp [len]
   obtain ⟨_,_,_,band⟩ := slot_parts n h
-  simp only [limb,make,cache_eq,table_eq,FaceTwist.applyTwist_eq,m2B_mul,
+  simp only [limb,make,highTable_eq,table_eq,FaceTwist.applyTwist_eq,m2B_mul,
     split_kernel _ hl n h,band,List.map_cons,List.map_nil,eqAtFB_eq,eqAtF_succ,
     show (2*n+b)/2 = n by omega,eqAtF_nil,mul_one]
   have br : (2*n+b)%2=b := by omega

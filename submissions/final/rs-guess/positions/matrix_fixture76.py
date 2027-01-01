@@ -269,8 +269,10 @@ def embed(template, root, target):
     parts = [compact_template(template)]
     parts.extend(compact_plan(root, name+'.inv') for name in ('release', 'reduce0', 'reduce1'))
     code = ['import DynamicMatrix76Compact', '', 'namespace Trial.Entry.DynamicMatrix', '',
-            'def staticSetup : Option Child.Shape.Setup :=', '  Compact.setup']
-    code.extend('    "' + s + '"' for s in parts)
+            'def staticSetup (data : String × String × String × String) : Option Child.Shape.Setup :=',
+            '  Compact.setup data.1 data.2.1 data.2.2.1 data.2.2.2',
+            'def staticInput : String × String × String × String :=',
+            '  (' + ', '.join('"' + s + '"' for s in parts) + ')']
     code.extend(['', 'end Trial.Entry.DynamicMatrix', ''])
     target.write_text('\n'.join(code))
     print(f'{target} has {target.stat().st_size} bytes, encoded components {list(map(len,parts))}')

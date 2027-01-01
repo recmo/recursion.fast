@@ -27,7 +27,7 @@ theorem inner_accepts (plan : Option Checked) (vk c : Digest) (p : Signed)
   have hu : Unified.tag p.π = false := by simp [Unified.tag,tag]
   have ok := JointInner.preserve (accV_sparse_of_VInner4Acc vk c p h)
   unfold accV accWith at ok ⊢
-  rw [V_S _ _ _ _ hs,program,dispatch,hb,hu]
+  rw [V_S _ _ _ _ hs,program,dispatch_eq,hb,hu]
   rw [V_S _ _ _ _ hs] at ok
   exact ok
 
@@ -89,7 +89,7 @@ theorem ordinary (plan : Option Checked) (child code : XIR) (projected : Extract
     (hs : isS pi = true) (hb : Cert.isB pi = false) (untag : ¬ Unified.tag pi = true)
     (ok : (Vwith (program plan) vk c pi).runLog L = some true) :
     ∃ w, extract plan child code projected c pi L = some w ∧ Rel (accV (program plan) vk) c w := by
-  rw [V_S _ _ _ _ hs,program,dispatch,ite_eq_right (by simp [hb]),ite_eq_right untag] at ok
+  rw [V_S _ _ _ _ hs,program,dispatch_eq,ite_eq_right (by simp [hb]),ite_eq_right untag] at ok
   rw [JointInner.dispatch] at ok
   unfold extract PublicMachine.E
   split at ok

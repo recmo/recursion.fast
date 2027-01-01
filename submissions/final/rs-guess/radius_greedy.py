@@ -73,6 +73,12 @@ theorem selected{i} : tasks[{i}]? = some (toTask (pick {i}).1 (pick {i}).2) := b
 """)
         if prelude:
             lines.append(prelude(layer, i))
+        # Specialize the soundness argument once, independently of cell endpoints.
+        lines.append(f"""
+theorem cell{i} (l h : ℕ) (pass : {test} l h = true) :
+    ∀ q : RadiusCollect.Task, tasks[{i}]? = some q → q.localCell l h :=
+  assignment l h {i} (endpoint_of_integer l h {i} ({proof} selected{i} l h pass))
+""")
         batch = sizes[i]
         p = points[i]
         parts = []
@@ -82,8 +88,7 @@ theorem selected{i} : tasks[{i}]? = some (toTask (pick {i}).1 (pick {i}).2) := b
             parts.append(name)
             lines.append(f"""
 theorem {name} : Greedy.Checked tasks {i} {xs[0]} {xs[-1]} :=
-  Greedy.scan_sound ({test}) (fun l h pass =>
-    assignment l h {i} (endpoint_of_integer l h {i} ({proof} selected{i} l h pass)))
+  Greedy.scan_sound ({test}) cell{i}
     {xs[1:-1]} (by decide +kernel)
 """)
         combined = parts.pop()

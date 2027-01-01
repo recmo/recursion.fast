@@ -27,7 +27,7 @@ theorem prev_terms_eq (eq : Equation) (t : Nat) (p : List FE2) (c : LaneRow)
     aggregate (Bridge.bank eq t).read (prevTerms (row p c) l a b) =
       mix (make eq t) a b * (previous (make eq t) (row p c)).read l := by
   rw [prevTerms,aggregate_append,aggregate_many,aggregate_many,
-    previous_eq _ _ rfl rfl rfl _ hl,mul_add (mix (make eq t) a b),mul_sum,mul_sum]
+    previous_eq _ _ rfl rfl (table_eq _) (table_eq _) rfl _ hl,mul_add (mix (make eq t) a b),mul_sum,mul_sum]
   refine congrArg₂ (· + ·) ?_ ?_
   · refine sum_congr rfl fun i hi => ?_
     have := mem_range.mp hi
@@ -44,9 +44,9 @@ theorem prev_terms_eq (eq : Equation) (t : Nat) (p : List FE2) (c : LaneRow)
 theorem msg_terms_eq (eq : Equation) (t : Nat) (p : List FE2) (c : LaneRow)
     (l : Nat) (a b : FE2) (hl : l < 17) (len : eq.alphas.size = 12) :
     aggregate (Bridge.bank eq t).read (msgTerms (row p c) l a b) =
-      mix (make eq t) a b * (message (make eq t) (row p c)).read l := by
+      mix (make eq t) a b * (messageFast (make eq t) (row p c)).read l := by
   rw [msgTerms,aggregate_many,
-    message_eq _ _ (fun i => low_periodic eq t i len) rfl rfl rfl rfl _ hl,mul_sum]
+    message_eq eq t p c len l hl,mul_sum]
   refine sum_congr rfl fun i hi => ?_
   have h : 17*i+l < 34643 := by
     have hh := mem_range.mp hi
@@ -59,7 +59,7 @@ theorem x_terms_eq (eq : Equation) (t : Nat) (p : List FE2) (c : LaneRow)
     (l : Nat) (a b : FE2) (hl : l < 17) (len : eq.alphas.size = 12) :
     aggregate (Bridge.bank eq t).read (xTerms (row p c) l a b) =
       mix (make eq t) a b * inputX (make eq t) (row p c) l := by
-  rw [xTerms,aggregate_many,input_eq _ _ _ _ _ len,mul_sum]
+  rw [xTerms,aggregate_many,input_eq _ _ _ _ _ len hl,mul_sum]
   refine sum_congr rfl fun i hi => ?_
   have h := mem_range.mp hi
   rw [aggregate_times,
