@@ -822,13 +822,15 @@ def upperRow (x : List FE2) (col : LaneRow) : Row :=
 
 -- The lower layer uses the same padding polynomial as the upper layer.
 -- Compute it from the page table and the last bit of the digit point.
-def lowerRow (x : List FE2) (col : LaneRow) : Row :=
-  let digit := (table (x.take 8)).read
+def lowerWith (x : List FE2) (col : LaneRow) (digit : Nat → FE2) : Row :=
   let page := (table (x.drop 8)).read
   let pad := if (x.take 8).length = 8 then
     sumRangeFE2 4 (fun j => page (10+j)) + m2B (page 14) (eqAtFB ((x.take 8).drop 7) 0)
     else tailWeight digit page
   ⟨digit,page,prepareGather 256 digit,prepareGather 16 page,col,groups (x.take 8) page 128 27,x,pad⟩
+
+def lowerRow (x : List FE2) (col : LaneRow) : Row :=
+  lowerWith x col (table (x.take 8)).read
 
 def endpointsWith (upper : List FE2 → LaneRow → Row) (r : Result)
     (lower : List FE2 → LaneRow → Row := row) : Built (Nat → EndpointPair) :=
@@ -846,24 +848,34 @@ def endpointsWith (upper : List FE2 → LaneRow → Row) (r : Result)
       (ms.getD k.val #[]).getD 0 0,r.core.state.weights k,pairs⟩
   ⟨fun k => rows[k%32]'(by simp [rows]; omega)⟩
 
+-- Generate the lower digit weights once and apply the same powers
+-- as the underlying point. A shorter point has a shorter period.
+def digitPowers (p : List FE2) :=
+  let d := (table (p.take 8)).read
+  powerRows (Array.ofFn fun i : Fin 256 => d i.val)
+
+def poweredDigit (a : Array (Array FE2)) (k : Fin 32) : Built (Nat → FE2) :=
+  let row := a.getD k.val #[]
+  ⟨fun i => row.getD (i%256) 0⟩
+
+def poweredLower (a : Array (Array FE2)) (k : Fin 32) (x : List FE2) (col : LaneRow) : Row :=
+  lowerWith x col (poweredDigit a k).read
+
 -- Share the stream of lower weights with the eight parent lanes.
 def joinedEndpoints (r : Result) : Built (Nat → EndpointPair) :=
   let sp := r.core.sp
   let cols := RowSpeed.parentRows sp.1
   let upper := RowSpeed.upperRows sp.2
   let bottom := powerRows (sp.1.point.take 12).toArray
+  let digits := digitPowers sp.1.point
   let top := powerRows (sp.2.point.take 12).toArray
   let ms := powerRows #[r.core.μ]
   let rows : Array EndpointPair := Array.ofFn fun k : Fin 32 =>
     let pair := cols.getD k.val default
-    ⟨lowerRow (bottom.getD k.val #[]).toList pair.1,
+    ⟨poweredLower digits k (bottom.getD k.val #[]).toList pair.1,
       upperRow (top.getD k.val #[]).toList (upper.getD k.val default),
       (ms.getD k.val #[]).getD 0 0,r.core.state.weights k,pair.2⟩
   ⟨fun k => rows[k%32]'(by simp [rows]; omega)⟩
-
-theorem joinedEndpoints_eq (r : Result) :
-    joinedEndpoints r = endpointsWith upperRow r lowerRow := by
-  simp only [joinedEndpoints,endpointsWith,RowSpeed.parentRows_eq,lookupBank,fastRows,RowSpeed.upperRows]
 
 def endpoints := endpointsWith row
 

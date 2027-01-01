@@ -37,6 +37,33 @@ theorem table_eq (p : List FE2) : (table p).read = eqAtFB p := by
       eqAtFB_eq,← eqAtF_mod]
   · rfl
 
+theorem poweredDigit_eq (p : List FE2) (k : Fin 32) :
+    (poweredDigit (digitPowers p) k).read = (table ((p.take 8).map (invFrobFE2 k.val))).read := by
+  funext i
+  have hm : i%256 < 256 := Nat.mod_lt _ (by decide)
+  simp only [poweredDigit,digitPowers,powerRows_eq,Array.map_ofFn]
+  simp only [Array.getD_eq_getD_getElem?,
+    Array.getElem?_ofFn,dite_eq_left hm,Option.getD_some,Function.comp_apply,table_eq,eqAtFB_eq]
+  have dvd : 2^(p.take 8).length ∣ 256 :=
+    pow_dvd_pow 2 (show (p.take 8).length ≤ 8 by simp)
+  have he : eqAtF (p.take 8) (i%256) = eqAtF (p.take 8) i := by
+    rw [eqAtF_mod (p.take 8) (i%256),Nat.mod_mod_of_dvd _ dvd,← eqAtF_mod]
+  rw [he]
+  apply FE2.toE2_injective
+  simp only [toE2_invFrobFE2,toE2_eqAtF,invFrobE2_eqAtF,List.map_map]
+  congr 2
+  exact funext fun x => (toE2_invFrobFE2 k.val x).symm
+
+theorem poweredLower_eq (p : List FE2) (k : Fin 32) (col : LaneRow) :
+    poweredLower (digitPowers p) k ((powerRows (p.take 12).toArray).getD k.val #[]).toList col =
+    lowerRow ((powerRows (p.take 12).toArray).getD k.val #[]).toList col := by
+  simp only [poweredLower,lowerRow,poweredDigit_eq,powerRows_eq,Array.toList_map,
+    ← List.map_take,List.take_take,show min 8 12 = 8 by decide]
+
+theorem joinedEndpoints_eq (r : Result) :
+    joinedEndpoints r = endpointsWith upperRow r lowerRow := by
+  simp only [joinedEndpoints,poweredLower_eq,endpointsWith,RowSpeed.parentRows_eq,lookupBank,fastRows,RowSpeed.upperRows]
+
 section
 open Finset
 theorem tableTotal (p : List FE2) :
