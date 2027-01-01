@@ -72,6 +72,16 @@ lost on both cores. The row lookup trial also lost on both cores in
 fresh processes, with medians of 34.489 and 59.787 ms. The latter
 projected to 65.96 ms.
 
+### Lower digit weight reuse
+
+Commit `565864b` derived 32 digit tables from one table using
+Frobenius powers. The incremental Lean build and Gate passed.
+In 100 warm ABBA pairs against the window loop, the trial took
+2.29 ms longer on CPU 4 and 3.62 ms longer on CPU 19 by median
+paired difference. It won 5 and 10 pairs respectively. The CPU 4
+job was paused and resumed during the test. The release keeps
+the window loop from `fe75a82`.
+
 ## Previous result with shared parent rows
 
 **The two fresh batches per core project to 58.08–61.05 ms on Yukon.**
